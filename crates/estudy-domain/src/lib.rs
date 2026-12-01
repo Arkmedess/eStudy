@@ -4,6 +4,7 @@
 //! Concentra identificadores ordenáveis (`EntityId`), abstração de relógio (`ClockPort`),
 //! barramento de eventos (`EventBusPort`) e a cadeia criptográfica do razão da carteira.
 
+pub mod bookshelf;
 pub mod calendar;
 pub mod clock;
 pub mod error;
@@ -13,8 +14,12 @@ pub mod habits;
 pub mod ids;
 pub mod projects;
 pub mod second_brain;
+pub mod studies;
 pub mod wallet;
 
+pub use bookshelf::{
+    Book, BookFormat, BookQuote, BookStatus, Bookshelf, ProgressUnit, ReadingLog, pick_tbr_book,
+};
 pub use calendar::{
     CalendarEvent, CalendarOccurrence, CalendarViewMode, RecurrenceRule, TimelineSlot,
     TodayTimeline, build_today_timeline, expand_calendar_items, format_free_window_label,
@@ -34,6 +39,12 @@ pub use projects::{
     TaskStatus, TaskTurn, classify_task_turn, validate_focus_pin_budget,
 };
 pub use second_brain::{KnowledgeNote, NoteKind};
+pub use studies::{
+    ErrorNote, FIXED_REVIEW_INTERVALS, Flashcard, RecallRating, ReviewAlgorithm, SpacedReview,
+    StudyModality, StudySessionRecord, StudySubject, advance_subject_turn, current_cycle_subject,
+    daily_study_minutes_series, minutes_per_subject, overall_question_accuracy,
+    record_cycle_minutes,
+};
 pub use wallet::{
     DAILY_COIN_CAP, GENESIS_PREV_HASH, LedgerEntryType, SignedWalletEntry, WalletChain,
     WalletEntryDraft,

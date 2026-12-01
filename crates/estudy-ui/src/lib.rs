@@ -11,6 +11,9 @@ pub use app::{AppMessage, EstudyApp, QuickPopup, UndoAction};
 pub use command_palette::{
     AppRoute, CommandPaletteState, PaletteAction, PaletteCommand, PaletteMessage,
 };
+pub use features::bookshelf::{
+    BookshelfDirtyBatch, BookshelfFilter, BookshelfMessage, BookshelfState,
+};
 pub use features::calendar::{CalendarMessage, CalendarState};
 pub use features::habits::{HabitsMessage, HabitsState};
 pub use features::home::{
@@ -24,3 +27,4 @@ pub use features::projects::{
     UpcomingEventItem,
 };
 pub use features::second_brain::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
+pub use features::studies::{StudiesDirtyBatch, StudiesMessage, StudiesState, StudiesTab};

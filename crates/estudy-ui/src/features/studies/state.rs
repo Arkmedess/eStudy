@@ -1,0 +1,962 @@
+//! Estado e transições do módulo de Estudos (`Estudy`).
+
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use estudy_domain::{
+    EntityId, ErrorNote, Flashcard, RecallRating, ReviewAlgorithm, SpacedReview, StudyModality,
+    StudySessionRecord, StudySubject, advance_subject_turn, current_cycle_subject,
+    record_cycle_minutes,
+};
+use std::collections::BTreeSet;
+
+/// Aba principal exibida na área de trabalho de Estudos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StudiesTab {
+    /// Ciclo contínuo de matérias e fila de revisões espaçadas.
+    #[default]
+    CycleAndReviews,
+    /// Sessão de flashcards com *Active Recall*.
+    Flashcards,
+    /// Caderno de erros em modo lista + detalhe inline.
+    ErrorNotebook,
+    /// Gráficos e indicadores de desempenho.
+    Analytics,
+}
+
+impl StudiesTab {
+    /// Lista ordenada das abas do módulo.
+    pub const ALL: [Self; 4] = [
+        Self::CycleAndReviews,
+        Self::Flashcards,
+        Self::ErrorNotebook,
+        Self::Analytics,
+    ];
+
+    /// Rótulo exibido nos seletores segmentados.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::CycleAndReviews => "Ciclo & Revisões",
+            Self::Flashcards => "Flashcards",
+            Self::ErrorNotebook => "Caderno de Erros",
+            Self::Analytics => "Desempenho",
+        }
+    }
+}
+
+/// Conjunto de alterações pendentes para gravação em lote no `SQLite`.
+#[derive(Debug, Clone, Default)]
+pub struct StudiesDirtyBatch {
+    /// Identificadores de matérias alteradas ou criadas.
+    pub dirty_subject_ids: BTreeSet<EntityId>,
+    /// Identificadores de matérias removidas.
+    pub deleted_subject_ids: BTreeSet<EntityId>,
+    /// Identificadores de revisões alteradas ou criadas.
+    pub dirty_review_ids: BTreeSet<EntityId>,
+    /// Identificadores de revisões removidas.
+    pub deleted_review_ids: BTreeSet<EntityId>,
+    /// Identificadores de flashcards alterados ou criados.
+    pub dirty_flashcard_ids: BTreeSet<EntityId>,
+    /// Identificadores de flashcards removidos.
+    pub deleted_flashcard_ids: BTreeSet<EntityId>,
+    /// Identificadores de registros de erro alterados ou criados.
+    pub dirty_error_ids: BTreeSet<EntityId>,
+    /// Identificadores de registros de erro removidos.
+    pub deleted_error_ids: BTreeSet<EntityId>,
+    /// Novas sessões de estudo acumuladas desde a última gravação.
+    pub pending_sessions: Vec<StudySessionRecord>,
+}
+
+impl StudiesDirtyBatch {
+    /// Informa se todas as coleções deste lote estão vazias.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.dirty_subject_ids.is_empty()
+            && self.deleted_subject_ids.is_empty()
+            && self.dirty_review_ids.is_empty()
+            && self.deleted_review_ids.is_empty()
+            && self.dirty_flashcard_ids.is_empty()
+            && self.deleted_flashcard_ids.is_empty()
+            && self.dirty_error_ids.is_empty()
+            && self.deleted_error_ids.is_empty()
+            && self.pending_sessions.is_empty()
+    }
+}
+
+/// Mensagens de interação da fatia de Estudos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StudiesMessage {
+    /// Alterna entre as abas da área de Estudos.
+    SetTab(StudiesTab),
+    /// Seleciona a matéria ativa para filtrar revisões, cartões e erros.
+    SelectSubject(EntityId),
+    /// Atualiza o campo inline de nome para nova matéria.
+    NewSubjectNameChanged(String),
+    /// Cria uma nova matéria no final da fila do ciclo.
+    CreateSubject,
+    /// Alterna a cor de categoria da matéria.
+    CycleSubjectColor(EntityId),
+    /// Registra minutos rápidos no ciclo e grava uma sessão de estudo.
+    RecordCycleMinutes {
+        /// Identificador da matéria estudada.
+        subject_id: EntityId,
+        /// Minutos acumulados no bloco.
+        minutes: u16,
+    },
+    /// Passa a vez da matéria atual do ciclo para o final da rotação.
+    AdvanceCycleTurn,
+    /// Solicita iniciar o Pomodoro com foco na matéria informada.
+    StartSubjectFocus(EntityId),
+    /// Remove uma matéria da lista (suporta `Desfazer`).
+    RemoveSubject(EntityId),
+    /// Restaura uma matéria recém-removida.
+    RestoreSubject(Box<StudySubject>),
+    /// Atualiza o campo de novo tópico para revisão espaçada.
+    NewReviewTopicChanged(String),
+    /// Seleciona o algoritmo padrão de agendamento (`1/7/14/30d` ou `FSRS`).
+    NewReviewAlgorithmChanged(ReviewAlgorithm),
+    /// Cria uma nova revisão espaçada agendada para hoje.
+    CreateReview,
+    /// Avalia uma revisão pendente e recalcula seu próximo intervalo.
+    RateReview {
+        /// Identificador da revisão avaliada.
+        review_id: EntityId,
+        /// Qualidade de recordação escolhida.
+        rating: RecallRating,
+    },
+    /// Remove uma revisão espaçada.
+    RemoveReview(EntityId),
+    /// Atualiza o texto da frente do novo flashcard.
+    NewFlashcardFrontChanged(String),
+    /// Atualiza o texto do verso do novo flashcard.
+    NewFlashcardBackChanged(String),
+    /// Cria um flashcard para a matéria selecionada.
+    CreateFlashcard,
+    /// Seleciona um flashcard específico na fila.
+    SelectFlashcard(EntityId),
+    /// Vira o flashcard ativo para mostrar ou ocultar a resposta.
+    FlipFlashcard,
+    /// Avalia o flashcard ativo (`Errei` | `Difícil` | `Bom` | `Fácil`).
+    RateActiveFlashcard(RecallRating),
+    /// Remove um flashcard.
+    RemoveFlashcard(EntityId),
+    /// Seleciona um registro do caderno de erros.
+    SelectErrorNote(EntityId),
+    /// Atualiza o campo inline de criação rápida de erro.
+    QuickErrorSummaryChanged(String),
+    /// Cria um novo registro no caderno de erros.
+    CreateErrorNote,
+    /// Edita o enunciado ou contexto do erro selecionado.
+    ErrorQuestionChanged(String),
+    /// Edita o motivo da falha no erro selecionado.
+    ErrorReasonChanged(String),
+    /// Edita a correção ou regra de ouro no erro selecionado.
+    ErrorCorrectionChanged(String),
+    /// Remove o registro do caderno de erros.
+    RemoveErrorNote(EntityId),
+    /// Seleciona a modalidade para o registro rápido de sessão.
+    QuickSessionModalityChanged(StudyModality),
+    /// Seleciona a duração em minutos do registro rápido de sessão.
+    QuickSessionDurationChanged(u16),
+    /// Atualiza a quantidade total de questões resolvidas.
+    QuickQuestionsTotalChanged(String),
+    /// Atualiza a quantidade de questões acertadas.
+    QuickQuestionsRightChanged(String),
+    /// Salva a sessão rápida preenchida no formulário inline.
+    LogQuickSession,
+}
+
+/// Estado completo da fatia de Estudos.
+#[derive(Debug, Clone)]
+pub struct StudiesState {
+    /// Matérias do ciclo de estudos ordenadas por `cycle_position`.
+    pub subjects: Vec<StudySubject>,
+    /// Revisões espaçadas acompanhadas.
+    pub reviews: Vec<SpacedReview>,
+    /// Flashcards de revisão ativa.
+    pub flashcards: Vec<Flashcard>,
+    /// Entradas do caderno de erros.
+    pub error_notes: Vec<ErrorNote>,
+    /// Histórico de sessões registradas para métricas e evolução diária.
+    pub sessions: Vec<StudySessionRecord>,
+    /// Aba visível na coluna direita.
+    pub active_tab: StudiesTab,
+    /// Matéria selecionada no painel esquerdo.
+    pub selected_subject_id: Option<EntityId>,
+    /// Flashcard atualmente aberto no palco de *Active Recall*.
+    pub selected_flashcard_id: Option<EntityId>,
+    /// Indica se o verso do flashcard ativo está revelado.
+    pub flashcard_revealed: bool,
+    /// Registro atualmente aberto no caderno de erros.
+    pub selected_error_id: Option<EntityId>,
+    /// Rascunho inline para criação de matéria.
+    pub new_subject_name: String,
+    /// Rascunho inline para tópico de revisão espaçada.
+    pub new_review_topic: String,
+    /// Algoritmo padrão escolhido para novas revisões.
+    pub new_review_algorithm: ReviewAlgorithm,
+    /// Rascunho de frente para novo flashcard.
+    pub new_flashcard_front: String,
+    /// Rascunho de verso para novo flashcard.
+    pub new_flashcard_back: String,
+    /// Rascunho de 1 linha para novo erro.
+    pub quick_error_summary: String,
+    /// Modalidade selecionada no registro rápido.
+    pub session_modality: StudyModality,
+    /// Duração selecionada no registro rápido (`15`, `25` ou `50` min).
+    pub session_minutes: u16,
+    /// Rascunho de total de questões resolvidas.
+    pub session_questions_total: String,
+    /// Rascunho de questões corretas.
+    pub session_questions_right: String,
+    dirty_subject_ids: BTreeSet<EntityId>,
+    deleted_subject_ids: BTreeSet<EntityId>,
+    dirty_review_ids: BTreeSet<EntityId>,
+    deleted_review_ids: BTreeSet<EntityId>,
+    dirty_flashcard_ids: BTreeSet<EntityId>,
+    deleted_flashcard_ids: BTreeSet<EntityId>,
+    dirty_error_ids: BTreeSet<EntityId>,
+    deleted_error_ids: BTreeSet<EntityId>,
+    pending_sessions: Vec<StudySessionRecord>,
+}
+
+impl StudiesState {
+    /// Inicializa uma amostra acolhedora com ciclo ativo, revisões, flashcards e métricas.
+    #[must_use]
+    pub fn sample(today: NaiveDate, now_utc: DateTime<Utc>) -> Self {
+        let subjects = sample_subjects();
+        let ed_id = subjects[0].id.clone();
+        let reviews = sample_reviews(&subjects, today, now_utc);
+        let flashcards = sample_flashcards(&subjects, today);
+        let fc_first = flashcards[0].id.clone();
+        let error_notes = sample_error_notes(&subjects, now_utc);
+        let err_first = error_notes[0].id.clone();
+        let sessions = sample_sessions(&subjects, today);
+
+        Self {
+            subjects,
+            reviews,
+            flashcards,
+            error_notes,
+            sessions,
+            active_tab: StudiesTab::CycleAndReviews,
+            selected_subject_id: Some(ed_id),
+            selected_flashcard_id: Some(fc_first),
+            flashcard_revealed: false,
+            selected_error_id: Some(err_first),
+            new_subject_name: String::new(),
+            new_review_topic: String::new(),
+            new_review_algorithm: ReviewAlgorithm::Fsrs,
+            new_flashcard_front: String::new(),
+            new_flashcard_back: String::new(),
+            quick_error_summary: String::new(),
+            session_modality: StudyModality::Theory,
+            session_minutes: 25,
+            session_questions_total: String::new(),
+            session_questions_right: String::new(),
+            dirty_subject_ids: BTreeSet::new(),
+            deleted_subject_ids: BTreeSet::new(),
+            dirty_review_ids: BTreeSet::new(),
+            deleted_review_ids: BTreeSet::new(),
+            dirty_flashcard_ids: BTreeSet::new(),
+            deleted_flashcard_ids: BTreeSet::new(),
+            dirty_error_ids: BTreeSet::new(),
+            deleted_error_ids: BTreeSet::new(),
+            pending_sessions: Vec::new(),
+        }
+    }
+
+    /// Substitui os dados em memória pelos registros carregados do banco local sem sujar flags de envio.
+    pub fn load_from_parts(
+        &mut self,
+        subjects: Vec<StudySubject>,
+        reviews: Vec<SpacedReview>,
+        flashcards: Vec<Flashcard>,
+        error_notes: Vec<ErrorNote>,
+        sessions: Vec<StudySessionRecord>,
+    ) {
+        self.subjects = subjects;
+        self.reviews = reviews;
+        self.flashcards = flashcards;
+        self.error_notes = error_notes;
+        self.sessions = sessions;
+        self.selected_subject_id = current_cycle_subject(&self.subjects)
+            .map(|s| s.id.clone())
+            .or_else(|| self.subjects.first().map(|s| s.id.clone()));
+        self.selected_flashcard_id = self.flashcards.first().map(|f| f.id.clone());
+        self.flashcard_revealed = false;
+        self.selected_error_id = self.error_notes.first().map(|e| e.id.clone());
+        self.clear_dirty_flags();
+    }
+
+    /// Retira as pendências acumuladas para persistência incremental em lote.
+    #[must_use]
+    pub fn take_dirty(&mut self) -> StudiesDirtyBatch {
+        StudiesDirtyBatch {
+            dirty_subject_ids: std::mem::take(&mut self.dirty_subject_ids),
+            deleted_subject_ids: std::mem::take(&mut self.deleted_subject_ids),
+            dirty_review_ids: std::mem::take(&mut self.dirty_review_ids),
+            deleted_review_ids: std::mem::take(&mut self.deleted_review_ids),
+            dirty_flashcard_ids: std::mem::take(&mut self.dirty_flashcard_ids),
+            deleted_flashcard_ids: std::mem::take(&mut self.deleted_flashcard_ids),
+            dirty_error_ids: std::mem::take(&mut self.dirty_error_ids),
+            deleted_error_ids: std::mem::take(&mut self.deleted_error_ids),
+            pending_sessions: std::mem::take(&mut self.pending_sessions),
+        }
+    }
+
+    fn clear_dirty_flags(&mut self) {
+        self.dirty_subject_ids.clear();
+        self.deleted_subject_ids.clear();
+        self.dirty_review_ids.clear();
+        self.deleted_review_ids.clear();
+        self.dirty_flashcard_ids.clear();
+        self.deleted_flashcard_ids.clear();
+        self.dirty_error_ids.clear();
+        self.deleted_error_ids.clear();
+        self.pending_sessions.clear();
+    }
+
+    /// Matéria atualmente priorizada pelo ciclo contínuo ou pela seleção do usuário.
+    #[must_use]
+    pub fn active_subject(&self) -> Option<&StudySubject> {
+        self.selected_subject_id
+            .as_ref()
+            .and_then(|id| self.subjects.iter().find(|s| &s.id == id))
+            .or_else(|| current_cycle_subject(&self.subjects))
+            .or_else(|| self.subjects.first())
+    }
+
+    /// Nome da matéria para exibição em badges a partir do identificador.
+    #[must_use]
+    pub fn subject_name(&self, subject_id: &EntityId) -> &str {
+        self.subjects
+            .iter()
+            .find(|s| &s.id == subject_id)
+            .map_or("Matéria", |s| s.name.as_str())
+    }
+
+    /// Quantidade de revisões e cartões com vencimento até `today`.
+    #[must_use]
+    pub fn pending_due_count(&self, today: NaiveDate) -> usize {
+        let rev_due = self
+            .reviews
+            .iter()
+            .filter(|r| r.completed_at.is_none() && r.due_date <= today)
+            .count();
+        let fc_due = self
+            .flashcards
+            .iter()
+            .filter(|f| f.due_date <= today)
+            .count();
+        rev_due + fc_due
+    }
+
+    /// Flashcard ativo no palco de revisão (prioriza o selecionado ou o próximo vencido).
+    #[must_use]
+    pub fn active_flashcard(&self, today: NaiveDate) -> Option<&Flashcard> {
+        self.selected_flashcard_id
+            .as_ref()
+            .and_then(|id| self.flashcards.iter().find(|f| &f.id == id))
+            .or_else(|| self.flashcards.iter().find(|f| f.due_date <= today))
+            .or_else(|| self.flashcards.first())
+    }
+
+    /// Registro atualmente selecionado no caderno de erros.
+    #[must_use]
+    pub fn active_error_note(&self) -> Option<&ErrorNote> {
+        self.selected_error_id
+            .as_ref()
+            .and_then(|id| self.error_notes.iter().find(|e| &e.id == id))
+            .or_else(|| self.error_notes.first())
+    }
+
+    /// Aplica uma transição MVU pura no estado de Estudos.
+    pub fn update(&mut self, message: StudiesMessage, now_utc: DateTime<Utc>) {
+        let today = now_utc.date_naive();
+        match message {
+            StudiesMessage::SetTab(tab) => self.active_tab = tab,
+            StudiesMessage::SelectSubject(id) | StudiesMessage::StartSubjectFocus(id) => {
+                self.selected_subject_id = Some(id);
+            }
+            StudiesMessage::NewSubjectNameChanged(text) => self.new_subject_name = text,
+            StudiesMessage::CreateSubject => self.create_subject(),
+            StudiesMessage::CycleSubjectColor(id) => self.cycle_subject_color(&id),
+            StudiesMessage::RecordCycleMinutes {
+                subject_id,
+                minutes,
+            } => {
+                self.record_minutes_and_session(
+                    &subject_id,
+                    StudyModality::Theory,
+                    minutes,
+                    0,
+                    0,
+                    today,
+                );
+            }
+            StudiesMessage::AdvanceCycleTurn => self.advance_turn(),
+            StudiesMessage::RemoveSubject(id) => self.remove_subject(&id),
+            StudiesMessage::RestoreSubject(subject) => self.restore_subject(*subject),
+            other => self.update_secondary(other, today, now_utc),
+        }
+    }
+
+    fn update_secondary(
+        &mut self,
+        message: StudiesMessage,
+        today: NaiveDate,
+        now_utc: DateTime<Utc>,
+    ) {
+        match message {
+            StudiesMessage::NewReviewTopicChanged(text) => self.new_review_topic = text,
+            StudiesMessage::NewReviewAlgorithmChanged(alg) => self.new_review_algorithm = alg,
+            StudiesMessage::CreateReview => self.create_review(today),
+            StudiesMessage::RateReview { review_id, rating } => {
+                self.rate_review(&review_id, rating, today);
+            }
+            StudiesMessage::RemoveReview(id) => self.remove_review(&id),
+            StudiesMessage::NewFlashcardFrontChanged(text) => self.new_flashcard_front = text,
+            StudiesMessage::NewFlashcardBackChanged(text) => self.new_flashcard_back = text,
+            StudiesMessage::CreateFlashcard => self.create_flashcard(today),
+            StudiesMessage::SelectFlashcard(id) => {
+                self.selected_flashcard_id = Some(id);
+                self.flashcard_revealed = false;
+            }
+            StudiesMessage::FlipFlashcard => self.flashcard_revealed = !self.flashcard_revealed,
+            StudiesMessage::RateActiveFlashcard(rating) => {
+                self.rate_active_flashcard(rating, today);
+            }
+            StudiesMessage::RemoveFlashcard(id) => self.remove_flashcard(&id),
+            StudiesMessage::SelectErrorNote(id) => self.selected_error_id = Some(id),
+            StudiesMessage::QuickErrorSummaryChanged(text) => self.quick_error_summary = text,
+            StudiesMessage::CreateErrorNote => self.create_error_note(now_utc),
+            StudiesMessage::ErrorQuestionChanged(val) => {
+                if let Some(id) = self.selected_error_id.clone()
+                    && let Some(err) = self.error_notes.iter_mut().find(|e| e.id == id)
+                {
+                    err.question_summary = val;
+                    self.dirty_error_ids.insert(id);
+                }
+            }
+            StudiesMessage::ErrorReasonChanged(val) => {
+                if let Some(id) = self.selected_error_id.clone()
+                    && let Some(err) = self.error_notes.iter_mut().find(|e| e.id == id)
+                {
+                    err.mistake_reason = val;
+                    self.dirty_error_ids.insert(id);
+                }
+            }
+            StudiesMessage::ErrorCorrectionChanged(val) => {
+                if let Some(id) = self.selected_error_id.clone()
+                    && let Some(err) = self.error_notes.iter_mut().find(|e| e.id == id)
+                {
+                    err.correction_md = val;
+                    self.dirty_error_ids.insert(id);
+                }
+            }
+            StudiesMessage::RemoveErrorNote(id) => self.remove_error_note(&id),
+            StudiesMessage::QuickSessionModalityChanged(m) => self.session_modality = m,
+            StudiesMessage::QuickSessionDurationChanged(mins) => self.session_minutes = mins,
+            StudiesMessage::QuickQuestionsTotalChanged(val) => self.session_questions_total = val,
+            StudiesMessage::QuickQuestionsRightChanged(val) => self.session_questions_right = val,
+            StudiesMessage::LogQuickSession => self.log_quick_session(today),
+            StudiesMessage::SetTab(_)
+            | StudiesMessage::SelectSubject(_)
+            | StudiesMessage::NewSubjectNameChanged(_)
+            | StudiesMessage::CreateSubject
+            | StudiesMessage::CycleSubjectColor(_)
+            | StudiesMessage::RecordCycleMinutes { .. }
+            | StudiesMessage::AdvanceCycleTurn
+            | StudiesMessage::StartSubjectFocus(_)
+            | StudiesMessage::RemoveSubject(_)
+            | StudiesMessage::RestoreSubject(_) => {}
+        }
+    }
+
+    fn create_subject(&mut self) {
+        let name = self.new_subject_name.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        let next_pos = u32::try_from(self.subjects.len()).unwrap_or(u32::MAX);
+        let id = EntityId::new_v7();
+        let subject = StudySubject {
+            id: id.clone(),
+            name,
+            color_index: self.subjects.len() % 7,
+            cycle_position: next_pos,
+            target_minutes: 90,
+            completed_minutes: 0,
+            active_in_cycle: true,
+        };
+        self.subjects.push(subject);
+        self.selected_subject_id = Some(id.clone());
+        self.new_subject_name.clear();
+        self.dirty_subject_ids.insert(id.clone());
+        self.deleted_subject_ids.remove(&id);
+    }
+
+    fn cycle_subject_color(&mut self, id: &EntityId) {
+        if let Some(subject) = self.subjects.iter_mut().find(|s| &s.id == id) {
+            subject.color_index = (subject.color_index + 1) % 7;
+            self.dirty_subject_ids.insert(id.clone());
+        }
+    }
+
+    fn advance_turn(&mut self) {
+        let target_id = current_cycle_subject(&self.subjects).map(|s| s.id.clone());
+        if let Some(id) = target_id
+            && advance_subject_turn(&mut self.subjects, &id)
+        {
+            for sub in &self.subjects {
+                self.dirty_subject_ids.insert(sub.id.clone());
+            }
+            self.selected_subject_id = current_cycle_subject(&self.subjects).map(|s| s.id.clone());
+        }
+    }
+
+    fn remove_subject(&mut self, id: &EntityId) {
+        let before = self.subjects.len();
+        self.subjects.retain(|s| &s.id != id);
+        if self.subjects.len() < before {
+            self.dirty_subject_ids.remove(id);
+            self.deleted_subject_ids.insert(id.clone());
+            if self.selected_subject_id.as_ref() == Some(id) {
+                self.selected_subject_id = self.subjects.first().map(|s| s.id.clone());
+            }
+        }
+    }
+
+    fn restore_subject(&mut self, subject: StudySubject) {
+        let id = subject.id.clone();
+        self.deleted_subject_ids.remove(&id);
+        self.dirty_subject_ids.insert(id.clone());
+        if !self.subjects.iter().any(|s| s.id == id) {
+            self.subjects.push(subject);
+            self.subjects.sort_by_key(|s| s.cycle_position);
+        }
+        self.selected_subject_id = Some(id);
+    }
+
+    fn record_minutes_and_session(
+        &mut self,
+        subject_id: &EntityId,
+        modality: StudyModality,
+        minutes: u16,
+        questions_total: u16,
+        questions_right: u16,
+        today: NaiveDate,
+    ) {
+        if minutes == 0 {
+            return;
+        }
+        if record_cycle_minutes(&mut self.subjects, subject_id, minutes) {
+            self.dirty_subject_ids.insert(subject_id.clone());
+        }
+        let session = StudySessionRecord {
+            id: EntityId::new_v7(),
+            subject_id: subject_id.clone(),
+            modality,
+            duration_minutes: minutes,
+            questions_total,
+            questions_right: questions_right.min(questions_total),
+            session_date: today,
+        };
+        self.sessions.push(session.clone());
+        self.pending_sessions.push(session);
+    }
+
+    fn create_review(&mut self, today: NaiveDate) {
+        let topic = self.new_review_topic.trim().to_string();
+        if topic.is_empty() {
+            return;
+        }
+        let Some(subject_id) = self.active_subject().map(|s| s.id.clone()) else {
+            return;
+        };
+        let id = EntityId::new_v7();
+        self.reviews.insert(
+            0,
+            SpacedReview {
+                id: id.clone(),
+                subject_id,
+                topic_title: topic,
+                algorithm: self.new_review_algorithm,
+                interval_days: 1,
+                ease_factor: 2.5,
+                stability: 1.0,
+                difficulty: 5.0,
+                due_date: today,
+                completed_at: None,
+            },
+        );
+        self.new_review_topic.clear();
+        self.dirty_review_ids.insert(id.clone());
+        self.deleted_review_ids.remove(&id);
+    }
+
+    fn rate_review(&mut self, review_id: &EntityId, rating: RecallRating, today: NaiveDate) {
+        let mut subject_id = None;
+        if let Some(review) = self.reviews.iter_mut().find(|r| &r.id == review_id) {
+            review.apply_review(rating, today);
+            subject_id = Some(review.subject_id.clone());
+            self.dirty_review_ids.insert(review_id.clone());
+        }
+        if let Some(sub_id) = subject_id {
+            self.record_minutes_and_session(&sub_id, StudyModality::Review, 15, 0, 0, today);
+        }
+    }
+
+    fn remove_review(&mut self, review_id: &EntityId) {
+        let before = self.reviews.len();
+        self.reviews.retain(|r| &r.id != review_id);
+        if self.reviews.len() < before {
+            self.dirty_review_ids.remove(review_id);
+            self.deleted_review_ids.insert(review_id.clone());
+        }
+    }
+
+    fn create_flashcard(&mut self, today: NaiveDate) {
+        let front = self.new_flashcard_front.trim().to_string();
+        let back = self.new_flashcard_back.trim().to_string();
+        if front.is_empty() || back.is_empty() {
+            return;
+        }
+        let Some(subject_id) = self.active_subject().map(|s| s.id.clone()) else {
+            return;
+        };
+        let id = EntityId::new_v7();
+        self.flashcards.insert(
+            0,
+            Flashcard {
+                id: id.clone(),
+                subject_id,
+                front_md: front,
+                back_md: back,
+                due_date: today,
+                interval_days: 1,
+                ease_factor: 2.5,
+                reps: 0,
+                lapses: 0,
+                last_rating: None,
+            },
+        );
+        self.selected_flashcard_id = Some(id.clone());
+        self.flashcard_revealed = false;
+        self.new_flashcard_front.clear();
+        self.new_flashcard_back.clear();
+        self.dirty_flashcard_ids.insert(id.clone());
+        self.deleted_flashcard_ids.remove(&id);
+    }
+
+    fn rate_active_flashcard(&mut self, rating: RecallRating, today: NaiveDate) {
+        let Some(active_id) = self.active_flashcard(today).map(|f| f.id.clone()) else {
+            return;
+        };
+        if let Some(card) = self.flashcards.iter_mut().find(|f| f.id == active_id) {
+            card.apply_rating(rating, today);
+            self.dirty_flashcard_ids.insert(active_id.clone());
+        }
+        self.flashcard_revealed = false;
+        let next = self
+            .flashcards
+            .iter()
+            .find(|f| f.id != active_id && f.due_date <= today)
+            .or_else(|| self.flashcards.iter().find(|f| f.id != active_id))
+            .map(|f| f.id.clone());
+        if let Some(next_id) = next {
+            self.selected_flashcard_id = Some(next_id);
+        }
+    }
+
+    fn remove_flashcard(&mut self, id: &EntityId) {
+        let before = self.flashcards.len();
+        self.flashcards.retain(|f| &f.id != id);
+        if self.flashcards.len() < before {
+            self.dirty_flashcard_ids.remove(id);
+            self.deleted_flashcard_ids.insert(id.clone());
+            if self.selected_flashcard_id.as_ref() == Some(id) {
+                self.selected_flashcard_id = self.flashcards.first().map(|f| f.id.clone());
+                self.flashcard_revealed = false;
+            }
+        }
+    }
+
+    fn create_error_note(&mut self, now_utc: DateTime<Utc>) {
+        let summary = self.quick_error_summary.trim().to_string();
+        if summary.is_empty() {
+            return;
+        }
+        let Some(subject_id) = self.active_subject().map(|s| s.id.clone()) else {
+            return;
+        };
+        let id = EntityId::new_v7();
+        self.error_notes.insert(
+            0,
+            ErrorNote {
+                id: id.clone(),
+                subject_id,
+                question_summary: summary,
+                mistake_reason: String::new(),
+                correction_md: String::new(),
+                created_at: now_utc,
+            },
+        );
+        self.selected_error_id = Some(id.clone());
+        self.quick_error_summary.clear();
+        self.dirty_error_ids.insert(id.clone());
+        self.deleted_error_ids.remove(&id);
+    }
+
+    fn remove_error_note(&mut self, id: &EntityId) {
+        let before = self.error_notes.len();
+        self.error_notes.retain(|e| &e.id != id);
+        if self.error_notes.len() < before {
+            self.dirty_error_ids.remove(id);
+            self.deleted_error_ids.insert(id.clone());
+            if self.selected_error_id.as_ref() == Some(id) {
+                self.selected_error_id = self.error_notes.first().map(|e| e.id.clone());
+            }
+        }
+    }
+
+    fn log_quick_session(&mut self, today: NaiveDate) {
+        let Some(subject_id) = self.active_subject().map(|s| s.id.clone()) else {
+            return;
+        };
+        let total = if self.session_modality == StudyModality::Questions {
+            self.session_questions_total
+                .trim()
+                .parse::<u16>()
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let right = if self.session_modality == StudyModality::Questions {
+            self.session_questions_right
+                .trim()
+                .parse::<u16>()
+                .unwrap_or(0)
+                .min(total)
+        } else {
+            0
+        };
+        self.record_minutes_and_session(
+            &subject_id,
+            self.session_modality,
+            self.session_minutes,
+            total,
+            right,
+            today,
+        );
+        self.session_questions_total.clear();
+        self.session_questions_right.clear();
+    }
+}
+
+fn sample_subjects() -> Vec<StudySubject> {
+    vec![
+        StudySubject {
+            id: EntityId::new_v7(),
+            name: "Estruturas de Dados".to_string(),
+            color_index: 2,
+            cycle_position: 0,
+            target_minutes: 90,
+            completed_minutes: 50,
+            active_in_cycle: true,
+        },
+        StudySubject {
+            id: EntityId::new_v7(),
+            name: "Cálculo II".to_string(),
+            color_index: 1,
+            cycle_position: 1,
+            target_minutes: 120,
+            completed_minutes: 45,
+            active_in_cycle: true,
+        },
+        StudySubject {
+            id: EntityId::new_v7(),
+            name: "Inglês Técnico".to_string(),
+            color_index: 0,
+            cycle_position: 2,
+            target_minutes: 60,
+            completed_minutes: 60,
+            active_in_cycle: true,
+        },
+        StudySubject {
+            id: EntityId::new_v7(),
+            name: "Arquitetura de Software".to_string(),
+            color_index: 4,
+            cycle_position: 3,
+            target_minutes: 90,
+            completed_minutes: 25,
+            active_in_cycle: true,
+        },
+    ]
+}
+
+fn sample_reviews(
+    subjects: &[StudySubject],
+    today: NaiveDate,
+    now_utc: DateTime<Utc>,
+) -> Vec<SpacedReview> {
+    vec![
+        SpacedReview {
+            id: EntityId::new_v7(),
+            subject_id: subjects[0].id.clone(),
+            topic_title: "Árvores B+ e balanceamento AVL".to_string(),
+            algorithm: ReviewAlgorithm::Fsrs,
+            interval_days: 7,
+            ease_factor: 2.5,
+            stability: 5.5,
+            difficulty: 4.5,
+            due_date: today,
+            completed_at: None,
+        },
+        SpacedReview {
+            id: EntityId::new_v7(),
+            subject_id: subjects[1].id.clone(),
+            topic_title: "Integrais múltiplas e jacobiano".to_string(),
+            algorithm: ReviewAlgorithm::Fixed,
+            interval_days: 1,
+            ease_factor: 2.5,
+            stability: 1.0,
+            difficulty: 5.0,
+            due_date: today - Duration::days(1),
+            completed_at: None,
+        },
+        SpacedReview {
+            id: EntityId::new_v7(),
+            subject_id: subjects[3].id.clone(),
+            topic_title: "Fronteiras Hexagonais vs. Vertical Slice".to_string(),
+            algorithm: ReviewAlgorithm::Fsrs,
+            interval_days: 14,
+            ease_factor: 2.6,
+            stability: 12.0,
+            difficulty: 4.0,
+            due_date: today + Duration::days(3),
+            completed_at: Some(now_utc - Duration::days(1)),
+        },
+    ]
+}
+
+fn sample_flashcards(subjects: &[StudySubject], today: NaiveDate) -> Vec<Flashcard> {
+    vec![
+        Flashcard {
+            id: EntityId::new_v7(),
+            subject_id: subjects[0].id.clone(),
+            front_md: "Qual é a complexidade amortizada de inserção em um Vec redimensionável?"
+                .to_string(),
+            back_md:
+                "O(1) amortizado — dobrar a capacidade garante custo linear dividido pelas N inserções."
+                    .to_string(),
+            due_date: today,
+            interval_days: 1,
+            ease_factor: 2.5,
+            reps: 2,
+            lapses: 0,
+            last_rating: Some(RecallRating::Good),
+        },
+        Flashcard {
+            id: EntityId::new_v7(),
+            subject_id: subjects[1].id.clone(),
+            front_md: "Quando o determinante jacobiano anula em uma mudança de variáveis?"
+                .to_string(),
+            back_md:
+                "Nos pontos em que a transformação deixa de ser localmente injetiva (colapso de área/volume)."
+                    .to_string(),
+            due_date: today,
+            interval_days: 3,
+            ease_factor: 2.4,
+            reps: 1,
+            lapses: 0,
+            last_rating: Some(RecallRating::Hard),
+        },
+        Flashcard {
+            id: EntityId::new_v7(),
+            subject_id: subjects[2].id.clone(),
+            front_md: "Traduza o termo técnico 'backpressure' em sistemas de mensageria."
+                .to_string(),
+            back_md:
+                "Contrapressão — mecanismo pelo qual consumidores lentos sinalizam aos produtores para desacelerar."
+                    .to_string(),
+            due_date: today + Duration::days(2),
+            interval_days: 7,
+            ease_factor: 2.6,
+            reps: 4,
+            lapses: 0,
+            last_rating: Some(RecallRating::Easy),
+        },
+    ]
+}
+
+fn sample_error_notes(subjects: &[StudySubject], now_utc: DateTime<Utc>) -> Vec<ErrorNote> {
+    vec![
+        ErrorNote {
+            id: EntityId::new_v7(),
+            subject_id: subjects[1].id.clone(),
+            question_summary: "Limites de integração ao converter coordenadas cartesianas para polares".to_string(),
+            mistake_reason: "Esqueci de multiplicar o integrando pelo fator radial r (r dr dθ).".to_string(),
+            correction_md: "Regra prática: dA = r · dr · dθ sempre que sair de (x, y) para (r, θ).".to_string(),
+            created_at: now_utc - Duration::days(2),
+        },
+        ErrorNote {
+            id: EntityId::new_v7(),
+            subject_id: subjects[0].id.clone(),
+            question_summary: "Remoção em Árvore Binária de Busca com dois filhos".to_string(),
+            mistake_reason: "Troquei o nó pelo sucessor in-order sem remover o sucessor da subárvore direita.".to_string(),
+            correction_md: "Copiar a chave do menor nó da direita e chamar remoção recursiva apenas nessa subárvore.".to_string(),
+            created_at: now_utc - Duration::days(1),
+        },
+    ]
+}
+
+fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySessionRecord> {
+    vec![
+        StudySessionRecord {
+            id: EntityId::new_v7(),
+            subject_id: subjects[0].id.clone(),
+            modality: StudyModality::Theory,
+            duration_minutes: 50,
+            questions_total: 0,
+            questions_right: 0,
+            session_date: today - Duration::days(6),
+        },
+        StudySessionRecord {
+            id: EntityId::new_v7(),
+            subject_id: subjects[1].id.clone(),
+            modality: StudyModality::Questions,
+            duration_minutes: 45,
+            questions_total: 12,
+            questions_right: 9,
+            session_date: today - Duration::days(4),
+        },
+        StudySessionRecord {
+            id: EntityId::new_v7(),
+            subject_id: subjects[2].id.clone(),
+            modality: StudyModality::Review,
+            duration_minutes: 30,
+            questions_total: 10,
+            questions_right: 9,
+            session_date: today - Duration::days(2),
+        },
+        StudySessionRecord {
+            id: EntityId::new_v7(),
+            subject_id: subjects[3].id.clone(),
+            modality: StudyModality::Theory,
+            duration_minutes: 40,
+            questions_total: 0,
+            questions_right: 0,
+            session_date: today - Duration::days(1),
+        },
+        StudySessionRecord {
+            id: EntityId::new_v7(),
+            subject_id: subjects[0].id.clone(),
+            modality: StudyModality::Questions,
+            duration_minutes: 50,
+            questions_total: 15,
+            questions_right: 13,
+            session_date: today,
+        },
+    ]
+}

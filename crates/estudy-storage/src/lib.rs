@@ -4,6 +4,7 @@
 //! migrações versionadas com backup prévio, snapshot limpo para nuvem e
 //! repositório auditável da carteira HMAC.
 
+pub mod bookshelf_repo;
 pub mod calendar_repo;
 pub mod connection;
 pub mod error;
@@ -15,8 +16,10 @@ pub mod project_repo;
 pub mod search_repo;
 pub mod second_brain_repo;
 pub mod snapshot;
+pub mod studies_repo;
 pub mod wallet_repo;
 
+pub use bookshelf_repo::{BookshelfSnapshot, SqliteBookshelfRepository};
 pub use calendar_repo::SqliteCalendarRepository;
 pub use connection::{open_connection, open_in_memory};
 pub use error::StorageError;
@@ -28,4 +31,5 @@ pub use project_repo::SqliteProjectRepository;
 pub use search_repo::{GlobalSearchHit, SearchEntityKind, SqliteSearchRepository};
 pub use second_brain_repo::SqliteSecondBrainRepository;
 pub use snapshot::{MAX_PRE_MIGRATION_BACKUPS, create_pre_migration_backup, export_clean_snapshot};
+pub use studies_repo::{SqliteStudiesRepository, StudiesSnapshot};
 pub use wallet_repo::SqliteWalletRepository;

@@ -27,6 +27,7 @@ use std::sync::Arc;
 use crate::command_palette::{
     AppRoute, CommandPaletteState, PaletteAction, PaletteCommand, PaletteMessage,
 };
+use crate::features::bookshelf::{BookshelfMessage, BookshelfState, view_bookshelf};
 use crate::features::calendar::{CalendarMessage, CalendarState, view_calendar, view_today_drawer};
 use crate::features::focus::{FocusMessage, FocusState, view_focus_mode};
 use crate::features::habits::{HabitsMessage, HabitsState, view_habits};
@@ -38,6 +39,7 @@ use crate::features::projects::{ProjectsMessage, ProjectsState, view_projects};
 use crate::features::second_brain::{
     SecondBrainMessage, SecondBrainState, view_note_editor_modal, view_second_brain,
 };
+use crate::features::studies::{StudiesMessage, StudiesState, view_studies};
 
 /// Popup rápido contextual sobre a tela ativa.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +67,10 @@ pub enum UndoAction {
     RestoreNote(estudy_domain::KnowledgeNote),
     /// Restaura um compromisso excluído.
     RestoreEvent(estudy_domain::CalendarEvent),
+    /// Restaura uma matéria excluída do ciclo de estudos.
+    RestoreSubject(estudy_domain::StudySubject),
+    /// Restaura um livro excluído da estante.
+    RestoreBook(estudy_domain::Book),
 }
 
 /// Mensagens raiz do shell MVU do eStudy.
@@ -124,6 +130,10 @@ pub enum AppMessage {
     Habits(HabitsMessage),
     /// Mensagem destinada ao módulo Segundo Cérebro.
     SecondBrain(SecondBrainMessage),
+    /// Mensagem destinada ao módulo de Estudos.
+    Studies(StudiesMessage),
+    /// Mensagem destinada à Estante de Leituras.
+    Bookshelf(BookshelfMessage),
 }
 
 /// Estado do balão contextual do gatinho mascote Mochi.
@@ -180,6 +190,10 @@ pub struct EstudyApp {
     pub habits_state: HabitsState,
     /// Estado da fatia Segundo Cérebro.
     pub second_brain_state: SecondBrainState,
+    /// Estado da fatia Estudos.
+    pub studies_state: StudiesState,
+    /// Estado da fatia Estante de Leituras.
+    pub bookshelf_state: BookshelfState,
     /// Popup rápido atualmente aberto sobre a tela, se houver.
     pub active_popup: Option<QuickPopup>,
     /// Mensagem de feedback transitório da ação mais recente.
@@ -225,6 +239,8 @@ impl EstudyApp {
         let now = clock.now_utc();
         let habits_state = HabitsState::sample(now.date_naive());
         let second_brain_state = SecondBrainState::sample(now);
+        let studies_state = StudiesState::sample(now.date_naive(), now);
+        let bookshelf_state = BookshelfState::sample(now.date_naive());
         let display_name_draft = match &home_state {
             HomeLoadState::Ready(data) => data.profile.display_name.clone(),
             _ => "Estudante".to_string(),
@@ -244,6 +260,8 @@ impl EstudyApp {
             focus_state: FocusState::default(),
             habits_state,
             second_brain_state,
+            studies_state,
+            bookshelf_state,
             active_popup: None,
             status_banner: None,
             undo_action: None,
@@ -273,6 +291,8 @@ impl EstudyApp {
             AppRoute::Habits,
             AppRoute::SecondBrain,
             AppRoute::Calendar,
+            AppRoute::Studies,
+            AppRoute::Bookshelf,
         ]
     }
 
@@ -431,6 +451,8 @@ impl EstudyApp {
             }
             AppMessage::Habits(msg) => self.handle_habits_message(msg),
             AppMessage::SecondBrain(msg) => self.handle_second_brain_message(msg),
+            AppMessage::Studies(msg) => self.handle_studies_message(msg),
+            AppMessage::Bookshelf(msg) => self.handle_bookshelf_message(msg),
         }
     }
 
@@ -454,6 +476,16 @@ impl EstudyApp {
             UndoAction::RestoreEvent(event) => {
                 self.calendar_state
                     .update(CalendarMessage::RestoreEvent(event), now);
+            }
+            UndoAction::RestoreSubject(subject) => {
+                self.studies_state
+                    .update(StudiesMessage::RestoreSubject(Box::new(subject)), now);
+            }
+            UndoAction::RestoreBook(book) => {
+                self.bookshelf_state.update(
+                    BookshelfMessage::RestoreBook(Box::new(book)),
+                    now.date_naive(),
+                );
             }
         }
         self.status_banner = Some("Ação desfeita.".to_string());
@@ -519,6 +551,95 @@ impl EstudyApp {
             _ => {}
         }
         self.second_brain_state.update(msg, now);
+    }
+
+    fn handle_studies_message(&mut self, msg: StudiesMessage) {
+        let now = self.clock.now_utc();
+        match &msg {
+            StudiesMessage::StartSubjectFocus(id) => {
+                let subject_name = self
+                    .studies_state
+                    .subjects
+                    .iter()
+                    .find(|s| &s.id == id)
+                    .map_or_else(|| "Sessão de estudo".to_string(), |s| s.name.clone());
+                self.focus_state.update(
+                    FocusMessage::OpenWithTarget {
+                        title: format!("Estudo · {subject_name}"),
+                        task_id: None,
+                        preset: PomodoroPreset::Classic25_5,
+                    },
+                    now,
+                );
+                self.focus_state.update(FocusMessage::Start, now);
+                self.focus_state.fullscreen_active = false;
+                self.status_banner = Some(format!("Pomodoro iniciado para \"{subject_name}\"."));
+            }
+            StudiesMessage::RemoveSubject(id) => {
+                if let Some(subject) = self
+                    .studies_state
+                    .subjects
+                    .iter()
+                    .find(|s| &s.id == id)
+                    .cloned()
+                {
+                    self.status_banner = Some(format!("Matéria \"{}\" removida.", subject.name));
+                    self.undo_action = Some(UndoAction::RestoreSubject(subject));
+                }
+            }
+            _ => {}
+        }
+        self.studies_state.update(msg, now);
+    }
+
+    fn handle_bookshelf_message(&mut self, msg: BookshelfMessage) {
+        let now = self.clock.now_utc();
+        let today = now.date_naive();
+        let show_tbr_banner = matches!(msg, BookshelfMessage::PickRandomTbr);
+        match &msg {
+            BookshelfMessage::StartReadingFocus(id) => {
+                let book_title = self
+                    .bookshelf_state
+                    .books
+                    .iter()
+                    .find(|b| &b.id == id)
+                    .map_or_else(|| "Leitura".to_string(), |b| b.title.clone());
+                self.focus_state.update(
+                    FocusMessage::OpenWithTarget {
+                        title: format!("Leitura · {book_title}"),
+                        task_id: None,
+                        preset: PomodoroPreset::Classic25_5,
+                    },
+                    now,
+                );
+                self.focus_state.update(FocusMessage::Start, now);
+                self.focus_state.fullscreen_active = false;
+                self.status_banner =
+                    Some(format!("Bloco de leitura aberto para \"{book_title}\"."));
+            }
+            BookshelfMessage::RemoveBook(id) => {
+                if let Some(book) = self
+                    .bookshelf_state
+                    .books
+                    .iter()
+                    .find(|b| &b.id == id)
+                    .cloned()
+                {
+                    self.status_banner = Some(format!("Livro \"{}\" removido.", book.title));
+                    self.undo_action = Some(UndoAction::RestoreBook(book));
+                }
+            }
+            _ => {}
+        }
+        self.bookshelf_state.update(msg, today);
+        if show_tbr_banner {
+            self.status_banner = self
+                .bookshelf_state
+                .last_tbr_pick
+                .as_ref()
+                .map(|title| format!("TBR sorteado: \"{title}\"."))
+                .or_else(|| Some("Sua fila \"Quero ler\" está vazia no momento.".to_string()));
+        }
     }
 
     /// Fecha exatamente a camada superior ativa na pilha previsível de overlays (`Esc`).
@@ -791,6 +912,29 @@ impl EstudyApp {
                 action: PaletteAction::Navigate(AppRoute::Habits),
             });
         }
+        for subject in &self.studies_state.subjects {
+            entries.push(PaletteCommand {
+                id: format!("subject:{}", subject.id),
+                label: subject.name.clone(),
+                hint: format!(
+                    "Estudos · {}/{} min",
+                    subject.completed_minutes, subject.target_minutes
+                ),
+                shortcut: None,
+                icon: Icon::GraduationCap,
+                action: PaletteAction::Navigate(AppRoute::Studies),
+            });
+        }
+        for book in &self.bookshelf_state.books {
+            entries.push(PaletteCommand {
+                id: format!("book:{}", book.id),
+                label: book.title.clone(),
+                hint: format!("Estante · {} ({})", book.author, book.status.label()),
+                shortcut: None,
+                icon: Icon::BookOpen,
+                action: PaletteAction::Navigate(AppRoute::Bookshelf),
+            });
+        }
         self.palette.set_search_entries(entries);
     }
 
@@ -876,14 +1020,34 @@ impl EstudyApp {
             }
             PaletteAction::RandomTbrBook => {
                 self.route = AppRoute::Bookshelf;
+                self.handle_bookshelf_message(BookshelfMessage::PickRandomTbr);
             }
             PaletteAction::QuickReadingProgress(pages) => {
-                self.route = AppRoute::Bookshelf;
-                self.status_banner = Some(format!("+{pages} páginas registradas na leitura."));
+                self.execute_quick_reading_progress(pages);
             }
             PaletteAction::ExportCloudSnapshot => {
                 self.route = AppRoute::Settings;
             }
+        }
+    }
+
+    fn execute_quick_reading_progress(&mut self, pages: u16) {
+        self.route = AppRoute::Bookshelf;
+        let target_id = self
+            .bookshelf_state
+            .books
+            .iter()
+            .find(|b| b.status == estudy_domain::BookStatus::Reading)
+            .or_else(|| self.bookshelf_state.active_book())
+            .map(|b| b.id.clone());
+        if let Some(book_id) = target_id {
+            self.handle_bookshelf_message(BookshelfMessage::AdvanceProgress {
+                book_id,
+                delta: u32::from(pages),
+            });
+            self.status_banner = Some(format!("+{pages} páginas registradas na leitura."));
+        } else {
+            self.status_banner = Some("Nenhum livro ativo para somar progresso.".to_string());
         }
     }
 
@@ -1147,43 +1311,7 @@ impl EstudyApp {
             .into()
         };
 
-        let open_tasks = self.open_tasks_count();
-        let (done_habits, total_habits) = self
-            .habits_state
-            .today_progress(self.clock.now_utc().date_naive());
-
-        let mut nav_col = column![].spacing(4.0);
-        if expanded {
-            nav_col = nav_col.push(
-                container(shaped_text(
-                    "SEU ESPAÇO",
-                    10.5,
-                    FONT_SANS_SEMIBOLD,
-                    theme.text_muted,
-                ))
-                .padding([SPACE_2, 10.0]),
-            );
-        }
-
-        for &route in Self::primary_nav_routes() {
-            let (illus, badge) = match route {
-                AppRoute::Home => (IllustratedIcon::Home, None),
-                AppRoute::Projects => (
-                    IllustratedIcon::Tasks,
-                    (open_tasks > 0).then(|| open_tasks.to_string()),
-                ),
-                AppRoute::Habits => (
-                    IllustratedIcon::Habits,
-                    (total_habits > 0).then(|| format!("{done_habits}/{total_habits}")),
-                ),
-                AppRoute::SecondBrain => (IllustratedIcon::SecondBrain, None),
-                AppRoute::Calendar => (IllustratedIcon::Calendar, None),
-                _ => (IllustratedIcon::Studies, None),
-            };
-            nav_col = nav_col.push(self.sidebar_nav_item(route, illus, badge, expanded, theme));
-        }
-
-        let nav_scroll = scrollable(nav_col.width(Length::Fill)).height(Length::Fill);
+        let nav_scroll = self.view_sidebar_nav_scroll(expanded, theme);
 
         let mascot_footer = self.view_sidebar_mascot_footer(expanded, theme);
         let bottom_controls = self.view_sidebar_bottom_controls(expanded, theme);
@@ -1215,6 +1343,66 @@ impl EstudyApp {
                 [SPACE_3, 8.0]
             })
             .style(move |_| theme.sidebar_style())
+            .into()
+    }
+
+    fn view_sidebar_nav_scroll(
+        &self,
+        expanded: bool,
+        theme: EstudyTheme,
+    ) -> Element<'_, AppMessage> {
+        let open_tasks = self.open_tasks_count();
+        let today_nav = self.clock.now_utc().date_naive();
+        let (done_habits, total_habits) = self.habits_state.today_progress(today_nav);
+        let due_studies = self.studies_state.pending_due_count(today_nav);
+        let reading_books = self
+            .bookshelf_state
+            .books
+            .iter()
+            .filter(|b| b.status == estudy_domain::BookStatus::Reading)
+            .count();
+
+        let mut nav_col = column![].spacing(4.0);
+        if expanded {
+            nav_col = nav_col.push(
+                container(shaped_text(
+                    "SEU ESPAÇO",
+                    10.5,
+                    FONT_SANS_SEMIBOLD,
+                    theme.text_muted,
+                ))
+                .padding([SPACE_2, 10.0]),
+            );
+        }
+
+        for &route in Self::primary_nav_routes() {
+            let (illus, badge) = match route {
+                AppRoute::Home => (IllustratedIcon::Home, None),
+                AppRoute::Projects => (
+                    IllustratedIcon::Tasks,
+                    (open_tasks > 0).then(|| open_tasks.to_string()),
+                ),
+                AppRoute::Habits => (
+                    IllustratedIcon::Habits,
+                    (total_habits > 0).then(|| format!("{done_habits}/{total_habits}")),
+                ),
+                AppRoute::SecondBrain => (IllustratedIcon::SecondBrain, None),
+                AppRoute::Calendar => (IllustratedIcon::Calendar, None),
+                AppRoute::Studies => (
+                    IllustratedIcon::Studies,
+                    (due_studies > 0).then(|| due_studies.to_string()),
+                ),
+                AppRoute::Bookshelf => (
+                    IllustratedIcon::Bookshelf,
+                    (reading_books > 0).then(|| reading_books.to_string()),
+                ),
+                _ => (IllustratedIcon::Studies, None),
+            };
+            nav_col = nav_col.push(self.sidebar_nav_item(route, illus, badge, expanded, theme));
+        }
+
+        scrollable(nav_col.width(Length::Fill))
+            .height(Length::Fill)
             .into()
     }
 
@@ -2200,6 +2388,19 @@ impl EstudyApp {
                 theme,
                 AppMessage::Calendar,
             ),
+            AppRoute::Studies => view_studies(
+                &self.studies_state,
+                today,
+                content_width,
+                theme,
+                AppMessage::Studies,
+            ),
+            AppRoute::Bookshelf => view_bookshelf(
+                &self.bookshelf_state,
+                content_width,
+                theme,
+                AppMessage::Bookshelf,
+            ),
             AppRoute::Focus => {
                 let pet_label = match &self.home_state {
                     HomeLoadState::Ready(data) => data.pet_badge_label.as_str(),
@@ -2465,6 +2666,8 @@ fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
             "3" => return Some(AppMessage::Navigate(AppRoute::Habits)),
             "4" => return Some(AppMessage::Navigate(AppRoute::SecondBrain)),
             "5" => return Some(AppMessage::Navigate(AppRoute::Calendar)),
+            "6" => return Some(AppMessage::Navigate(AppRoute::Studies)),
+            "7" => return Some(AppMessage::Navigate(AppRoute::Bookshelf)),
             _ => {}
         }
     }

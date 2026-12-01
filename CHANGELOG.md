@@ -6,6 +6,14 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Adicionado
+
+- **Domínio de Estudos Completo (`estudy-domain/src/studies.rs`):** ciclo contínuo de matérias (`current_cycle_subject`, `advance_subject_turn`), revisões espaçadas em modo fixo (`1/7/14/30d`) e adaptativo simplificado (`FSRS` por estabilidade/dificuldade), flashcards (`Active Recall`), caderno de erros e agregadores puros de precisão e tempo diário.
+- **Domínio da Estante de Leituras (`estudy-domain/src/bookshelf.rs`):** livros por formato/unidade (`páginas`, `%`, `minutos`, `capítulos`), prateleiras personalizadas, logs de progresso com promoção automática (`Quero ler -> Lendo -> Lido`), avaliação em meias estrelas (`1..=10`), citações, URL de capa `Open Library` sem dependências pesadas de rede e sorteio `TBR` (`pick_tbr_book`).
+- **Persistência SQLite e busca FTS5 (`estudy-storage`):** repositórios em lote `SqliteStudiesRepository` e `SqliteBookshelfRepository` (leitura sem consultas `N+1` e gravação incremental de `dirty`/`deleted` no fechamento e saída do app desktop) integrados à busca global (`Ctrl+K`) para matérias e livros.
+- **Interfaces `Estudos` e `Estante` em Split-View (`estudy-ui`):** navegação direta pela sidebar (`Ctrl+6` / `Ctrl+7`), captura inline em 1 linha, `Flashcards` e `Caderno de Erros` sem modais extras, gráfico `SubjectStudyBarsCanvas` em `Canvas` cacheado + `SparklineCanvas`, e *Reader Companion* com `+5p/+10p`, `Sortear TBR`, metas anuais e disparo direto do Pomodoro (`▶ Focar agora` / `▶ Ler em Foco`).
+- **Suíte de testes automatizados:** novos cenários em `estudy-domain`, `estudy-storage` e `estudy-ui` (`studies_and_bookshelf_flows.rs`) cobrindo ciclo, revisões `Fixed`/`FSRS`, flashcards, erros, estante, sorteio `TBR`, `Ctrl+K` e ação `Desfazer`.
+
 ---
 
 ## [0.6.4] - 2026-12-01

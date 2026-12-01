@@ -2,19 +2,21 @@
 
 mod screenshot_cli;
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{Datelike, SecondsFormat, Utc};
 use estudy_audio::AudioController;
 use estudy_domain::{CalendarViewMode, EntityId, PomodoroPreset, SystemClock, TaskTurn};
 use estudy_storage::{
-    AppPaths, SearchEntityKind, SqliteCalendarRepository, SqliteFocusRepository,
-    SqliteHabitsRepository, SqliteProjectRepository, SqliteSearchRepository,
-    SqliteSecondBrainRepository, StorageError, apply_migrations, open_connection,
+    AppPaths, SearchEntityKind, SqliteBookshelfRepository, SqliteCalendarRepository,
+    SqliteFocusRepository, SqliteHabitsRepository, SqliteProjectRepository, SqliteSearchRepository,
+    SqliteSecondBrainRepository, SqliteStudiesRepository, StorageError, apply_migrations,
+    open_connection,
 };
 use estudy_ui::features::focus::FocusMessage;
 use estudy_ui::{
-    AppMessage, AppRoute, CalendarMessage, CalendarState, EstudyApp, HomeDashboardData,
-    HomeLoadState, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState,
-    SecondBrainMessage, TasksViewMode,
+    AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfState, CalendarMessage, CalendarState,
+    EstudyApp, HomeDashboardData, HomeLoadState, PaletteAction, PaletteCommand, PaletteMessage,
+    ProjectsMessage, ProjectsState, SecondBrainMessage, StudiesDirtyBatch, StudiesState,
+    StudiesTab, TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -126,6 +128,16 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
                 PomodoroPreset::Classic25_5,
             )));
             app.update(AppMessage::Focus(FocusMessage::Start));
+        }
+        "flashcards" => {
+            app.studies_state.active_tab = StudiesTab::Flashcards;
+            app.studies_state.flashcard_revealed = true;
+        }
+        "errors" => {
+            app.studies_state.active_tab = StudiesTab::ErrorNotebook;
+        }
+        "analytics" => {
+            app.studies_state.active_tab = StudiesTab::Analytics;
         }
         _ => {}
     }
@@ -271,6 +283,27 @@ impl DesktopShell {
         {
             app.second_brain_state.load_notes(notes);
         }
+        if let Ok(studies) = SqliteStudiesRepository::load_all(&conn)
+            && !studies.subjects.is_empty()
+        {
+            app.studies_state.load_from_parts(
+                studies.subjects,
+                studies.reviews,
+                studies.flashcards,
+                studies.error_notes,
+                studies.sessions,
+            );
+        }
+        if let Ok(shelf) = SqliteBookshelfRepository::load_all(&conn, today.year())
+            && (!shelf.books.is_empty() || !shelf.shelves.is_empty())
+        {
+            app.bookshelf_state.load_from_parts(
+                shelf.books,
+                shelf.shelves,
+                shelf.annual_goal_books,
+                today.year(),
+            );
+        }
         app.focus_state.today_focused_minutes = today_focus;
         let boot_ms = u64::try_from(boot_started.elapsed().as_millis()).unwrap_or(u64::MAX);
         tracing::info!(
@@ -401,6 +434,146 @@ impl DesktopShell {
         persisted
     }
 
+    fn persist_studies_changes(
+        conn: &Connection,
+        studies: &StudiesState,
+        s_batch: &StudiesDirtyBatch,
+        now_utc: chrono::DateTime<Utc>,
+    ) -> usize {
+        let mut persisted = 0_usize;
+        for sub_id in &s_batch.dirty_subject_ids {
+            if let Some(sub) = studies.subjects.iter().find(|s| s.id == *sub_id)
+                && SqliteStudiesRepository::save_subject(conn, sub, now_utc).is_ok()
+            {
+                persisted += 1;
+            }
+        }
+        for sub_id in &s_batch.deleted_subject_ids {
+            if SqliteStudiesRepository::delete_subject(conn, sub_id, now_utc).is_ok() {
+                persisted += 1;
+            }
+        }
+
+        let ensure_subject = |sub_id: &EntityId| {
+            if let Some(sub) = studies.subjects.iter().find(|s| &s.id == sub_id) {
+                let _ = SqliteStudiesRepository::save_subject(conn, sub, now_utc);
+            }
+        };
+
+        for rev_id in &s_batch.dirty_review_ids {
+            if let Some(rev) = studies.reviews.iter().find(|r| r.id == *rev_id) {
+                ensure_subject(&rev.subject_id);
+                if SqliteStudiesRepository::save_review(conn, rev, now_utc).is_ok() {
+                    persisted += 1;
+                }
+            }
+        }
+        for rev_id in &s_batch.deleted_review_ids {
+            if SqliteStudiesRepository::delete_review(conn, rev_id, now_utc).is_ok() {
+                persisted += 1;
+            }
+        }
+
+        for fc_id in &s_batch.dirty_flashcard_ids {
+            if let Some(fc) = studies.flashcards.iter().find(|f| f.id == *fc_id) {
+                ensure_subject(&fc.subject_id);
+                if SqliteStudiesRepository::save_flashcard(conn, fc, now_utc).is_ok() {
+                    persisted += 1;
+                }
+            }
+        }
+        for fc_id in &s_batch.deleted_flashcard_ids {
+            if SqliteStudiesRepository::delete_flashcard(conn, fc_id, now_utc).is_ok() {
+                persisted += 1;
+            }
+        }
+
+        for err_id in &s_batch.dirty_error_ids {
+            if let Some(err) = studies.error_notes.iter().find(|e| e.id == *err_id) {
+                ensure_subject(&err.subject_id);
+                if SqliteStudiesRepository::save_error_note(conn, err, now_utc).is_ok() {
+                    persisted += 1;
+                }
+            }
+        }
+        for err_id in &s_batch.deleted_error_ids {
+            if SqliteStudiesRepository::delete_error_note(conn, err_id, now_utc).is_ok() {
+                persisted += 1;
+            }
+        }
+
+        for session in &s_batch.pending_sessions {
+            ensure_subject(&session.subject_id);
+            if SqliteStudiesRepository::insert_study_session(conn, session, now_utc).is_ok() {
+                persisted += 1;
+            }
+        }
+
+        persisted
+    }
+
+    fn persist_bookshelf_changes(
+        conn: &mut Connection,
+        bookshelf: &BookshelfState,
+        b_batch: &BookshelfDirtyBatch,
+        now_utc: chrono::DateTime<Utc>,
+    ) -> usize {
+        let mut persisted = 0_usize;
+        for shelf_id in &b_batch.dirty_shelf_ids {
+            if let Some(shelf) = bookshelf.shelves.iter().find(|s| s.id == *shelf_id)
+                && SqliteBookshelfRepository::save_shelf(conn, shelf, now_utc).is_ok()
+            {
+                persisted += 1;
+            }
+        }
+        for shelf_id in &b_batch.deleted_shelf_ids {
+            if SqliteBookshelfRepository::delete_shelf(conn, shelf_id, now_utc).is_ok() {
+                persisted += 1;
+            }
+        }
+
+        for book_id in &b_batch.dirty_book_ids {
+            if let Some(book) = bookshelf.books.iter().find(|b| b.id == *book_id) {
+                for shelf_id in &book.shelf_ids {
+                    if let Some(shelf) = bookshelf.shelves.iter().find(|s| &s.id == shelf_id) {
+                        let _ = SqliteBookshelfRepository::save_shelf(conn, shelf, now_utc);
+                    }
+                }
+                if SqliteBookshelfRepository::save_book(conn, book, now_utc).is_ok() {
+                    persisted += 1;
+                }
+            }
+        }
+        for book_id in &b_batch.deleted_book_ids {
+            if SqliteBookshelfRepository::delete_book(conn, book_id, now_utc).is_ok() {
+                persisted += 1;
+            }
+        }
+
+        for log in &b_batch.pending_logs {
+            if let Some(book) = bookshelf.books.iter().find(|b| b.id == log.book_id) {
+                let _ = SqliteBookshelfRepository::save_book(conn, book, now_utc);
+            }
+            if SqliteBookshelfRepository::insert_reading_log(conn, log).is_ok() {
+                persisted += 1;
+            }
+        }
+
+        if b_batch.annual_goal_dirty
+            && SqliteBookshelfRepository::save_annual_goal(
+                conn,
+                bookshelf.goal_year,
+                bookshelf.annual_goal_books,
+                now_utc,
+            )
+            .is_ok()
+        {
+            persisted += 1;
+        }
+
+        persisted
+    }
+
     fn persist_dirty_changes(&mut self) {
         let Some(conn) = &mut self.conn else {
             return;
@@ -412,6 +585,8 @@ impl DesktopShell {
         let deleted_events = self.app.calendar_state.take_deleted_events();
         let (dirty_habits, deleted_habits) = self.app.habits_state.take_dirty();
         let (dirty_notes, deleted_notes) = self.app.second_brain_state.take_dirty();
+        let studies_batch = self.app.studies_state.take_dirty();
+        let bookshelf_batch = self.app.bookshelf_state.take_dirty();
         let pending_focus = self.app.focus_state.take_pending_sessions();
         if dirty_projects.is_empty()
             && dirty_tasks.is_empty()
@@ -422,12 +597,15 @@ impl DesktopShell {
             && deleted_habits.is_empty()
             && dirty_notes.is_empty()
             && deleted_notes.is_empty()
+            && studies_batch.is_empty()
+            && bookshelf_batch.is_empty()
             && pending_focus.is_empty()
         {
             return;
         }
 
         let started = Instant::now();
+        let now_del = Utc::now();
         let mut persisted = Self::persist_habits_and_notes(
             conn,
             &self.app.habits_state.habits,
@@ -437,40 +615,22 @@ impl DesktopShell {
             &dirty_notes,
             &deleted_notes,
         );
-
-        for proj_id in &dirty_projects {
-            if let Some(project) = self
-                .app
-                .projects_state
-                .projects
-                .iter()
-                .find(|item| item.id == *proj_id)
-                && SqliteProjectRepository::save_project(conn, project, None).is_ok()
-            {
-                persisted += 1;
-            }
-        }
-
-        for task_id in &dirty_tasks {
-            if let Some(task) = self
-                .app
-                .projects_state
-                .tasks
-                .iter()
-                .find(|item| item.id == *task_id)
-                && SqliteProjectRepository::save_task(conn, task, None).is_ok()
-            {
-                persisted += 1;
-            }
-        }
-
-        let now_del = Utc::now();
-        for task_id in &deleted_tasks {
-            if SqliteProjectRepository::soft_delete_task(conn, task_id, now_del).is_ok() {
-                persisted += 1;
-            }
-        }
-
+        persisted +=
+            Self::persist_studies_changes(conn, &self.app.studies_state, &studies_batch, now_del);
+        persisted += Self::persist_bookshelf_changes(
+            conn,
+            &self.app.bookshelf_state,
+            &bookshelf_batch,
+            now_del,
+        );
+        persisted += Self::persist_project_changes(
+            conn,
+            &self.app.projects_state,
+            &dirty_projects,
+            &dirty_tasks,
+            &deleted_tasks,
+            now_del,
+        );
         persisted += Self::persist_calendar_changes(
             conn,
             &self.app.calendar_state.events,
@@ -505,6 +665,40 @@ impl DesktopShell {
             elapsed_us,
             "persistência seletiva concluída"
         );
+    }
+
+    fn persist_project_changes(
+        conn: &mut Connection,
+        projects_state: &ProjectsState,
+        dirty_projects: &[EntityId],
+        dirty_tasks: &[EntityId],
+        deleted_tasks: &[EntityId],
+        now_del: chrono::DateTime<Utc>,
+    ) -> usize {
+        let mut persisted = 0_usize;
+        for proj_id in dirty_projects {
+            if let Some(project) = projects_state
+                .projects
+                .iter()
+                .find(|item| item.id == *proj_id)
+                && SqliteProjectRepository::save_project(conn, project, None).is_ok()
+            {
+                persisted += 1;
+            }
+        }
+        for task_id in dirty_tasks {
+            if let Some(task) = projects_state.tasks.iter().find(|item| item.id == *task_id)
+                && SqliteProjectRepository::save_task(conn, task, None).is_ok()
+            {
+                persisted += 1;
+            }
+        }
+        for task_id in deleted_tasks {
+            if SqliteProjectRepository::soft_delete_task(conn, task_id, now_del).is_ok() {
+                persisted += 1;
+            }
+        }
+        persisted
     }
 
     fn persist_calendar_changes(

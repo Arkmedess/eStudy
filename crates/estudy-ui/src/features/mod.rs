@@ -1,8 +1,10 @@
 //! Fatias verticais da interface do eStudy.
 
+pub mod bookshelf;
 pub mod calendar;
 pub mod focus;
 pub mod habits;
 pub mod home;
 pub mod projects;
 pub mod second_brain;
+pub mod studies;
