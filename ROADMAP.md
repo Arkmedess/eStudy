@@ -52,6 +52,11 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - Adaptação automática dos ícones ilustrados e do hero ao Modo Escuro, gráfico de Constância com curva Bézier suave, círculo de check limpo sem anel duplo, pílula flutuante no canto inferior direito e toast `Desfazer` para exclusões.
   - Grade semanal de 7 colunas roláveis em Tarefas, criação de projetos e arraste acima de `6px`, Card do Dia clicável com edição/exclusão e `Lista` mensal na Agenda, além de edição de perfil/Pomodoro padrão em Ajustes e busca global `Ctrl+K` cobrindo notas e hábitos.
 
+- **v0.6.4 — Revisão de Fluidez, Captura Inline, Split-View e Fechamento ao Clicar Fora** *(Concluído)*
+  - Registro dos 6 princípios permanentes no `DESIGN.md`, isolamento de cliques internos (`opaque` + backdrop) em modais/gavetas/menus/popups e captura em 1 linha sem troca forçada de rota.
+  - `Início` redesenhada em `7fr / 5fr`, criação inline direta em `Tarefas` (bandeja `Sem dia` retrátil e 5 dias úteis visíveis sem caixas tracejadas em repouso), `Agenda` em `8fr / 4fr`, `Hábitos` mais compacto e `Segundo cérebro` em Split-View de altura total.
+  - Atualização do script `bench_and_validate.sh`, verificação de `--version` e tabela de benchmarks empíricos (`RssAnon = 30,51 MiB`, boot em `25 ms`).
+
 - **v0.7.0 — Módulo de Estudos Completo e Estante de Leituras**
   - Ciclo contínuo de matérias com "Matéria da Vez", revisões espaçadas (`1/7/14/30/60d` e FSRS), flashcards *Active Recall*, Caderno de Erros e gráficos analíticos em `Canvas`.
   - Estante de Leituras com prateleiras customizáveis, sorteio *TBR Picker*, *Reader Companion* (`+5`/`+10` páginas, citações, estrelas) e capas da Open Library.

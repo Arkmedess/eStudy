@@ -8,6 +8,40 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
+## [0.6.4] - 2026-12-01
+
+### Adicionado
+
+- **Fechamento ao clicar fora em todas as camadas flutuantes (`estudy-ui-kit`, `estudy-ui`):** `drawer_backdrop`, `modal_surface`, `floating_drawer`, menu de contexto, notificações e balão do Mochi agora isolam cliques internos com `iced::widget::opaque` e fecham imediatamente ao clicar fora do painel.
+- **Captura rápida inline na `Início` (`QuickCaptureKind`):** barra única com seletor `[ Tarefa | Nota | Compromisso ]` que cria itens direto da tela inicial sem trocar de rota.
+- **Criação inline em `Tarefas`, `Agenda` e `Hábitos`:** campo rápido no cabeçalho e `+ Adicionar` direto em cada dia ou coluna do Kanban, painel lateral persistente na `Agenda` com entrada rápida na data selecionada e criação rápida dentro do popup de Hábitos.
+- **Botão `Excluir` no modal de edição de tarefa** (`features/projects/modals.rs`) e ação direta `▶` nos cartões de tarefa da `Início` e de `Tarefas` para iniciar o Pomodoro na tarefa sem trocar de fluxo antes.
+- **Split-View completo no `Segundo cérebro`:** painel esquerdo retrátil (`[◧]`) com busca, captura rápida e filtros por tipo/tag ao lado do palco de escrita/leitura (`[ Escrever | Ler ]`) ocupando toda a altura da janela.
+- **Flag `--version` / `-V` e princípios registrados no `DESIGN.md`:** `estudy-desktop` e `estudy-preview` respondem à versão do manifesto em linha de comando e o guia visual passa a registrar as 6 regras permanentes de usabilidade e densidade na Seção `1.1`.
+
+### Alterado
+
+- **`Início` em `7fr / 5fr`:** layout aberto com pílula viva do Pomodoro no cabeçalho, **Para fazer** + **Notas recentes** à esquerda e **Agenda de hoje**, **Hábitos** (2 colunas) e gráfico leve **Constância · 14 dias** à direita.
+- **Popups rápidos de Hábitos e Foco mais completos:** popup de Foco agora oferece predefinições (`15/3`, `25/5`, `50/10`), seleção de trilha (`DspTrack`) e botão `Reiniciar` sem sair da tela atual; ações da `Início` deixam de forçar troca abrupta de rota.
+- **Visão `Semana` de `Tarefas` mais limpa:** bandeja **`Sem dia`** retrátil por padrão, `5` dias úteis completos (`206px` por coluna) visíveis em `1360×840`, e pílula de status exibida apenas quando a tarefa está em andamento ou atrasada.
+- **`Agenda` dividida em `8fr / 4fr`:** grade mensal compacta (`74px`) à esquerda e painel fixo do dia selecionado à direita, além de calendário mensal enxuto (`38px`) e botão `+ Novo hábito` no cabeçalho em `Hábitos`.
+
+### Removido
+
+- **Poluição visual e blocos pesados:** removidos os cartões sólidos Terracota/Musgo e a paisagem de destaque da `Início`, as 28 caixas tracejadas `"Arraste para cá"` em repouso na visão semanal de `Tarefas` (exibidas agora somente durante o arraste), o modal obrigatório ao editar notas na tela de `Segundo cérebro` e o botão redundante `Timeline Hoje` do rodapé da barra lateral.
+
+### Corrigido
+
+- **Prevenção de cliques acidentais e testes de fluxo (`usability_flows.rs`):** contratos MVU atualizados e novos testes (`uf13`, `uf14`, `uf15`) cobrindo captura inline na `Início`, criação inline por dia/coluna em `Tarefas` e fechamento por backdrop em todos os overlays.
+- **Sincronização do editor no `Segundo cérebro` e captura de tela (`main.rs`, `second_brain/state.rs`):** `SecondBrainState::load_notes`, `DeleteNote` e `RestoreNote` agora atualizam `body_editor` junto com a nota ativa, e o modo `--screenshot` encadeia `window::screenshot` sem reconstruir a árvore antes da leitura de GPU, mantendo o conteúdo de `text_editor` intacto.
+
+### Performance & Benchmark
+
+- **Memória e inicialização em `release` (`wgpu`):** `RssAnon` privada medida em **`30,51 MiB`** (abaixo do teto de `45 MiB`), `VmRSS = 133,97 MiB`, `VmHWM = 133,97 MiB`, boot em **`25 ms`**, `38` threads e `270 ms` (~`13,5%`) de CPU nos primeiros 2 segundos.
+- **Binários e suíte de testes:** `estudy-desktop` com **`21,81 MiB`**, `estudy-preview` com **`16,85 MiB`**, **88/88 testes** passando em `cargo test --release --workspace` (média de **`855,61 ms`**, mediana **`815,26 ms`**, σ = `102,65 ms` em 5 execuções após aquecimento).
+
+---
+
 ## [0.6.3] - 2026-11-28
 
 ### Adicionado
@@ -161,7 +195,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.6.4...HEAD
+[0.6.4]: https://github.com/Arkmedess/eStudy/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/Arkmedess/eStudy/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/Arkmedess/eStudy/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/Arkmedess/eStudy/compare/v0.6.0...v0.6.1
