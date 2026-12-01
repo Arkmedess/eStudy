@@ -9,8 +9,8 @@ use estudy_ui_kit::widgets::{
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
     FONT_SERIF, FONT_SERIF_ITALIC, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_MD,
-    FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
-    SPACE_4, SPACE_5, SPACE_6,
+    FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2,
+    SPACE_3, SPACE_4, SPACE_5, SPACE_6,
 };
 use iced::widget::{button, column, container, row, scrollable, stack, text, text_input};
 use iced::{Alignment, Border, Color, Element, Length};
@@ -70,7 +70,34 @@ pub fn view_calendar<'a, Message: Clone + 'a>(
             view_agenda_list(state, &month_items, theme, &map_msg)
         }
         CalendarViewMode::Year | CalendarViewMode::Month | CalendarViewMode::Week => {
-            view_month_grid(state, &occurrences, today, theme, &map_msg)
+            let month_grid = view_month_grid(state, &occurrences, today, theme, &map_msg);
+            let day_panel = view_selected_day_panel(state, &occurrences, theme, map_msg.clone());
+            if content_width >= 900.0 {
+                row![
+                    container(month_grid)
+                        .width(Length::FillPortion(8))
+                        .height(Length::Fill),
+                    container(day_panel)
+                        .width(Length::FillPortion(4))
+                        .height(Length::Fill),
+                ]
+                .spacing(SPACE_4)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into()
+            } else {
+                scrollable(
+                    column![month_grid, day_panel]
+                        .spacing(SPACE_4)
+                        .width(Length::Fill),
+                )
+                .direction(scrollable::Direction::Vertical(
+                    scrollable::Scrollbar::new().width(5).scroller_width(5),
+                ))
+                .style(move |_, status| theme.subtle_scrollbar_style(status))
+                .height(Length::Fill)
+                .into()
+            }
         }
     };
 
@@ -262,7 +289,7 @@ fn view_month_grid<'a, Message: Clone + 'a>(
             } else {
                 week_row = week_row.push(
                     container(text(""))
-                        .height(Length::Fixed(104.0))
+                        .height(Length::Fixed(74.0))
                         .width(Length::FillPortion(1))
                         .style(move |_| container::Style {
                             background: Some(
@@ -285,7 +312,7 @@ fn view_month_grid<'a, Message: Clone + 'a>(
         for _ in week.len()..7 {
             week_row = week_row.push(
                 container(text(""))
-                    .height(Length::Fixed(104.0))
+                    .height(Length::Fixed(74.0))
                     .width(Length::FillPortion(1)),
             );
         }
@@ -379,9 +406,9 @@ fn view_month_day_cell<'a, Message: Clone + 'a>(
     }
 
     button(list)
-        .on_press(map_msg(CalendarMessage::OpenDayPeek(date)))
+        .on_press(map_msg(CalendarMessage::SelectDate(date)))
         .width(Length::FillPortion(1))
-        .height(Length::Fixed(104.0))
+        .height(Length::Fixed(74.0))
         .padding(SPACE_2)
         .style(move |_, status| button::Style {
             background: Some(
@@ -408,6 +435,159 @@ fn view_month_day_cell<'a, Message: Clone + 'a>(
             },
             ..button::Style::default()
         })
+        .into()
+}
+
+fn view_selected_day_panel<'a, Message: Clone + 'a>(
+    state: &'a CalendarState,
+    occurrences: &[CalendarOccurrence],
+    theme: EstudyTheme,
+    map_msg: impl Fn(CalendarMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let date = state.cursor_date;
+    let weekday_title = weekday_full_pt_from_date(date);
+    let subtitle = format!(
+        "{}, {} de {}",
+        weekday_title.to_lowercase(),
+        date.day(),
+        month_name_pt(date.month())
+    );
+
+    let panel_header = row![
+        column![
+            text(weekday_title)
+                .size(FONT_SIZE_XL)
+                .font(FONT_SERIF)
+                .color(theme.text_primary)
+                .shaping(text::Shaping::Advanced),
+            text(subtitle)
+                .size(FONT_SIZE_SM)
+                .font(FONT_SERIF_ITALIC)
+                .color(theme.text_muted)
+                .shaping(text::Shaping::Advanced),
+        ]
+        .spacing(1.0)
+        .width(Length::Fill),
+        button(shaped_text(
+            "Opções",
+            FONT_SIZE_XS,
+            FONT_SANS_MEDIUM,
+            theme.accent,
+        ))
+        .on_press(map_msg(CalendarMessage::ToggleCreateForm))
+        .padding([4.0, 9.0])
+        .style(move |_, status| theme.subtle_button_style(status)),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Start);
+
+    let day_items: Vec<&CalendarOccurrence> =
+        occurrences.iter().filter(|o| o.date == date).collect();
+    let mut items_col = column![].spacing(SPACE_2);
+    if day_items.is_empty() {
+        items_col = items_col.push(
+            soft_surface(
+                shaped_text(
+                    "Dia livre — adicione um compromisso abaixo.",
+                    FONT_SIZE_SM,
+                    FONT_SANS,
+                    theme.text_muted,
+                ),
+                theme,
+            )
+            .padding(SPACE_3)
+            .width(Length::Fill),
+        );
+    } else {
+        for occ in day_items {
+            items_col = items_col.push(view_agenda_day_peek_item(state, occ, theme, &map_msg));
+        }
+    }
+
+    let quick_footer = view_day_panel_quick_add(state, theme, map_msg);
+
+    card(
+        column![
+            panel_header,
+            hairline_divider(theme),
+            scrollable(items_col)
+                .direction(scrollable::Direction::Vertical(
+                    scrollable::Scrollbar::new().width(5).scroller_width(5),
+                ))
+                .style(move |_, status| theme.subtle_scrollbar_style(status))
+                .height(Length::Fill),
+            hairline_divider(theme),
+            quick_footer,
+        ]
+        .spacing(SPACE_2)
+        .height(Length::Fill),
+        theme,
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
+}
+
+fn view_day_panel_quick_add<'a, Message: Clone + 'a>(
+    state: &'a CalendarState,
+    theme: EstudyTheme,
+    map_msg: impl Fn(CalendarMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let on_title = map_msg.clone();
+    let quick_title = text_input(
+        "+ Novo compromisso neste dia... (Enter)",
+        &state.create_draft.title,
+    )
+    .on_input(move |val| on_title(CalendarMessage::NewTitleChanged(val)))
+    .on_submit(map_msg(CalendarMessage::CreateEvent))
+    .padding([7.0, 10.0])
+    .size(FONT_SIZE_SM)
+    .width(Length::Fill)
+    .style(move |_, status| theme.soft_input_style(status));
+
+    let on_time = map_msg.clone();
+    let time_chip: Element<'a, Message> = if state.create_draft.all_day {
+        container(text("").size(1)).into()
+    } else {
+        text_input("HH:MM", &state.create_draft.start_hhmm)
+            .on_input(move |val| on_time(CalendarMessage::NewStartChanged(val)))
+            .padding([5.0, 8.0])
+            .size(FONT_SIZE_XS)
+            .width(Length::Fixed(64.0))
+            .style(move |_, status| theme.soft_input_style(status))
+            .into()
+    };
+
+    let quick_controls = row![
+        time_chip,
+        pill_chip(
+            "Dia todo",
+            None,
+            None,
+            state.create_draft.all_day,
+            map_msg(CalendarMessage::ToggleNewAllDay),
+            theme,
+        ),
+        container(
+            button(shaped_text(
+                "Adicionar",
+                FONT_SIZE_XS,
+                FONT_SANS_SEMIBOLD,
+                theme.on_accent,
+            ))
+            .on_press(map_msg(CalendarMessage::CreateEvent))
+            .padding([6.0, 12.0])
+            .style(move |_, status| theme.primary_button_style(status)),
+        )
+        .align_x(Alignment::End)
+        .width(Length::Fill),
+    ]
+    .spacing(SPACE_1)
+    .align_y(Alignment::Center);
+
+    column![quick_title, quick_controls]
+        .spacing(SPACE_2)
+        .width(Length::Fill)
         .into()
 }
 
@@ -536,7 +716,7 @@ fn view_agenda_footer_legend<'a, Message: Clone + 'a>(
         row![
             left.wrap().vertical_spacing(SPACE_1),
             container(
-                text("Clique num dia para ver, editar ou criar um compromisso")
+                text("Clique num dia para ver ou agendar no painel lateral")
                     .size(FONT_SIZE_SM)
                     .font(FONT_SERIF_ITALIC)
                     .color(theme.text_muted)
@@ -649,6 +829,7 @@ fn view_agenda_day_peek_modal<'a, Message: Clone + 'a>(
         ]
         .spacing(SPACE_3),
         460.0,
+        map_msg(CalendarMessage::CloseDayPeek),
         theme,
     )
 }
@@ -709,7 +890,8 @@ fn view_agenda_day_peek_item<'a, Message: Clone + 'a>(
         .into()
 }
 
-fn view_create_event_modal<'a, Message: Clone + 'a>(
+/// Modal de criação ou edição de compromisso da Agenda com fechamento ao clicar fora.
+pub fn view_create_event_modal<'a, Message: Clone + 'a>(
     state: &'a CalendarState,
     theme: EstudyTheme,
     map_msg: impl Fn(CalendarMessage) -> Message + Clone + 'a,
@@ -814,7 +996,12 @@ fn view_create_event_modal<'a, Message: Clone + 'a>(
     ]
     .spacing(SPACE_3);
 
-    modal_surface(body, 480.0, theme)
+    modal_surface(
+        body,
+        480.0,
+        map_msg(CalendarMessage::ToggleCreateForm),
+        theme,
+    )
 }
 
 fn view_recurrence_selector<'a, Message: Clone + 'a>(

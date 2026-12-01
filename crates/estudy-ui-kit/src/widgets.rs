@@ -4,7 +4,8 @@ use iced::border;
 use iced::widget::canvas::{self, Canvas, Geometry, LineCap, LineDash, Path, Stroke};
 use iced::widget::text::{LineHeight, Shaping};
 use iced::widget::{
-    Stack, button, column, container, progress_bar, rich_text, row, span, svg, text,
+    Stack, button, column, container, mouse_area, opaque, progress_bar, rich_text, row, span,
+    stack, svg, text,
 };
 use iced::{
     Alignment, Border, Color, Element, Font, Length, Point, Rectangle, Renderer, Size, Theme,
@@ -571,51 +572,81 @@ pub fn banner_toast<'a, Message: Clone + 'a>(
         .into()
 }
 
-/// Envelope padrão de gaveta deslizante à direita sobre fundo escurecido suave.
-pub fn drawer_backdrop<'a, Message: 'a>(
+/// Envelope padrão de gaveta deslizante à direita com fechamento ao clicar fora.
+pub fn drawer_backdrop<'a, Message: Clone + 'a>(
     content: impl Into<Element<'a, Message>>,
     width: f32,
+    on_backdrop: Message,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
-    let drawer_box = container(content)
-        .width(Length::Fixed(width))
-        .height(Length::Fill)
-        .padding(SPACE_5)
-        .style(move |_| theme.drawer_surface_style());
+    let scrim = mouse_area(
+        container(text("").size(1))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_| container::Style {
+                background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.28).into()),
+                ..container::Style::default()
+            }),
+    )
+    .on_press(on_backdrop);
 
-    container(drawer_box)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(SPACE_3)
-        .align_x(Alignment::End)
-        .style(|_| container::Style {
-            background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.28).into()),
-            ..container::Style::default()
-        })
-        .into()
+    let drawer_box = opaque(
+        container(content)
+            .width(Length::Fixed(width))
+            .height(Length::Fill)
+            .padding(SPACE_5)
+            .style(move |_| theme.drawer_surface_style()),
+    );
+
+    stack![
+        scrim,
+        container(drawer_box)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(SPACE_3)
+            .align_x(Alignment::End),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
 }
 
-/// Envelope elevado para modais e paleta de comandos (`Ctrl+K`).
-pub fn modal_surface<'a, Message: 'a>(
+/// Envelope elevado para modais e paleta de comandos (`Ctrl+K`) com fechamento ao clicar fora.
+pub fn modal_surface<'a, Message: Clone + 'a>(
     content: impl Into<Element<'a, Message>>,
     width: f32,
+    on_backdrop: Message,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
-    let modal_box = container(content)
-        .width(Length::Fixed(width))
-        .padding(SPACE_4)
-        .style(move |_| theme.modal_surface_style());
+    let scrim = mouse_area(
+        container(text("").size(1))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_| container::Style {
+                background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.30).into()),
+                ..container::Style::default()
+            }),
+    )
+    .on_press(on_backdrop);
 
-    container(modal_box)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding([72.0, SPACE_4])
-        .align_x(Alignment::Center)
-        .style(|_| container::Style {
-            background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.32).into()),
-            ..container::Style::default()
-        })
-        .into()
+    let modal_box = opaque(
+        container(content)
+            .width(Length::Fixed(width))
+            .padding(SPACE_4)
+            .style(move |_| theme.modal_surface_style()),
+    );
+
+    stack![
+        scrim,
+        container(modal_box)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding([52.0, SPACE_4])
+            .align_x(Alignment::Center),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
 }
 
 /// Cabeçalho enxuto de seção com ícone SVG e título em peso semibold.
@@ -792,26 +823,41 @@ pub fn category_pill<'a, Message: 'a>(
     .into()
 }
 
-/// Gaveta flutuante arredondada à direita com margem externa (`20px` de raio).
-pub fn floating_drawer<'a, Message: 'a>(
+/// Gaveta flutuante arredondada à direita com margem externa (`20px` de raio) e fechamento ao clicar fora.
+pub fn floating_drawer<'a, Message: Clone + 'a>(
     content: impl Into<Element<'a, Message>>,
     width: f32,
+    on_backdrop: Message,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
-    let drawer_box = container(content)
-        .width(Length::Fixed(width))
-        .height(Length::Fill)
-        .padding(SPACE_5)
-        .style(move |_| theme.floating_drawer_style());
+    let scrim = mouse_area(
+        container(text("").size(1))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_| container::Style {
+                background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.24).into()),
+                ..container::Style::default()
+            }),
+    )
+    .on_press(on_backdrop);
 
-    container(drawer_box)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(SPACE_4)
-        .align_x(Alignment::End)
-        .style(|_| container::Style {
-            background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.24).into()),
-            ..container::Style::default()
-        })
-        .into()
+    let drawer_box = opaque(
+        container(content)
+            .width(Length::Fixed(width))
+            .height(Length::Fill)
+            .padding(SPACE_5)
+            .style(move |_| theme.floating_drawer_style()),
+    );
+
+    stack![
+        scrim,
+        container(drawer_box)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(SPACE_4)
+            .align_x(Alignment::End),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
 }

@@ -154,7 +154,38 @@ pub struct PinboardState {
     pub frame: BoardFrameStyle,
 }
 
-/// Dados consolidados da tela Home em 3 colunas.
+/// Tipo de item selecionado na barra de captura rápida da Home.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum QuickCaptureKind {
+    /// Tarefa agendada para hoje.
+    #[default]
+    Task,
+    /// Nota rápida no Segundo Cérebro.
+    Note,
+    /// Compromisso de hoje na Agenda.
+    Event,
+}
+
+impl QuickCaptureKind {
+    /// Opções exibidas no seletor da barra de captura da Home.
+    pub const ALL: [(Self, &'static str); 3] = [
+        (Self::Task, "Tarefa"),
+        (Self::Note, "Nota"),
+        (Self::Event, "Compromisso"),
+    ];
+
+    /// Rótulo curto da opção.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Task => "Tarefa",
+            Self::Note => "Nota",
+            Self::Event => "Compromisso",
+        }
+    }
+}
+
+/// Dados consolidados da tela Home.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HomeDashboardData {
     /// Perfil e vitrine de medalhas.
@@ -177,11 +208,21 @@ pub struct HomeDashboardData {
     pub mood_year_counts: [u16; 4],
     /// Quadro personalizável com moldura.
     pub pinboard: PinboardState,
+    /// Tipo alvo selecionado na barra de captura rápida inline.
+    pub capture_kind: QuickCaptureKind,
+    /// Texto digitado na barra de captura rápida inline.
+    pub capture_input: String,
 }
 
 /// Mensagens da fatia Home.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HomeMessage {
+    /// Seleciona o tipo da barra de captura rápida (`Tarefa | Nota | Compromisso`).
+    SetCaptureKind(QuickCaptureKind),
+    /// Atualiza o texto digitado na barra de captura rápida da Home.
+    CaptureInputChanged(String),
+    /// Salva o item digitado na barra de captura rápida sem sair da Home.
+    SubmitQuickCapture,
     /// Seleciona o humor do dia atual (último item da semana).
     SelectTodayMood(MoodLevel),
     /// Alterna entre visão de 7 dias e visão anual do Diário de Humor.
@@ -241,6 +282,8 @@ impl HomeDashboardData {
                 caption: "Seu espaço de inspiração e foco".to_string(),
                 frame: BoardFrameStyle::Japandi,
             },
+            capture_kind: QuickCaptureKind::Task,
+            capture_input: String::new(),
         }
     }
 
@@ -275,6 +318,8 @@ impl HomeDashboardData {
                 caption: "Um bloco de foco por vez.".to_string(),
                 frame: BoardFrameStyle::Japandi,
             },
+            capture_kind: QuickCaptureKind::Task,
+            capture_input: String::new(),
         }
     }
 

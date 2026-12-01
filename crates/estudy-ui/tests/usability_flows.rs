@@ -6,10 +6,10 @@ use chrono::{Duration, TimeZone, Utc};
 use estudy_domain::{FixedClock, NoteKind, TaskPriority, TaskStatus, TaskTurn};
 use estudy_ui::command_palette::{AppRoute, PaletteMessage};
 use estudy_ui::features::calendar::CalendarMessage;
-use estudy_ui::features::home::{HomeDashboardData, HomeLoadState, HomeMessage};
+use estudy_ui::features::home::{HomeDashboardData, HomeLoadState, HomeMessage, QuickCaptureKind};
 use estudy_ui::features::projects::{DragTarget, ProjectsMessage, TasksViewMode};
 use estudy_ui::features::second_brain::SecondBrainMessage;
-use estudy_ui::{AppMessage, EstudyApp};
+use estudy_ui::{AppMessage, EstudyApp, QuickPopup};
 use estudy_ui_kit::{ThemeMode, ThemePreset};
 use iced::widget::text_editor;
 
@@ -185,7 +185,7 @@ fn uf04_should_create_task_via_multiline_modal_and_open_calendar_day_peek() {
     assert_eq!(app.projects_state.day_peek_date, Some(today));
 }
 
-/// UF-05: Home navega direto ao projeto clicado (sem popup redundante) e aciona criações rápidas no Hero.
+/// UF-05: Home navega direto ao projeto clicado e abre criações rápidas na própria Home sem trocar de rota.
 #[test]
 fn uf05_should_navigate_directly_to_project_from_home_and_trigger_hero_quick_actions() {
     let mut app = make_app();
@@ -199,22 +199,39 @@ fn uf05_should_navigate_directly_to_project_from_home_and_trigger_hero_quick_act
 
     app.update(AppMessage::Navigate(AppRoute::Home));
     app.update(AppMessage::Home(HomeMessage::QuickCreateTask));
+    assert_eq!(app.route, AppRoute::Home);
     assert!(app.projects_state.task_modal.is_some());
     app.update(AppMessage::CloseOverlays);
     assert!(app.projects_state.task_modal.is_none());
 
     app.update(AppMessage::Home(HomeMessage::QuickCreateNote));
-    assert_eq!(app.route, AppRoute::SecondBrain);
-    assert!(app.second_brain_state.note_modal_open);
+    assert_eq!(app.route, AppRoute::Home);
+    assert!(matches!(app.active_popup, Some(QuickPopup::Note(_))));
+    app.update(AppMessage::CloseOverlays);
+    assert!(app.active_popup.is_none());
+
+    app.update(AppMessage::Home(HomeMessage::QuickCreateHabit));
+    assert_eq!(app.route, AppRoute::Home);
+    assert_eq!(app.active_popup, Some(QuickPopup::HabitsQuick));
+    assert!(app.habits_state.create_open);
+    app.update(AppMessage::CloseOverlays);
+    assert!(app.active_popup.is_none());
+
+    app.update(AppMessage::Home(HomeMessage::QuickCreateEvent));
+    assert_eq!(app.route, AppRoute::Home);
+    assert!(app.calendar_state.create_draft.open);
+    app.update(AppMessage::CloseOverlays);
+    assert!(!app.calendar_state.create_draft.open);
 }
 
-/// UF-06: Segundo Cérebro edita notas multi-linha reais (`Enter` insere `\n`) em modal amplo e Ajustes troca temas.
+/// UF-06: Segundo Cérebro edita notas multi-linha reais (`Enter` insere `\n`) em Split-View sem modal e Ajustes troca temas.
 #[test]
 fn uf06_should_edit_multiline_note_in_second_brain_modal_and_switch_themes() {
     let mut app = make_app();
     app.update(AppMessage::Navigate(AppRoute::SecondBrain));
     app.update(AppMessage::SecondBrain(SecondBrainMessage::CreateNote));
-    assert!(app.second_brain_state.note_modal_open);
+    assert!(!app.second_brain_state.note_modal_open);
+    assert!(app.second_brain_state.selected_note().is_some());
 
     app.update(AppMessage::SecondBrain(
         SecondBrainMessage::BodyEditorAction(text_editor::Action::Edit(text_editor::Edit::Paste(
@@ -234,6 +251,9 @@ fn uf06_should_edit_multiline_note_in_second_brain_modal_and_switch_themes() {
     if let Some(note) = app.second_brain_state.selected_note() {
         assert_eq!(note.body_md, "Ideia A\nIdeia B");
     }
+
+    app.update(AppMessage::SecondBrain(SecondBrainMessage::ToggleListPane));
+    assert!(app.second_brain_state.list_collapsed);
 
     app.update(AppMessage::Navigate(AppRoute::Settings));
     app.update(AppMessage::SelectThemePreset(ThemePreset::VelvetSakura));
@@ -465,4 +485,148 @@ fn uf12_should_track_window_resize_update_profile_name_and_close_new_layers_with
 
     app.update(AppMessage::CloseOverlays);
     assert!(!app.calendar_state.day_peek_open);
+}
+
+/// UF-13: Barra de captura rápida na Home cria tarefa, nota e compromisso sem sair da Home.
+#[test]
+fn uf13_should_capture_task_note_and_event_inline_on_home_without_leaving_route() {
+    let mut app = make_app();
+    let _ = app.projects_state.take_dirty();
+    let _ = app.second_brain_state.take_dirty();
+    let _ = app.calendar_state.take_dirty_events();
+
+    let tasks_before = app.projects_state.tasks.len();
+    let notes_before = app.second_brain_state.notes.len();
+    let events_before = app.calendar_state.events.len();
+
+    assert_eq!(app.route, AppRoute::Home);
+
+    app.update(AppMessage::Home(HomeMessage::SetCaptureKind(
+        QuickCaptureKind::Task,
+    )));
+    app.update(AppMessage::Home(HomeMessage::CaptureInputChanged(
+        "Ler artigo de Rust".to_string(),
+    )));
+    app.update(AppMessage::Home(HomeMessage::SubmitQuickCapture));
+    assert_eq!(app.route, AppRoute::Home);
+    assert_eq!(app.projects_state.tasks.len(), tasks_before + 1);
+    assert_eq!(
+        app.projects_state.tasks.last().map(|t| t.title.as_str()),
+        Some("Ler artigo de Rust")
+    );
+    let (_, dirty_tasks) = app.projects_state.take_dirty();
+    assert_eq!(dirty_tasks.len(), 1);
+
+    app.update(AppMessage::Home(HomeMessage::SetCaptureKind(
+        QuickCaptureKind::Note,
+    )));
+    app.update(AppMessage::Home(HomeMessage::CaptureInputChanged(
+        "Insight sobre ergonomia".to_string(),
+    )));
+    app.update(AppMessage::Home(HomeMessage::SubmitQuickCapture));
+    assert_eq!(app.route, AppRoute::Home);
+    assert!(!app.second_brain_state.note_modal_open);
+    assert_eq!(app.second_brain_state.notes.len(), notes_before + 1);
+    assert_eq!(
+        app.second_brain_state
+            .notes
+            .first()
+            .map(|n| n.title.as_str()),
+        Some("Insight sobre ergonomia")
+    );
+    let (dirty_notes, _) = app.second_brain_state.take_dirty();
+    assert_eq!(dirty_notes.len(), 1);
+
+    app.update(AppMessage::Home(HomeMessage::SetCaptureKind(
+        QuickCaptureKind::Event,
+    )));
+    app.update(AppMessage::Home(HomeMessage::CaptureInputChanged(
+        "Monitoria de Cálculo".to_string(),
+    )));
+    app.update(AppMessage::Home(HomeMessage::SubmitQuickCapture));
+    assert_eq!(app.route, AppRoute::Home);
+    assert_eq!(app.calendar_state.events.len(), events_before + 1);
+    assert_eq!(
+        app.calendar_state.events.last().map(|e| e.title.as_str()),
+        Some("Monitoria de Cálculo")
+    );
+    assert_eq!(app.calendar_state.take_dirty_events().len(), 1);
+}
+
+/// UF-14: Criação inline por dia da semana, por coluna do Kanban e expansão da faixa Sem dia.
+#[test]
+fn uf14_should_create_tasks_inline_in_week_day_and_kanban_column_and_toggle_unscheduled() {
+    let mut app = make_app();
+    let today = fixed_now().date_naive();
+    let target_day = today + Duration::days(2);
+    let tasks_before = app.projects_state.tasks.len();
+
+    app.update(AppMessage::Navigate(AppRoute::Projects));
+    assert!(!app.projects_state.unscheduled_expanded);
+    app.update(AppMessage::Projects(ProjectsMessage::ToggleUnscheduledTray));
+    assert!(app.projects_state.unscheduled_expanded);
+
+    app.update(AppMessage::Projects(ProjectsMessage::OpenInlineDayDraft(
+        target_day,
+    )));
+    app.update(AppMessage::Projects(
+        ProjectsMessage::InlineDayDraftChanged("Revisar apontamentos".to_string()),
+    ));
+    app.update(AppMessage::Projects(ProjectsMessage::SubmitInlineDayDraft));
+    assert!(app.projects_state.inline_day_draft.is_none());
+    assert_eq!(app.projects_state.tasks.len(), tasks_before + 1);
+
+    app.update(AppMessage::Projects(
+        ProjectsMessage::OpenInlineKanbanDraft(TaskStatus::InProgress),
+    ));
+    app.update(AppMessage::Projects(
+        ProjectsMessage::InlineKanbanDraftChanged("Prototipar fluxos".to_string()),
+    ));
+    app.update(AppMessage::Projects(
+        ProjectsMessage::SubmitInlineKanbanDraft,
+    ));
+    assert!(app.projects_state.inline_kanban_draft.is_none());
+    assert_eq!(app.projects_state.tasks.len(), tasks_before + 2);
+    assert_eq!(
+        app.projects_state.tasks.last().map(|t| t.status),
+        Some(TaskStatus::InProgress)
+    );
+}
+
+/// UF-15: Fechamento de modais, gavetas, menus e popups pelas mensagens de clique fora.
+#[test]
+fn uf15_should_dismiss_all_modals_drawers_and_popups_via_backdrop_messages() {
+    let mut app = make_app();
+    let today = fixed_now().date_naive();
+    let task_id = app.projects_state.tasks[0].id.clone();
+
+    app.update(AppMessage::Palette(PaletteMessage::Toggle));
+    assert!(app.palette.is_open);
+    app.update(AppMessage::Palette(PaletteMessage::Close));
+    assert!(!app.palette.is_open);
+
+    app.update(AppMessage::Projects(ProjectsMessage::OpenCreateTaskModal {
+        date: Some(today),
+        turn: TaskTurn::Morning,
+    }));
+    assert!(app.projects_state.task_modal.is_some());
+    app.update(AppMessage::Projects(ProjectsMessage::CloseTaskModal));
+    assert!(app.projects_state.task_modal.is_none());
+
+    app.update(AppMessage::Projects(ProjectsMessage::OpenContextMenu(
+        task_id,
+    )));
+    assert!(app.projects_state.context_menu.is_some());
+    app.update(AppMessage::Projects(ProjectsMessage::CloseContextMenu));
+    assert!(app.projects_state.context_menu.is_none());
+
+    app.update(AppMessage::Calendar(CalendarMessage::OpenTodayDrawer));
+    assert!(app.calendar_state.today_drawer_open);
+    app.update(AppMessage::Calendar(CalendarMessage::CloseTodayDrawer));
+    assert!(!app.calendar_state.today_drawer_open);
+
+    app.update(AppMessage::OpenQuickPopup(QuickPopup::FocusQuick));
+    assert_eq!(app.active_popup, Some(QuickPopup::FocusQuick));
+    app.update(AppMessage::CloseQuickPopup);
+    assert!(app.active_popup.is_none());
 }

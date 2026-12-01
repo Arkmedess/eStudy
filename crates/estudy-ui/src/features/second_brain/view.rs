@@ -1,91 +1,59 @@
-//! Renderização do Segundo Cérebro: grade adaptativa (2/3/4 colunas), tags removíveis, URL em Links e preview formatado.
+//! Renderização em Split-View do Segundo Cérebro (lista pesquisável à esquerda + estúdio de escrita/leitura à direita)
+//! e popup rápido de nota para abertura contextual na Home.
 
 use estudy_domain::{KnowledgeNote, NoteKind};
 use estudy_ui_kit::widgets::{
-    category_pill, color_dot, dashed_frame, editorial_page_header, hairline_divider, icon_svg,
-    modal_surface, pill_chip, segmented_switch, shaped_text, soft_surface,
+    card, color_dot, empty_placeholder, hairline_divider, icon_svg, modal_surface, pill_chip,
+    segmented_switch, shaped_text, soft_surface,
 };
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
     FONT_SERIF, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_MD,
-    FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_PILL, SPACE_1, SPACE_2,
+    FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2,
     SPACE_3, SPACE_4, SPACE_5, SPACE_6,
 };
-use iced::widget::{
-    button, column, container, row, scrollable, stack, text, text_editor, text_input,
-};
-use iced::{Alignment, Border, Color, Element, Length};
+use iced::widget::{button, column, container, row, scrollable, text, text_editor, text_input};
+use iced::{Alignment, Border, Element, Length};
 
 use super::state::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
 use crate::features::projects::modals::editor_soft_style;
 
-/// Renderiza a tela completa do Segundo Cérebro com grade adaptativa e modal multi-linha real.
+/// Renderiza o estúdio completo do Segundo Cérebro em Split-View ocupando toda a altura da tela.
 pub fn view_second_brain<'a, Message: Clone + 'a>(
     state: &'a SecondBrainState,
     content_width: f32,
     theme: EstudyTheme,
     map_msg: impl Fn(SecondBrainMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    let on_search = map_msg.clone();
-    let search_input = text_input("Buscar notas ou tags...", &state.search_query)
-        .on_input(move |q| on_search(SecondBrainMessage::SearchChanged(q)))
-        .padding([8.0, 14.0])
-        .size(FONT_SIZE_BASE)
-        .width(Length::Fixed(if content_width < 780.0 {
-            210.0
-        } else {
-            280.0
-        }))
-        .style(move |_, status| theme.soft_input_style(status));
+    let editor_stage = view_note_workspace_stage(state, theme, map_msg.clone());
 
-    let mut search_bar = row![search_input]
-        .spacing(SPACE_1)
-        .align_y(Alignment::Center);
-    if !state.search_query.is_empty() {
-        search_bar = search_bar.push(
-            button(icon_svg(Icon::X, 15.0, theme.text_muted))
-                .on_press(map_msg(SecondBrainMessage::SearchChanged(String::new())))
-                .padding(6.0)
-                .style(move |_, status| theme.subtle_button_style(status)),
-        );
-    }
-
-    let header = editorial_page_header(
-        "ESTUDY  /  SEGUNDO CÉREBRO",
-        "Segundo cérebro",
-        "Ideias e referências",
-        Some(search_bar.into()),
-        theme,
-    );
-
-    let filters = view_filters_strip(state, theme, map_msg.clone());
-    let grid = view_wide_notes_grid(state, content_width, theme, &map_msg);
-
-    let page_scroll = scrollable(
-        container(
-            container(
-                column![header, filters, grid]
-                    .spacing(SPACE_4)
-                    .width(Length::Fill),
-            )
-            .max_width(1420.0)
-            .width(Length::Fill),
-        )
-        .padding([SPACE_5, SPACE_6])
-        .center_x(Length::Fill)
-        .width(Length::Fill),
-    )
-    .direction(scrollable::Direction::Vertical(
-        scrollable::Scrollbar::new().width(5).scroller_width(5),
-    ))
-    .style(move |_, status| theme.subtle_scrollbar_style(status))
-    .height(Length::Fill);
-
-    if state.note_modal_open {
-        stack![page_scroll, view_note_editor_modal(state, theme, map_msg)].into()
+    let layout_body: Element<'a, Message> = if state.list_collapsed {
+        editor_stage
+    } else if content_width >= 680.0 {
+        let list_width = if content_width >= 880.0 { 312.0 } else { 256.0 };
+        let list_pane = view_notes_list_pane(state, list_width, theme, map_msg);
+        row![list_pane, editor_stage]
+            .spacing(SPACE_4)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
     } else {
-        page_scroll.into()
-    }
+        let list_pane = view_notes_list_pane(state, content_width, theme, map_msg);
+        column![
+            container(list_pane).height(Length::Fixed(250.0)),
+            container(editor_stage).height(Length::Fill),
+        ]
+        .spacing(SPACE_3)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
+    };
+
+    container(layout_body)
+        .padding([SPACE_5, SPACE_6])
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
 }
 
 fn note_kind_color(kind: NoteKind) -> CategoryColor {
@@ -97,231 +65,202 @@ fn note_kind_color(kind: NoteKind) -> CategoryColor {
     }
 }
 
-fn view_filters_strip<'a, Message: Clone + 'a>(
+fn view_notes_list_pane<'a, Message: Clone + 'a>(
     state: &'a SecondBrainState,
+    pane_width: f32,
     theme: EstudyTheme,
     map_msg: impl Fn(SecondBrainMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let pane_header = row![
+        text("Segundo cérebro")
+            .size(24.0)
+            .font(FONT_SERIF_MEDIUM)
+            .color(theme.text_primary)
+            .shaping(text::Shaping::Advanced)
+            .width(Length::Fill),
+        button(
+            row![
+                icon_svg(Icon::Plus, 14.0, theme.on_accent),
+                shaped_text("Nova", FONT_SIZE_SM, FONT_SANS_SEMIBOLD, theme.on_accent),
+            ]
+            .spacing(4.0)
+            .align_y(Alignment::Center),
+        )
+        .on_press(map_msg(SecondBrainMessage::CreateNote))
+        .padding([6.0, 12.0])
+        .style(move |_, status| theme.pill_button_style(true, status)),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
+
+    let on_search = map_msg.clone();
+    let search_input = text_input("Buscar notas ou #tags...", &state.search_query)
+        .on_input(move |q| on_search(SecondBrainMessage::SearchChanged(q)))
+        .padding([7.0, 10.0])
+        .size(FONT_SIZE_SM)
+        .width(Length::Fill)
+        .style(move |_, status| theme.soft_input_style(status));
+
+    let mut search_row = row![search_input].spacing(4.0).align_y(Alignment::Center);
+    if !state.search_query.is_empty() {
+        search_row = search_row.push(
+            button(icon_svg(Icon::X, 14.0, theme.text_muted))
+                .on_press(map_msg(SecondBrainMessage::SearchChanged(String::new())))
+                .padding(5.0)
+                .style(move |_, status| theme.subtle_button_style(status)),
+        );
+    }
+
+    let filters = view_compact_filters(state, theme, &map_msg);
+    let filtered = state.filtered_notes();
+
+    let list_body: Element<'a, Message> = if filtered.is_empty() {
+        container(shaped_text(
+            "Nenhuma nota encontrada.",
+            FONT_SIZE_SM,
+            FONT_SANS,
+            theme.text_muted,
+        ))
+        .padding(SPACE_3)
+        .into()
+    } else {
+        let mut items = column![].spacing(6.0);
+        for note in filtered {
+            let selected = state.selected_note_id.as_ref() == Some(&note.id);
+            items = items.push(view_note_list_item(note, selected, theme, &map_msg));
+        }
+        scrollable(items)
+            .direction(scrollable::Direction::Vertical(
+                scrollable::Scrollbar::new().width(5).scroller_width(5),
+            ))
+            .style(move |_, status| theme.subtle_scrollbar_style(status))
+            .height(Length::Fill)
+            .into()
+    };
+
+    container(
+        column![
+            pane_header,
+            search_row,
+            filters,
+            hairline_divider(theme),
+            list_body,
+        ]
+        .spacing(SPACE_2)
+        .height(Length::Fill),
+    )
+    .width(Length::Fixed(pane_width))
+    .height(Length::Fill)
+    .padding(SPACE_3)
+    .style(move |_| theme.panel_style())
+    .into()
+}
+
+fn view_compact_filters<'a, Message: Clone + 'a>(
+    state: &'a SecondBrainState,
+    theme: EstudyTheme,
+    map_msg: &impl Fn(SecondBrainMessage) -> Message,
 ) -> Element<'a, Message> {
     const KINDS: [(Option<NoteKind>, &str); 5] = [
         (None, "Tudo"),
         (Some(NoteKind::Note), "Notas"),
         (Some(NoteKind::Idea), "Ideias"),
-        (Some(NoteKind::Reference), "Referências"),
+        (Some(NoteKind::Reference), "Refs"),
         (Some(NoteKind::Link), "Links"),
     ];
 
     let mut kind_row = row![].spacing(4.0);
-    for &(kind, base_label) in &KINDS {
-        let count = match kind {
-            None => state.notes.len(),
-            Some(target) => state.notes.iter().filter(|n| n.kind == target).count(),
-        };
-        let is_active = state.kind_filter == kind;
-        let fg = if is_active {
-            theme.on_accent
-        } else {
-            theme.text_muted
-        };
-        let font = if is_active {
-            FONT_SANS_SEMIBOLD
-        } else {
-            FONT_SANS_MEDIUM
-        };
+    for &(kind, label) in &KINDS {
+        let active = state.kind_filter == kind;
         kind_row = kind_row.push(
             button(shaped_text(
-                format!("{base_label} ({count})"),
-                FONT_SIZE_SM,
-                font,
-                fg,
+                label,
+                FONT_SIZE_XS,
+                if active {
+                    FONT_SANS_SEMIBOLD
+                } else {
+                    FONT_SANS_MEDIUM
+                },
+                if active {
+                    theme.on_accent
+                } else {
+                    theme.text_muted
+                },
             ))
-            .on_press_maybe((!is_active).then(|| map_msg(SecondBrainMessage::SetKindFilter(kind))))
-            .padding([6.0, 13.0])
+            .on_press_maybe((!active).then(|| map_msg(SecondBrainMessage::SetKindFilter(kind))))
+            .padding([4.0, 9.0])
             .style(move |_, status| {
-                if is_active {
+                if active {
                     theme.pill_button_style(true, status)
                 } else {
-                    button::Style {
-                        background: match status {
-                            button::Status::Hovered => Some(theme.card_hover.into()),
-                            _ => None,
-                        },
-                        text_color: theme.text_muted,
-                        border: Border {
-                            radius: RADIUS_PILL.into(),
-                            ..Border::default()
-                        },
-                        ..button::Style::default()
-                    }
+                    theme.subtle_button_style(status)
                 }
             }),
         );
     }
 
-    let kind_tray = container(kind_row.wrap().vertical_spacing(4.0))
-        .padding(3.0)
-        .style(move |_| theme.pill_tray_style());
+    let mut col = column![kind_row.wrap().vertical_spacing(4.0)].spacing(SPACE_1);
 
-    let mut tags_row = row![pill_chip(
-        "Todas",
-        None,
-        None,
-        state.tag_filter.is_none(),
-        map_msg(SecondBrainMessage::ToggleTagFilter(None)),
-        theme,
-    )]
-    .spacing(SPACE_1)
-    .align_y(Alignment::Center);
-
-    for (idx, tag) in state.available_tags().into_iter().take(10).enumerate() {
-        let active = state.tag_filter.as_deref() == Some(tag.as_str());
-        let cat = CategoryColor::from_index(idx);
-        let next = if active { None } else { Some(tag.clone()) };
-        tags_row = tags_row.push(pill_chip(
-            format!("#{tag}"),
-            Some(cat.solid(theme)),
-            None,
-            active,
-            map_msg(SecondBrainMessage::ToggleTagFilter(next)),
-            theme,
-        ));
-    }
-
-    column![kind_tray, tags_row.wrap().vertical_spacing(SPACE_1)]
-        .spacing(SPACE_2)
-        .into()
-}
-
-enum GridCell<'a> {
-    CreateNew,
-    Note(&'a KnowledgeNote),
-}
-
-fn view_wide_notes_grid<'a, Message: Clone + 'a>(
-    state: &'a SecondBrainState,
-    content_width: f32,
-    theme: EstudyTheme,
-    map_msg: &impl Fn(SecondBrainMessage) -> Message,
-) -> Element<'a, Message> {
-    let mut cells: Vec<GridCell<'a>> = vec![GridCell::CreateNew];
-    for note in state.filtered_notes() {
-        cells.push(GridCell::Note(note));
-    }
-
-    let col_count = if content_width >= 1080.0 {
-        4
-    } else if content_width >= 760.0 {
-        3
-    } else {
-        2
-    };
-
-    let mut rows = column![].spacing(SPACE_3);
-    for chunk in cells.chunks(col_count) {
-        let mut line = row![].spacing(SPACE_3).width(Length::Fill);
-        for cell in chunk {
-            match cell {
-                GridCell::CreateNew => {
-                    line = line.push(view_new_note_card(theme, map_msg));
-                }
-                GridCell::Note(note) => {
-                    line = line.push(view_note_card(note, theme, map_msg));
-                }
-            }
+    let tags = state.available_tags();
+    if !tags.is_empty() {
+        let mut tags_row = row![].spacing(4.0);
+        for (idx, tag) in tags.into_iter().take(6).enumerate() {
+            let active = state.tag_filter.as_deref() == Some(tag.as_str());
+            let cat = CategoryColor::from_index(idx);
+            let next = if active { None } else { Some(tag.clone()) };
+            tags_row = tags_row.push(
+                button(shaped_text(
+                    format!("#{tag}"),
+                    11.0,
+                    FONT_MONO,
+                    if active {
+                        theme.on_accent
+                    } else {
+                        cat.solid(theme)
+                    },
+                ))
+                .on_press(map_msg(SecondBrainMessage::ToggleTagFilter(next)))
+                .padding([2.0, 7.0])
+                .style(move |_, status| {
+                    if active {
+                        theme.pill_button_style(true, status)
+                    } else {
+                        theme.subtle_button_style(status)
+                    }
+                }),
+            );
         }
-        for _ in chunk.len()..col_count {
-            line = line.push(container(text("")).width(Length::FillPortion(1)));
-        }
-        rows = rows.push(line);
+        col = col.push(tags_row.wrap().vertical_spacing(4.0));
     }
 
-    rows.into()
+    col.into()
 }
 
-fn view_new_note_card<'a, Message: Clone + 'a>(
-    theme: EstudyTheme,
-    map_msg: &impl Fn(SecondBrainMessage) -> Message,
-) -> Element<'a, Message> {
-    let plus_badge = container(icon_svg(Icon::Plus, 20.0, theme.text_primary))
-        .width(Length::Fixed(42.0))
-        .height(Length::Fixed(42.0))
-        .center_x(Length::Fixed(42.0))
-        .center_y(Length::Fixed(42.0))
-        .style(move |_| container::Style {
-            background: Some(theme.surface_soft.into()),
-            border: Border {
-                color: theme.border_subtle,
-                width: 1.0,
-                radius: RADIUS_PILL.into(),
-            },
-            ..container::Style::default()
-        });
-
-    let btn = button(
-        container(
-            column![
-                plus_badge,
-                shaped_text(
-                    "Nova nota",
-                    FONT_SIZE_MD,
-                    FONT_SANS_SEMIBOLD,
-                    theme.text_primary
-                ),
-            ]
-            .spacing(SPACE_2)
-            .align_x(Alignment::Center),
-        )
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .width(Length::Fill)
-        .height(Length::Fill),
-    )
-    .on_press(map_msg(SecondBrainMessage::CreateNote))
-    .width(Length::Fill)
-    .height(Length::Fixed(218.0))
-    .padding(SPACE_4)
-    .style(move |_, status| button::Style {
-        background: matches!(status, button::Status::Hovered).then_some(theme.card_hover.into()),
-        text_color: theme.text_primary,
-        border: Border {
-            radius: RADIUS_CARD.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    });
-
-    container(dashed_frame(
-        btn,
-        Color {
-            a: 0.30,
-            ..theme.text_muted
-        },
-        Some(Color {
-            a: 0.35,
-            ..theme.surface_soft
-        }),
-        RADIUS_CARD,
-    ))
-    .width(Length::FillPortion(1))
-    .height(Length::Fixed(218.0))
-    .into()
-}
-
-fn view_note_card<'a, Message: Clone + 'a>(
+fn view_note_list_item<'a, Message: Clone + 'a>(
     note: &'a KnowledgeNote,
+    selected: bool,
     theme: EstudyTheme,
     map_msg: &impl Fn(SecondBrainMessage) -> Message,
 ) -> Element<'a, Message> {
     let cat = note_kind_color(note.kind);
-    let mut header = row![category_pill(note.kind.label(), cat, theme)]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center);
+    let mut top = row![
+        color_dot(cat.solid(theme)),
+        shaped_text(
+            note.kind.label(),
+            11.0,
+            FONT_SANS_SEMIBOLD,
+            cat.solid(theme),
+        ),
+    ]
+    .spacing(5.0)
+    .align_y(Alignment::Center);
     if note.pinned {
-        header = header.push(icon_svg(Icon::Pin, 14.0, CategoryColor::Ochre.solid(theme)));
+        top = top.push(icon_svg(Icon::Pin, 12.0, CategoryColor::Ochre.solid(theme)));
     }
-    header = header.push(
+    top = top.push(
         container(shaped_text(
             note.updated_at.format("%d/%m").to_string(),
-            FONT_SIZE_XS,
+            11.0,
             FONT_MONO,
             theme.text_muted,
         ))
@@ -330,60 +269,287 @@ fn view_note_card<'a, Message: Clone + 'a>(
     );
 
     let excerpt = if note.body_md.trim().is_empty() {
-        "Clique para escrever ideias ou colar referências...".to_string()
+        "Nota em branco...".to_string()
     } else {
-        note.preview_excerpt(116)
+        note.preview_excerpt(56)
     };
 
-    let mut tags_line = row![].spacing(4.0);
-    for tag in note.tags.iter().take(3) {
-        let tag_ink = cat.solid(theme);
-        let tag_fill = cat.tint(theme);
-        tags_line = tags_line.push(
-            container(shaped_text(format!("#{tag}"), 11.0, FONT_MONO, tag_ink))
-                .padding([2.0, 7.0])
-                .style(move |_| container::Style {
-                    background: Some(tag_fill.into()),
-                    border: Border {
-                        radius: RADIUS_PILL.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                }),
-        );
-    }
+    let indicator = container(text("").size(1))
+        .width(Length::Fixed(3.0))
+        .height(Length::Fixed(42.0))
+        .style(move |_| container::Style {
+            background: selected.then(|| theme.accent.into()),
+            border: Border {
+                radius: RADIUS_PILL.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
 
     button(
-        column![
-            header,
-            shaped_text(
-                note.title.as_str(),
-                FONT_SIZE_LG,
-                FONT_SANS_SEMIBOLD,
-                theme.text_primary,
-            ),
-            container(shaped_text(
-                excerpt,
-                FONT_SIZE_BASE,
-                FONT_SANS,
-                theme.text_muted,
-            ))
-            .height(Length::Fill),
-            tags_line.wrap().vertical_spacing(4.0),
+        row![
+            indicator,
+            column![
+                top,
+                shaped_text(
+                    note.title.as_str(),
+                    FONT_SIZE_SM,
+                    FONT_SANS_SEMIBOLD,
+                    theme.text_primary,
+                ),
+                shaped_text(excerpt, FONT_SIZE_XS, FONT_SANS, theme.text_muted),
+            ]
+            .spacing(2.0)
+            .width(Length::Fill),
         ]
         .spacing(SPACE_2)
-        .width(Length::Fill)
-        .height(Length::Fill),
+        .align_y(Alignment::Center),
     )
     .on_press(map_msg(SecondBrainMessage::SelectNote(note.id.clone())))
-    .padding(SPACE_4)
-    .width(Length::FillPortion(1))
-    .height(Length::Fixed(218.0))
-    .style(move |_, status| theme.interactive_card_style(status))
+    .padding([8.0, 10.0])
+    .width(Length::Fill)
+    .style(move |_, status| {
+        if selected {
+            button::Style {
+                background: Some(theme.card.into()),
+                text_color: theme.text_primary,
+                border: Border {
+                    color: theme.accent,
+                    width: 1.0,
+                    radius: RADIUS_CONTROL.into(),
+                },
+                ..button::Style::default()
+            }
+        } else {
+            theme.subtle_button_style(status)
+        }
+    })
     .into()
 }
 
-/// Modal amplo de leitura e escrita multi-linha (`text_editor`) de uma nota (usado também a partir da Home).
+fn view_note_workspace_stage<'a, Message: Clone + 'a>(
+    state: &'a SecondBrainState,
+    theme: EstudyTheme,
+    map_msg: impl Fn(SecondBrainMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let Some(note) = state.selected_note() else {
+        let create_btn = button(shaped_text(
+            "Criar primeira nota",
+            FONT_SIZE_BASE,
+            FONT_SANS_SEMIBOLD,
+            theme.on_accent,
+        ))
+        .on_press(map_msg(SecondBrainMessage::CreateNote))
+        .padding([8.0, 18.0])
+        .style(move |_, status| theme.primary_button_style(status));
+
+        return card(
+            container(empty_placeholder(
+                Icon::Brain,
+                "Nenhuma nota selecionada",
+                "Escolha uma anotação na lista ou crie uma nova página de estudo.",
+                Some(create_btn.into()),
+                theme,
+            ))
+            .center_x(Length::Fill)
+            .center_y(Length::Fill),
+            theme,
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into();
+    };
+
+    let toolbar = view_workspace_toolbar(state, note, theme, map_msg.clone());
+    let header_fields = view_workspace_header_fields(state, note, theme, map_msg.clone());
+    let editor_or_reader: Element<'a, Message> = match state.editor_tab {
+        BrainEditorTab::Write => {
+            let on_editor = map_msg;
+            text_editor(&state.body_editor)
+                .placeholder("Escreva à vontade — Enter cria novos parágrafos...")
+                .on_action(move |action| on_editor(SecondBrainMessage::BodyEditorAction(action)))
+                .height(Length::Fill)
+                .padding(SPACE_3)
+                .size(FONT_SIZE_MD)
+                .font(FONT_SANS)
+                .style(move |_, status| editor_soft_style(theme, status))
+                .into()
+        }
+        BrainEditorTab::Preview => scrollable(view_note_markdown_blocks(note, theme))
+            .direction(scrollable::Direction::Vertical(
+                scrollable::Scrollbar::new().width(5).scroller_width(5),
+            ))
+            .style(move |_, status| theme.subtle_scrollbar_style(status))
+            .height(Length::Fill)
+            .into(),
+    };
+
+    card(
+        column![
+            toolbar,
+            header_fields,
+            hairline_divider(theme),
+            editor_or_reader,
+        ]
+        .spacing(SPACE_3)
+        .width(Length::Fill)
+        .height(Length::Fill),
+        theme,
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
+}
+
+fn view_workspace_toolbar<'a, Message: Clone + 'a>(
+    state: &'a SecondBrainState,
+    note: &'a KnowledgeNote,
+    theme: EstudyTheme,
+    map_msg: impl Fn(SecondBrainMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    const TABS: [(BrainEditorTab, &str); 2] = [
+        (BrainEditorTab::Write, "Escrever"),
+        (BrainEditorTab::Preview, "Ler"),
+    ];
+    let tab_mapper = map_msg.clone();
+    let tab_switch = segmented_switch(
+        &TABS,
+        state.editor_tab,
+        move |tab| tab_mapper(SecondBrainMessage::SetEditorTab(tab)),
+        theme,
+    );
+
+    let toggle_list_btn = button(icon_svg(Icon::PanelLeft, 16.0, theme.text_muted))
+        .on_press(map_msg(SecondBrainMessage::ToggleListPane))
+        .padding(6.0)
+        .style(move |_, status| theme.subtle_button_style(status));
+
+    let mut kind_row = row![].spacing(4.0).align_y(Alignment::Center);
+    for kind in NoteKind::ALL {
+        let active = note.kind == kind;
+        let cat = note_kind_color(kind);
+        kind_row = kind_row.push(pill_chip(
+            kind.label(),
+            Some(cat.solid(theme)),
+            None,
+            active,
+            map_msg(SecondBrainMessage::KindChanged(kind)),
+            theme,
+        ));
+    }
+
+    let actions = row![
+        button(icon_svg(
+            Icon::Pin,
+            16.0,
+            if note.pinned {
+                CategoryColor::Ochre.solid(theme)
+            } else {
+                theme.text_muted
+            },
+        ))
+        .on_press(map_msg(SecondBrainMessage::TogglePin(note.id.clone())))
+        .padding(6.0)
+        .style(move |_, status| theme.subtle_button_style(status)),
+        button(icon_svg(Icon::Trash2, 16.0, theme.danger))
+            .on_press(map_msg(SecondBrainMessage::DeleteNote(note.id.clone())))
+            .padding(6.0)
+            .style(move |_, status| theme.subtle_button_style(status)),
+    ]
+    .spacing(SPACE_1)
+    .align_y(Alignment::Center);
+
+    row![
+        toggle_list_btn,
+        tab_switch,
+        kind_row.wrap().vertical_spacing(4.0),
+        container(actions)
+            .align_x(Alignment::End)
+            .width(Length::Fill),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center)
+    .width(Length::Fill)
+    .into()
+}
+
+fn view_workspace_header_fields<'a, Message: Clone + 'a>(
+    state: &'a SecondBrainState,
+    note: &'a KnowledgeNote,
+    theme: EstudyTheme,
+    map_msg: impl Fn(SecondBrainMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let on_title = map_msg.clone();
+    let title_input = text_input("Título da nota...", &note.title)
+        .on_input(move |v| on_title(SecondBrainMessage::TitleChanged(v)))
+        .padding([SPACE_2, SPACE_3])
+        .size(24.0)
+        .font(FONT_SERIF_MEDIUM)
+        .width(Length::Fill)
+        .style(move |_, status| theme.soft_input_style(status));
+
+    let mut col = column![title_input].spacing(SPACE_2);
+
+    if note.kind == NoteKind::Link {
+        let on_url = map_msg.clone();
+        col = col.push(
+            text_input(
+                "URL de referência (https://...)...",
+                note.source_url.as_deref().unwrap_or(""),
+            )
+            .on_input(move |v| on_url(SecondBrainMessage::SourceUrlChanged(v)))
+            .padding([6.0, 10.0])
+            .size(FONT_SIZE_SM)
+            .font(FONT_MONO)
+            .style(move |_, status| theme.soft_input_style(status)),
+        );
+    }
+
+    let mut tags_line = row![].spacing(6.0).align_y(Alignment::Center);
+    let cat = note_kind_color(note.kind);
+    let fg = cat.solid(theme);
+    let bg = cat.tint(theme);
+    let border_c = cat.border(theme);
+    for tag in &note.tags {
+        tags_line = tags_line.push(
+            button(
+                row![
+                    shaped_text(format!("#{tag}"), FONT_SIZE_XS, FONT_MONO, fg),
+                    icon_svg(Icon::X, 11.0, fg),
+                ]
+                .spacing(4.0)
+                .align_y(Alignment::Center),
+            )
+            .on_press(map_msg(SecondBrainMessage::RemoveTag(tag.clone())))
+            .padding([3.0, 8.0])
+            .style(move |_, _| button::Style {
+                background: Some(bg.into()),
+                text_color: fg,
+                border: Border {
+                    color: border_c,
+                    width: 1.0,
+                    radius: RADIUS_PILL.into(),
+                },
+                ..button::Style::default()
+            }),
+        );
+    }
+
+    let tag_mapper = map_msg.clone();
+    tags_line = tags_line.push(
+        text_input("+ tag (Enter)", &state.new_tag_input)
+            .on_input(move |v| tag_mapper(SecondBrainMessage::NewTagInputChanged(v)))
+            .on_submit(map_msg(SecondBrainMessage::AddTag))
+            .padding([4.0, 10.0])
+            .size(FONT_SIZE_XS)
+            .width(Length::Fixed(140.0))
+            .style(move |_, status| theme.soft_input_style(status)),
+    );
+
+    col.push(tags_line.wrap().vertical_spacing(6.0)).into()
+}
+
+/// Modal rápido de leitura e escrita multi-linha (`text_editor`) usado a partir da Home (`QuickPopup::Note`).
 pub fn view_note_editor_modal<'a, Message: Clone + 'a>(
     state: &'a SecondBrainState,
     theme: EstudyTheme,
@@ -459,7 +625,12 @@ pub fn view_note_editor_modal<'a, Message: Clone + 'a>(
     }
     modal_col = modal_col.push(tag_footer);
 
-    modal_surface(modal_col, 650.0, theme)
+    modal_surface(
+        modal_col,
+        650.0,
+        map_msg(SecondBrainMessage::CloseNoteModal),
+        theme,
+    )
 }
 
 fn view_note_removable_tags<'a, Message: Clone + 'a>(
@@ -605,11 +776,17 @@ fn view_note_modal_body<'a, Message: Clone + 'a>(
             );
             col.into()
         }
-        BrainEditorTab::Preview => view_note_markdown_preview(note, theme),
+        BrainEditorTab::Preview => soft_surface(
+            scrollable(view_note_markdown_blocks(note, theme)).height(Length::Fixed(270.0)),
+            theme,
+        )
+        .padding(SPACE_4)
+        .width(Length::Fill)
+        .into(),
     }
 }
 
-fn view_note_markdown_preview<'a, Message: 'a>(
+fn view_note_markdown_blocks<'a, Message: 'a>(
     note: &'a KnowledgeNote,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
@@ -681,8 +858,5 @@ fn view_note_markdown_preview<'a, Message: 'a>(
         }
     }
 
-    soft_surface(scrollable(blocks).height(Length::Fixed(270.0)), theme)
-        .padding(SPACE_4)
-        .width(Length::Fill)
-        .into()
+    blocks.into()
 }

@@ -1,11 +1,14 @@
 //! Shell principal do aplicativo **eStudy** (MVU puro, sem Topbar global nem segunda sidebar).
 
 use chrono::Timelike;
-use estudy_domain::{CalendarViewMode, ClockPort, EntityId, PomodoroPreset, TaskStatus, TaskTurn};
+use estudy_domain::{
+    CalendarViewMode, ClockPort, DspTrack, EntityId, FocusPhase, PomodoroPreset, TaskStatus,
+    TaskTurn,
+};
 use estudy_ui_kit::widgets::{
     card, category_pill, color_dot, editorial_page_header, empty_placeholder, hairline_divider,
-    icon_svg, illustrated_svg_themed, kbd_hint, modal_surface, radio_check_circle, section_header,
-    segmented_switch, shaped_text, soft_surface,
+    icon_svg, illustrated_svg_themed, kbd_hint, modal_surface, pill_chip, radio_check_circle,
+    section_header, segmented_switch, shaped_text, soft_surface,
 };
 use estudy_ui_kit::{
     CategoryColor, CosmeticLoadout, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM,
@@ -16,7 +19,7 @@ use estudy_ui_kit::{
 };
 use iced::keyboard::{self, Key, Modifiers};
 use iced::widget::{
-    button, column, container, mouse_area, row, scrollable, stack, text, text_input,
+    button, column, container, mouse_area, opaque, row, scrollable, stack, text, text_input,
 };
 use iced::{Alignment, Border, Color, Element, Event, Length, Subscription, mouse};
 use std::sync::Arc;
@@ -28,7 +31,8 @@ use crate::features::calendar::{CalendarMessage, CalendarState, view_calendar, v
 use crate::features::focus::{FocusMessage, FocusState, view_focus_mode};
 use crate::features::habits::{HabitsMessage, HabitsState, view_habits};
 use crate::features::home::{
-    HomeDashboardData, HomeLoadState, HomeMessage, MoodViewMode, view_home,
+    HomeDashboardData, HomeLoadState, HomeMessage, HomeViewActions, HomeViewProps, MoodViewMode,
+    view_home,
 };
 use crate::features::projects::{ProjectsMessage, ProjectsState, view_projects};
 use crate::features::second_brain::{
@@ -535,6 +539,11 @@ impl EstudyApp {
             self.projects_state.drawer = None;
         } else if self.projects_state.day_peek_date.is_some() {
             self.projects_state.day_peek_date = None;
+        } else if self.projects_state.inline_day_draft.is_some()
+            || self.projects_state.inline_kanban_draft.is_some()
+        {
+            self.projects_state.inline_day_draft = None;
+            self.projects_state.inline_kanban_draft = None;
         } else if self.active_popup.is_some() {
             self.active_popup = None;
             self.second_brain_state.note_modal_open = false;
@@ -563,15 +572,24 @@ impl EstudyApp {
             _ => None,
         });
 
-        let pointer = iced::event::listen_with(|event, _status, _id| match event {
-            Event::Mouse(mouse::Event::CursorMoved { position }) => Some(AppMessage::Projects(
-                ProjectsMessage::CursorMoved(position.x, position.y),
-            )),
-            Event::Window(iced::window::Event::Resized(size)) => {
-                Some(AppMessage::WindowResized(size.width, size.height))
-            }
-            _ => None,
-        });
+        let pointer = if self.route == AppRoute::Projects {
+            iced::event::listen_with(|event, _status, _id| match event {
+                Event::Mouse(mouse::Event::CursorMoved { position }) => Some(AppMessage::Projects(
+                    ProjectsMessage::CursorMoved(position.x, position.y),
+                )),
+                Event::Window(iced::window::Event::Resized(size)) => {
+                    Some(AppMessage::WindowResized(size.width, size.height))
+                }
+                _ => None,
+            })
+        } else {
+            iced::event::listen_with(|event, _status, _id| match event {
+                Event::Window(iced::window::Event::Resized(size)) => {
+                    Some(AppMessage::WindowResized(size.width, size.height))
+                }
+                _ => None,
+            })
+        };
 
         Subscription::batch([keys, pointer])
     }
@@ -869,10 +887,20 @@ impl EstudyApp {
         }
     }
 
-    #[allow(clippy::too_many_lines)]
     fn handle_home_message(&mut self, message: HomeMessage) {
         let now = self.clock.now_utc();
         match message {
+            HomeMessage::SetCaptureKind(kind) => {
+                if let HomeLoadState::Ready(data) = &mut self.home_state {
+                    data.capture_kind = kind;
+                }
+            }
+            HomeMessage::CaptureInputChanged(val) => {
+                if let HomeLoadState::Ready(data) = &mut self.home_state {
+                    data.capture_input = val;
+                }
+            }
+            HomeMessage::SubmitQuickCapture => self.submit_home_quick_capture(now),
             HomeMessage::SelectTodayMood(level) => {
                 if let HomeLoadState::Ready(data) = &mut self.home_state {
                     data.set_today_mood(level);
@@ -909,8 +937,29 @@ impl EstudyApp {
             HomeMessage::OpenCalendarDate(date) => {
                 self.route = AppRoute::Calendar;
                 self.calendar_state
-                    .update(CalendarMessage::OpenDayPeek(date), now);
+                    .update(CalendarMessage::SelectDate(date), now);
             }
+            HomeMessage::StartFocusWithMinutes(_)
+            | HomeMessage::StartFocusForPin(_)
+            | HomeMessage::PreviewProject(_)
+            | HomeMessage::PreviewFocusPin(_) => self.handle_home_preview_or_focus(&message, now),
+            HomeMessage::QuickCreateTask
+            | HomeMessage::QuickCreateHabit
+            | HomeMessage::QuickCreateEvent
+            | HomeMessage::QuickCreateNote => self.handle_home_quick_create(&message, now),
+            HomeMessage::RetryLoad | HomeMessage::SeedStarterWorkspace => {
+                self.home_state =
+                    HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur")));
+            }
+        }
+    }
+
+    fn handle_home_preview_or_focus(
+        &mut self,
+        message: &HomeMessage,
+        now: chrono::DateTime<chrono::Utc>,
+    ) {
+        match message {
             HomeMessage::StartFocusWithMinutes(minutes) => {
                 let preset = match minutes {
                     50 => PomodoroPreset::Deep50_10,
@@ -928,35 +977,13 @@ impl EstudyApp {
                 self.focus_state.update(FocusMessage::Start, now);
                 self.focus_state.fullscreen_active = false;
             }
-            HomeMessage::StartFocusForPin(pin_id) => {
-                let pin_title = match &self.home_state {
-                    HomeLoadState::Ready(data) => data
-                        .focus_items
-                        .iter()
-                        .find(|pin| pin.id == pin_id)
-                        .map_or_else(
-                            || "Bloco de foco (25 min)".to_string(),
-                            |pin| pin.title.clone(),
-                        ),
-                    _ => "Bloco de foco (25 min)".to_string(),
-                };
-                self.focus_state.update(
-                    FocusMessage::OpenWithTarget {
-                        title: pin_title,
-                        task_id: None,
-                        preset: PomodoroPreset::Classic25_5,
-                    },
-                    now,
-                );
-                self.focus_state.update(FocusMessage::Start, now);
-                self.focus_state.fullscreen_active = false;
-            }
+            HomeMessage::StartFocusForPin(pin_id) => self.start_focus_for_home_pin(pin_id, now),
             HomeMessage::PreviewProject(title) => {
                 if let Some(proj) = self
                     .projects_state
                     .projects
                     .iter()
-                    .find(|p| p.title.eq_ignore_ascii_case(&title))
+                    .find(|p| p.title.eq_ignore_ascii_case(title))
                     .or_else(|| self.projects_state.projects.first())
                 {
                     let target_id = proj.id.clone();
@@ -971,7 +998,7 @@ impl EstudyApp {
                     .projects_state
                     .tasks
                     .iter()
-                    .find(|t| t.id.to_string() == pin_id)
+                    .find(|t| t.id.to_string() == *pin_id)
                     .or_else(|| self.projects_state.tasks.first())
                 {
                     let task_id = task.id.clone();
@@ -980,6 +1007,18 @@ impl EstudyApp {
                         .update(ProjectsMessage::OpenEditTaskModal(task_id), now);
                 }
             }
+            _ => {}
+        }
+    }
+
+    fn handle_home_quick_create(
+        &mut self,
+        message: &HomeMessage,
+        now: chrono::DateTime<chrono::Utc>,
+    ) {
+        self.notifications_open = false;
+        self.modules_menu_open = false;
+        match message {
             HomeMessage::QuickCreateTask => {
                 self.projects_state.update(
                     ProjectsMessage::OpenCreateTaskModal {
@@ -990,21 +1029,87 @@ impl EstudyApp {
                 );
             }
             HomeMessage::QuickCreateHabit => {
-                self.route = AppRoute::Habits;
                 self.habits_state.create_open = true;
+                self.active_popup = Some(QuickPopup::HabitsQuick);
             }
             HomeMessage::QuickCreateEvent => {
-                self.route = AppRoute::Calendar;
+                self.calendar_state.cursor_date = now.date_naive();
                 self.calendar_state.create_draft.open = true;
+                self.calendar_state.create_draft.editing_event_id = None;
+                self.calendar_state.create_draft.title.clear();
             }
             HomeMessage::QuickCreateNote => {
-                self.route = AppRoute::SecondBrain;
                 self.second_brain_state
                     .update(SecondBrainMessage::CreateNote, now);
+                self.active_popup = self
+                    .second_brain_state
+                    .selected_note_id
+                    .clone()
+                    .map(QuickPopup::Note);
             }
-            HomeMessage::RetryLoad | HomeMessage::SeedStarterWorkspace => {
-                self.home_state =
-                    HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur")));
+            _ => {}
+        }
+    }
+
+    fn start_focus_for_home_pin(&mut self, pin_id: &str, now: chrono::DateTime<chrono::Utc>) {
+        let pin_title = match &self.home_state {
+            HomeLoadState::Ready(data) => data
+                .focus_items
+                .iter()
+                .find(|pin| pin.id == pin_id)
+                .map_or_else(
+                    || "Bloco de foco (25 min)".to_string(),
+                    |pin| pin.title.clone(),
+                ),
+            _ => "Bloco de foco (25 min)".to_string(),
+        };
+        self.focus_state.update(
+            FocusMessage::OpenWithTarget {
+                title: pin_title,
+                task_id: None,
+                preset: PomodoroPreset::Classic25_5,
+            },
+            now,
+        );
+        self.focus_state.update(FocusMessage::Start, now);
+        self.focus_state.fullscreen_active = false;
+    }
+
+    fn submit_home_quick_capture(&mut self, now: chrono::DateTime<chrono::Utc>) {
+        let HomeLoadState::Ready(data) = &mut self.home_state else {
+            return;
+        };
+        let title = data.capture_input.trim().to_string();
+        if title.is_empty() {
+            return;
+        }
+        let kind = data.capture_kind;
+        data.capture_input.clear();
+        let today = now.date_naive();
+        self.undo_action = None;
+
+        match kind {
+            crate::features::home::QuickCaptureKind::Task => {
+                self.projects_state
+                    .update(ProjectsMessage::QuickTaskTitleChanged(title), now);
+                self.projects_state.update(
+                    ProjectsMessage::CreateQuickTaskInTurn {
+                        date: today,
+                        turn: TaskTurn::Anytime,
+                    },
+                    now,
+                );
+                self.status_banner = Some("Tarefa adicionada para hoje.".to_string());
+            }
+            crate::features::home::QuickCaptureKind::Note => {
+                self.second_brain_state
+                    .update(SecondBrainMessage::QuickCaptureNote(title), now);
+                self.status_banner = Some("Nota salva no Segundo cérebro.".to_string());
+            }
+            crate::features::home::QuickCaptureKind::Event => {
+                self.calendar_state.cursor_date = today;
+                self.calendar_state.quick_add_event(&title, now);
+                self.status_banner = Some("Compromisso adicionado para hoje.".to_string());
             }
         }
     }
@@ -1261,39 +1366,6 @@ impl EstudyApp {
             theme,
         );
 
-        let today_btn: Element<'_, AppMessage> = if expanded {
-            button(
-                row![
-                    icon_svg(Icon::Clock, 16.0, theme.text_muted),
-                    shaped_text(
-                        "Timeline Hoje",
-                        FONT_SIZE_SM,
-                        FONT_SANS_MEDIUM,
-                        theme.text_muted
-                    ),
-                ]
-                .spacing(SPACE_2)
-                .align_y(Alignment::Center),
-            )
-            .on_press(AppMessage::ToggleTodayDrawer)
-            .width(Length::Fill)
-            .padding([6.0, 10.0])
-            .style(move |_, status| theme.subtle_button_style(status))
-            .into()
-        } else {
-            button(
-                container(icon_svg(Icon::Clock, 18.0, theme.text_muted))
-                    .center_x(Length::Fill)
-                    .center_y(Length::Fixed(34.0)),
-            )
-            .on_press(AppMessage::ToggleTodayDrawer)
-            .width(Length::Fill)
-            .height(Length::Fixed(36.0))
-            .padding(0.0)
-            .style(move |_, status| theme.subtle_button_style(status))
-            .into()
-        };
-
         let mode_btn = button(
             container(icon_svg(mode_icon, 16.0, theme.text_muted))
                 .center_x(Length::Fixed(34.0))
@@ -1310,18 +1382,12 @@ impl EstudyApp {
         .style(move |_, status| theme.subtle_button_style(status));
 
         if expanded {
-            column![
-                today_btn,
-                row![container(settings_item).width(Length::Fill), mode_btn,]
-                    .spacing(4.0)
-                    .align_y(Alignment::Center),
-            ]
-            .spacing(4.0)
-            .into()
-        } else {
-            column![today_btn, mode_btn, settings_item]
+            row![container(settings_item).width(Length::Fill), mode_btn]
                 .spacing(4.0)
+                .align_y(Alignment::Center)
                 .into()
+        } else {
+            column![mode_btn, settings_item].spacing(4.0).into()
         }
     }
 
@@ -1388,8 +1454,16 @@ impl EstudyApp {
         .padding([SPACE_2, SPACE_3])
         .style(move |_| theme.floating_menu_style());
 
-        mouse_area(
-            container(bubble)
+        let backdrop = mouse_area(
+            container(text("").size(1))
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
+        .on_press(AppMessage::ToggleMascotBubble);
+
+        stack![
+            backdrop,
+            container(opaque(bubble))
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .align_y(Alignment::End)
@@ -1399,8 +1473,9 @@ impl EstudyApp {
                     bottom: 58.0,
                     left: SIDEBAR_COMPACT_WIDTH + 10.0,
                 }),
-        )
-        .on_press(AppMessage::ToggleMascotBubble)
+        ]
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into()
     }
 
@@ -1562,6 +1637,7 @@ impl EstudyApp {
                     ]
                     .spacing(SPACE_3),
                     420.0,
+                    AppMessage::CloseQuickPopup,
                     theme,
                 )
             }
@@ -1588,6 +1664,7 @@ impl EstudyApp {
                     ]
                     .spacing(SPACE_3),
                     420.0,
+                    AppMessage::CloseQuickPopup,
                     theme,
                 )
             }
@@ -1637,6 +1714,30 @@ impl EstudyApp {
             );
         }
 
+        let quick_add = row![
+            text_input(
+                "Novo hábito rápido... (Enter adiciona)",
+                &self.habits_state.new_title,
+            )
+            .on_input(|val| AppMessage::Habits(HabitsMessage::NewTitleChanged(val)))
+            .on_submit(AppMessage::Habits(HabitsMessage::CreateHabit))
+            .padding([7.0, 12.0])
+            .size(FONT_SIZE_BASE)
+            .width(Length::Fill)
+            .style(move |_, status| theme.soft_input_style(status)),
+            button(shaped_text(
+                "Adicionar",
+                FONT_SIZE_SM,
+                FONT_SANS_SEMIBOLD,
+                theme.on_accent,
+            ))
+            .on_press(AppMessage::Habits(HabitsMessage::CreateHabit))
+            .padding([7.0, 14.0])
+            .style(move |_, status| theme.primary_button_style(status)),
+        ]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center);
+
         modal_surface(
             column![
                 row![
@@ -1652,21 +1753,47 @@ impl EstudyApp {
                 .align_y(Alignment::Center),
                 hairline_divider(theme),
                 list,
+                hairline_divider(theme),
+                quick_add,
             ]
             .spacing(SPACE_3),
             440.0,
+            AppMessage::CloseQuickPopup,
             theme,
         )
     }
 
     fn view_focus_popup(&self, theme: EstudyTheme) -> Element<'_, AppMessage> {
+        const PRESETS: [(PomodoroPreset, &str); 3] = [
+            (PomodoroPreset::Sprint15_3, "15 / 3"),
+            (PomodoroPreset::Classic25_5, "25 / 5"),
+            (PomodoroPreset::Deep50_10, "50 / 10"),
+        ];
+
         let close_btn = button(icon_svg(Icon::X, 16.0, theme.text_muted))
             .on_press(AppMessage::CloseQuickPopup)
             .padding(SPACE_1)
             .style(move |_, status| theme.subtle_button_style(status));
         let rem = self.focus_state.timer.remaining_seconds();
         let clock_label = format!("{:02}:{:02}", rem / 60, rem % 60);
+        let phase = self.focus_state.timer.phase;
         let running = self.is_focus_ticking();
+
+        let preset_switch = segmented_switch(
+            &PRESETS,
+            self.focus_state.timer.preset,
+            |preset| AppMessage::Focus(FocusMessage::SelectPreset(preset)),
+            theme,
+        );
+
+        let tracks_row = self.view_focus_popup_tracks(theme);
+        let actions_row = Self::view_focus_popup_actions(phase, running, theme);
+
+        let target_label = self
+            .focus_state
+            .active_target_title
+            .as_deref()
+            .unwrap_or("Bloco de foco livre");
 
         modal_surface(
             column![
@@ -1678,44 +1805,105 @@ impl EstudyApp {
                 ]
                 .align_y(Alignment::Center),
                 hairline_divider(theme),
-                container(shaped_text(
-                    clock_label,
-                    FONT_SIZE_TIMER,
-                    FONT_MONO,
-                    theme.accent,
-                ))
+                container(
+                    column![
+                        shaped_text(
+                            target_label,
+                            FONT_SIZE_SM,
+                            FONT_SANS_MEDIUM,
+                            theme.text_muted
+                        ),
+                        shaped_text(clock_label, FONT_SIZE_TIMER, FONT_MONO, theme.accent),
+                        preset_switch,
+                    ]
+                    .spacing(SPACE_2)
+                    .align_x(Alignment::Center),
+                )
                 .center_x(Length::Fill)
                 .width(Length::Fill),
-                row![
-                    button(shaped_text(
-                        if running { "Pausar" } else { "Iniciar" },
-                        FONT_SIZE_BASE,
-                        FONT_SANS_SEMIBOLD,
-                        theme.on_accent,
-                    ))
-                    .on_press(AppMessage::Focus(if running {
-                        FocusMessage::Pause
-                    } else {
-                        FocusMessage::Start
-                    }))
-                    .padding([8.0, 18.0])
-                    .style(move |_, status| theme.pill_button_style(true, status)),
-                    button(shaped_text(
-                        "Abrir tela cheia",
-                        FONT_SIZE_BASE,
+                column![
+                    shaped_text(
+                        "Áudio ambiente",
+                        FONT_SIZE_XS,
                         FONT_SANS_MEDIUM,
-                        theme.text_primary,
-                    ))
-                    .on_press(AppMessage::QuickFocusShortcut)
-                    .padding([8.0, 14.0])
-                    .style(move |_, status| theme.ghost_button_style(status)),
+                        theme.text_muted,
+                    ),
+                    tracks_row,
                 ]
-                .spacing(SPACE_2),
+                .spacing(SPACE_1),
+                actions_row,
             ]
             .spacing(SPACE_3),
-            420.0,
+            460.0,
+            AppMessage::CloseQuickPopup,
             theme,
         )
+    }
+
+    fn view_focus_popup_tracks(&self, theme: EstudyTheme) -> Element<'_, AppMessage> {
+        let mut tracks_row = row![].spacing(SPACE_1).align_y(Alignment::Center);
+        for track in DspTrack::ALL {
+            tracks_row = tracks_row.push(pill_chip(
+                track.label(),
+                None,
+                None,
+                self.focus_state.dsp_track == track,
+                AppMessage::Focus(FocusMessage::SelectDspTrack(track)),
+                theme,
+            ));
+        }
+        tracks_row.wrap().vertical_spacing(SPACE_1).into()
+    }
+
+    fn view_focus_popup_actions(
+        phase: FocusPhase,
+        running: bool,
+        theme: EstudyTheme,
+    ) -> Element<'static, AppMessage> {
+        let (primary_label, primary_msg) = if running {
+            ("Pausar", FocusMessage::Pause)
+        } else if phase == FocusPhase::Paused {
+            ("Retomar", FocusMessage::Resume)
+        } else {
+            ("Iniciar", FocusMessage::Start)
+        };
+
+        row![
+            button(shaped_text(
+                primary_label,
+                FONT_SIZE_BASE,
+                FONT_SANS_SEMIBOLD,
+                theme.on_accent,
+            ))
+            .on_press(AppMessage::Focus(primary_msg))
+            .padding([8.0, 18.0])
+            .style(move |_, status| theme.pill_button_style(true, status)),
+            button(shaped_text(
+                "Reiniciar",
+                FONT_SIZE_BASE,
+                FONT_SANS_MEDIUM,
+                theme.text_muted,
+            ))
+            .on_press(AppMessage::Focus(FocusMessage::Reset))
+            .padding([8.0, 12.0])
+            .style(move |_, status| theme.subtle_button_style(status)),
+            container(
+                button(shaped_text(
+                    "Tela cheia",
+                    FONT_SIZE_BASE,
+                    FONT_SANS_MEDIUM,
+                    theme.text_primary,
+                ))
+                .on_press(AppMessage::QuickFocusShortcut)
+                .padding([8.0, 14.0])
+                .style(move |_, status| theme.ghost_button_style(status)),
+            )
+            .align_x(Alignment::End)
+            .width(Length::Fill),
+        ]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center)
+        .into()
     }
 
     fn view_theme_presets_row(&self, theme: EstudyTheme) -> Element<'_, AppMessage> {
@@ -1975,40 +2163,7 @@ impl EstudyApp {
         let content_width = (self.window_size.0 - sidebar_w).max(320.0);
 
         match self.route {
-            AppRoute::Home => {
-                let base_home = view_home(
-                    &self.home_state,
-                    &self.projects_state,
-                    &self.habits_state,
-                    &self.second_brain_state,
-                    &self.calendar_state,
-                    &self.focus_state,
-                    today,
-                    self.greeting(),
-                    content_width,
-                    theme,
-                    AppMessage::Home,
-                    AppMessage::Projects,
-                    AppMessage::Habits,
-                    AppMessage::SecondBrain,
-                    AppMessage::Navigate,
-                );
-                if let Some(modal) = &self.projects_state.task_modal {
-                    stack![
-                        base_home,
-                        crate::features::projects::modals::view_task_modal(
-                            &self.projects_state,
-                            modal,
-                            today,
-                            theme,
-                            AppMessage::Projects,
-                        )
-                    ]
-                    .into()
-                } else {
-                    base_home
-                }
-            }
+            AppRoute::Home => self.view_home_route(today, content_width, theme),
             AppRoute::Projects => {
                 let today_items = match &self.home_state {
                     HomeLoadState::Ready(data) => data.today_items.as_slice(),
@@ -2054,6 +2209,61 @@ impl EstudyApp {
             }
             AppRoute::Settings => self.view_settings_screen(theme),
             other => view_module_placeholder(other, theme),
+        }
+    }
+
+    fn view_home_route(
+        &self,
+        today: chrono::NaiveDate,
+        content_width: f32,
+        theme: EstudyTheme,
+    ) -> Element<'_, AppMessage> {
+        let props = HomeViewProps {
+            state: &self.home_state,
+            projects: &self.projects_state,
+            habits: &self.habits_state,
+            brain: &self.second_brain_state,
+            calendar: &self.calendar_state,
+            focus: &self.focus_state,
+            now_utc: self.clock.now_utc(),
+            greeting: self.greeting(),
+            content_width,
+        };
+        let actions = HomeViewActions {
+            map_home: Arc::new(AppMessage::Home),
+            map_projects: Arc::new(AppMessage::Projects),
+            map_habits: Arc::new(AppMessage::Habits),
+            map_brain: Arc::new(AppMessage::SecondBrain),
+            map_focus: Arc::new(AppMessage::Focus),
+            map_route: Arc::new(AppMessage::Navigate),
+            on_open_focus_popup: AppMessage::OpenQuickPopup(QuickPopup::FocusQuick),
+            on_open_focus_fullscreen: AppMessage::QuickFocusShortcut,
+        };
+        let base_home = view_home(&props, &actions, theme);
+        if let Some(modal) = &self.projects_state.task_modal {
+            stack![
+                base_home,
+                crate::features::projects::modals::view_task_modal(
+                    &self.projects_state,
+                    modal,
+                    today,
+                    theme,
+                    AppMessage::Projects,
+                )
+            ]
+            .into()
+        } else if self.calendar_state.create_draft.open {
+            stack![
+                base_home,
+                crate::features::calendar::view::view_create_event_modal(
+                    &self.calendar_state,
+                    theme,
+                    AppMessage::Calendar,
+                )
+            ]
+            .into()
+        } else {
+            base_home
         }
     }
 }
@@ -2164,12 +2374,24 @@ fn view_notifications_popover<'a>(theme: EstudyTheme) -> Element<'a, AppMessage>
     )
     .width(Length::Fixed(340.0));
 
-    container(popover)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding([SPACE_4, SPACE_4])
-        .align_x(Alignment::End)
-        .into()
+    let backdrop = mouse_area(
+        container(text("").size(1))
+            .width(Length::Fill)
+            .height(Length::Fill),
+    )
+    .on_press(AppMessage::CloseOverlays);
+
+    stack![
+        backdrop,
+        container(opaque(popover))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding([SPACE_4, SPACE_4])
+            .align_x(Alignment::End),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
 }
 
 fn view_module_placeholder<'a>(route: AppRoute, theme: EstudyTheme) -> Element<'a, AppMessage> {

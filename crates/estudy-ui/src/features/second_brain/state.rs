@@ -23,11 +23,15 @@ pub enum SecondBrainMessage {
     ToggleTagFilter(Option<String>),
     /// Atualiza o termo de busca instantânea.
     SearchChanged(String),
-    /// Seleciona uma nota e abre o modal amplo de leitura/edição.
+    /// Seleciona uma nota para visualização/edição.
     SelectNote(EntityId),
-    /// Cria uma nova nota em branco e já a abre no modal multi-linha.
+    /// Cria uma nova nota em branco pronta para escrita.
     CreateNote,
-    /// Fecha o modal de leitura/edição de nota.
+    /// Captura uma nota rápida apenas pelo título sem abrir editor modal.
+    QuickCaptureNote(String),
+    /// Alterna recolhimento da lista lateral no modo Split-View.
+    ToggleListPane,
+    /// Fecha o popup rápido de leitura/edição de nota.
     CloseNoteModal,
     /// Alterna aba `Escrever | Visualizar` no modal.
     SetEditorTab(BrainEditorTab),
@@ -76,6 +80,8 @@ pub struct SecondBrainState {
     pub editor_tab: BrainEditorTab,
     /// Campo temporário de nova tag.
     pub new_tag_input: String,
+    /// Indica se o painel esquerdo da lista de notas está recolhido no Split-View.
+    pub list_collapsed: bool,
     dirty_note_ids: BTreeSet<EntityId>,
     deleted_note_ids: BTreeSet<EntityId>,
 }
@@ -92,6 +98,7 @@ impl Clone for SecondBrainState {
             body_editor: text_editor::Content::with_text(&self.body_editor.text()),
             editor_tab: self.editor_tab,
             new_tag_input: self.new_tag_input.clone(),
+            list_collapsed: self.list_collapsed,
             dirty_note_ids: self.dirty_note_ids.clone(),
             deleted_note_ids: self.deleted_note_ids.clone(),
         }
@@ -161,8 +168,9 @@ impl SecondBrainState {
             selected_note_id: Some(first_id),
             note_modal_open: false,
             body_editor,
-            editor_tab: BrainEditorTab::Preview,
+            editor_tab: BrainEditorTab::Write,
             new_tag_input: String::new(),
+            list_collapsed: false,
             dirty_note_ids: BTreeSet::new(),
             deleted_note_ids: BTreeSet::new(),
         }
@@ -214,6 +222,19 @@ impl SecondBrainState {
         self.notes.iter().find(|n| &n.id == id)
     }
 
+    /// Substitui as notas carregadas (ex.: `SQLite` no boot), seleciona a primeira e sincroniza o editor.
+    pub fn load_notes(&mut self, notes: Vec<KnowledgeNote>) {
+        self.notes = notes;
+        self.selected_note_id = self.notes.first().map(|n| n.id.clone());
+        self.new_tag_input.clear();
+        self.sync_body_editor_to_selection();
+    }
+
+    fn sync_body_editor_to_selection(&mut self) {
+        let body = self.selected_note().map_or("", |n| n.body_md.as_str());
+        self.body_editor = text_editor::Content::with_text(body);
+    }
+
     /// Processa uma mensagem MVU atualizando o estado do Segundo Cérebro.
     pub fn update(&mut self, message: SecondBrainMessage, now_utc: DateTime<Utc>) {
         match message {
@@ -225,10 +246,16 @@ impl SecondBrainState {
                     self.body_editor = text_editor::Content::with_text(&note.body_md);
                 }
                 self.selected_note_id = Some(id);
-                self.note_modal_open = true;
+                self.note_modal_open = false;
                 self.new_tag_input.clear();
             }
             SecondBrainMessage::CreateNote => self.create_new_note(now_utc),
+            SecondBrainMessage::QuickCaptureNote(raw_title) => {
+                self.quick_capture_note(&raw_title, now_utc);
+            }
+            SecondBrainMessage::ToggleListPane => {
+                self.list_collapsed = !self.list_collapsed;
+            }
             SecondBrainMessage::CloseNoteModal => {
                 self.note_modal_open = false;
             }
@@ -276,6 +303,7 @@ impl SecondBrainState {
                 if self.selected_note_id.as_ref() == Some(&id) {
                     self.note_modal_open = false;
                     self.selected_note_id = self.notes.first().map(|n| n.id.clone());
+                    self.sync_body_editor_to_selection();
                 }
             }
             SecondBrainMessage::RestoreNote(mut note) => {
@@ -286,6 +314,7 @@ impl SecondBrainState {
                     self.notes.insert(0, note);
                 }
                 self.selected_note_id = Some(id.clone());
+                self.sync_body_editor_to_selection();
                 self.dirty_note_ids.insert(id);
             }
         }
@@ -311,8 +340,36 @@ impl SecondBrainState {
         self.dirty_note_ids.insert(id.clone());
         self.selected_note_id = Some(id);
         self.body_editor = text_editor::Content::new();
-        self.note_modal_open = true;
+        self.note_modal_open = false;
         self.editor_tab = BrainEditorTab::Write;
+    }
+
+    fn quick_capture_note(&mut self, raw_title: &str, now_utc: DateTime<Utc>) {
+        let title = raw_title.trim().to_string();
+        if title.is_empty() {
+            return;
+        }
+        let id = EntityId::new_v7();
+        self.notes.insert(
+            0,
+            KnowledgeNote {
+                id: id.clone(),
+                title,
+                kind: NoteKind::Note,
+                body_md: String::new(),
+                source_url: None,
+                tags: Vec::new(),
+                pinned: false,
+                created_at: now_utc,
+                updated_at: now_utc,
+            },
+        );
+        self.dirty_note_ids.insert(id.clone());
+        if self.selected_note_id.is_none() {
+            self.selected_note_id = Some(id);
+            self.body_editor = text_editor::Content::new();
+        }
+        self.note_modal_open = false;
     }
 
     fn mutate_selected_note(

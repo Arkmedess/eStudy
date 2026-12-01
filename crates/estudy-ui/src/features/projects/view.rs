@@ -13,7 +13,9 @@ use estudy_ui_kit::{
     RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
     SPACE_6,
 };
-use iced::widget::{button, column, container, mouse_area, row, scrollable, stack, text};
+use iced::widget::{
+    button, column, container, mouse_area, row, scrollable, stack, text, text_input,
+};
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::modals::{
@@ -29,7 +31,7 @@ use crate::features::home::TodayItem;
 /// Largura mantida como constante pública de compatibilidade.
 pub const CONTEXT_SIDEBAR_WIDTH: f32 = 264.0;
 
-/// Renderiza a tela completa de Tarefas sem segunda sidebar, com 7 dias em scroll fluido, Drag & Drop, Menu de Contexto e Modais.
+/// Renderiza a tela completa de Tarefas sem segunda sidebar, com captura rápida inline, `Sem dia` recolhível, Drag & Drop e Modais.
 pub fn view_projects<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     today: NaiveDate,
@@ -38,40 +40,61 @@ pub fn view_projects<'a, Message: Clone + 'a>(
     theme: EstudyTheme,
     map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
+    let quick_w = if window_size.0 < 920.0 { 176.0 } else { 240.0 };
+    let on_quick = map_msg.clone();
+    let quick_input = text_input("+ Tarefa rápida hoje... (Enter)", &state.quick_task_title)
+        .on_input(move |v| on_quick(ProjectsMessage::QuickTaskTitleChanged(v)))
+        .on_submit(map_msg(ProjectsMessage::CreateQuickTaskInTurn {
+            date: today,
+            turn: TaskTurn::Anytime,
+        }))
+        .padding([8.0, 12.0])
+        .size(FONT_SIZE_BASE)
+        .width(Length::Fixed(quick_w))
+        .style(move |_, status| theme.soft_input_style(status));
+
     let new_task_btn = button(
         row![
-            icon_svg(Icon::Plus, 16.0, theme.on_accent),
+            icon_svg(Icon::Plus, 15.0, theme.on_accent),
             shaped_text(
-                "Nova tarefa",
+                "Detalhada",
                 FONT_SIZE_BASE,
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,
             ),
         ]
-        .spacing(6.0)
+        .spacing(5.0)
         .align_y(Alignment::Center),
     )
     .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
         date: Some(today),
         turn: TaskTurn::Anytime,
     }))
-    .padding([8.0, 16.0])
+    .padding([8.0, 14.0])
     .style(move |_, status| theme.pill_button_style(true, status));
+
+    let header_actions = row![quick_input, new_task_btn]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center);
 
     let page_header = editorial_page_header(
         "ESTUDY  /  TAREFAS",
         "Tarefas",
         "A semana e o calendário",
-        Some(new_task_btn.into()),
+        Some(header_actions.into()),
         theme,
     );
 
     let controls_bar = view_controls_bar(state, today, window_size.0, theme, map_msg.clone());
 
     let main_body: Element<'a, Message> = match state.view_mode {
-        TasksViewMode::Week => view_week_workspace(state, today, theme, &map_msg),
+        TasksViewMode::Week => {
+            view_week_workspace(state, today, window_size.0, theme, map_msg.clone())
+        }
         TasksViewMode::Calendar => view_tasks_calendar_grid(state, today, theme, &map_msg),
-        TasksViewMode::Kanban => view_kanban_board(state, today, window_size.0, theme, &map_msg),
+        TasksViewMode::Kanban => {
+            view_kanban_board(state, today, window_size.0, theme, map_msg.clone())
+        }
     };
 
     let page_shell = container(
@@ -322,8 +345,9 @@ fn nav_arrow_btn<'a, Message: Clone + 'a>(
 fn view_week_workspace<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     today: NaiveDate,
+    window_width: f32,
     theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
+    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
     let tasks = state.filtered_tasks();
     let unscheduled: Vec<&Task> = tasks
@@ -332,7 +356,8 @@ fn view_week_workspace<'a, Message: Clone + 'a>(
         .filter(|t| extract_task_date(t).is_none())
         .collect();
 
-    let unscheduled_tray = view_unscheduled_tray(state, today, &unscheduled, theme, map_msg);
+    let unscheduled_tray = view_unscheduled_tray(state, today, &unscheduled, theme, &map_msg);
+    let col_width = if window_width >= 1340.0 { 206.0 } else { 200.0 };
 
     let mut days_row = row![].spacing(SPACE_3).height(Length::Fill);
 
@@ -345,7 +370,13 @@ fn view_week_workspace<'a, Message: Clone + 'a>(
             .collect();
 
         days_row = days_row.push(view_day_column(
-            state, day, today, &day_tasks, theme, map_msg,
+            state,
+            day,
+            today,
+            &day_tasks,
+            col_width,
+            theme,
+            map_msg.clone(),
         ));
     }
 
@@ -371,71 +402,60 @@ fn view_unscheduled_tray<'a, Message: Clone + 'a>(
     theme: EstudyTheme,
     map_msg: &impl Fn(ProjectsMessage) -> Message,
 ) -> Element<'a, Message> {
+    let expanded = state.unscheduled_expanded || state.dragging_task_id.is_some();
     let is_drop_hovered = state.dragging_task_id.is_some()
         && state.hovered_drop_target == Some(DragTarget::Unscheduled);
+
+    let toggle_btn = button(
+        row![
+            shaped_text(
+                format!("SEM DIA ({})", unscheduled.len()),
+                FONT_SIZE_XS,
+                FONT_SANS_SEMIBOLD,
+                theme.text_muted,
+            ),
+            icon_svg(
+                if expanded {
+                    Icon::ChevronDown
+                } else {
+                    Icon::ChevronRight
+                },
+                14.0,
+                theme.text_muted,
+            ),
+        ]
+        .spacing(4.0)
+        .align_y(Alignment::Center),
+    )
+    .on_press(map_msg(ProjectsMessage::ToggleUnscheduledTray))
+    .padding([4.0, 8.0])
+    .style(move |_, status| theme.subtle_button_style(status));
 
     let add_unscheduled = button(icon_svg(Icon::Plus, 16.0, theme.text_muted))
         .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
             date: None,
             turn: TaskTurn::Anytime,
         }))
-        .padding(6.0)
+        .padding(5.0)
         .style(move |_, status| theme.subtle_button_style(status));
 
-    let body_el: Element<'a, Message> = if unscheduled.is_empty() {
-        let hint = if state.dragging_task_id.is_some() {
-            "Solte aqui para deixar sem data fixa"
-        } else {
-            "Nenhuma tarefa sem data — arraste para cá quando quiser pausar uma data"
-        };
-        dashed_frame(
-            container(shaped_text(
-                hint,
-                FONT_SIZE_SM,
-                FONT_SANS,
-                if is_drop_hovered {
-                    theme.accent
-                } else {
-                    theme.text_muted
-                },
-            ))
-            .padding([SPACE_2, SPACE_3])
-            .width(Length::Fill),
-            if is_drop_hovered {
-                theme.accent
-            } else {
-                theme.border_subtle
-            },
-            is_drop_hovered.then_some(theme.accent_subtle),
-            RADIUS_CONTROL,
-        )
+    let body_el: Element<'a, Message> = if expanded {
+        view_unscheduled_expanded_body(state, today, unscheduled, is_drop_hovered, theme, map_msg)
     } else {
-        let mut cards_row = row![].spacing(SPACE_2);
-        for task in unscheduled {
-            cards_row = cards_row.push(
-                container(view_task_card(state, task, today, theme, map_msg))
-                    .width(Length::Fixed(240.0)),
-            );
-        }
-        cards_row.wrap().vertical_spacing(SPACE_2).into()
+        view_unscheduled_compact_row(unscheduled, theme, map_msg)
     };
 
     let tray_inner = row![
-        shaped_text(
-            "SEM DIA",
-            FONT_SIZE_XS,
-            FONT_SANS_SEMIBOLD,
-            theme.text_muted
-        ),
+        toggle_btn,
         container(body_el).width(Length::Fill),
-        add_unscheduled,
+        add_unscheduled
     ]
     .spacing(SPACE_3)
     .align_y(Alignment::Center)
     .width(Length::Fill);
 
     let tray = container(tray_inner)
-        .padding([SPACE_2, SPACE_4])
+        .padding([6.0, SPACE_3])
         .width(Length::Fill)
         .style(move |_| container::Style {
             background: Some(
@@ -466,25 +486,170 @@ fn view_unscheduled_tray<'a, Message: Clone + 'a>(
         .into()
 }
 
+fn view_unscheduled_compact_row<'a, Message: Clone + 'a>(
+    unscheduled: &[&'a Task],
+    theme: EstudyTheme,
+    map_msg: &impl Fn(ProjectsMessage) -> Message,
+) -> Element<'a, Message> {
+    if unscheduled.is_empty() {
+        return shaped_text(
+            "Nenhuma tarefa sem data fixa",
+            FONT_SIZE_XS,
+            FONT_SANS,
+            theme.text_muted,
+        )
+        .into();
+    }
+
+    let mut strip = row![].spacing(SPACE_2).align_y(Alignment::Center);
+    for task in unscheduled.iter().take(2) {
+        let done = task.status == TaskStatus::Done;
+        let pill = container(
+            row![
+                radio_check_circle(
+                    done,
+                    CategoryColor::Sage.solid(theme),
+                    15.0,
+                    map_msg(ProjectsMessage::ToggleTaskDone(task.id.clone())),
+                    theme,
+                ),
+                button(shaped_text(
+                    truncate_str(&task.title, 28),
+                    FONT_SIZE_XS,
+                    FONT_SANS_MEDIUM,
+                    if done {
+                        theme.text_muted
+                    } else {
+                        theme.text_primary
+                    },
+                ))
+                .on_press(map_msg(ProjectsMessage::OpenEditTaskModal(task.id.clone())))
+                .padding([2.0, 4.0])
+                .style(|_, _| button::Style::default()),
+            ]
+            .spacing(6.0)
+            .align_y(Alignment::Center),
+        )
+        .padding([3.0, 9.0])
+        .style(move |_| container::Style {
+            background: Some(theme.card.into()),
+            border: Border {
+                color: theme.border_subtle,
+                width: 1.0,
+                radius: RADIUS_PILL.into(),
+            },
+            ..container::Style::default()
+        });
+
+        strip = strip.push(
+            mouse_area(pill)
+                .on_press(map_msg(ProjectsMessage::PointerDownTask(task.id.clone())))
+                .on_release(map_msg(ProjectsMessage::DropTask))
+                .on_right_press(map_msg(ProjectsMessage::OpenContextMenu(task.id.clone()))),
+        );
+    }
+
+    if unscheduled.len() > 2 {
+        strip = strip.push(
+            button(shaped_text(
+                format!("+{} mais", unscheduled.len() - 2),
+                FONT_SIZE_XS,
+                FONT_MONO,
+                theme.accent,
+            ))
+            .on_press(map_msg(ProjectsMessage::ToggleUnscheduledTray))
+            .padding([3.0, 8.0])
+            .style(move |_, status| theme.subtle_button_style(status)),
+        );
+    }
+
+    strip.wrap().vertical_spacing(SPACE_1).into()
+}
+
+fn view_unscheduled_expanded_body<'a, Message: Clone + 'a>(
+    state: &'a ProjectsState,
+    today: NaiveDate,
+    unscheduled: &[&'a Task],
+    is_drop_hovered: bool,
+    theme: EstudyTheme,
+    map_msg: &impl Fn(ProjectsMessage) -> Message,
+) -> Element<'a, Message> {
+    if unscheduled.is_empty() {
+        let hint = if state.dragging_task_id.is_some() {
+            "Solte aqui para deixar sem data fixa"
+        } else {
+            "Nenhuma tarefa sem data — clique em + ou arraste uma tarefa para cá"
+        };
+        return dashed_frame(
+            container(shaped_text(
+                hint,
+                FONT_SIZE_SM,
+                FONT_SANS,
+                if is_drop_hovered {
+                    theme.accent
+                } else {
+                    theme.text_muted
+                },
+            ))
+            .padding([SPACE_2, SPACE_3])
+            .width(Length::Fill),
+            if is_drop_hovered {
+                theme.accent
+            } else {
+                theme.border_subtle
+            },
+            is_drop_hovered.then_some(theme.accent_subtle),
+            RADIUS_CONTROL,
+        );
+    }
+
+    let mut cards_row = row![].spacing(SPACE_2);
+    for task in unscheduled {
+        cards_row = cards_row.push(
+            container(view_task_card(state, task, today, theme, map_msg))
+                .width(Length::Fixed(220.0)),
+        );
+    }
+    cards_row.wrap().vertical_spacing(SPACE_2).into()
+}
+
 fn view_day_column<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     day: NaiveDate,
     today: NaiveDate,
     day_tasks: &[&'a Task],
+    col_width: f32,
     theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
+    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
     let is_today = day == today;
     let open_count = day_tasks
         .iter()
         .filter(|t| t.status != TaskStatus::Done)
         .count();
-    let col_header = view_day_column_header(day, is_today, open_count, theme, map_msg);
+    let col_header = view_day_column_header(day, is_today, open_count, theme, &map_msg);
 
-    let mut periods_col = column![].spacing(SPACE_3);
-    for turn in TaskTurn::ALL {
-        periods_col = periods_col.push(view_period_drop_slot(
-            state, day, today, turn, day_tasks, theme, map_msg,
+    let mut content_col = column![].spacing(SPACE_2);
+    if let Some((draft_day, draft_text)) = &state.inline_day_draft
+        && *draft_day == day
+    {
+        content_col = content_col.push(view_inline_day_draft_box(
+            day,
+            draft_text,
+            theme,
+            map_msg.clone(),
+        ));
+    }
+
+    if state.dragging_task_id.is_some() {
+        for turn in TaskTurn::ALL {
+            content_col = content_col.push(view_period_drop_slot(
+                state, day, today, turn, day_tasks, theme, &map_msg,
+            ));
+        }
+    } else {
+        content_col = content_col.push(view_resting_day_tasks(
+            state, day, today, day_tasks, theme, &map_msg,
         ));
     }
 
@@ -494,7 +659,7 @@ fn view_day_column<'a, Message: Clone + 'a>(
         theme.border_subtle
     };
 
-    let day_scroll = scrollable(periods_col)
+    let day_scroll = scrollable(content_col)
         .direction(scrollable::Direction::Vertical(
             scrollable::Scrollbar::new().width(5).scroller_width(5),
         ))
@@ -507,7 +672,7 @@ fn view_day_column<'a, Message: Clone + 'a>(
             .height(Length::Fill),
     )
     .padding(SPACE_3)
-    .width(Length::Fixed(248.0))
+    .width(Length::Fixed(col_width))
     .height(Length::Fill)
     .style(move |_| container::Style {
         background: Some(
@@ -529,6 +694,122 @@ fn view_day_column<'a, Message: Clone + 'a>(
         ..container::Style::default()
     })
     .into()
+}
+
+fn view_inline_day_draft_box<'a, Message: Clone + 'a>(
+    day: NaiveDate,
+    draft_text: &'a str,
+    theme: EstudyTheme,
+    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let on_input = map_msg.clone();
+    let input = text_input("Nova tarefa... (Enter)", draft_text)
+        .on_input(move |v| on_input(ProjectsMessage::InlineDayDraftChanged(v)))
+        .on_submit(map_msg(ProjectsMessage::SubmitInlineDayDraft))
+        .padding([6.0, 9.0])
+        .size(FONT_SIZE_SM)
+        .width(Length::Fill)
+        .style(move |_, status| theme.soft_input_style(status));
+
+    column![
+        row![
+            input,
+            button(icon_svg(Icon::X, 13.0, theme.text_muted))
+                .on_press(map_msg(ProjectsMessage::CloseInlineDayDraft))
+                .padding(4.0)
+                .style(move |_, status| theme.subtle_button_style(status)),
+        ]
+        .spacing(4.0)
+        .align_y(Alignment::Center),
+        button(shaped_text(
+            "Mais opções…",
+            11.0,
+            FONT_SANS_MEDIUM,
+            theme.accent,
+        ))
+        .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
+            date: Some(day),
+            turn: TaskTurn::Anytime,
+        }))
+        .padding([2.0, 4.0])
+        .style(move |_, status| theme.subtle_button_style(status)),
+    ]
+    .spacing(3.0)
+    .into()
+}
+
+fn view_resting_day_tasks<'a, Message: Clone + 'a>(
+    state: &'a ProjectsState,
+    day: NaiveDate,
+    today: NaiveDate,
+    day_tasks: &[&'a Task],
+    theme: EstudyTheme,
+    map_msg: &impl Fn(ProjectsMessage) -> Message,
+) -> Element<'a, Message> {
+    let has_draft = state
+        .inline_day_draft
+        .as_ref()
+        .is_some_and(|(d, _)| *d == day);
+
+    if day_tasks.is_empty() {
+        if has_draft {
+            return container(text("").size(1)).into();
+        }
+        return button(
+            row![
+                icon_svg(Icon::Plus, 14.0, theme.text_muted),
+                shaped_text(
+                    "Adicionar",
+                    FONT_SIZE_XS,
+                    FONT_SANS_MEDIUM,
+                    theme.text_muted
+                ),
+            ]
+            .spacing(5.0)
+            .align_y(Alignment::Center),
+        )
+        .on_press(map_msg(ProjectsMessage::OpenInlineDayDraft(day)))
+        .width(Length::Fill)
+        .padding([7.0, 8.0])
+        .style(move |_, status| theme.subtle_button_style(status))
+        .into();
+    }
+
+    let mut col = column![].spacing(SPACE_2);
+    for turn in TaskTurn::ALL {
+        let mut matching: Vec<&Task> = day_tasks
+            .iter()
+            .copied()
+            .filter(|t| {
+                classify_task_turn(t.start_at.as_deref(), t.due_at.as_deref(), t.priority) == turn
+            })
+            .collect();
+        if matching.is_empty() {
+            continue;
+        }
+        matching.sort_by_key(|t| t.status == TaskStatus::Done);
+
+        if turn != TaskTurn::Anytime {
+            col = col.push(
+                row![
+                    illustrated_svg_themed(turn_illustrated_icon(turn), 14.0, theme),
+                    shaped_text(
+                        turn.label(),
+                        FONT_SIZE_XS,
+                        FONT_SANS_SEMIBOLD,
+                        turn_label_color(turn, theme),
+                    ),
+                ]
+                .spacing(5.0)
+                .align_y(Alignment::Center),
+            );
+        }
+        for task in matching {
+            col = col.push(view_task_card(state, task, today, theme, map_msg));
+        }
+    }
+
+    col.into()
 }
 
 fn view_day_column_header<'a, Message: Clone + 'a>(
@@ -582,10 +863,7 @@ fn view_day_column_header<'a, Message: Clone + 'a>(
     }
 
     let add_day_btn = button(icon_svg(Icon::Plus, 16.0, theme.text_muted))
-        .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
-            date: Some(day),
-            turn: TaskTurn::Anytime,
-        }))
+        .on_press(map_msg(ProjectsMessage::OpenInlineDayDraft(day)))
         .padding(4.0)
         .style(move |_, status| theme.subtle_button_style(status));
 
@@ -704,7 +982,7 @@ fn view_period_drop_slot<'a, Message: Clone + 'a>(
         .into()
 }
 
-/// Cartão tátil de tarefa com check circular `○ -> ✓`, riscado ao concluir, indicador de atraso, clique direito e Drag & Drop.
+/// Cartão tátil de tarefa com check circular `○ -> ✓`, foco em 1 clique `▶`, clique direito e Drag & Drop.
 pub fn view_task_card<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     task: &'a Task,
@@ -746,31 +1024,23 @@ pub fn view_task_card<'a, Message: Clone + 'a>(
         .width(Length::Fill)
         .style(|_, _| button::Style::default());
 
-    let top_row = row![radio_circle, title_btn]
+    let mut top_row = row![radio_circle, title_btn]
         .spacing(SPACE_2)
         .align_y(Alignment::Start);
 
-    let status_pill = task_status_pill(
-        task.status,
-        map_msg(ProjectsMessage::CycleTaskStatus(task.id.clone())),
-        theme,
-    );
-
-    let mut pills_row = row![status_pill].spacing(5.0).align_y(Alignment::Center);
-
-    if !is_done
-        && let Some(task_date) = extract_task_date(task)
-        && task_date < today
-    {
-        let label = if task_date == today - Duration::days(1) {
-            "ONTEM"
-        } else {
-            "ATRASADA"
-        };
-        pills_row = pills_row.push(overdue_pill(label, theme));
+    if !is_done {
+        top_row = top_row.push(
+            button(icon_svg(Icon::Play, 13.0, theme.accent))
+                .on_press(map_msg(ProjectsMessage::StartFocusForTask(task.id.clone())))
+                .padding(3.0)
+                .style(move |_, status| theme.subtle_button_style(status)),
+        );
     }
 
-    let mut card_col = column![top_row, pills_row.wrap().vertical_spacing(4.0)].spacing(6.0);
+    let mut card_col = column![top_row].spacing(6.0);
+    if let Some(pills_row) = view_task_card_pills(task, today, theme, map_msg) {
+        card_col = card_col.push(pills_row);
+    }
     card_col = card_col.push(view_task_card_footer(state, task, theme));
 
     let card_surface = container(card_col)
@@ -811,25 +1081,59 @@ pub fn view_task_card<'a, Message: Clone + 'a>(
         .into()
 }
 
+fn view_task_card_pills<'a, Message: Clone + 'a>(
+    task: &'a Task,
+    today: NaiveDate,
+    theme: EstudyTheme,
+    map_msg: &impl Fn(ProjectsMessage) -> Message,
+) -> Option<Element<'a, Message>> {
+    let is_done = task.status == TaskStatus::Done;
+    let mut pills_row = row![].spacing(5.0).align_y(Alignment::Center);
+    let mut has_pill = false;
+    if task.status == TaskStatus::InProgress {
+        pills_row = pills_row.push(task_status_pill(
+            task.status,
+            map_msg(ProjectsMessage::CycleTaskStatus(task.id.clone())),
+            theme,
+        ));
+        has_pill = true;
+    }
+
+    if !is_done
+        && let Some(task_date) = extract_task_date(task)
+        && task_date < today
+    {
+        let label = if task_date == today - Duration::days(1) {
+            "ONTEM"
+        } else {
+            "ATRASADA"
+        };
+        pills_row = pills_row.push(overdue_pill(label, theme));
+        has_pill = true;
+    }
+
+    has_pill.then(|| pills_row.wrap().vertical_spacing(4.0).into())
+}
+
 fn view_task_card_footer<'a, Message: 'a>(
     state: &'a ProjectsState,
     task: &'a Task,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
     let (done_chk, total_chk) = task.checklist_progress();
-    let mut footer_row = row![].spacing(SPACE_2).align_y(Alignment::Center);
+    let mut footer_row = row![].spacing(6.0).align_y(Alignment::Center);
     if total_chk > 0 {
         footer_row = footer_row.push(
             row![
                 icon_svg(Icon::CheckSquare, 12.0, theme.text_muted),
                 shaped_text(
-                    format!("{done_chk} de {total_chk}"),
+                    format!("{done_chk}/{total_chk}"),
                     FONT_SIZE_XS,
                     FONT_MONO,
                     theme.text_muted,
                 ),
             ]
-            .spacing(4.0)
+            .spacing(3.0)
             .align_y(Alignment::Center),
         );
     }
@@ -1123,7 +1427,7 @@ fn view_kanban_board<'a, Message: Clone + 'a>(
     today: NaiveDate,
     window_width: f32,
     theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
+    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
     let tasks = state.filtered_tasks();
     let use_horizontal_scroll = window_width < 1040.0;
@@ -1141,15 +1445,23 @@ fn view_kanban_board<'a, Message: Clone + 'a>(
         let target = DragTarget::KanbanStatus(status);
         let is_hovered =
             state.dragging_task_id.is_some() && state.hovered_drop_target == Some(target);
+        let (_, status_tint) = task_status_visual(status, theme);
 
         let mut cards_col = column![].spacing(SPACE_2);
         for task in &col_tasks {
-            cards_col = cards_col.push(view_task_card(state, task, today, theme, map_msg));
+            cards_col = cards_col.push(view_task_card(state, task, today, theme, &map_msg));
         }
+        cards_col = cards_col.push(view_kanban_inline_footer(
+            state,
+            status,
+            theme,
+            map_msg.clone(),
+        ));
 
         let col_box = soft_surface(
             column![
                 row![
+                    color_dot(status_tint),
                     shaped_text(
                         status.label(),
                         FONT_SIZE_MD,
@@ -1165,6 +1477,7 @@ fn view_kanban_board<'a, Message: Clone + 'a>(
                     .align_x(Alignment::End)
                     .width(Length::Fill),
                 ]
+                .spacing(6.0)
                 .align_y(Alignment::Center),
                 hairline_divider(theme),
                 scrollable(cards_col).height(Length::Fill),
@@ -1219,6 +1532,54 @@ fn view_kanban_board<'a, Message: Clone + 'a>(
     } else {
         columns_row.into()
     }
+}
+
+fn view_kanban_inline_footer<'a, Message: Clone + 'a>(
+    state: &'a ProjectsState,
+    status: TaskStatus,
+    theme: EstudyTheme,
+    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    if let Some((draft_status, draft_text)) = &state.inline_kanban_draft
+        && *draft_status == status
+    {
+        let on_input = map_msg.clone();
+        return row![
+            text_input("Nova tarefa... (Enter)", draft_text)
+                .on_input(move |v| on_input(ProjectsMessage::InlineKanbanDraftChanged(v)))
+                .on_submit(map_msg(ProjectsMessage::SubmitInlineKanbanDraft))
+                .padding([6.0, 9.0])
+                .size(FONT_SIZE_SM)
+                .width(Length::Fill)
+                .style(move |_, s| theme.soft_input_style(s)),
+            button(icon_svg(Icon::X, 13.0, theme.text_muted))
+                .on_press(map_msg(ProjectsMessage::CloseInlineKanbanDraft))
+                .padding(4.0)
+                .style(move |_, s| theme.subtle_button_style(s)),
+        ]
+        .spacing(4.0)
+        .align_y(Alignment::Center)
+        .into();
+    }
+
+    button(
+        row![
+            icon_svg(Icon::Plus, 14.0, theme.text_muted),
+            shaped_text(
+                "Adicionar tarefa",
+                FONT_SIZE_XS,
+                FONT_SANS_MEDIUM,
+                theme.text_muted,
+            ),
+        ]
+        .spacing(5.0)
+        .align_y(Alignment::Center),
+    )
+    .on_press(map_msg(ProjectsMessage::OpenInlineKanbanDraft(status)))
+    .width(Length::Fill)
+    .padding([6.0, 8.0])
+    .style(move |_, s| theme.subtle_button_style(s))
+    .into()
 }
 
 /// Ícone ilustrado colorido correspondente ao período do dia.

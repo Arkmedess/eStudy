@@ -36,6 +36,18 @@ echo "=================================================================="
 timeout 300 cargo build --release -p estudy-desktop -p estudy-preview
 ls -lh target/release/estudy-desktop target/release/estudy-preview
 
+EXPECTED_VER="$(grep -E -m 1 '^version[[:space:]]*=[[:space:]]*"[^"]+"' Cargo.toml | sed -E 's/^version[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/')"
+CLI_VER_OUT="$(./target/release/estudy-desktop --version)"
+if [[ "$CLI_VER_OUT" != "estudy-desktop ${EXPECTED_VER}" ]]; then
+  echo "ERRO: --version retornou '${CLI_VER_OUT}', esperado 'estudy-desktop ${EXPECTED_VER}'."
+  exit 1
+fi
+DESKTOP_BYTES="$(stat -c %s target/release/estudy-desktop)"
+PREVIEW_BYTES="$(stat -c %s target/release/estudy-preview)"
+DESKTOP_MIB="$(awk -v b="$DESKTOP_BYTES" 'BEGIN {printf "%.2f", b / (1024 * 1024)}')"
+PREVIEW_MIB="$(awk -v b="$PREVIEW_BYTES" 'BEGIN {printf "%.2f", b / (1024 * 1024)}')"
+echo "Versão CLI verificada: ${CLI_VER_OUT} | Binários: estudy-desktop=${DESKTOP_MIB} MiB, estudy-preview=${PREVIEW_MIB} MiB"
+
 echo ""
 echo "=================================================================="
 echo "4. Benchmark em Release (Operações de Domínio/SQLite)"
@@ -70,18 +82,26 @@ if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${
     RSS_MIB="$(awk -v kb="$RSS_KB" 'BEGIN {printf "%.2f", kb / 1024}')"
     ANON_MIB="$(awk -v kb="${ANON_KB:-$RSS_KB}" 'BEGIN {printf "%.2f", kb / 1024}')"
     HWM_MIB="$(awk -v kb="$HWM_KB" 'BEGIN {printf "%.2f", kb / 1024}')"
-    echo "estudy-desktop -> RssAnon (privada): ${ANON_MIB} MiB | VmRSS (c/ driver GPU): ${RSS_MIB} MiB | VmHWM: ${HWM_MIB} MiB | CPU(2s): ${CPU_MS} ms (~${CPU_PCT}%) | Threads: ${THREADS}"
-
-    if awk -v anon="$ANON_MIB" -v max="$MAX_IDLE_RSS_MIB" 'BEGIN {exit !(anon > max)}'; then
-      echo "ERRO: RssAnon privada (${ANON_MIB} MiB) excedeu o teto de ${MAX_IDLE_RSS_MIB} MiB."
-      exit 1
-    fi
   else
     echo "ERRO: estudy-desktop encerrou prematuramente."
     exit 1
   fi
 
+  BOOT_MS="n/a"
   LOG_FILES=("$SANDBOX_DIR/cache/estudy/logs"/estudy.log*)
+  if [[ -e "${LOG_FILES[0]}" ]]; then
+    BOOT_MS_RAW="$(grep -o '"boot_ms":[0-9]*' "${LOG_FILES[0]}" | head -n 1 | cut -d: -f2 || true)"
+    if [[ -n "$BOOT_MS_RAW" ]]; then
+      BOOT_MS="${BOOT_MS_RAW} ms"
+    fi
+  fi
+
+  echo "estudy-desktop -> RssAnon (privada): ${ANON_MIB} MiB | VmRSS (c/ driver GPU): ${RSS_MIB} MiB | VmHWM: ${HWM_MIB} MiB | CPU(2s): ${CPU_MS} ms (~${CPU_PCT}%) | Threads: ${THREADS} | Boot: ${BOOT_MS}"
+  if awk -v anon="$ANON_MIB" -v max="$MAX_IDLE_RSS_MIB" 'BEGIN {exit !(anon > max)}'; then
+    echo "ERRO: RssAnon privada (${ANON_MIB} MiB) excedeu o teto de ${MAX_IDLE_RSS_MIB} MiB."
+    exit 1
+  fi
+
   if [[ -e "${LOG_FILES[0]}" ]]; then
     echo "Log estruturado gerado em: ${LOG_FILES[0]}"
     head -n 3 "${LOG_FILES[0]}"

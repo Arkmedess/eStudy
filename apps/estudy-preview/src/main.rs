@@ -380,6 +380,14 @@ fn view_icons_card<'a>(theme: EstudyTheme) -> Element<'a, PreviewMessage> {
 }
 
 fn main() -> iced::Result {
+    if std::env::args_os()
+        .skip(1)
+        .any(|arg| arg == "--version" || arg == "-V")
+    {
+        println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
     let mut app = iced::application(PreviewApp::boot, PreviewApp::update, PreviewApp::view)
         .title("eStudy UI Kit · Preview")
         .default_font(FONT_SANS)

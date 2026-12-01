@@ -32,7 +32,6 @@ const LOCAL_WALLET_SECRET: &[u8] = b"estudy-local-wallet-v1";
 #[derive(Debug, Clone)]
 enum ShellMessage {
     App(AppMessage),
-    TriggerScreenshot,
     ScreenshotCaptured(iced::window::Screenshot),
 }
 
@@ -45,7 +44,6 @@ struct DesktopShell {
     last_fts_query: Option<String>,
     _log_guard: Option<WorkerGuard>,
     screenshot_opts: Option<ScreenshotOptions>,
-    screenshot_requested: bool,
 }
 
 impl Drop for DesktopShell {
@@ -115,7 +113,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
                 .map_or(SecondBrainMessage::CreateNote, |note| {
                     SecondBrainMessage::SelectNote(note.id.clone())
                 });
-            app.second_brain_state.update(msg, now);
+            app.update(AppMessage::SecondBrain(msg));
         }
         "today-drawer" => {
             app.calendar_state.today_drawer_open = true;
@@ -154,8 +152,22 @@ impl DesktopShell {
             last_fts_query: None,
             _log_guard: None,
             screenshot_opts: Some(opts),
-            screenshot_requested: false,
         }
+    }
+
+    fn boot_with_task(
+        screenshot_opts: Option<ScreenshotOptions>,
+    ) -> (Self, iced::Task<ShellMessage>) {
+        let capture = screenshot_opts.is_some();
+        let shell = Self::boot(screenshot_opts);
+        let task = if capture {
+            iced::Task::future(sleep_background(Duration::from_millis(550)))
+                .then(|()| iced::window::oldest().and_then(iced::window::screenshot))
+                .map(ShellMessage::ScreenshotCaptured)
+        } else {
+            iced::Task::none()
+        };
+        (shell, task)
     }
 
     fn boot(screenshot_opts: Option<ScreenshotOptions>) -> Self {
@@ -221,7 +233,6 @@ impl DesktopShell {
                     last_fts_query: None,
                     _log_guard: log_guard,
                     screenshot_opts,
-                    screenshot_requested: false,
                 }
             }
         }
@@ -258,8 +269,7 @@ impl DesktopShell {
         if let Ok(notes) = SqliteSecondBrainRepository::list_notes(&conn)
             && !notes.is_empty()
         {
-            app.second_brain_state.selected_note_id = notes.first().map(|n| n.id.clone());
-            app.second_brain_state.notes = notes;
+            app.second_brain_state.load_notes(notes);
         }
         app.focus_state.today_focused_minutes = today_focus;
         let boot_ms = u64::try_from(boot_started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -282,22 +292,12 @@ impl DesktopShell {
             last_fts_query: None,
             _log_guard: log_guard,
             screenshot_opts,
-            screenshot_requested: false,
         }
     }
 
     fn update(&mut self, message: ShellMessage) -> iced::Task<ShellMessage> {
         let mut message = match message {
             ShellMessage::App(app_msg) => app_msg,
-            ShellMessage::TriggerScreenshot => {
-                if self.screenshot_requested {
-                    return iced::Task::none();
-                }
-                self.screenshot_requested = true;
-                return iced::window::oldest().and_then(|id| {
-                    iced::window::screenshot(id).map(ShellMessage::ScreenshotCaptured)
-                });
-            }
             ShellMessage::ScreenshotCaptured(shot) => {
                 if let Some(opts) = &self.screenshot_opts
                     && let Err(err) = save_screenshot_png(&shot, &opts.output_path)
@@ -581,6 +581,9 @@ impl DesktopShell {
     }
 
     fn subscription(&self) -> iced::Subscription<ShellMessage> {
+        if self.screenshot_opts.is_some() {
+            return iced::Subscription::none();
+        }
         let base = self.app.subscription().map(ShellMessage::App);
         let mut subs = vec![base];
         if self.app.is_focus_ticking() {
@@ -589,18 +592,59 @@ impl DesktopShell {
                     .map(|_| ShellMessage::App(AppMessage::Focus(FocusMessage::TickSeconds(1)))),
             );
         }
-        if self.screenshot_opts.is_some() && !self.screenshot_requested {
-            subs.push(
-                iced::time::every(Duration::from_millis(250))
-                    .map(|_| ShellMessage::TriggerScreenshot),
-            );
-        }
         iced::Subscription::batch(subs)
     }
 
     fn view(&self) -> iced::Element<'_, ShellMessage> {
         self.app.view().map(ShellMessage::App)
     }
+}
+
+struct SleepState {
+    ready: bool,
+    waker: Option<std::task::Waker>,
+}
+
+struct SleepFuture {
+    state: Arc<std::sync::Mutex<SleepState>>,
+}
+
+impl std::future::Future for SleepFuture {
+    type Output = ();
+
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<()> {
+        if let Ok(mut guard) = self.state.lock() {
+            if guard.ready {
+                std::task::Poll::Ready(())
+            } else {
+                guard.waker = Some(cx.waker().clone());
+                std::task::Poll::Pending
+            }
+        } else {
+            std::task::Poll::Ready(())
+        }
+    }
+}
+
+fn sleep_background(duration: Duration) -> SleepFuture {
+    let state = Arc::new(std::sync::Mutex::new(SleepState {
+        ready: false,
+        waker: None,
+    }));
+    let bg_state = Arc::clone(&state);
+    std::thread::spawn(move || {
+        std::thread::sleep(duration);
+        if let Ok(mut guard) = bg_state.lock() {
+            guard.ready = true;
+            if let Some(waker) = guard.waker.take() {
+                waker.wake();
+            }
+        }
+    });
+    SleepFuture { state }
 }
 
 fn init_structured_logging(logs_dir: &Path) -> Option<WorkerGuard> {
@@ -703,11 +747,19 @@ fn load_or_seed_calendar(
 }
 
 fn main() -> iced::Result {
+    if std::env::args_os()
+        .skip(1)
+        .any(|arg| arg == "--version" || arg == "-V")
+    {
+        println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
     let screenshot_opts = parse_screenshot_args(std::env::args_os().skip(1));
     let boot_opts = screenshot_opts.clone();
 
     let mut app = iced::application(
-        move || DesktopShell::boot(boot_opts.clone()),
+        move || DesktopShell::boot_with_task(boot_opts.clone()),
         DesktopShell::update,
         DesktopShell::view,
     )

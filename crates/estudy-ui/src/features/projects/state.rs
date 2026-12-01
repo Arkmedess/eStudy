@@ -214,6 +214,12 @@ pub struct ProjectsState {
     pub new_project_title: String,
     /// Índice de cor (`0..7`) selecionado para o novo projeto.
     pub new_project_color_idx: usize,
+    /// Indica se a bandeja horizontal `Sem dia` está expandida para exibir todos os cartões.
+    pub unscheduled_expanded: bool,
+    /// Rascunho de criação rápida inline em uma coluna de dia (`Semana`).
+    pub inline_day_draft: Option<(NaiveDate, String)>,
+    /// Rascunho de criação rápida inline em uma coluna do `Kanban`.
+    pub inline_kanban_draft: Option<(TaskStatus, String)>,
     dirty_project_ids: BTreeSet<EntityId>,
     dirty_task_ids: BTreeSet<EntityId>,
     deleted_task_ids: BTreeSet<EntityId>,
@@ -310,6 +316,24 @@ pub enum ProjectsMessage {
     NewProjectColorSelected(usize),
     /// Cria o novo projeto e já o seleciona como filtro ativo.
     CreateProject,
+    /// Expande ou recolhe a bandeja horizontal `Sem dia` na visão semanal.
+    ToggleUnscheduledTray,
+    /// Abre campo de criação rápida inline no cabeçalho do dia informado.
+    OpenInlineDayDraft(NaiveDate),
+    /// Atualiza o título digitado no rascunho inline do dia.
+    InlineDayDraftChanged(String),
+    /// Cria a tarefa digitada no rascunho inline do dia.
+    SubmitInlineDayDraft,
+    /// Fecha o rascunho inline do dia sem salvar.
+    CloseInlineDayDraft,
+    /// Abre campo de criação rápida inline na base de uma coluna do Kanban.
+    OpenInlineKanbanDraft(TaskStatus),
+    /// Atualiza o título digitado no rascunho inline do Kanban.
+    InlineKanbanDraftChanged(String),
+    /// Cria a tarefa digitada na coluna do Kanban.
+    SubmitInlineKanbanDraft,
+    /// Fecha o rascunho inline do Kanban sem salvar.
+    CloseInlineKanbanDraft,
     /// Abre o Card do Dia ao clicar em uma data do calendário mensal.
     OpenDayPeek(NaiveDate),
     /// Fecha o Card do Dia.
@@ -459,6 +483,9 @@ impl ProjectsState {
             create_project_modal_open: false,
             new_project_title: String::new(),
             new_project_color_idx: 0,
+            unscheduled_expanded: false,
+            inline_day_draft: None,
+            inline_kanban_draft: None,
             dirty_project_ids: BTreeSet::new(),
             dirty_task_ids: BTreeSet::new(),
             deleted_task_ids: BTreeSet::new(),
@@ -759,6 +786,17 @@ impl ProjectsState {
                 self.drawer = None;
                 self.task_modal = None;
             }
+            ProjectsMessage::ToggleUnscheduledTray
+            | ProjectsMessage::OpenInlineDayDraft(_)
+            | ProjectsMessage::InlineDayDraftChanged(_)
+            | ProjectsMessage::SubmitInlineDayDraft
+            | ProjectsMessage::CloseInlineDayDraft
+            | ProjectsMessage::OpenInlineKanbanDraft(_)
+            | ProjectsMessage::InlineKanbanDraftChanged(_)
+            | ProjectsMessage::SubmitInlineKanbanDraft
+            | ProjectsMessage::CloseInlineKanbanDraft => {
+                self.update_inline_drafts(message, now_utc);
+            }
             other => {
                 self.update_modal_or_drawer(other, now_utc);
             }
@@ -852,6 +890,13 @@ impl ProjectsState {
         }
         if self.drawer.as_ref().is_some_and(|d| &d.task_id == task_id) {
             self.drawer = None;
+        }
+        if self
+            .task_modal
+            .as_ref()
+            .is_some_and(|m| matches!(&m.mode, TaskModalMode::Edit(id) if id == task_id))
+        {
+            self.task_modal = None;
         }
         self.context_menu = None;
     }
@@ -1095,6 +1140,60 @@ impl ProjectsState {
         }
     }
 
+    fn update_inline_drafts(
+        &mut self,
+        message: ProjectsMessage,
+        now_utc: chrono::DateTime<chrono::Utc>,
+    ) {
+        match message {
+            ProjectsMessage::ToggleUnscheduledTray => {
+                self.unscheduled_expanded = !self.unscheduled_expanded;
+            }
+            ProjectsMessage::OpenInlineDayDraft(date) => {
+                self.inline_day_draft = Some((date, String::new()));
+                self.selected_day = date;
+            }
+            ProjectsMessage::InlineDayDraftChanged(val) => {
+                if let Some((_, draft)) = &mut self.inline_day_draft {
+                    *draft = val;
+                }
+            }
+            ProjectsMessage::SubmitInlineDayDraft => {
+                if let Some((date, raw)) = self.inline_day_draft.take() {
+                    let clean = raw.trim().to_string();
+                    if !clean.is_empty() {
+                        self.insert_inline_task(
+                            clean,
+                            TaskStatus::Todo,
+                            Some(date),
+                            TaskTurn::Anytime,
+                            now_utc,
+                        );
+                    }
+                }
+            }
+            ProjectsMessage::CloseInlineDayDraft => self.inline_day_draft = None,
+            ProjectsMessage::OpenInlineKanbanDraft(status) => {
+                self.inline_kanban_draft = Some((status, String::new()));
+            }
+            ProjectsMessage::InlineKanbanDraftChanged(val) => {
+                if let Some((_, draft)) = &mut self.inline_kanban_draft {
+                    *draft = val;
+                }
+            }
+            ProjectsMessage::SubmitInlineKanbanDraft => {
+                if let Some((status, raw)) = self.inline_kanban_draft.take() {
+                    let clean = raw.trim().to_string();
+                    if !clean.is_empty() {
+                        self.insert_inline_task(clean, status, None, TaskTurn::Anytime, now_utc);
+                    }
+                }
+            }
+            ProjectsMessage::CloseInlineKanbanDraft => self.inline_kanban_draft = None,
+            _ => {}
+        }
+    }
+
     fn update_create_project_modal(
         &mut self,
         message: ProjectsMessage,
@@ -1144,11 +1243,14 @@ impl ProjectsState {
         self.calendar_month = u32::try_from(total_months.rem_euclid(12) + 1).unwrap_or(1);
     }
 
-    fn create_quick_task(&mut self, now_utc: chrono::DateTime<chrono::Utc>) {
-        let title = self.quick_task_title.trim().to_string();
-        if title.is_empty() {
-            return;
-        }
+    fn insert_inline_task(
+        &mut self,
+        title: String,
+        status: TaskStatus,
+        date: Option<NaiveDate>,
+        turn: TaskTurn,
+        now_utc: chrono::DateTime<chrono::Utc>,
+    ) {
         let links = self
             .selected_project_id
             .clone()
@@ -1161,17 +1263,18 @@ impl ProjectsState {
             })
             .unwrap_or_default();
 
+        let stamp = date.map(|d| format_date_and_turn(d, turn));
         let id = EntityId::new_v7();
         self.tasks.push(Task {
             id: id.clone(),
             title,
             description_md: String::new(),
-            status: TaskStatus::Todo,
+            status,
             priority: TaskPriority::Medium,
             eisenhower_quadrant: None,
             pinned_focus: false,
-            start_at: None,
-            due_at: None,
+            start_at: stamp.clone(),
+            due_at: stamp,
             recurrence: None,
             estimated_pomos: 1,
             completed_pomos: 0,
@@ -1182,6 +1285,14 @@ impl ProjectsState {
             updated_at: now_utc,
         });
         self.dirty_task_ids.insert(id);
+    }
+
+    fn create_quick_task(&mut self, now_utc: chrono::DateTime<chrono::Utc>) {
+        let title = self.quick_task_title.trim().to_string();
+        if title.is_empty() {
+            return;
+        }
+        self.insert_inline_task(title, TaskStatus::Todo, None, TaskTurn::Anytime, now_utc);
         self.quick_task_title.clear();
     }
 
@@ -1197,40 +1308,7 @@ impl ProjectsState {
         } else {
             self.quick_task_title.trim().to_string()
         };
-        let links = self
-            .selected_project_id
-            .clone()
-            .or_else(|| self.projects.first().map(|proj| proj.id.clone()))
-            .map(|project_id| {
-                vec![TaskProjectLink {
-                    project_id,
-                    milestone_name: None,
-                }]
-            })
-            .unwrap_or_default();
-
-        let id = EntityId::new_v7();
-        let timestamp = format_date_and_turn(date, turn);
-        self.tasks.push(Task {
-            id: id.clone(),
-            title,
-            description_md: String::new(),
-            status: TaskStatus::Todo,
-            priority: TaskPriority::Medium,
-            eisenhower_quadrant: None,
-            pinned_focus: false,
-            start_at: Some(timestamp.clone()),
-            due_at: Some(timestamp),
-            recurrence: None,
-            estimated_pomos: 1,
-            completed_pomos: 0,
-            project_links: links,
-            tags: Vec::new(),
-            checklist: Vec::new(),
-            created_at: now_utc,
-            updated_at: now_utc,
-        });
-        self.dirty_task_ids.insert(id);
+        self.insert_inline_task(title, TaskStatus::Todo, Some(date), turn, now_utc);
         self.quick_task_title.clear();
     }
 

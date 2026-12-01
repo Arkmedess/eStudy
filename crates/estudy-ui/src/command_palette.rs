@@ -364,6 +364,7 @@ impl CommandPaletteState {
             ]
             .spacing(SPACE_3),
             660.0,
+            map_msg(PaletteMessage::Close),
             theme,
         )
     }

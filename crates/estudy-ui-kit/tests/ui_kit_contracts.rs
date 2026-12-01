@@ -2,7 +2,7 @@
 
 #![allow(clippy::expect_used)]
 
-use estudy_ui_kit::widgets::clamp_progress;
+use estudy_ui_kit::widgets::{clamp_progress, drawer_backdrop, floating_drawer, modal_surface};
 use estudy_ui_kit::{
     BoardFrameStyle, CategoryColor, CosmeticLoadout, EstudyTheme, FONT_MONO, FONT_MONO_MEDIUM,
     FONT_SANS, FONT_SANS_BOLD, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF, FONT_SERIF_ITALIC,
@@ -339,4 +339,19 @@ fn should_expose_polished_interactive_gradient_and_slider_styles() {
             assert_ne!(sl_drag.handle.background, sl_idle.handle.background);
         }
     }
+}
+
+#[test]
+fn should_build_click_outside_overlays_with_backdrop_message() {
+    use iced::widget::text;
+
+    #[derive(Clone)]
+    enum Msg {
+        Dismiss,
+    }
+
+    let theme = EstudyTheme::resolve(ThemePreset::OlivaOrganico, ThemeMode::Light);
+    let _modal = modal_surface(text("Modal"), 420.0, Msg::Dismiss, theme);
+    let _drawer = floating_drawer(text("Drawer"), 440.0, Msg::Dismiss, theme);
+    let _backdrop = drawer_backdrop(text("Backdrop"), 400.0, Msg::Dismiss, theme);
 }

@@ -69,6 +69,7 @@ pub fn view_today_drawer<'a, Message: Clone + 'a>(
         .spacing(SPACE_3)
         .height(Length::Fill),
         460.0,
+        map_msg(CalendarMessage::CloseTodayDrawer),
         theme,
     )
 }

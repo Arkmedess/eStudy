@@ -13,7 +13,8 @@ use estudy_ui_kit::{
     RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
 };
 use iced::widget::{
-    button, column, container, mouse_area, row, scrollable, text, text_editor, text_input,
+    button, column, container, mouse_area, opaque, row, scrollable, stack, text, text_editor,
+    text_input,
 };
 use iced::{Alignment, Border, Color, Element, Length};
 
@@ -97,36 +98,57 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
         ));
     }
 
-    let footer = row![
-        container(
-            row![
-                button(shaped_text(
-                    "Cancelar",
-                    FONT_SIZE_BASE,
-                    FONT_SANS_MEDIUM,
-                    theme.text_primary,
-                ))
-                .on_press(map_msg(ProjectsMessage::CloseTaskModal))
-                .padding([8.0, 16.0])
-                .style(move |_, status| theme.ghost_button_style(status)),
-                button(shaped_text(
-                    "Salvar",
-                    FONT_SIZE_BASE,
-                    FONT_SANS_SEMIBOLD,
-                    theme.on_accent,
-                ))
-                .on_press(map_msg(ProjectsMessage::SaveTaskModal))
-                .padding([8.0, 20.0])
-                .style(move |_, status| theme.primary_button_style(status)),
-            ]
-            .spacing(SPACE_2),
-        )
-        .align_x(Alignment::End)
-        .width(Length::Fill),
-    ];
+    let cancel_save = row![
+        button(shaped_text(
+            "Cancelar",
+            FONT_SIZE_BASE,
+            FONT_SANS_MEDIUM,
+            theme.text_primary,
+        ))
+        .on_press(map_msg(ProjectsMessage::CloseTaskModal))
+        .padding([8.0, 16.0])
+        .style(move |_, status| theme.ghost_button_style(status)),
+        button(shaped_text(
+            "Salvar",
+            FONT_SIZE_BASE,
+            FONT_SANS_SEMIBOLD,
+            theme.on_accent,
+        ))
+        .on_press(map_msg(ProjectsMessage::SaveTaskModal))
+        .padding([8.0, 20.0])
+        .style(move |_, status| theme.primary_button_style(status)),
+    ]
+    .spacing(SPACE_2);
 
-    body = body.push(footer);
-    modal_surface(scrollable(body).height(Length::Shrink), 540.0, theme)
+    let mut footer_row = row![].spacing(SPACE_2).align_y(Alignment::Center);
+    if let TaskModalMode::Edit(task_id) = &modal.mode {
+        footer_row = footer_row.push(
+            button(
+                row![
+                    icon_svg(Icon::Trash2, 15.0, theme.danger),
+                    shaped_text("Excluir", FONT_SIZE_SM, FONT_SANS_MEDIUM, theme.danger),
+                ]
+                .spacing(6.0)
+                .align_y(Alignment::Center),
+            )
+            .on_press(map_msg(ProjectsMessage::DeleteTask(task_id.clone())))
+            .padding([8.0, 12.0])
+            .style(move |_, status| theme.subtle_button_style(status)),
+        );
+    }
+    footer_row = footer_row.push(
+        container(cancel_save)
+            .align_x(Alignment::End)
+            .width(Length::Fill),
+    );
+
+    body = body.push(footer_row);
+    modal_surface(
+        scrollable(body).height(Length::Shrink),
+        540.0,
+        map_msg(ProjectsMessage::CloseTaskModal),
+        theme,
+    )
 }
 
 /// Modal compacto para criar um novo projeto com nome e cor semântica.
@@ -211,6 +233,7 @@ pub fn view_create_project_modal<'a, Message: Clone + 'a>(
         ]
         .spacing(SPACE_3),
         420.0,
+        map_msg(ProjectsMessage::ToggleCreateProjectModal),
         theme,
     )
 }
@@ -624,6 +647,7 @@ pub fn view_day_peek_modal<'a, Message: Clone + 'a>(
         ]
         .spacing(SPACE_3),
         460.0,
+        map_msg(ProjectsMessage::CloseDayPeek),
         theme,
     )
 }
@@ -849,8 +873,17 @@ pub fn view_task_context_menu<'a, Message: Clone + 'a>(
         safe_x
     };
 
-    mouse_area(
-        container(menu_cluster)
+    let backdrop = mouse_area(
+        container(text("").size(1))
+            .width(Length::Fill)
+            .height(Length::Fill),
+    )
+    .on_press(map_msg(ProjectsMessage::CloseContextMenu))
+    .on_right_press(map_msg(ProjectsMessage::CloseContextMenu));
+
+    stack![
+        backdrop,
+        container(opaque(menu_cluster))
             .width(Length::Fill)
             .height(Length::Fill)
             .padding(iced::Padding {
@@ -859,9 +892,9 @@ pub fn view_task_context_menu<'a, Message: Clone + 'a>(
                 bottom: 0.0,
                 left: left_pad,
             }),
-    )
-    .on_press(map_msg(ProjectsMessage::CloseContextMenu))
-    .on_right_press(map_msg(ProjectsMessage::CloseContextMenu))
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }
 

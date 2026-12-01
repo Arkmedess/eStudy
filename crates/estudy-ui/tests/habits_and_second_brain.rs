@@ -105,3 +105,44 @@ fn should_create_filter_edit_and_open_second_brain_notes_from_home() {
             .all(|n| n.kind == NoteKind::Idea)
     );
 }
+
+#[test]
+fn should_sync_body_editor_when_loading_deleting_or_restoring_notes() {
+    let mut app = make_app();
+    let sample_notes = app.second_brain_state.notes.clone();
+    assert!(sample_notes.len() >= 2);
+    let first = sample_notes[0].clone();
+    let second = sample_notes[1].clone();
+
+    app.second_brain_state.body_editor = iced::widget::text_editor::Content::new();
+    app.second_brain_state.load_notes(sample_notes);
+    assert_eq!(
+        app.second_brain_state
+            .body_editor
+            .text()
+            .trim_end_matches('\n'),
+        first.body_md
+    );
+
+    app.update(AppMessage::SecondBrain(SecondBrainMessage::DeleteNote(
+        first.id.clone(),
+    )));
+    assert_eq!(
+        app.second_brain_state
+            .body_editor
+            .text()
+            .trim_end_matches('\n'),
+        second.body_md
+    );
+
+    app.update(AppMessage::SecondBrain(SecondBrainMessage::RestoreNote(
+        first.clone(),
+    )));
+    assert_eq!(
+        app.second_brain_state
+            .body_editor
+            .text()
+            .trim_end_matches('\n'),
+        first.body_md
+    );
+}

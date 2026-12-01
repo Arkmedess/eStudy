@@ -16,7 +16,7 @@ pub use features::habits::{HabitsMessage, HabitsState};
 pub use features::home::{
     FocusPinItem, HomeDashboardData, HomeLoadState, HomeMessage, MAX_FOCUS_PINS, MAX_PINNED_MEDALS,
     MedalBadge, MoodDayEntry, MoodLevel, MoodViewMode, PinboardState, ProfileSummary,
-    ProjectCardSummary, TodayItem,
+    ProjectCardSummary, QuickCaptureKind, TodayItem,
 };
 pub use features::projects::{
     CONTEXT_SIDEBAR_WIDTH, ContextSubmenu, DescriptionTab, DragTarget, ProjectsMessage,
