@@ -289,7 +289,7 @@ fn view_month_grid<'a, Message: Clone + 'a>(
             } else {
                 week_row = week_row.push(
                     container(text(""))
-                        .height(Length::Fixed(74.0))
+                        .height(Length::Fixed(104.0))
                         .width(Length::FillPortion(1))
                         .style(move |_| container::Style {
                             background: Some(
@@ -312,7 +312,7 @@ fn view_month_grid<'a, Message: Clone + 'a>(
         for _ in week.len()..7 {
             week_row = week_row.push(
                 container(text(""))
-                    .height(Length::Fixed(74.0))
+                    .height(Length::Fixed(104.0))
                     .width(Length::FillPortion(1)),
             );
         }
@@ -408,7 +408,7 @@ fn view_month_day_cell<'a, Message: Clone + 'a>(
     button(list)
         .on_press(map_msg(CalendarMessage::SelectDate(date)))
         .width(Length::FillPortion(1))
-        .height(Length::Fixed(74.0))
+        .height(Length::Fixed(104.0))
         .padding(SPACE_2)
         .style(move |_, status| button::Style {
             background: Some(

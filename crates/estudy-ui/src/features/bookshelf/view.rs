@@ -273,20 +273,10 @@ fn view_book_card<'a, Message: Clone + 'a>(
     let pct = book.progress_pct();
     let book_id = book.id.clone();
 
-    let spine = container(text("").size(1))
-        .width(Length::Fixed(4.0))
-        .height(Length::Fixed(52.0))
-        .style(move |_| container::Style {
-            background: Some(color.into()),
-            border: Border {
-                radius: RADIUS_CHIP.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+    let cover_thumb = view_book_cover(book, false, theme);
 
     let select_info = view_book_card_info(book, pct, color, theme, map_msg.clone());
-    let mut row_items = row![spine, select_info]
+    let mut row_items = row![cover_thumb, select_info]
         .spacing(SPACE_2)
         .align_y(Alignment::Center)
         .width(Length::Fill);
@@ -479,14 +469,30 @@ fn view_reader_companion<'a, Message: Clone + 'a>(
             ]
             .spacing(SPACE_2)
             .align_y(Alignment::Center),
-            text(&book.title)
-                .size(FONT_SIZE_XL)
-                .font(FONT_SERIF)
-                .color(theme.text_primary)
-                .shaping(text::Shaping::Advanced),
-            row![focus_btn, status_badge(book.status.label(), color, theme)]
+            row![
+                view_book_cover(book, true, theme),
+                column![
+                    text(&book.title)
+                        .size(FONT_SIZE_XL)
+                        .font(FONT_SERIF)
+                        .color(theme.text_primary)
+                        .shaping(text::Shaping::Advanced),
+                    text(if book.author.is_empty() {
+                        "Autor não informado"
+                    } else {
+                        book.author.as_str()
+                    })
+                    .size(FONT_SIZE_SM)
+                    .color(theme.text_muted),
+                    row![focus_btn, status_badge(book.status.label(), color, theme)]
+                        .spacing(SPACE_2)
+                        .align_y(Alignment::Center),
+                ]
                 .spacing(SPACE_2)
-                .align_y(Alignment::Center),
+                .width(Length::Fill),
+            ]
+            .spacing(SPACE_3)
+            .align_y(Alignment::Center),
             status_row,
             hairline_divider(theme),
             progress_row,
@@ -605,10 +611,11 @@ fn view_metadata_and_rating<'a, Message: Clone + 'a>(
         let half_value = star_idx * 2;
         let current = book.rating_half_stars.unwrap_or(0);
         let filled = current >= half_value;
+        let star_icon = if filled { Icon::StarFilled } else { Icon::Star };
         rating_row = rating_row.push(
             button(icon_svg(
-                Icon::Star,
-                14.0,
+                star_icon,
+                16.0,
                 if filled {
                     theme.warning
                 } else {
@@ -617,11 +624,11 @@ fn view_metadata_and_rating<'a, Message: Clone + 'a>(
             ))
             .on_press(map_msg(BookshelfMessage::SetRating {
                 book_id: book.id.clone(),
-                half_stars: Some(if current == half_value {
-                    half_value.saturating_sub(1).max(1)
+                half_stars: if current == half_value {
+                    None
                 } else {
-                    half_value
-                }),
+                    Some(half_value)
+                },
             }))
             .padding(3.0)
             .style(move |_, status| theme.subtle_button_style(status)),
@@ -768,5 +775,91 @@ fn view_quotes_section<'a, Message: Clone + 'a>(
     ]
     .spacing(SPACE_2)
     .width(Length::Fill)
+    .into()
+}
+
+/// Capa visual do livro (miniatura na lista ou destaque no Reader Companion).
+fn view_book_cover<'a, Message: 'a>(
+    book: &'a Book,
+    large: bool,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let color = CategoryColor::from_index(book.color_index).solid(theme);
+    let (width, height) = if large { (72.0, 102.0) } else { (38.0, 54.0) };
+    let initials: String = book
+        .title
+        .split_whitespace()
+        .filter_map(|w| w.chars().next())
+        .take(2)
+        .collect::<String>()
+        .to_uppercase();
+    let initials_label = if initials.is_empty() {
+        "LV".to_string()
+    } else {
+        initials
+    };
+
+    let spine = container(text("").size(1))
+        .width(Length::Fixed(if large { 5.0 } else { 3.5 }))
+        .height(Length::Fixed(height))
+        .style(move |_| container::Style {
+            background: Some(color.into()),
+            ..container::Style::default()
+        });
+
+    let mut art_col = column![
+        container(
+            text(initials_label)
+                .font(FONT_SERIF)
+                .size(if large { 20.0 } else { 12.0 })
+                .color(color),
+        )
+        .width(Length::Fill)
+        .center_x(Length::Fill),
+    ]
+    .spacing(if large { 4.0 } else { 1.0 })
+    .align_x(Alignment::Center)
+    .width(Length::Fill);
+
+    if large {
+        let ol_badge = if book.open_library_key.is_some() {
+            "OL"
+        } else {
+            book.format.label()
+        };
+        art_col = art_col.push(
+            text(ol_badge)
+                .font(FONT_MONO)
+                .size(9.0)
+                .color(theme.text_muted),
+        );
+    }
+
+    let cover_bg = iced::Color { a: 0.14, ..color };
+    container(
+        row![
+            spine,
+            container(art_col)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .center_x(Length::Fill)
+                .center_y(Length::Fill)
+                .padding(if large { 6.0 } else { 3.0 }),
+        ]
+        .width(Length::Fill)
+        .height(Length::Fill),
+    )
+    .width(Length::Fixed(width))
+    .height(Length::Fixed(height))
+    .clip(true)
+    .style(move |_| container::Style {
+        background: Some(cover_bg.into()),
+        border: Border {
+            color: iced::Color { a: 0.45, ..color },
+            width: 1.0,
+            radius: RADIUS_CHIP.into(),
+        },
+        ..container::Style::default()
+    })
     .into()
 }
