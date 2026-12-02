@@ -56,7 +56,7 @@ impl DspSynthesizer {
             return;
         }
 
-        for pair in output.chunks_exact_mut(2) {
+        for pair in output.as_chunks_mut::<2>().0 {
             let (left, right) = self.next_stereo_frame(track, clamped_vol);
             pair[0] = left;
             pair[1] = right;

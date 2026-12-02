@@ -42,7 +42,9 @@ fn should_render_silence_and_bounded_minus_16_lufs_procedural_tracks() {
     buffer.fill(0.0);
     synth.render_interleaved(DspTrack::BinauralAlpha, 1.0, &mut buffer);
     let differs_lr = buffer
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .any(|pair| (pair[0] - pair[1]).abs() > 0.005);
     assert!(
         differs_lr,
