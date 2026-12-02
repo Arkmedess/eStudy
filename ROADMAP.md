@@ -57,7 +57,7 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - `Início` redesenhada em `7fr / 5fr`, criação inline direta em `Tarefas` (bandeja `Sem dia` retrátil e 5 dias úteis visíveis sem caixas tracejadas em repouso), `Agenda` em `8fr / 4fr`, `Hábitos` mais compacto e `Segundo cérebro` em Split-View de altura total.
   - Atualização do script `bench_and_validate.sh`, verificação de `--version` e tabela de benchmarks empíricos (`RssAnon = 30,51 MiB`, boot em `25 ms`).
 
-- **v0.7.0 — Módulo de Estudos Completo e Estante de Leituras**
+- **v0.7.0 — Módulo de Estudos Completo e Estante de Leituras** *(Concluído)*
   - Ciclo contínuo de matérias com "Matéria da Vez", revisões espaçadas (`1/7/14/30/60d` e FSRS), flashcards *Active Recall*, Caderno de Erros e gráficos analíticos em `Canvas`.
   - Estante de Leituras com prateleiras customizáveis, sorteio *TBR Picker*, *Reader Companion* (`+5`/`+10` páginas, citações, estrelas) e capas da Open Library.
 

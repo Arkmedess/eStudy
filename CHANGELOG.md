@@ -6,6 +6,10 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+---
+
+## [0.7.0] - 2026-12-01
+
 ### Adicionado
 
 - **Domínio de Estudos Completo (`estudy-domain/src/studies.rs`):** ciclo contínuo de matérias (`current_cycle_subject`, `advance_subject_turn`), revisões espaçadas em modo fixo (`1/7/14/30d`) e adaptativo simplificado (`FSRS` por estabilidade/dificuldade), flashcards (`Active Recall`), caderno de erros e agregadores puros de precisão e tempo diário.
@@ -13,6 +17,15 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - **Persistência SQLite e busca FTS5 (`estudy-storage`):** repositórios em lote `SqliteStudiesRepository` e `SqliteBookshelfRepository` (leitura sem consultas `N+1` e gravação incremental de `dirty`/`deleted` no fechamento e saída do app desktop) integrados à busca global (`Ctrl+K`) para matérias e livros.
 - **Interfaces `Estudos` e `Estante` em Split-View (`estudy-ui`):** navegação direta pela sidebar (`Ctrl+6` / `Ctrl+7`), captura inline em 1 linha, `Flashcards` e `Caderno de Erros` sem modais extras, gráfico `SubjectStudyBarsCanvas` em `Canvas` cacheado + `SparklineCanvas`, e *Reader Companion* com `+5p/+10p`, `Sortear TBR`, metas anuais e disparo direto do Pomodoro (`▶ Focar agora` / `▶ Ler em Foco`).
 - **Suíte de testes automatizados:** novos cenários em `estudy-domain`, `estudy-storage` e `estudy-ui` (`studies_and_bookshelf_flows.rs`) cobrindo ciclo, revisões `Fixed`/`FSRS`, flashcards, erros, estante, sorteio `TBR`, `Ctrl+K` e ação `Desfazer`.
+
+### Corrigido
+
+- **Workflow de CI no GitHub Actions (`.github/workflows/ci.yml`):** informado `toolchain: stable` obrigatório na action `dtolnay/rust-toolchain`, ajustado `timeout-minutes: 25` e sincronizados os modos `--quiet`/`--quick` no `scripts/bench_and_validate.sh`.
+
+### Performance & Benchmark
+
+- **Memória e inicialização em `release` (`wgpu`):** `RssAnon` privada medida em **`30,56 MiB`** (abaixo do teto de `45 MiB`), `VmRSS = 133,91 MiB`, `VmHWM = 133,91 MiB`, boot em **`24 ms`**, `38` threads e `330 ms` (~`16,5%`) de CPU nos primeiros 2 segundos.
+- **Binários e suíte de testes:** `estudy-desktop` com **`22,19 MiB`**, `estudy-preview` com **`16,85 MiB`**, **99/99 testes** passando em `cargo test --release --workspace` (média de **`780,67 ms`**, mediana **`780,67 ms`**, σ = `5,46 ms` em 5 execuções após aquecimento).
 
 ---
 
@@ -203,7 +216,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.6.4...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Arkmedess/eStudy/compare/v0.6.4...v0.7.0
 [0.6.4]: https://github.com/Arkmedess/eStudy/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/Arkmedess/eStudy/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/Arkmedess/eStudy/compare/v0.6.1...v0.6.2
