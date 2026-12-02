@@ -68,7 +68,7 @@ fn should_apply_wal_pragmas_and_migrate_all_v1_tables_idempotently() {
 
     let second_run = apply_migrations(&mut conn, Some(&paths.backups_dir()), fixed_now(5))
         .expect("segunda execução idempotente");
-    assert!(second_run.applied_versions.is_empty());
+    assert_eq!(second_run.applied_versions, Vec::<u32>::new());
     assert_eq!(second_run.current_version, LATEST_SCHEMA_VERSION);
 
     let expected_tables = [

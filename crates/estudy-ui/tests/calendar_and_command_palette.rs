@@ -95,7 +95,7 @@ fn should_execute_inline_command_palette_actions_and_global_search() {
         "Cálculo Vetorial".to_string(),
     )));
     let hits = app.palette.filtered_commands();
-    assert!(!hits.is_empty());
+    assert_ne!(hits, []);
     app.update(AppMessage::Palette(PaletteMessage::ExecuteSelected));
     assert_eq!(app.route, AppRoute::Projects);
     assert!(app.projects_state.drawer_task().is_some());

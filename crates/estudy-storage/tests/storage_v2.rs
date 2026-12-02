@@ -75,7 +75,7 @@ fn should_persist_habits_and_logs_and_soft_delete() -> Result<(), StorageError> 
 
     SqliteHabitsRepository::delete_habit(&conn, &habit.id, fixed_now())?;
     let after_delete = SqliteHabitsRepository::list_habits(&conn)?;
-    assert!(after_delete.is_empty());
+    assert_eq!(after_delete, []);
     Ok(())
 }
 

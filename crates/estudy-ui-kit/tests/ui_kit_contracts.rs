@@ -102,7 +102,7 @@ fn should_provide_89_unique_valid_svg_icons_without_emojis() {
     let mut names = HashSet::new();
     for icon in Icon::ALL {
         let name = icon.name();
-        assert!(!name.is_empty());
+        assert_ne!(name, "");
         assert!(names.insert(name), "nome de ícone duplicado: {name}");
 
         let svg = icon.to_svg_string(Color::WHITE);
@@ -128,7 +128,8 @@ fn should_provide_17_multicolor_illustrated_icons_with_distinct_fills() {
     let mut names = HashSet::new();
     for icon in IllustratedIcon::ALL {
         let name = icon.name();
-        assert!(!name.is_empty() && name != "stub");
+        assert_ne!(name, "");
+        assert_ne!(name, "stub");
         assert!(
             names.insert(name),
             "nome de ícone ilustrado duplicado: {name}"
@@ -303,7 +304,7 @@ fn should_resolve_seven_category_colors_and_drawer_sidebar_metrics() {
 
 #[test]
 fn should_normalize_sparkline_series_safely() {
-    assert!(SparklineData::new(vec![]).normalized_points().is_empty());
+    assert_eq!(SparklineData::new(vec![]).normalized_points(), []);
 
     let single = SparklineData::new(vec![42.0]).normalized_points();
     assert_eq!(single.len(), 2);

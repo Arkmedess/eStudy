@@ -35,7 +35,7 @@ fn should_sign_and_verify_chained_wallet_entries_and_compute_balance() {
 
     assert_eq!(first.seq, 1);
     assert_eq!(first.prev_hash, GENESIS_PREV_HASH);
-    assert!(!first.hmac_sig.is_empty());
+    assert_ne!(first.hmac_sig, "");
 
     let second = WalletChain::sign_next_entry(
         &key,

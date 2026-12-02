@@ -71,7 +71,7 @@ fn should_record_focus_session_quick_note_and_hmac_wallet_credit_in_single_trans
 
     let fts_hits = SqliteSearchRepository::search_all(&conn, "B+", 10)
         .expect("buscar nota capturada via FTS5");
-    assert!(!fts_hits.is_empty());
+    assert_ne!(fts_hits, []);
 
     let events = bus.snapshot();
     assert!(matches!(

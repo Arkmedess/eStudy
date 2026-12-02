@@ -106,10 +106,10 @@ fn should_persist_and_soft_delete_studies_entities_and_search_subjects() -> Resu
     SqliteStudiesRepository::delete_subject(&conn, &subject.id, now)?;
 
     let after = SqliteStudiesRepository::load_all(&conn)?;
-    assert!(after.subjects.is_empty());
-    assert!(after.reviews.is_empty());
-    assert!(after.flashcards.is_empty());
-    assert!(after.error_notes.is_empty());
+    assert_eq!(after.subjects, []);
+    assert_eq!(after.reviews, []);
+    assert_eq!(after.flashcards, []);
+    assert_eq!(after.error_notes, []);
     Ok(())
 }
 
@@ -174,6 +174,6 @@ fn should_persist_books_shelves_quotes_goals_logs_and_search_books() -> Result<(
 
     SqliteBookshelfRepository::delete_book(&conn, &book.id, now)?;
     let after = SqliteBookshelfRepository::load_all(&conn, 2026)?;
-    assert!(after.books.is_empty());
+    assert_eq!(after.books, []);
     Ok(())
 }

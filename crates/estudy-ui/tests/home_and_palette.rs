@@ -79,7 +79,7 @@ fn should_wrap_command_palette_selection_and_handle_empty_matches() {
     assert_eq!(palette.selected_index, 0);
 
     palette.set_query("termo-inexistente-xyz".to_string());
-    assert!(palette.filtered_commands().is_empty());
+    assert_eq!(palette.filtered_commands(), []);
     palette.select_next();
     assert_eq!(palette.selected_index, 0);
 }
@@ -202,9 +202,9 @@ fn should_toggle_nav_sidebar_navigate_new_modules_and_compute_mascot_message() {
     ] {
         app.update(AppMessage::Navigate(route));
         assert_eq!(app.route, route);
-        assert!(!route.label().is_empty());
+        assert_ne!(route.label(), "");
     }
 
     let mascot_msg = app.mascot_contextual_message();
-    assert!(!mascot_msg.is_empty());
+    assert_ne!(mascot_msg, "");
 }

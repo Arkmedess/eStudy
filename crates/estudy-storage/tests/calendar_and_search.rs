@@ -113,9 +113,9 @@ fn should_search_across_fts5_notes_projects_tasks_and_events() {
 
     let punctuation_safe = SqliteSearchRepository::search_all(&conn, "termo* \"(:!)", 10)
         .expect("caracteres especiais não devem quebrar FTS5");
-    assert!(!punctuation_safe.is_empty());
+    assert_ne!(punctuation_safe, []);
 
     let pure_punctuation = SqliteSearchRepository::search_all(&conn, "\"(:!)*", 10)
         .expect("pontuação isolada deve retornar vazio sem erro");
-    assert!(pure_punctuation.is_empty());
+    assert_eq!(pure_punctuation, []);
 }

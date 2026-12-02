@@ -171,7 +171,8 @@ fn should_avoid_dirty_writes_during_typing_and_flush_only_changed_task_on_close(
         task_id.clone(),
     )));
     let (p0, t0) = app.projects_state.take_dirty();
-    assert!(p0.is_empty() && t0.is_empty());
+    assert_eq!(p0, []);
+    assert_eq!(t0, []);
 
     for step in 0..50 {
         app.update(AppMessage::Projects(ProjectsMessage::DrawerTitleChanged(
@@ -189,7 +190,7 @@ fn should_avoid_dirty_writes_during_typing_and_flush_only_changed_task_on_close(
 
     app.update(AppMessage::Projects(ProjectsMessage::CloseTaskDrawer));
     let (p_end, t_end) = app.projects_state.take_dirty();
-    assert!(p_end.is_empty());
+    assert_eq!(p_end, []);
     assert_eq!(t_end, vec![task_id]);
 }
 
