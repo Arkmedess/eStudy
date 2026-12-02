@@ -8,16 +8,344 @@ use estudy_ui_kit::widgets::{
     section_header, segmented_switch, soft_surface, status_badge,
 };
 use estudy_ui_kit::{
-    EstudyTheme, FONT_MONO, FONT_SIZE_BASE, FONT_SIZE_HERO_TIMER, FONT_SIZE_MD, Icon,
+    EstudyTheme, FONT_MONO, FONT_SIZE_BASE, FONT_SIZE_HERO_TIMER, FONT_SIZE_MD, FONT_SIZE_SM, Icon,
     IllustratedIcon, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_6,
 };
 use iced::widget::canvas::{self, Geometry, LineCap, Path, Stroke};
 use iced::widget::{
-    button, canvas as iced_canvas, column, container, row, slider, text, text_input,
+    button, canvas as iced_canvas, column, container, row, slider, stack, text, text_input,
 };
 use iced::{Alignment, Color, Element, Length, Point, Rectangle, Renderer, Theme};
 
 use super::state::{FocusMessage, FocusState};
+
+/// Renderiza o card Pomodoro estilo Estuddy, alternando entre modo comprimido e expandido.
+pub fn view_pomodoro_card<'a, Message: Clone + 'a>(
+    state: &'a FocusState,
+    expanded: bool,
+    toggle_msg: FocusMessage,
+    theme: EstudyTheme,
+    map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let remaining = state.timer.remaining_seconds();
+    let clock_label = format!("{:02}:{:02}", remaining / 60, remaining % 60);
+    let cycle_num = state.current_cycle_number();
+    let cycle_goal = state.daily_cycles_goal.max(1);
+    let cycle_text = format!("CICLO {cycle_num} DE {cycle_goal}");
+
+    let (play_icon, play_msg) = match state.timer.phase {
+        FocusPhase::Focusing => (Icon::Pause, FocusMessage::Pause),
+        FocusPhase::Paused => (Icon::Play, FocusMessage::Resume),
+        _ => (Icon::Play, FocusMessage::Start),
+    };
+
+    if !expanded {
+        return view_pomodoro_compact(
+            state,
+            &clock_label,
+            &cycle_text,
+            play_icon,
+            play_msg,
+            toggle_msg,
+            theme,
+            map_msg,
+        );
+    }
+
+    let header = view_pomodoro_expanded_header(state, toggle_msg, theme, map_msg.clone());
+    let body = view_pomodoro_expanded_body(
+        state,
+        &clock_label,
+        &cycle_text,
+        play_icon,
+        play_msg,
+        theme,
+        map_msg,
+    );
+
+    card(
+        column![header, hairline_divider(theme), body]
+            .spacing(SPACE_3)
+            .width(Length::Fill),
+        theme,
+    )
+    .padding(SPACE_4)
+    .width(Length::Fill)
+    .into()
+}
+
+fn view_pomodoro_expanded_header<'a, Message: Clone + 'a>(
+    state: &'a FocusState,
+    toggle_msg: FocusMessage,
+    theme: EstudyTheme,
+    map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let focus_input = text_input("25", &state.custom_focus_input)
+        .on_input({
+            let map = map_msg.clone();
+            move |v| map(FocusMessage::SetCustomFocusMinutes(v))
+        })
+        .font(FONT_MONO)
+        .size(FONT_SIZE_SM)
+        .padding([3.0, 6.0])
+        .width(Length::Fixed(40.0))
+        .style(move |_, status| theme.soft_input_style(status));
+
+    let break_input = text_input("5", &state.custom_break_input)
+        .on_input({
+            let map = map_msg.clone();
+            move |v| map(FocusMessage::SetCustomBreakMinutes(v))
+        })
+        .font(FONT_MONO)
+        .size(FONT_SIZE_SM)
+        .padding([3.0, 6.0])
+        .width(Length::Fixed(36.0))
+        .style(move |_, status| theme.soft_input_style(status));
+
+    let focus_box = soft_surface(
+        row![
+            text("Foco:").size(FONT_SIZE_SM).color(theme.text_muted),
+            focus_input,
+            text("m").size(FONT_SIZE_SM).color(theme.text_muted),
+        ]
+        .spacing(SPACE_1)
+        .align_y(Alignment::Center),
+        theme,
+    )
+    .padding([3.0, SPACE_2]);
+
+    let break_box = soft_surface(
+        row![
+            text("Pausa:").size(FONT_SIZE_SM).color(theme.text_muted),
+            break_input,
+            text("m").size(FONT_SIZE_SM).color(theme.text_muted),
+        ]
+        .spacing(SPACE_1)
+        .align_y(Alignment::Center),
+        theme,
+    )
+    .padding([3.0, SPACE_2]);
+
+    let fullscreen_btn = button(icon_svg(Icon::ArrowUpRight, 14.0, theme.text_muted))
+        .on_press(map_msg(FocusMessage::EnterFullscreen))
+        .padding([5.0, 7.0])
+        .style(move |_, status| theme.subtle_button_style(status));
+
+    let collapse_btn = button(
+        row![
+            icon_svg(Icon::ChevronUp, 14.0, theme.text_muted),
+            text("Comprimir").size(FONT_SIZE_SM).color(theme.text_muted),
+        ]
+        .spacing(4.0)
+        .align_y(Alignment::Center),
+    )
+    .on_press(map_msg(toggle_msg))
+    .padding([5.0, SPACE_2])
+    .style(move |_, status| theme.subtle_button_style(status));
+
+    row![
+        row![
+            icon_svg(Icon::Timer, 16.0, theme.accent),
+            column![
+                text("POMODORO")
+                    .size(FONT_SIZE_BASE)
+                    .color(theme.text_primary),
+                text("Sessão de foco e intervalo")
+                    .size(FONT_SIZE_SM)
+                    .color(theme.text_muted),
+            ]
+            .spacing(1.0),
+        ]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center)
+        .width(Length::Fill),
+        focus_box,
+        break_box,
+        fullscreen_btn,
+        collapse_btn,
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center)
+    .width(Length::Fill)
+    .into()
+}
+
+fn view_pomodoro_expanded_body<'a, Message: Clone + 'a>(
+    state: &'a FocusState,
+    clock_label: &str,
+    cycle_text: &str,
+    play_icon: Icon,
+    play_msg: FocusMessage,
+    theme: EstudyTheme,
+    map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let cycle_goal = state.daily_cycles_goal.max(1);
+    let ring_canvas = iced_canvas(FocusRingProgram {
+        progress: state.timer.progress_ratio(),
+        is_break: state.timer.phase == FocusPhase::ShortBreak,
+        theme,
+    })
+    .width(Length::Fixed(164.0))
+    .height(Length::Fixed(164.0));
+
+    let ring_center = container(
+        column![
+            text(clock_label.to_string())
+                .font(FONT_MONO)
+                .size(30.0)
+                .color(theme.text_primary),
+            text(cycle_text.to_string())
+                .font(FONT_MONO)
+                .size(11.0)
+                .color(theme.accent),
+        ]
+        .spacing(2.0)
+        .align_x(Alignment::Center),
+    )
+    .width(Length::Fixed(164.0))
+    .height(Length::Fixed(164.0))
+    .center_x(Length::Fixed(164.0))
+    .center_y(Length::Fixed(164.0));
+
+    let ring_stack = stack![ring_canvas, ring_center];
+    let daily_goal_row = row![
+        text("Meta Diária:")
+            .size(FONT_SIZE_SM)
+            .color(theme.text_muted),
+        text(format!(
+            "{}/{} ciclos",
+            state.completed_cycles_today, cycle_goal
+        ))
+        .size(FONT_SIZE_SM)
+        .color(theme.accent),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
+
+    let left_ring_col = column![ring_stack, daily_goal_row]
+        .spacing(SPACE_2)
+        .align_x(Alignment::Center);
+
+    let reset_btn = button(icon_svg(Icon::RotateCcw, 16.0, theme.text_primary))
+        .on_press(map_msg(FocusMessage::Reset))
+        .padding([10.0, 12.0])
+        .style(move |_, status| theme.subtle_button_style(status));
+
+    let skip_btn = button(icon_svg(Icon::SkipForward, 16.0, theme.text_primary))
+        .on_press(map_msg(FocusMessage::SkipPhase))
+        .padding([10.0, 12.0])
+        .style(move |_, status| theme.subtle_button_style(status));
+
+    let play_btn = button(icon_svg(play_icon, 16.0, theme.on_accent))
+        .on_press(map_msg(play_msg))
+        .padding([10.0, 14.0])
+        .style(move |_, status| theme.primary_button_style(status));
+
+    let controls_col = column![
+        text("CONTROLE DE REPRODUÇÃO")
+            .size(FONT_SIZE_SM)
+            .color(theme.text_muted),
+        row![reset_btn, skip_btn, play_btn]
+            .spacing(SPACE_2)
+            .align_y(Alignment::Center),
+    ]
+    .spacing(SPACE_2)
+    .align_x(Alignment::Start);
+
+    row![
+        left_ring_col,
+        container(controls_col)
+            .width(Length::Fill)
+            .center_x(Length::Fill),
+    ]
+    .spacing(SPACE_6)
+    .align_y(Alignment::Center)
+    .width(Length::Fill)
+    .into()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn view_pomodoro_compact<'a, Message: Clone + 'a>(
+    state: &'a FocusState,
+    clock_label: &str,
+    cycle_text: &str,
+    play_icon: Icon,
+    play_msg: FocusMessage,
+    toggle_msg: FocusMessage,
+    theme: EstudyTheme,
+    map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let phase_label = match state.timer.phase {
+        FocusPhase::Idle => "Pronto",
+        FocusPhase::Focusing => "Em foco",
+        FocusPhase::Paused => "Pausado",
+        FocusPhase::ShortBreak => "Pausa",
+        FocusPhase::Completed => "Concluído",
+    };
+    let phase_color = match state.timer.phase {
+        FocusPhase::Focusing => theme.accent,
+        FocusPhase::ShortBreak => theme.success,
+        FocusPhase::Paused => theme.warning,
+        _ => theme.text_muted,
+    };
+
+    let reset_btn = button(icon_svg(Icon::RotateCcw, 13.0, theme.text_muted))
+        .on_press(map_msg(FocusMessage::Reset))
+        .padding([4.0, 6.0])
+        .style(move |_, status| theme.subtle_button_style(status));
+
+    let skip_btn = button(icon_svg(Icon::SkipForward, 13.0, theme.text_muted))
+        .on_press(map_msg(FocusMessage::SkipPhase))
+        .padding([4.0, 6.0])
+        .style(move |_, status| theme.subtle_button_style(status));
+
+    let play_btn = button(icon_svg(play_icon, 13.0, theme.on_accent))
+        .on_press(map_msg(play_msg))
+        .padding([4.0, 8.0])
+        .style(move |_, status| theme.primary_button_style(status));
+
+    let expand_btn = button(
+        row![
+            icon_svg(Icon::ChevronDown, 13.0, theme.text_muted),
+            text("Expandir").size(FONT_SIZE_SM).color(theme.text_muted),
+        ]
+        .spacing(4.0)
+        .align_y(Alignment::Center),
+    )
+    .on_press(map_msg(toggle_msg))
+    .padding([4.0, SPACE_2])
+    .style(move |_, status| theme.subtle_button_style(status));
+
+    card(
+        row![
+            row![
+                icon_svg(Icon::Timer, 15.0, phase_color),
+                text(clock_label.to_string())
+                    .font(FONT_MONO)
+                    .size(FONT_SIZE_MD)
+                    .color(theme.text_primary),
+                status_badge(phase_label, phase_color, theme),
+                text(cycle_text.to_string())
+                    .font(FONT_MONO)
+                    .size(FONT_SIZE_SM)
+                    .color(theme.text_muted),
+            ]
+            .spacing(SPACE_2)
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+            row![reset_btn, skip_btn, play_btn, expand_btn]
+                .spacing(SPACE_1)
+                .align_y(Alignment::Center),
+        ]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center)
+        .width(Length::Fill),
+        theme,
+    )
+    .padding([SPACE_2, SPACE_3])
+    .width(Length::Fill)
+    .into()
+}
 
 /// Renderiza a tela de Modo Foco em tela cheia com anel `Canvas`, Pet, dock DSP e captura.
 pub fn view_focus_mode<'a, Message: Clone + 'a>(

@@ -4,4 +4,4 @@ pub mod state;
 pub mod view;
 
 pub use state::{FocusMessage, FocusState, PostSessionCaptureDraft};
-pub use view::view_focus_mode;
+pub use view::{view_focus_mode, view_pomodoro_card};

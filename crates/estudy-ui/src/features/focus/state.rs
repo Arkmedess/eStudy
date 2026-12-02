@@ -85,13 +85,36 @@ pub enum FocusMessage {
     SavePostSession,
     /// Descarta a captura atual e volta ao repouso.
     DiscardPostSession,
+    /// Alterna o Pomodoro do topo (fora da Home) entre comprimido e expandido.
+    ToggleTopPomodoroExpanded,
+    /// Alterna o card Pomodoro da Home entre comprimido e expandido.
+    ToggleHomePomodoroExpanded,
+    /// Atualiza os minutos de foco personalizados (estilo Estuddy).
+    SetCustomFocusMinutes(String),
+    /// Atualiza os minutos de pausa personalizados (estilo Estuddy).
+    SetCustomBreakMinutes(String),
+    /// Avança manualmente para a próxima etapa do ciclo (Foco -> Pausa -> Repouso).
+    SkipPhase,
 }
 
 /// Estado completo do módulo Pomodoro, Modo Foco e Áudio DSP.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct FocusState {
     /// Indica se o Modo Foco ocupa toda a janela ocultando menus e barra superior.
     pub fullscreen_active: bool,
+    /// Controla se o Pomodoro do topo (rotas fora da Home) está expandido.
+    pub top_pomodoro_expanded: bool,
+    /// Controla se o Pomodoro integrado na Home está expandido.
+    pub home_pomodoro_expanded: bool,
+    /// Ciclos concluídos hoje na meta diária do Pomodoro.
+    pub completed_cycles_today: u32,
+    /// Meta diária de ciclos Pomodoro (padrão `4`).
+    pub daily_cycles_goal: u32,
+    /// Texto editável do campo `Foco (m)` no card Pomodoro.
+    pub custom_focus_input: String,
+    /// Texto editável do campo `Pausa (m)` no card Pomodoro.
+    pub custom_break_input: String,
     /// Máquina de estados pura do cronômetro Pomodoro.
     pub timer: PomodoroTimer,
     /// Instante UTC de início do bloco corrente.
@@ -122,6 +145,12 @@ impl Default for FocusState {
     fn default() -> Self {
         Self {
             fullscreen_active: false,
+            top_pomodoro_expanded: false,
+            home_pomodoro_expanded: true,
+            completed_cycles_today: 0,
+            daily_cycles_goal: 4,
+            custom_focus_input: "25".to_string(),
+            custom_break_input: "5".to_string(),
             timer: PomodoroTimer::new(PomodoroPreset::Classic25_5),
             active_started_at: None,
             active_target_title: None,
@@ -153,6 +182,8 @@ impl FocusState {
                 if self.timer.phase == FocusPhase::Idle || self.timer.phase == FocusPhase::Completed
                 {
                     self.timer.apply_preset(preset);
+                    self.custom_focus_input = preset.focus_minutes().to_string();
+                    self.custom_break_input = preset.break_minutes().to_string();
                     self.capture.open = false;
                 }
             }
@@ -204,6 +235,19 @@ impl FocusState {
                 self.timer.reset();
                 self.active_started_at = None;
             }
+            FocusMessage::ToggleTopPomodoroExpanded => {
+                self.top_pomodoro_expanded = !self.top_pomodoro_expanded;
+            }
+            FocusMessage::ToggleHomePomodoroExpanded => {
+                self.home_pomodoro_expanded = !self.home_pomodoro_expanded;
+            }
+            FocusMessage::SetCustomFocusMinutes(raw) => {
+                self.set_custom_focus_minutes(raw);
+            }
+            FocusMessage::SetCustomBreakMinutes(raw) => {
+                self.set_custom_break_minutes(raw);
+            }
+            FocusMessage::SkipPhase => self.skip_phase(),
         }
     }
 
@@ -243,11 +287,67 @@ impl FocusState {
         self.audio_playing = true;
     }
 
+    /// Número do ciclo atual exibido (`1..=daily_cycles_goal`).
+    #[must_use]
+    pub const fn current_cycle_number(&self) -> u32 {
+        let goal = if self.daily_cycles_goal == 0 {
+            4
+        } else {
+            self.daily_cycles_goal
+        };
+        (self.completed_cycles_today % goal) + 1
+    }
+
+    fn set_custom_focus_minutes(&mut self, raw: String) {
+        self.custom_focus_input = raw;
+        if let Ok(minutes) = self.custom_focus_input.trim().parse::<u32>()
+            && matches!(self.timer.phase, FocusPhase::Idle | FocusPhase::Completed)
+        {
+            let focus_minutes = minutes.clamp(5, 120);
+            let break_minutes = self.timer.preset.break_minutes();
+            self.timer.apply_preset(PomodoroPreset::Custom {
+                focus_minutes,
+                break_minutes,
+            });
+        }
+    }
+
+    fn set_custom_break_minutes(&mut self, raw: String) {
+        self.custom_break_input = raw;
+        if let Ok(minutes) = self.custom_break_input.trim().parse::<u32>()
+            && matches!(self.timer.phase, FocusPhase::Idle | FocusPhase::Completed)
+        {
+            let focus_minutes = self.timer.preset.focus_minutes();
+            let break_minutes = minutes.clamp(1, 30);
+            self.timer.apply_preset(PomodoroPreset::Custom {
+                focus_minutes,
+                break_minutes,
+            });
+        }
+    }
+
+    fn skip_phase(&mut self) {
+        self.audio_playing = false;
+        match self.timer.phase {
+            FocusPhase::Idle | FocusPhase::Focusing | FocusPhase::Paused => {
+                self.completed_cycles_today = self.completed_cycles_today.saturating_add(1);
+                self.timer.start_break();
+            }
+            FocusPhase::ShortBreak | FocusPhase::Completed => {
+                self.timer.reset();
+                self.active_started_at = None;
+                self.capture.open = false;
+            }
+        }
+    }
+
     fn handle_tick(&mut self, delta_seconds: u32) {
+        let prev_phase = self.timer.phase;
         let finished = self.timer.advance_seconds(delta_seconds);
         if finished {
             self.audio_playing = false;
-            if self.timer.phase == FocusPhase::Completed {
+            if prev_phase == FocusPhase::Focusing && self.timer.phase == FocusPhase::Completed {
+                self.completed_cycles_today = self.completed_cycles_today.saturating_add(1);
                 self.capture.open = true;
                 self.fullscreen_active = true;
             }

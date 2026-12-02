@@ -341,6 +341,17 @@ impl DesktopShell {
             }
         };
 
+        let window_task = match &message {
+            AppMessage::WindowMinimize => {
+                Some(iced::window::oldest().and_then(|id| iced::window::minimize(id, true)))
+            }
+            AppMessage::WindowToggleMaximize => {
+                Some(iced::window::oldest().and_then(iced::window::toggle_maximize))
+            }
+            AppMessage::WindowClose => Some(iced::window::oldest().and_then(iced::window::close)),
+            _ => None,
+        };
+
         if let AppMessage::Focus(FocusMessage::TickSeconds(fallback_secs)) = &message {
             let now_mono = Instant::now();
             let elapsed_secs = self
@@ -378,7 +389,7 @@ impl DesktopShell {
         }
 
         self.persist_dirty_changes();
-        iced::Task::none()
+        window_task.unwrap_or_else(iced::Task::none)
     }
 
     fn sync_audio_engine(&mut self) {

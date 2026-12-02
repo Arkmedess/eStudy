@@ -112,3 +112,55 @@ fn should_start_focus_linked_to_pin_from_home() {
     );
     assert_eq!(app.focus_state.active_task_id, Some(task_id));
 }
+
+#[test]
+fn should_toggle_collapsible_pomodoro_and_custom_cycle_controls() {
+    let clock = Arc::new(FixedClock::new(
+        Utc.with_ymd_and_hms(2026, 11, 23, 14, 0, 0)
+            .single()
+            .expect("horário válido"),
+    ));
+    let mut app = EstudyApp::new(
+        clock,
+        HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur"))),
+    );
+
+    assert!(!app.focus_state.top_pomodoro_expanded);
+    assert!(app.focus_state.home_pomodoro_expanded);
+    assert_eq!(app.focus_state.completed_cycles_today, 0);
+    assert_eq!(app.focus_state.daily_cycles_goal, 4);
+
+    app.update(AppMessage::Focus(FocusMessage::ToggleTopPomodoroExpanded));
+    assert!(app.focus_state.top_pomodoro_expanded);
+
+    app.update(AppMessage::Focus(FocusMessage::ToggleHomePomodoroExpanded));
+    assert!(!app.focus_state.home_pomodoro_expanded);
+
+    app.update(AppMessage::Focus(FocusMessage::SetCustomFocusMinutes(
+        "40".to_string(),
+    )));
+    app.update(AppMessage::Focus(FocusMessage::SetCustomBreakMinutes(
+        "8".to_string(),
+    )));
+    assert_eq!(
+        app.focus_state.timer.preset,
+        PomodoroPreset::Custom {
+            focus_minutes: 40,
+            break_minutes: 8,
+        }
+    );
+    assert_eq!(app.focus_state.timer.remaining_seconds(), 40 * 60);
+
+    app.update(AppMessage::Focus(FocusMessage::Start));
+    app.update(AppMessage::Focus(FocusMessage::SkipPhase));
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::ShortBreak);
+    assert_eq!(app.focus_state.completed_cycles_today, 1);
+
+    app.update(AppMessage::Focus(FocusMessage::SkipPhase));
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::Idle);
+
+    // Mensagens de controle da janela (minimizar, maximizar/abrir, fechar) são aceitas sem erro.
+    app.update(AppMessage::WindowMinimize);
+    app.update(AppMessage::WindowToggleMaximize);
+    app.update(AppMessage::WindowClose);
+}

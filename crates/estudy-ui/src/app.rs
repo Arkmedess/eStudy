@@ -6,9 +6,9 @@ use estudy_domain::{
     TaskTurn,
 };
 use estudy_ui_kit::widgets::{
-    card, category_pill, color_dot, editorial_page_header, empty_placeholder, hairline_divider,
-    icon_svg, illustrated_svg_themed, kbd_hint, modal_surface, pill_chip, radio_check_circle,
-    section_header, segmented_switch, shaped_text, soft_surface,
+    card, category_pill, editorial_page_header, empty_placeholder, hairline_divider, icon_svg,
+    illustrated_svg_themed, kbd_hint, modal_surface, pill_chip, radio_check_circle, section_header,
+    segmented_switch, shaped_text, soft_surface,
 };
 use estudy_ui_kit::{
     CategoryColor, CosmeticLoadout, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM,
@@ -29,7 +29,7 @@ use crate::command_palette::{
 };
 use crate::features::bookshelf::{BookshelfMessage, BookshelfState, view_bookshelf};
 use crate::features::calendar::{CalendarMessage, CalendarState, view_calendar, view_today_drawer};
-use crate::features::focus::{FocusMessage, FocusState, view_focus_mode};
+use crate::features::focus::{FocusMessage, FocusState, view_focus_mode, view_pomodoro_card};
 use crate::features::habits::{HabitsMessage, HabitsState, view_habits};
 use crate::features::home::{
     HomeDashboardData, HomeLoadState, HomeMessage, HomeViewActions, HomeViewProps, MoodViewMode,
@@ -80,6 +80,12 @@ pub enum AppMessage {
     Navigate(AppRoute),
     /// Atualiza as dimensões atuais da janela para layout responsivo real.
     WindowResized(f32, f32),
+    /// Solicita minimizar a janela principal (para ambientes sem tiling WM).
+    WindowMinimize,
+    /// Solicita alternar maximizar/restaurar ("abrir") a janela principal.
+    WindowToggleMaximize,
+    /// Solicita fechar a janela principal.
+    WindowClose,
     /// Desfaz a última exclusão registrada no toast de status.
     UndoLastAction,
     /// Atualiza rascunho do nome exibido na tela Ajustes.
@@ -357,6 +363,9 @@ impl EstudyApp {
             AppMessage::WindowResized(w, h) => {
                 self.window_size = (w, h);
             }
+            AppMessage::WindowMinimize
+            | AppMessage::WindowToggleMaximize
+            | AppMessage::WindowClose => {}
             AppMessage::UndoLastAction => self.apply_undo_action(),
             AppMessage::DisplayNameChanged(name) => {
                 self.display_name_draft = name;
@@ -750,11 +759,6 @@ impl EstudyApp {
             });
 
         let mut layers: Vec<Element<'_, AppMessage>> = vec![base_shell.into()];
-
-        // Pílula flutuante discreta no canto inferior direito quando o cronômetro Pomodoro está rodando.
-        if self.is_focus_ticking() && self.route != AppRoute::Focus {
-            layers.push(self.view_floating_focus_pill(theme));
-        }
 
         if let Some(banner) = &self.status_banner {
             layers.push(self.view_status_toast(banner, theme));
@@ -1667,69 +1671,6 @@ impl EstudyApp {
         .into()
     }
 
-    fn view_floating_focus_pill(&self, theme: EstudyTheme) -> Element<'_, AppMessage> {
-        let rem = self.focus_state.timer.remaining_seconds();
-        let raw_title = self
-            .focus_state
-            .active_target_title
-            .as_deref()
-            .unwrap_or("Em foco");
-        let short_title = truncate_label(raw_title, 24);
-
-        let pill = container(
-            row![
-                color_dot(CategoryColor::Terracotta.solid(theme)),
-                shaped_text(
-                    format!("{:02}:{:02}", rem / 60, rem % 60),
-                    FONT_SIZE_BASE,
-                    FONT_MONO,
-                    theme.text_primary,
-                ),
-                shaped_text(
-                    short_title,
-                    FONT_SIZE_SM,
-                    FONT_SANS_MEDIUM,
-                    theme.text_muted
-                ),
-                button(icon_svg(Icon::Pause, 14.0, theme.text_primary))
-                    .on_press(AppMessage::Focus(FocusMessage::Pause))
-                    .padding(4.0)
-                    .style(move |_, status| theme.subtle_button_style(status)),
-                button(shaped_text(
-                    "Expandir",
-                    FONT_SIZE_XS,
-                    FONT_SANS_SEMIBOLD,
-                    theme.on_accent,
-                ))
-                .on_press(AppMessage::QuickFocusShortcut)
-                .padding([4.0, 10.0])
-                .style(move |_, status| theme.pill_button_style(true, status)),
-            ]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center),
-        )
-        .padding([7.0, 14.0])
-        .style(move |_| container::Style {
-            background: Some(theme.card.into()),
-            border: Border {
-                color: theme.border_subtle,
-                width: 1.0,
-                radius: RADIUS_PILL.into(),
-            },
-            shadow: theme.floating_menu_style().shadow,
-            snap: true,
-            ..container::Style::default()
-        });
-
-        container(pill)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .padding([SPACE_4, SPACE_5])
-            .align_x(Alignment::End)
-            .align_y(Alignment::End)
-            .into()
-    }
-
     fn view_status_toast<'a>(
         &'a self,
         message: &'a str,
@@ -2350,7 +2291,15 @@ impl EstudyApp {
         };
         let content_width = (self.window_size.0 - sidebar_w).max(320.0);
 
-        match self.route {
+        if self.route == AppRoute::Focus {
+            let pet_label = match &self.home_state {
+                HomeLoadState::Ready(data) => data.pet_badge_label.as_str(),
+                _ => "Mochi",
+            };
+            return view_focus_mode(&self.focus_state, pet_label, theme, AppMessage::Focus);
+        }
+
+        let route_body: Element<'_, AppMessage> = match self.route {
             AppRoute::Home => self.view_home_route(today, content_width, theme),
             AppRoute::Projects => {
                 let today_items = match &self.home_state {
@@ -2401,16 +2350,69 @@ impl EstudyApp {
                 theme,
                 AppMessage::Bookshelf,
             ),
-            AppRoute::Focus => {
-                let pet_label = match &self.home_state {
-                    HomeLoadState::Ready(data) => data.pet_badge_label.as_str(),
-                    _ => "Mochi",
-                };
-                view_focus_mode(&self.focus_state, pet_label, theme, AppMessage::Focus)
-            }
             AppRoute::Settings => self.view_settings_screen(theme),
             other => view_module_placeholder(other, theme),
+        };
+
+        let top_bar = self.view_top_shell_bar(theme);
+        column![top_bar, route_body]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
+    fn view_top_shell_bar(&self, theme: EstudyTheme) -> Element<'_, AppMessage> {
+        let win_controls = Self::view_window_controls(theme);
+        if self.route == AppRoute::Home {
+            return container(
+                row![container(text("")).width(Length::Fill), win_controls,]
+                    .align_y(Alignment::Center)
+                    .width(Length::Fill),
+            )
+            .padding([SPACE_2, SPACE_4])
+            .width(Length::Fill)
+            .into();
         }
+
+        let pomodoro = view_pomodoro_card(
+            &self.focus_state,
+            self.focus_state.top_pomodoro_expanded,
+            FocusMessage::ToggleTopPomodoroExpanded,
+            theme,
+            AppMessage::Focus,
+        );
+
+        container(
+            row![container(pomodoro).width(Length::Fill), win_controls,]
+                .spacing(SPACE_3)
+                .align_y(Alignment::Start)
+                .width(Length::Fill),
+        )
+        .padding([SPACE_2, SPACE_4])
+        .width(Length::Fill)
+        .into()
+    }
+
+    fn view_window_controls<'a>(theme: EstudyTheme) -> Element<'a, AppMessage> {
+        let minimize_btn = button(icon_svg(Icon::Minus, 14.0, theme.text_muted))
+            .on_press(AppMessage::WindowMinimize)
+            .padding([5.0, 8.0])
+            .style(move |_, status| theme.subtle_button_style(status));
+
+        let maximize_btn = button(icon_svg(Icon::Square, 13.0, theme.text_muted))
+            .on_press(AppMessage::WindowToggleMaximize)
+            .padding([5.0, 8.0])
+            .style(move |_, status| theme.subtle_button_style(status));
+
+        let close_btn = button(icon_svg(Icon::X, 14.0, theme.danger))
+            .on_press(AppMessage::WindowClose)
+            .padding([5.0, 8.0])
+            .style(move |_, status| theme.subtle_button_style(status));
+
+        row![minimize_btn, maximize_btn, close_btn]
+            .spacing(SPACE_1)
+            .align_y(Alignment::Center)
+            .into()
     }
 
     fn view_home_route(
@@ -2483,15 +2485,6 @@ fn swatch_chip<'a>(color: Color, border_color: Color) -> Element<'a, AppMessage>
             ..container::Style::default()
         })
         .into()
-}
-
-fn truncate_label(raw: &str, max_chars: usize) -> String {
-    if raw.chars().count() <= max_chars {
-        raw.to_string()
-    } else {
-        let head: String = raw.chars().take(max_chars.saturating_sub(1)).collect();
-        format!("{head}…")
-    }
 }
 
 fn shortcut_row<'a>(
