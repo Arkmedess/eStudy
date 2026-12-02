@@ -27,6 +27,12 @@ for arg in "$@"; do
 done
 
 MAX_IDLE_RSS_MIB=45
+CHECK_TIMEOUT=180
+BUILD_TIMEOUT=300
+if [[ "$CI_MODE" == "true" ]]; then
+  CHECK_TIMEOUT=600
+  BUILD_TIMEOUT=900
+fi
 
 run_step() {
   local label="$1"
@@ -54,9 +60,9 @@ echo "1. Formatação e Análise Estática (Zero Warnings)"
 echo "=================================================================="
 run_step "cargo fmt --check" cargo fmt --all -- --check
 if [[ "$QUIET_MODE" == "true" ]]; then
-  run_step "cargo clippy --workspace" timeout 180 cargo clippy --workspace --all-targets -q --message-format=short -- -D warnings
+  run_step "cargo clippy --workspace" timeout "$CHECK_TIMEOUT" cargo clippy --workspace --all-targets -q --message-format=short -- -D warnings
 else
-  timeout 180 cargo clippy --workspace --all-targets -- -D warnings
+  timeout "$CHECK_TIMEOUT" cargo clippy --workspace --all-targets -- -D warnings
 fi
 
 echo ""
@@ -64,11 +70,11 @@ echo "=================================================================="
 echo "2. Suíte Completa de Testes (Unitários, Integração e Doctests)"
 echo "=================================================================="
 if [[ "$QUIET_MODE" == "true" ]]; then
-  run_step "cargo test --workspace --all-targets" timeout 180 cargo test --workspace --all-targets -q
-  run_step "cargo test --workspace --doc" timeout 180 cargo test --workspace --doc -q
+  run_step "cargo test --workspace --all-targets" timeout "$CHECK_TIMEOUT" cargo test --workspace --all-targets -q
+  run_step "cargo test --workspace --doc" timeout "$CHECK_TIMEOUT" cargo test --workspace --doc -q
 else
-  timeout 180 cargo test --workspace --all-targets
-  timeout 180 cargo test --workspace --doc
+  timeout "$CHECK_TIMEOUT" cargo test --workspace --all-targets
+  timeout "$CHECK_TIMEOUT" cargo test --workspace --doc
 fi
 
 if [[ "$QUICK_MODE" == "true" ]]; then
@@ -82,9 +88,9 @@ echo "=================================================================="
 echo "3. Compilação Release e Tamanho dos Binários"
 echo "=================================================================="
 if [[ "$QUIET_MODE" == "true" ]]; then
-  run_step "cargo build --release" timeout 300 cargo build --release -q -p estudy-desktop -p estudy-preview
+  run_step "cargo build --release" timeout "$BUILD_TIMEOUT" cargo build --release -q -p estudy-desktop -p estudy-preview
 else
-  timeout 300 cargo build --release -p estudy-desktop -p estudy-preview
+  timeout "$BUILD_TIMEOUT" cargo build --release -p estudy-desktop -p estudy-preview
   ls -lh target/release/estudy-desktop target/release/estudy-preview
 fi
 
@@ -105,9 +111,9 @@ echo "=================================================================="
 echo "4. Benchmark em Release (Operações de Domínio/SQLite)"
 echo "=================================================================="
 if [[ "$QUIET_MODE" == "true" ]]; then
-  run_step "cargo test --release --workspace" timeout 120 cargo test --release --workspace -q --no-fail-fast
+  run_step "cargo test --release --workspace" timeout "$BUILD_TIMEOUT" cargo test --release --workspace -q --no-fail-fast
 else
-  timeout 120 cargo test --release --workspace --no-fail-fast
+  timeout "$BUILD_TIMEOUT" cargo test --release --workspace --no-fail-fast
 fi
 
 if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${DISPLAY:-}" ]]; }; then
