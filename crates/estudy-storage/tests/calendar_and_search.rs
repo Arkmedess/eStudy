@@ -51,10 +51,9 @@ fn should_persist_calendar_events_with_recurrence_and_tags() {
 
     SqliteCalendarRepository::soft_delete_event(&mut conn, &event.id, utc(2026, 11, 22, 16, 0))
         .expect("soft delete");
-    assert!(
-        SqliteCalendarRepository::list_events(&conn)
-            .expect("listar vazio")
-            .is_empty()
+    assert_eq!(
+        SqliteCalendarRepository::list_events(&conn).expect("listar vazio"),
+        [],
     );
 }
 

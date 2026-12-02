@@ -182,8 +182,14 @@ fn should_avoid_dirty_writes_during_typing_and_flush_only_changed_task_on_close(
             ProjectsMessage::DrawerDescriptionChanged(format!("Descrição {step}")),
         ));
         let (p_mid, t_mid) = app.projects_state.take_dirty();
-        assert!(
-            p_mid.is_empty() && t_mid.is_empty(),
+        assert_eq!(
+            p_mid,
+            [],
+            "digitação contínua não deve disparar escrita imediata"
+        );
+        assert_eq!(
+            t_mid,
+            [],
             "digitação contínua não deve disparar escrita imediata"
         );
     }

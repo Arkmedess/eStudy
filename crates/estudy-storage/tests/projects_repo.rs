@@ -114,10 +114,9 @@ fn should_persist_projects_multi_project_tasks_tags_and_checklist() {
 
     SqliteProjectRepository::soft_delete_task(&mut conn, &task.id, now_utc(5))
         .expect("soft delete");
-    assert!(
-        SqliteProjectRepository::list_tasks(&conn)
-            .expect("listar após soft delete")
-            .is_empty()
+    assert_eq!(
+        SqliteProjectRepository::list_tasks(&conn).expect("listar após soft delete"),
+        [],
     );
 }
 
