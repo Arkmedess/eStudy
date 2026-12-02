@@ -20,12 +20,14 @@ use std::sync::Arc;
 use super::state::{HomeDashboardData, HomeLoadState, HomeMessage, QuickCaptureKind};
 use crate::command_palette::AppRoute;
 use crate::features::calendar::CalendarState;
-use crate::features::focus::{FocusMessage, FocusState};
+use crate::features::focus::{FocusMessage, FocusState, view_pomodoro_card};
 use crate::features::habits::{HabitsMessage, HabitsState};
 use crate::features::projects::modals::month_name_pt;
 use crate::features::projects::state::extract_task_date;
 use crate::features::projects::{ProjectsMessage, ProjectsState, project_color_index};
-use crate::features::second_brain::{SecondBrainMessage, SecondBrainState};
+use crate::features::second_brain::{
+    SecondBrainMessage, SecondBrainState, view_notes_graph_canvas,
+};
 
 /// Dados somente leitura necessários para renderizar a tela `Início`.
 pub struct HomeViewProps<'a> {
@@ -222,16 +224,23 @@ fn view_desk_home<'a, Message: Clone + 'a>(
     let header = view_open_header(data, props, actions, theme);
     let capture_bar = view_unified_capture_bar(data, props.content_width, actions, theme);
 
-    let tasks_card = view_home_tasks_card(props, actions, theme);
+    let map_focus = actions.map_focus.clone();
+    let pomodoro_card = view_pomodoro_card(
+        props.focus,
+        props.focus.home_pomodoro_expanded,
+        FocusMessage::ToggleHomePomodoroExpanded,
+        theme,
+        move |m| map_focus(m),
+    );
     let brain_card = view_home_brain_card(props.brain, actions, theme);
-    let agenda_card = view_home_agenda_card(props, actions, theme);
-    let habits_card = view_home_habits_card(props, actions, theme);
+    let unified_today_card = view_home_unified_today_card(props, actions, theme);
     let pulse_card = view_home_light_pulse_card(data, props, theme);
+    let future_slot_card = view_home_future_garden_card(data, actions, theme);
 
-    let left_col = column![tasks_card, brain_card]
+    let left_col = column![pomodoro_card, brain_card]
         .spacing(SPACE_4)
         .width(Length::FillPortion(7));
-    let right_col = column![agenda_card, habits_card, pulse_card]
+    let right_col = column![unified_today_card, pulse_card, future_slot_card]
         .spacing(SPACE_4)
         .width(Length::FillPortion(5));
 
@@ -732,12 +741,21 @@ fn view_home_brain_card<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let header = card_header_with_actions(
         IllustratedIcon::SecondBrain,
-        "Notas recentes",
-        Some(format!("{} salvas", brain.notes.len())),
+        "Segundo cérebro · Conexões",
+        Some(format!("{} notas", brain.notes.len())),
         Some(("+ Nova", (actions.map_home)(HomeMessage::QuickCreateNote))),
         "Estúdio",
         (actions.map_route)(AppRoute::SecondBrain),
         theme,
+    );
+
+    let map_brain = actions.map_brain.clone();
+    let graph_preview = view_notes_graph_canvas(
+        &brain.notes,
+        brain.selected_note_id.as_ref(),
+        175.0,
+        theme,
+        move |id| map_brain(SecondBrainMessage::SelectNote(id)),
     );
 
     let mut ordered = brain.notes.iter().collect::<Vec<_>>();
@@ -808,7 +826,7 @@ fn view_home_brain_card<'a, Message: Clone + 'a>(
     }
 
     card(
-        column![header, hairline_divider(theme), list]
+        column![header, hairline_divider(theme), graph_preview, list]
             .spacing(SPACE_3)
             .width(Length::Fill),
         theme,
@@ -1276,4 +1294,69 @@ const fn weekday_upper_pt(weekday: chrono::Weekday) -> &'static str {
         chrono::Weekday::Sat => "SÁBADO",
         chrono::Weekday::Sun => "DOMINGO",
     }
+}
+
+/// Painel unificado de Hoje (reúne Tarefas prioritárias, Agenda de hoje e Hábitos sem redundância).
+fn view_home_unified_today_card<'a, Message: Clone + 'a>(
+    props: &HomeViewProps<'a>,
+    actions: &HomeViewActions<'a, Message>,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let tasks = view_home_tasks_card(props, actions, theme);
+    let agenda = view_home_agenda_card(props, actions, theme);
+    let habits = view_home_habits_card(props, actions, theme);
+
+    column![tasks, agenda, habits]
+        .spacing(SPACE_3)
+        .width(Length::Fill)
+        .into()
+}
+
+/// Espaço reservado na Home para o sistema futuro de Jardim, Pets e Loja (v0.8.0).
+fn view_home_future_garden_card<'a, Message: Clone + 'a>(
+    data: &'a HomeDashboardData,
+    actions: &HomeViewActions<'a, Message>,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let header = card_header_with_actions(
+        IllustratedIcon::MascotMochi,
+        "Jardim & Companheiro",
+        Some("v0.8.0 · Em preparação".to_string()),
+        None,
+        "Explorar",
+        (actions.map_route)(AppRoute::GardenAndPets),
+        theme,
+    );
+
+    let body = row![
+        illustrated_svg_themed(IllustratedIcon::MascotMochi, 40.0, theme),
+        column![
+            shaped_text(
+                format!("{} está acompanhando sua jornada", data.pet_badge_label),
+                FONT_SIZE_MD,
+                FONT_SANS_SEMIBOLD,
+                theme.text_primary,
+            ),
+            shaped_text(
+                "Área reservada para o Jardim interativo, Pets colecionáveis e Loja de recompensas.",
+                FONT_SIZE_XS,
+                FONT_SANS,
+                theme.text_muted,
+            ),
+        ]
+        .spacing(2.0)
+        .width(Length::Fill),
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+
+    card(
+        column![header, hairline_divider(theme), body]
+            .spacing(SPACE_3)
+            .width(Length::Fill),
+        theme,
+    )
+    .width(Length::Fill)
+    .into()
 }

@@ -12,6 +12,36 @@ pub enum BrainEditorTab {
     Write,
     /// Modo de visualização limpa.
     Preview,
+    /// Mapa de conexões entre notas estilo Obsidian.
+    Graph,
+}
+
+/// Calcula pares de índices `(a, b)` conectados por `[[wikilink]]` ou tags compartilhadas.
+#[must_use]
+pub fn compute_note_connections(notes: &[KnowledgeNote]) -> Vec<(usize, usize)> {
+    let mut edges = Vec::new();
+    let lower_titles: Vec<String> = notes
+        .iter()
+        .map(|n| format!("[[{}]]", n.title.trim().to_lowercase()))
+        .collect();
+    let lower_bodies: Vec<String> = notes.iter().map(|n| n.body_md.to_lowercase()).collect();
+
+    for i in 0..notes.len() {
+        for j in (i + 1)..notes.len() {
+            let linked_ij =
+                !notes[j].title.trim().is_empty() && lower_bodies[i].contains(&lower_titles[j]);
+            let linked_ji =
+                !notes[i].title.trim().is_empty() && lower_bodies[j].contains(&lower_titles[i]);
+            let shared_tag = notes[i]
+                .tags
+                .iter()
+                .any(|ti| notes[j].tags.iter().any(|tj| ti.eq_ignore_ascii_case(tj)));
+            if linked_ij || linked_ji || shared_tag {
+                edges.push((i, j));
+            }
+        }
+    }
+    edges
 }
 
 /// Mensagens da fatia Segundo Cérebro.

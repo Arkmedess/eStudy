@@ -146,3 +146,32 @@ fn should_sync_body_editor_when_loading_deleting_or_restoring_notes() {
         first.body_md
     );
 }
+
+#[test]
+fn should_compute_obsidian_note_connections_and_switch_to_graph_tab() {
+    use estudy_ui::features::second_brain::{BrainEditorTab, compute_note_connections};
+
+    let mut app = make_app();
+    app.update(AppMessage::SecondBrain(SecondBrainMessage::SetEditorTab(
+        BrainEditorTab::Graph,
+    )));
+    assert_eq!(app.second_brain_state.editor_tab, BrainEditorTab::Graph);
+
+    // Garante vínculo explícito por [[wikilink]] e por tag compartilhada.
+    app.update(AppMessage::SecondBrain(
+        SecondBrainMessage::QuickCaptureNote("Arquitetura Hexagonal".to_string()),
+    ));
+    let first_id = app.second_brain_state.notes[0].id.clone();
+    app.update(AppMessage::SecondBrain(SecondBrainMessage::SelectNote(
+        first_id,
+    )));
+    app.update(AppMessage::SecondBrain(SecondBrainMessage::BodyChanged(
+        "Relacionado com [[Arquitetura Hexagonal]].".to_string(),
+    )));
+
+    let edges = compute_note_connections(&app.second_brain_state.notes);
+    assert!(
+        !edges.is_empty(),
+        "deve detectar conexões entre notas por wikilink ou tags"
+    );
+}

@@ -61,11 +61,14 @@ pub fn view_studies<'a, Message: Clone + 'a>(
 
     let header = editorial_page_header(
         "ESTUDY  /  ESTUDOS",
-        "Estudos",
-        "Cadência sem sobrecarga",
+        "Framework de Estudos",
+        "Cadência, revisões espaçadas e retenção ativa",
         Some(tab_switch),
         theme,
     );
+
+    let banner = view_framework_banner(state, theme, map_msg.clone());
+    let kpi_row = view_framework_kpis(state, today, content_width, theme);
 
     let left_pane = view_cycle_column(state, theme, map_msg.clone());
     let right_pane = view_workspace_column(state, today, content_width, theme, map_msg);
@@ -89,7 +92,7 @@ pub fn view_studies<'a, Message: Clone + 'a>(
     scrollable(
         container(
             container(
-                column![header, split_body]
+                column![header, banner, kpi_row, split_body]
                     .spacing(SPACE_4)
                     .width(Length::Fill),
             )
@@ -1192,6 +1195,263 @@ fn view_analytics_spark_card<'a, Message: 'a>(
         .width(Length::Fill),
         theme,
     )
+    .width(Length::Fill)
+    .into()
+}
+
+/// Banner superior do Framework de Estudos (inspirado no modelo Estuddy).
+fn view_framework_banner<'a, Message: Clone + 'a>(
+    state: &'a StudiesState,
+    theme: EstudyTheme,
+    map_msg: impl Fn(StudiesMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let active_subject = current_cycle_subject(&state.subjects);
+    let subject_count = state.subjects.len();
+    let subtitle = if let Some(subj) = active_subject {
+        format!(
+            "{subject_count} matéria(s) no ciclo · Vez atual: {}",
+            subj.name
+        )
+    } else {
+        format!("{subject_count} matéria(s) cadastrada(s) · Meta semanal: 20h")
+    };
+
+    let actions_row = view_framework_banner_actions(active_subject, theme, map_msg);
+
+    container(
+        row![
+            row![
+                container(icon_svg(Icon::GraduationCap, 22.0, theme.accent))
+                    .padding(SPACE_2)
+                    .style(move |_| container::Style {
+                        background: Some(theme.accent_subtle.into()),
+                        border: Border {
+                            color: Color {
+                                a: 0.35,
+                                ..theme.accent
+                            },
+                            width: 1.0,
+                            radius: RADIUS_CONTROL.into(),
+                        },
+                        ..container::Style::default()
+                    }),
+                column![
+                    shaped_text(
+                        "FRAMEWORK DE ESTUDOS",
+                        FONT_SIZE_LG,
+                        FONT_SANS_SEMIBOLD,
+                        theme.text_primary,
+                    ),
+                    shaped_text(subtitle, FONT_SIZE_SM, FONT_SANS, theme.text_muted),
+                ]
+                .spacing(2.0),
+            ]
+            .spacing(SPACE_3)
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+            actions_row,
+        ]
+        .spacing(SPACE_3)
+        .align_y(Alignment::Center)
+        .width(Length::Fill),
+    )
+    .padding([SPACE_3, SPACE_4])
+    .width(Length::Fill)
+    .style(move |_| container::Style {
+        background: Some(theme.card.into()),
+        border: Border {
+            color: Color {
+                a: 0.35,
+                ..theme.accent
+            },
+            width: 1.0,
+            radius: RADIUS_CONTROL.into(),
+        },
+        ..container::Style::default()
+    })
+    .into()
+}
+
+fn view_framework_banner_actions<'a, Message: Clone + 'a>(
+    active_subject: Option<&'a StudySubject>,
+    theme: EstudyTheme,
+    map_msg: impl Fn(StudiesMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let mut actions_row = row![].spacing(SPACE_2).align_y(Alignment::Center);
+    let Some(subj) = active_subject else {
+        return actions_row.into();
+    };
+    let sid = subj.id.clone();
+    actions_row = actions_row
+        .push(
+            button(shaped_text(
+                "+25m",
+                FONT_SIZE_SM,
+                FONT_MONO,
+                theme.text_primary,
+            ))
+            .on_press(map_msg(StudiesMessage::RecordCycleMinutes {
+                subject_id: sid.clone(),
+                minutes: 25,
+            }))
+            .padding([6.0, 10.0])
+            .style(move |_, status| theme.subtle_button_style(status)),
+        )
+        .push(
+            button(shaped_text(
+                "Avançar",
+                FONT_SIZE_SM,
+                FONT_SANS_MEDIUM,
+                theme.text_primary,
+            ))
+            .on_press(map_msg(StudiesMessage::AdvanceCycleTurn))
+            .padding([6.0, 10.0])
+            .style(move |_, status| theme.subtle_button_style(status)),
+        )
+        .push(
+            button(
+                row![
+                    icon_svg(Icon::Play, 14.0, theme.on_accent),
+                    shaped_text(
+                        "Iniciar Foco",
+                        FONT_SIZE_SM,
+                        FONT_SANS_SEMIBOLD,
+                        theme.on_accent,
+                    ),
+                ]
+                .spacing(6.0)
+                .align_y(Alignment::Center),
+            )
+            .on_press(map_msg(StudiesMessage::StartSubjectFocus(sid)))
+            .padding([6.0, 12.0])
+            .style(move |_, status| theme.primary_button_style(status)),
+        );
+    actions_row.into()
+}
+
+/// Linha de 4 KPIs do Framework de Estudos (Tempo, Questões, Assertividade, Retenção).
+fn view_framework_kpis<'a, Message: 'a>(
+    state: &'a StudiesState,
+    today: NaiveDate,
+    content_width: f32,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let total_minutes: u32 = state
+        .sessions
+        .iter()
+        .map(|s| u32::from(s.duration_minutes))
+        .sum();
+    let hours = total_minutes / 60;
+    let mins = total_minutes % 60;
+    let weekly_goal_minutes = 20_u16 * 60;
+    let total_u16 = u16::try_from(total_minutes).unwrap_or(u16::MAX);
+    let time_ratio = (f32::from(total_u16) / f32::from(weekly_goal_minutes)).clamp(0.0, 1.0);
+
+    let q_right: u32 = state
+        .sessions
+        .iter()
+        .map(|s| u32::from(s.questions_right))
+        .sum();
+    let q_total: u32 = state
+        .sessions
+        .iter()
+        .map(|s| u32::from(s.questions_total))
+        .sum();
+    let accuracy_pct = f32::from(overall_question_accuracy(&state.sessions).unwrap_or(0));
+    let q_ratio = (accuracy_pct / 100.0).clamp(0.0, 1.0);
+
+    let due_reviews = state.reviews.iter().filter(|r| r.due_date <= today).count();
+    let active_name = current_cycle_subject(&state.subjects).map_or("Nenhuma", |s| s.name.as_str());
+
+    let kpi_time = view_kpi_card(
+        Icon::Timer,
+        "TEMPO DE FOCO",
+        format!("{hours}h{mins:02}m"),
+        "Meta semanal: 20h".to_string(),
+        time_ratio,
+        theme.accent,
+        theme,
+    );
+    let kpi_questions = view_kpi_card(
+        Icon::CheckSquare,
+        "PLACAR DE QUESTÕES",
+        q_total.to_string(),
+        format!("{q_right} acertos"),
+        q_ratio,
+        theme.success,
+        theme,
+    );
+    let kpi_accuracy = view_kpi_card(
+        Icon::TrendingUp,
+        "ASSERTIVIDADE GERAL",
+        format!("{accuracy_pct:.0}%"),
+        if q_total == 0 {
+            "Registre questões".to_string()
+        } else if accuracy_pct >= 75.0 {
+            "Excelente fixação".to_string()
+        } else {
+            "Reforce revisões".to_string()
+        },
+        q_ratio,
+        theme.accent,
+        theme,
+    );
+    let kpi_retention = view_kpi_card(
+        Icon::Repeat,
+        "RADAR DE RETENÇÃO",
+        format!("{due_reviews}"),
+        format!("Vez: {active_name}"),
+        if due_reviews == 0 { 1.0 } else { 0.4 },
+        if due_reviews > 0 {
+            theme.warning
+        } else {
+            theme.success
+        },
+        theme,
+    );
+
+    if content_width >= 860.0 {
+        row![kpi_time, kpi_questions, kpi_accuracy, kpi_retention]
+            .spacing(SPACE_3)
+            .width(Length::Fill)
+            .into()
+    } else {
+        column![
+            row![kpi_time, kpi_questions].spacing(SPACE_3),
+            row![kpi_accuracy, kpi_retention].spacing(SPACE_3),
+        ]
+        .spacing(SPACE_3)
+        .width(Length::Fill)
+        .into()
+    }
+}
+
+fn view_kpi_card<'a, Message: 'a>(
+    icon: Icon,
+    label: &'static str,
+    value: String,
+    caption: String,
+    progress: f32,
+    accent_color: Color,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    card(
+        column![
+            row![
+                icon_svg(icon, 14.0, accent_color),
+                shaped_text(label, FONT_SIZE_XS, FONT_SANS_SEMIBOLD, theme.text_muted),
+            ]
+            .spacing(6.0)
+            .align_y(Alignment::Center),
+            shaped_text(value, FONT_SIZE_XL, FONT_MONO, theme.text_primary),
+            progress_track(progress, accent_color, theme),
+            shaped_text(caption, FONT_SIZE_XS, FONT_SANS, theme.text_muted),
+        ]
+        .spacing(SPACE_1)
+        .width(Length::Fill),
+        theme,
+    )
+    .padding(SPACE_3)
     .width(Length::Fill)
     .into()
 }

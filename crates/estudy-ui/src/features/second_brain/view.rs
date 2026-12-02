@@ -1,7 +1,7 @@
 //! Renderização em Split-View do Segundo Cérebro (lista pesquisável à esquerda + estúdio de escrita/leitura à direita)
 //! e popup rápido de nota para abertura contextual na Home.
 
-use estudy_domain::{KnowledgeNote, NoteKind};
+use estudy_domain::{EntityId, KnowledgeNote, NoteKind};
 use estudy_ui_kit::widgets::{
     card, color_dot, empty_placeholder, hairline_divider, icon_svg, modal_surface, pill_chip,
     segmented_switch, shaped_text, soft_surface,
@@ -12,10 +12,16 @@ use estudy_ui_kit::{
     FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2,
     SPACE_3, SPACE_4, SPACE_5, SPACE_6,
 };
-use iced::widget::{button, column, container, row, scrollable, text, text_editor, text_input};
-use iced::{Alignment, Border, Element, Length};
+use iced::widget::canvas::{self, Geometry, Path, Stroke, Text as CanvasText};
+use iced::widget::{
+    button, canvas as iced_canvas, column, container, row, scrollable, text, text_editor,
+    text_input,
+};
+use iced::{Alignment, Border, Color, Element, Length, Point, Rectangle, Renderer, Theme, mouse};
 
-use super::state::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
+use super::state::{
+    BrainEditorTab, SecondBrainMessage, SecondBrainState, compute_note_connections,
+};
 use crate::features::projects::modals::editor_soft_style;
 
 /// Renderiza o estúdio completo do Segundo Cérebro em Split-View ocupando toda a altura da tela.
@@ -382,6 +388,12 @@ fn view_note_workspace_stage<'a, Message: Clone + 'a>(
             .style(move |_, status| theme.subtle_scrollbar_style(status))
             .height(Length::Fill)
             .into(),
+        BrainEditorTab::Graph => {
+            let map_select = map_msg.clone();
+            view_notes_graph_canvas(&state.notes, Some(&note.id), 360.0, theme, move |id| {
+                map_select(SecondBrainMessage::SelectNote(id))
+            })
+        }
     };
 
     card(
@@ -407,9 +419,10 @@ fn view_workspace_toolbar<'a, Message: Clone + 'a>(
     theme: EstudyTheme,
     map_msg: impl Fn(SecondBrainMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    const TABS: [(BrainEditorTab, &str); 2] = [
+    const TABS: [(BrainEditorTab, &str); 3] = [
         (BrainEditorTab::Write, "Escrever"),
         (BrainEditorTab::Preview, "Ler"),
+        (BrainEditorTab::Graph, "Grafo"),
     ];
     let tab_mapper = map_msg.clone();
     let tab_switch = segmented_switch(
@@ -776,7 +789,7 @@ fn view_note_modal_body<'a, Message: Clone + 'a>(
             );
             col.into()
         }
-        BrainEditorTab::Preview => soft_surface(
+        BrainEditorTab::Preview | BrainEditorTab::Graph => soft_surface(
             scrollable(view_note_markdown_blocks(note, theme)).height(Length::Fixed(270.0)),
             theme,
         )
@@ -859,4 +872,232 @@ fn view_note_markdown_blocks<'a, Message: 'a>(
     }
 
     blocks.into()
+}
+
+/// Renderiza o grafo interativo de conexões entre notas estilo Obsidian (reutilizável na Home e no Segundo Cérebro).
+pub fn view_notes_graph_canvas<'a, Message: Clone + 'a>(
+    notes: &'a [KnowledgeNote],
+    selected_note_id: Option<&EntityId>,
+    height: f32,
+    theme: EstudyTheme,
+    on_select_note: impl Fn(EntityId) -> Message + 'a,
+) -> Element<'a, Message> {
+    if notes.is_empty() {
+        return empty_placeholder(
+            Icon::Brain,
+            "Sem notas conectadas",
+            "Crie notas com tags ou [[links]] para visualizar o grafo de conexões.",
+            None,
+            theme,
+        );
+    }
+
+    let connections = compute_note_connections(notes);
+    let graph_nodes: Vec<GraphNodeMeta> = notes
+        .iter()
+        .enumerate()
+        .map(|(idx, note)| {
+            let degree = connections
+                .iter()
+                .filter(|&&(a, b)| a == idx || b == idx)
+                .count();
+            GraphNodeMeta {
+                id: note.id.clone(),
+                label: truncate_graph_label(&note.title, 20),
+                color: note_kind_color(note.kind).solid(theme),
+                selected: selected_note_id == Some(&note.id),
+                degree,
+            }
+        })
+        .collect();
+
+    let graph_canvas = iced_canvas(NotesGraphProgram {
+        nodes: graph_nodes,
+        edges: connections,
+        theme,
+        on_select: Box::new(on_select_note),
+    })
+    .width(Length::Fill)
+    .height(Length::Fixed(height));
+
+    soft_surface(graph_canvas, theme)
+        .padding(SPACE_2)
+        .width(Length::Fill)
+        .into()
+}
+
+#[derive(Clone)]
+struct GraphNodeMeta {
+    id: EntityId,
+    label: String,
+    color: Color,
+    selected: bool,
+    degree: usize,
+}
+
+struct NotesGraphProgram<'a, Message> {
+    nodes: Vec<GraphNodeMeta>,
+    edges: Vec<(usize, usize)>,
+    theme: EstudyTheme,
+    on_select: Box<dyn Fn(EntityId) -> Message + 'a>,
+}
+
+impl<Message: Clone> canvas::Program<Message> for NotesGraphProgram<'_, Message> {
+    type State = Option<usize>;
+
+    fn update(
+        &self,
+        hovered: &mut Self::State,
+        event: &iced::Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<canvas::Action<Message>> {
+        let positions = layout_graph_nodes(self.nodes.len(), bounds.size());
+        let cursor_pos = cursor.position_in(bounds);
+
+        if let iced::Event::Mouse(mouse::Event::CursorMoved { .. }) = event {
+            let next_hover = cursor_pos.and_then(|pos| hit_test_node(&positions, pos));
+            if *hovered != next_hover {
+                *hovered = next_hover;
+                return Some(canvas::Action::request_redraw());
+            }
+        }
+
+        if let iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) = event
+            && let Some(pos) = cursor_pos
+            && let Some(idx) = hit_test_node(&positions, pos)
+            && let Some(node) = self.nodes.get(idx)
+        {
+            return Some(canvas::Action::publish((self.on_select)(node.id.clone())));
+        }
+
+        None
+    }
+
+    fn draw(
+        &self,
+        hovered: &Self::State,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let positions = layout_graph_nodes(self.nodes.len(), bounds.size());
+        let focus_idx = hovered.or_else(|| self.nodes.iter().position(|n| n.selected));
+
+        for &(a, b) in &self.edges {
+            if let (Some(&pa), Some(&pb)) = (positions.get(a), positions.get(b)) {
+                let highlighted = focus_idx.is_some_and(|f| f == a || f == b);
+                let edge_color = if highlighted {
+                    Color {
+                        a: 0.78,
+                        ..self.theme.accent
+                    }
+                } else {
+                    Color {
+                        a: 0.35,
+                        ..self.theme.border_subtle
+                    }
+                };
+                let line = Path::line(pa, pb);
+                frame.stroke(
+                    &line,
+                    Stroke::default()
+                        .with_color(edge_color)
+                        .with_width(if highlighted { 1.8 } else { 1.1 }),
+                );
+            }
+        }
+
+        for (idx, (node, &pos)) in self.nodes.iter().zip(positions.iter()).enumerate() {
+            let is_focused = focus_idx == Some(idx);
+            let deg_u16 = u16::try_from(node.degree.min(5)).unwrap_or(5);
+            let radius = 6.0 + f32::from(deg_u16) * 1.4 + if is_focused { 2.0 } else { 0.0 };
+
+            if is_focused {
+                frame.fill(
+                    &Path::circle(pos, radius + 5.0),
+                    Color {
+                        a: 0.22,
+                        ..node.color
+                    },
+                );
+            }
+            frame.fill(&Path::circle(pos, radius), node.color);
+
+            frame.fill_text(CanvasText {
+                content: node.label.clone(),
+                position: Point::new(pos.x, pos.y + radius + 5.0),
+                color: if is_focused {
+                    self.theme.text_primary
+                } else {
+                    self.theme.text_muted
+                },
+                size: 11.0.into(),
+                font: FONT_SANS,
+                align_x: iced::alignment::Horizontal::Center.into(),
+                align_y: iced::alignment::Vertical::Top,
+                ..CanvasText::default()
+            });
+        }
+
+        vec![frame.into_geometry()]
+    }
+
+    fn mouse_interaction(
+        &self,
+        hovered: &Self::State,
+        _bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> mouse::Interaction {
+        if hovered.is_some() {
+            mouse::Interaction::Pointer
+        } else {
+            mouse::Interaction::default()
+        }
+    }
+}
+
+fn layout_graph_nodes(count: usize, size: iced::Size) -> Vec<Point> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let cx = size.width * 0.5;
+    let cy = size.height * 0.48;
+    if count == 1 {
+        return vec![Point::new(cx, cy)];
+    }
+    let rx = (size.width * 0.36).max(40.0);
+    let ry = (size.height * 0.33).max(32.0);
+    let total_u16 = u16::try_from(count).unwrap_or(u16::MAX).max(1);
+    (0..count)
+        .map(|i| {
+            let idx_u16 = u16::try_from(i).unwrap_or(u16::MAX);
+            let angle = -std::f32::consts::FRAC_PI_2
+                + (f32::from(idx_u16) / f32::from(total_u16)) * std::f32::consts::TAU;
+            let ring_scale = if count > 6 && i % 2 == 1 { 0.62 } else { 1.0 };
+            Point::new(
+                cx + rx * ring_scale * angle.cos(),
+                cy + ry * ring_scale * angle.sin(),
+            )
+        })
+        .collect()
+}
+
+fn hit_test_node(positions: &[Point], cursor: Point) -> Option<usize> {
+    positions.iter().position(|p| {
+        let dx = p.x - cursor.x;
+        let dy = p.y - cursor.y;
+        (dx * dx + dy * dy) <= 18.0 * 18.0
+    })
+}
+
+fn truncate_graph_label(raw: &str, max_chars: usize) -> String {
+    if raw.chars().count() <= max_chars {
+        raw.to_string()
+    } else {
+        let head: String = raw.chars().take(max_chars.saturating_sub(1)).collect();
+        format!("{head}…")
+    }
 }
