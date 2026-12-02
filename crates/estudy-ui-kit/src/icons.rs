@@ -55,6 +55,14 @@ pub enum Icon {
     Pause,
     /// Reiniciar.
     RotateCcw,
+    /// Avançar / pular etapa.
+    SkipForward,
+    /// Minimizar janela.
+    Minus,
+    /// Maximizar / restaurar janela.
+    Square,
+    /// Estrela preenchida.
+    StarFilled,
     /// Troféu / Conquistas.
     Trophy,
     /// Medalha.
@@ -301,6 +309,26 @@ const ICON_SPECS: &[IconSpec] = &[
         icon: Icon::RotateCcw,
         name: "rotate-ccw",
         geometry: r#"<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>"#,
+    },
+    IconSpec {
+        icon: Icon::SkipForward,
+        name: "skip-forward",
+        geometry: r#"<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Minus,
+        name: "minus",
+        geometry: r#"<path d="M5 12h14"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Square,
+        name: "square",
+        geometry: r#"<rect width="14" height="14" x="5" y="5" rx="2"/>"#,
+    },
+    IconSpec {
+        icon: Icon::StarFilled,
+        name: "star-filled",
+        geometry: r#"<polygon fill="white" points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/>"#,
     },
     IconSpec {
         icon: Icon::Trophy,
@@ -651,7 +679,7 @@ const ICON_SPECS: &[IconSpec] = &[
 
 impl Icon {
     /// Lista completa dos 89 ícones suportados pelo eStudy.
-    pub const ALL: [Self; 89] = [
+    pub const ALL: [Self; 93] = [
         Self::Home,
         Self::Search,
         Self::Command,
@@ -741,6 +769,10 @@ impl Icon {
         Self::HelpCircle,
         Self::Check,
         Self::Circle,
+        Self::SkipForward,
+        Self::Minus,
+        Self::Square,
+        Self::StarFilled,
     ];
 
     /// Identificador único em kebab-case do ícone.
