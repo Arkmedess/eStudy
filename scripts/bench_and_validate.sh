@@ -3,38 +3,90 @@ set -euo pipefail
 
 # Script padrão de validação completa e benchmark do eStudy.
 # Uso:
-#   bash scripts/bench_and_validate.sh          # Validação completa + RSS ao vivo (se houver display)
-#   bash scripts/bench_and_validate.sh --ci     # Modo headless para CI (pula abertura de janela gráfica)
+#   bash scripts/bench_and_validate.sh            # Validação completa + RSS ao vivo (se houver display)
+#   bash scripts/bench_and_validate.sh --ci       # Modo headless para CI (pula abertura de janela gráfica)
+#   bash scripts/bench_and_validate.sh --quiet    # Saída enxuta para agentes (omite spam de compilação)
+#   bash scripts/bench_and_validate.sh --quick    # Apenas fmt + clippy + test (pula build/bench release)
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 CI_MODE=false
-if [[ "${1:-}" == "--ci" ]]; then
-  CI_MODE=true
-fi
+QUIET_MODE=false
+QUICK_MODE=false
+for arg in "$@"; do
+  case "$arg" in
+    --ci) CI_MODE=true ;;
+    --quiet|-q) QUIET_MODE=true ;;
+    --quick) QUICK_MODE=true ;;
+    *)
+      echo "Uso: $0 [--ci] [--quiet] [--quick]" >&2
+      exit 2
+      ;;
+  esac
+done
 
 MAX_IDLE_RSS_MIB=45
+
+run_step() {
+  local label="$1"
+  shift
+  if [[ "$QUIET_MODE" == "false" ]]; then
+    "$@"
+    return
+  fi
+  local log_file
+  log_file="$(mktemp)"
+  if CARGO_TERM_PROGRESS_WHEN=never "$@" >"$log_file" 2>&1; then
+    rm -f "$log_file"
+    echo "[OK] ${label}"
+  else
+    local rc=$?
+    echo "[FALHA] ${label} (ultimas 40 linhas):" >&2
+    tail -n 40 "$log_file" >&2
+    rm -f "$log_file"
+    return "$rc"
+  fi
+}
 
 echo "=================================================================="
 echo "1. Formatação e Análise Estática (Zero Warnings)"
 echo "=================================================================="
-cargo fmt --all -- --check
-timeout 180 cargo clippy --workspace --all-targets -- -D warnings
+run_step "cargo fmt --check" cargo fmt --all -- --check
+if [[ "$QUIET_MODE" == "true" ]]; then
+  run_step "cargo clippy --workspace" timeout 180 cargo clippy --workspace --all-targets -q --message-format=short -- -D warnings
+else
+  timeout 180 cargo clippy --workspace --all-targets -- -D warnings
+fi
 
 echo ""
 echo "=================================================================="
 echo "2. Suíte Completa de Testes (Unitários, Integração e Doctests)"
 echo "=================================================================="
-timeout 180 cargo test --workspace --all-targets
-timeout 180 cargo test --workspace --doc
+if [[ "$QUIET_MODE" == "true" ]]; then
+  run_step "cargo test --workspace --all-targets" timeout 180 cargo test --workspace --all-targets -q
+  run_step "cargo test --workspace --doc" timeout 180 cargo test --workspace --doc -q
+else
+  timeout 180 cargo test --workspace --all-targets
+  timeout 180 cargo test --workspace --doc
+fi
+
+if [[ "$QUICK_MODE" == "true" ]]; then
+  echo ""
+  echo "✅ Validação rápida (--quick) aprovada!"
+  exit 0
+fi
 
 echo ""
 echo "=================================================================="
 echo "3. Compilação Release e Tamanho dos Binários"
 echo "=================================================================="
-timeout 300 cargo build --release -p estudy-desktop -p estudy-preview
-ls -lh target/release/estudy-desktop target/release/estudy-preview
+if [[ "$QUIET_MODE" == "true" ]]; then
+  run_step "cargo build --release" timeout 300 cargo build --release -q -p estudy-desktop -p estudy-preview
+else
+  timeout 300 cargo build --release -p estudy-desktop -p estudy-preview
+  ls -lh target/release/estudy-desktop target/release/estudy-preview
+fi
 
 EXPECTED_VER="$(grep -E -m 1 '^version[[:space:]]*=[[:space:]]*"[^"]+"' Cargo.toml | sed -E 's/^version[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/')"
 CLI_VER_OUT="$(./target/release/estudy-desktop --version)"
@@ -52,7 +104,11 @@ echo ""
 echo "=================================================================="
 echo "4. Benchmark em Release (Operações de Domínio/SQLite)"
 echo "=================================================================="
-timeout 120 cargo test --release --workspace --no-fail-fast
+if [[ "$QUIET_MODE" == "true" ]]; then
+  run_step "cargo test --release --workspace" timeout 120 cargo test --release --workspace -q --no-fail-fast
+else
+  timeout 120 cargo test --release --workspace --no-fail-fast
+fi
 
 if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${DISPLAY:-}" ]]; }; then
   echo ""
