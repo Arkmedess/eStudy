@@ -72,11 +72,11 @@ fn should_persist_projects_multi_project_tasks_tags_and_checklist() {
         completed_pomos: 1,
         project_links: vec![
             TaskProjectLink {
-                project_id: proj_a.id.clone(),
+                project_id: proj_a.id,
                 milestone_name: Some("Entrega v0.2.0".to_string()),
             },
             TaskProjectLink {
-                project_id: proj_b.id.clone(),
+                project_id: proj_b.id,
                 milestone_name: None,
             },
         ],

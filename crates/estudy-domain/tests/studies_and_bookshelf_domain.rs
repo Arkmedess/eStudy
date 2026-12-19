@@ -43,8 +43,8 @@ fn sample_subjects() -> Vec<StudySubject> {
 #[test]
 fn should_rotate_continuous_study_cycle_and_reset_when_lap_finishes() {
     let mut subjects = sample_subjects();
-    let first_id = subjects[0].id.clone();
-    let second_id = subjects[1].id.clone();
+    let first_id = subjects[0].id;
+    let second_id = subjects[1].id;
 
     assert_eq!(
         current_cycle_subject(&subjects).map(|s| &s.id),
@@ -85,7 +85,7 @@ fn should_schedule_fixed_and_fsrs_spaced_reviews_and_flashcards() {
 
     let mut fixed = SpacedReview {
         id: EntityId::new_v7(),
-        subject_id: subject_id.clone(),
+        subject_id,
         topic_title: "Ownership e Lifetimes".to_string(),
         algorithm: ReviewAlgorithm::Fixed,
         interval_days: 1,
@@ -110,7 +110,7 @@ fn should_schedule_fixed_and_fsrs_spaced_reviews_and_flashcards() {
 
     let mut fsrs = SpacedReview {
         id: EntityId::new_v7(),
-        subject_id: subject_id.clone(),
+        subject_id,
         topic_title: "Grafos e Fluxo Máximo".to_string(),
         algorithm: ReviewAlgorithm::Fsrs,
         interval_days: 3,
@@ -152,13 +152,13 @@ fn should_schedule_fixed_and_fsrs_spaced_reviews_and_flashcards() {
 #[test]
 fn should_compute_study_analytics_series_and_accuracy() {
     let subjects = sample_subjects();
-    let s0 = subjects[0].id.clone();
-    let s1 = subjects[1].id.clone();
+    let s0 = subjects[0].id;
+    let s1 = subjects[1].id;
     let today = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap_or_default();
 
     let _err_note = ErrorNote {
         id: EntityId::new_v7(),
-        subject_id: s0.clone(),
+        subject_id: s0,
         question_summary: "Questão de concorrência".to_string(),
         mistake_reason: "Esqueceu Send + Sync".to_string(),
         correction_md: "Usar Arc<Mutex<T>>".to_string(),
@@ -171,7 +171,7 @@ fn should_compute_study_analytics_series_and_accuracy() {
     let sessions = vec![
         StudySessionRecord {
             id: EntityId::new_v7(),
-            subject_id: s0.clone(),
+            subject_id: s0,
             modality: StudyModality::Questions,
             duration_minutes: 45,
             questions_total: 20,
@@ -180,7 +180,7 @@ fn should_compute_study_analytics_series_and_accuracy() {
         },
         StudySessionRecord {
             id: EntityId::new_v7(),
-            subject_id: s1.clone(),
+            subject_id: s1,
             modality: StudyModality::Theory,
             duration_minutes: 30,
             questions_total: 10,
@@ -227,7 +227,7 @@ fn should_advance_reading_progress_promote_status_and_pick_tbr_book() {
         genre: "Arquitetura".to_string(),
         open_library_key: Some("9781449373320".to_string()),
         color_index: 1,
-        shelf_ids: vec![shelf.id.clone()],
+        shelf_ids: vec![shelf.id],
         quotes: Vec::new(),
         started_at: None,
         finished_at: None,
@@ -266,7 +266,7 @@ fn should_advance_reading_progress_promote_status_and_pick_tbr_book() {
         genre: "Filosofia".to_string(),
         open_library_key: Some("OL123456M".to_string()),
         color_index: 3,
-        shelf_ids: vec![shelf.id.clone()],
+        shelf_ids: vec![shelf.id],
         quotes: Vec::new(),
         started_at: None,
         finished_at: None,

@@ -27,7 +27,7 @@ impl SqliteWalletRepository {
 
         if inserted && let Some(bus) = event_bus {
             bus.publish(DomainEvent::WalletEntryRecorded {
-                profile_id: profile_id.clone(),
+                profile_id: *profile_id,
                 seq: signed.seq,
                 delta: signed.amount,
             });

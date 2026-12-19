@@ -54,7 +54,7 @@ impl SqliteFocusRepository {
     ) -> Result<RecordedFocusOutcome, StorageError> {
         let validated = draft.validate()?;
         let session = validated.draft;
-        let session_id = session.id.clone();
+        let session_id = session.id;
         let session_id_str = session_id.to_string();
         let session_date_str = session.ended_at.date_naive().format("%Y-%m-%d").to_string();
         let started_str = session
@@ -289,7 +289,7 @@ fn find_existing_outcome(
         .optional()?;
 
     Ok(Some(RecordedFocusOutcome {
-        session_id: session_id.clone(),
+        session_id: *session_id,
         note_id: None,
         awarded_coins: existing_coins.unwrap_or(0),
     }))
@@ -338,13 +338,13 @@ fn publish_focus_events(
     };
     if let Some((seq, delta)) = wallet_seq {
         bus.publish(DomainEvent::WalletEntryRecorded {
-            profile_id: profile_id.clone(),
+            profile_id: *profile_id,
             seq,
             delta,
         });
     }
     bus.publish(DomainEvent::FocusSessionLogged {
-        session_id: session_id.clone(),
+        session_id: *session_id,
         duration_minutes,
         awarded_coins,
     });

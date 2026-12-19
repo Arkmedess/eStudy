@@ -34,7 +34,7 @@ fn should_record_published_domain_events_in_order() {
 
     bus.publish(DomainEvent::DatabaseMigrated { version: 1 });
     bus.publish(DomainEvent::WalletEntryRecorded {
-        profile_id: profile_id.clone(),
+        profile_id,
         seq: 1,
         delta: 20,
     });

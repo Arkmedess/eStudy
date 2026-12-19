@@ -315,14 +315,14 @@ fn build_event_occurrence(
 ) -> CalendarOccurrence {
     CalendarOccurrence {
         date,
-        source_id: event.id.clone(),
+        source_id: event.id,
         title: event.title.clone(),
         is_task_deadline: false,
         is_completed: false,
         all_day,
         start_minute: if all_day { 0 } else { start_minute },
         end_minute: if all_day { 24 * 60 } else { end_minute },
-        project_id: event.project_id.clone(),
+        project_id: event.project_id,
         tags: event.tags.clone(),
     }
 }
@@ -350,17 +350,14 @@ fn append_task_deadline(
 
     out.push(CalendarOccurrence {
         date,
-        source_id: task.id.clone(),
+        source_id: task.id,
         title: task.title.clone(),
         is_task_deadline: true,
         is_completed: task.status == TaskStatus::Done,
         all_day,
         start_minute,
         end_minute,
-        project_id: task
-            .project_links
-            .first()
-            .map(|link| link.project_id.clone()),
+        project_id: task.project_links.first().map(|link| link.project_id),
         tags: task.tags.clone(),
     });
 }

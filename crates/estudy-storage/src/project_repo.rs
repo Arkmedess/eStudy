@@ -57,7 +57,7 @@ impl SqliteProjectRepository {
 
         if let Some(bus) = event_bus {
             bus.publish(DomainEvent::ProjectSaved {
-                project_id: project.id.clone(),
+                project_id: project.id,
             });
         }
         Ok(())
@@ -116,9 +116,7 @@ impl SqliteProjectRepository {
         tx.commit()?;
 
         if let Some(bus) = event_bus {
-            bus.publish(DomainEvent::TaskSaved {
-                task_id: task.id.clone(),
-            });
+            bus.publish(DomainEvent::TaskSaved { task_id: task.id });
         }
         Ok(())
     }

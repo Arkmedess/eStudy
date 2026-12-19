@@ -38,7 +38,7 @@ fn should_persist_and_soft_delete_studies_entities_and_search_subjects() -> Resu
 
     let mut review = SpacedReview {
         id: EntityId::new_v7(),
-        subject_id: subject.id.clone(),
+        subject_id: subject.id,
         topic_title: "Análise Léxica".to_string(),
         algorithm: ReviewAlgorithm::Fsrs,
         interval_days: 7,
@@ -53,7 +53,7 @@ fn should_persist_and_soft_delete_studies_entities_and_search_subjects() -> Resu
 
     let card = Flashcard {
         id: EntityId::new_v7(),
-        subject_id: subject.id.clone(),
+        subject_id: subject.id,
         front_md: "Para que serve o autômato finito?".to_string(),
         back_md: "Reconhecer tokens e expressões regulares.".to_string(),
         due_date: today,
@@ -67,7 +67,7 @@ fn should_persist_and_soft_delete_studies_entities_and_search_subjects() -> Resu
 
     let error_note = ErrorNote {
         id: EntityId::new_v7(),
-        subject_id: subject.id.clone(),
+        subject_id: subject.id,
         question_summary: "Conflito shift-reduce".to_string(),
         mistake_reason: "Precedência ambígua".to_string(),
         correction_md: "Associatividade explícita à esquerda".to_string(),
@@ -77,7 +77,7 @@ fn should_persist_and_soft_delete_studies_entities_and_search_subjects() -> Resu
 
     let session = StudySessionRecord {
         id: EntityId::new_v7(),
-        subject_id: subject.id.clone(),
+        subject_id: subject.id,
         modality: StudyModality::Questions,
         duration_minutes: 25,
         questions_total: 10,
@@ -131,7 +131,7 @@ fn should_persist_books_shelves_quotes_goals_logs_and_search_books() -> Result<(
 
     let book_id = EntityId::new_v7();
     let mut book = Book {
-        id: book_id.clone(),
+        id: book_id,
         title: "O Nome da Rosa".to_string(),
         author: "Umberto Eco".to_string(),
         format: BookFormat::Physical,
@@ -143,7 +143,7 @@ fn should_persist_books_shelves_quotes_goals_logs_and_search_books() -> Result<(
         genre: "Romance Histórico".to_string(),
         open_library_key: Some("9788501025067".to_string()),
         color_index: 5,
-        shelf_ids: vec![shelf.id.clone()],
+        shelf_ids: vec![shelf.id],
         quotes: vec![BookQuote {
             id: EntityId::new_v7(),
             book_id,

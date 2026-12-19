@@ -25,9 +25,7 @@ impl SqliteCalendarRepository {
         tx.commit()?;
 
         if let Some(bus) = event_bus {
-            bus.publish(DomainEvent::CalendarEventSaved {
-                event_id: event.id.clone(),
-            });
+            bus.publish(DomainEvent::CalendarEventSaved { event_id: event.id });
         }
         Ok(())
     }

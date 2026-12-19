@@ -441,7 +441,7 @@ pub fn minutes_per_subject(
         .iter()
         .map(|subject| {
             let mins = totals.get(&subject.id).copied().unwrap_or(0);
-            (subject.id.clone(), mins)
+            (subject.id, mins)
         })
         .collect()
 }

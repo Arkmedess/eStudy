@@ -307,6 +307,12 @@ impl DspTrack {
     }
 }
 
+impl std::fmt::Display for DspTrack {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.label())
+    }
+}
+
 /// Modalidade da sessão gravada em `study_sessions`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FocusModality {

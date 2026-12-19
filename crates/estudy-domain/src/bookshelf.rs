@@ -310,7 +310,7 @@ impl Book {
 
         ReadingLog {
             id: EntityId::new_v7(),
-            book_id: self.id.clone(),
+            book_id: self.id,
             delta_units: delta_i32,
             current_units: self.current_units,
             comment: String::new(),

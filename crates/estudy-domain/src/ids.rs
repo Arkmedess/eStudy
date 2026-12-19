@@ -9,7 +9,7 @@ use crate::error::DomainError;
 ///
 /// Garante paginação por cursor eficiente no `SQLite` e evita colisões em sincronizações futuras.
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
 pub struct EntityId(Uuid);
 
