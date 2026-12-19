@@ -61,6 +61,12 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - Ciclo contínuo de matérias com "Matéria da Vez", revisões espaçadas (`1/7/14/30/60d` e FSRS), flashcards *Active Recall*, Caderno de Erros e gráficos analíticos em `Canvas`.
   - Estante de Leituras com prateleiras customizáveis, sorteio *TBR Picker*, *Reader Companion* (`+5`/`+10` páginas, citações, estrelas) e capas da Open Library.
 
+- **v0.7.1 — Redesign de Fluxo Guiado (Proposta B), Capas 2:3, Terrário do Jardim e Modularização da UI** *(Concluído)*
+  - `Início` aproveitando 100% da largura e da altura da janela seguindo a Proposta B (`5fr / 7fr` acima de `1140px`, adaptado a `1360×840` e `1920×1080`), cabeçalho limpo com barra de captura + atalho `Ctrl+K`, superfícies internas leves sem dupla borda e faixa superior única (`1 Seu dia no tempo` em régua `08:00–20:00` + pílulas suaves de `Hábitos`).
+  - `Plano de Hoje` unificando `Matéria` do ciclo, `Compromissos Fixos` limpos (sem duplicar tarefas Kanban via `home_fixed_schedule_slots`), janela livre tracejada e `Ações para Fazer`; `2 Bloco de Foco & Som` reduzido (`94×94` com anel contínuo em repouso, botões alinhados com `25/5 | 50/10 | 15/3 | Pausa` e bandeja `[Som de Foco | Música]`) + descoberta genérica de players MPRIS (`org.mpris.MediaPlayer2.*`).
+  - Critério editorial compartilhado `book_cover` em proporção `2:3` (`Estante` + `Início`) com busca automática de capas para todos os livros, prévia `Jardim & Enfeites` em `Canvas` ligada aos ciclos de foco (`Semente` -> `Floresta Mágica` + Mochi e enfeites alternáveis), trilho recolhido limpo com marca `e` (`58px`), pílula discreta do timer nas rotas secundárias e colunas fluidas em `Tarefas`.
+  - Arquitetura **ADR-0004**: backend único `wgpu` (remoção de `tiny-skia` e features `gpu`/`cpu`), `EntityId: Copy`, cache de `image::Handle` e `canvas::Cache`, extração de `shell/`, `shared/`, `settings/`, popups de `focus`/`habits`, `home/cards/` com `Element::map` e `AppEffects`, `ActiveOverlay`, `estudy-preview` conectado às telas reais e smoke tests `view_smoke.rs`.
+
 - **v0.8.0 — Servidor MCP Nativo (`apps/estudy-mcp`), Economia, Jardim Interativo, Pets e Loja Modular**
   - Servidor `stdio` compartilhando os casos de uso de `estudy-domain`, trilha `mcp_audit_log`, atualização reativa da UI via `PRAGMA data_version` e modo Admin (`--admin`).
   - Check-in diário, sequências, *Streak Freeze*, Jardim interativo em sprites WebP (< 1,5 MB RAM), Pets colecionáveis, conquistas e loja modular via `manifest.toml`.

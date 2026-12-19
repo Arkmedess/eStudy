@@ -8,6 +8,38 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
+## [0.7.1] - 2026-12-18
+
+### Adicionado
+
+- **Widget compartilhado de capa editorial `2:3` (`estudy-ui-kit::book_cover`):** proporção padronizada `2:3` em toda a interface (`88×132` na `Início`, `40×60` na lista da `Estante` e `80×120` no *Reader Companion*), exibindo a capa em cache com corte limpo (`ContentFit::Cover`) ou capa tipográfica minimalista com cor da categoria.
+- **Prévia interativa `Jardim & Enfeites` (`estudy-ui/src/features/home/garden_canvas.rs`):** canteiro estilo Forest em `Canvas` que evolui por estágios conforme os ciclos de foco concluídos hoje (`Semente Plantada` -> `Plântula Ativa` -> `Broto Firme` -> `Cerejeira` -> `Pinheiro` -> `Floresta Mágica`) e alterna enfeites visuais (`Mochi`, `Pedra Zen`, `Lanterna`, `Cogumelos`).
+- **Descoberta automática de players MPRIS (`apps/estudy-desktop/src/spotify.rs`):** varredura dinâmica de interfaces `org.mpris.MediaPlayer2.*` ativas no barramento de sessão em vez de depender exclusivamente do nome fixo do Spotify.
+- **Grafo de notas, painel de Estudos, controles de janela e ícones (`ui-kit`, `second_brain`, `studies`, `focus`):** grafo estilo Obsidian com preview na `Início`, banner com 4 KPIs em `Estudos`, ícones `StarFilled`, `SkipForward`, `Minus` e `Square`, estrelas preenchidas e capas na `Estante`, células mais altas na `Agenda`, Pomodoro no topo fora da `Início` e botões de janela.
+- **Preview conectado às telas reais e smoke tests (`estudy-preview`, `view_smoke.rs`):** alternância `Telas Reais | UI Kit`, seletor de rotas, tema/polaridade e viewports (`Fluido`, `1360×840`, `950×960`), além da suíte `crates/estudy-ui/tests/view_smoke.rs` cobrindo `app.view()` em todas as rotas, estados (`Loading`, `Error`, `Empty`, `Ready`), overlays, presets e escalas `FontScale`.
+- **ADR-0004 e System Design:** documentados em `docs/adr/0004-modular-ui-and-wgpu-only.md` e `docs/architecture/system-design.md`, com atualização de `docs/architecture/c4-overview.md` e `crates/estudy-ui/README.md`.
+
+### Arquitetura e Performance
+
+- **Backend único `wgpu`:** removido `"tiny-skia"` de `Cargo.toml` e as features `gpu`/`cpu` dos binários (`estudy-desktop` e `estudy-preview`), mantendo `wgpu` e `image`.
+- **Otimizações no hot path (`EntityId`, `image::Handle`, `canvas::Cache`):** `EntityId` passou a derivar `Copy`, capas e arte do Spotify reutilizam `image::Handle` único após carregamento e `NotesGraphProgram`, `FocusRingProgram` e `GardenBedProgram` usam `canvas::Cache` persistente (com cache de posições fora de `CursorMoved`).
+- **Modularização por módulos donos (`estudy-ui`):** criado `shared/mod.rs` (eliminando imports cruzados e o ciclo `home <-> projects`), extraídos `shell/` (`sidebar`, `top_bar`, `overlays`), `features/settings/view.rs` e popups de `focus`/`habits`, substituídas flags soltas por `ActiveOverlay` e fatiada `home/view.rs` em `home/cards/` emitindo `HomeDeskEvent` via `Element::map` (sem `Arc<dyn Fn>` por frame).
+- **Efeitos explícitos (`AppEffects`):** `EstudyApp::update_with_effects` sinaliza quando `DesktopShell::update` deve sincronizar áudio, persistir mudanças sujas ou drenar tarefas em segundo plano.
+
+### Aprimorado e Corrigido
+
+- **Redesign Fiel à Proposta B na Tela Inicial (`estudy-ui/src/features/home/`):** removida a limitação de largura e integrada a altura útil da janela (`effective_content_height`), expandindo `Plano de Hoje`, `Segundo Cérebro` (`graph_h` adaptativo `>= 222px`), `Leitura` (`6fr`) e `Jardim & Enfeites` (`4fr`) até a base em `1920×1080`, com superfícies internas sem borda dupla (`soft_surface_borderless_style`), marcadores sutis `1` -> `2` -> `3` e pílulas translúcidas (`soft_pill_chip`).
+- **Régua horizontal no topo e Plano de Hoje unificado (`home/view.rs`):** faixa superior única combinando `1 Seu dia no tempo` (`08:00–20:00`) e `Hábitos de Hoje`, enquanto a ala esquerda reúne o card `Plano de Hoje` leve (`Matéria` do ciclo, `Compromissos Fixos` limpos sem duplicar tarefas Kanban via `home_fixed_schedule_slots`, janela livre tracejada e `Ações para Fazer`).
+- **Pomodoro compacto e áudio unificado (`estudy-ui/src/features/focus/`):** card `2 Bloco de Foco & Som` enxuto com dial `94×94` contínuo em repouso (`is_idle`), botão `Iniciar` agrupado com os presets `25/5 | 50/10 | 15/3 | Pausa` e bandeja `[Som de Foco | Música]` em linha única sem caixa aninhada mesmo a `1360px`.
+- **Trilho lateral `58px` limpo, capas e rotas fluidas (`shell/sidebar.rs`, `widgets.rs`, `bookshelf`, `studies`, `habits`, `projects`):** marca `e` no topo da barra recolhida sem botões espremidos nem mascote solto, busca automática de capas enfileirada para todos os livros, jaqueta editorial `2:3` legível sem cortes no título, remoção do teto de `1360px` nas telas secundárias e grade semanal fluida em `Tarefas`.
+
+### Performance & Benchmark
+
+- **Memória e inicialização em `release` (`wgpu`):** `RssAnon` privada medida em **`31,12 MiB`** (abaixo do teto de `45 MiB`), `VmRSS = 134,61 MiB`, boot em **`27 ms`** e `330 ms` (~`16,5%`) de CPU nos 2s iniciais.
+- **Binários e suíte de testes:** `estudy-desktop` com **`24,80 MiB`**, `estudy-preview` com **`21,23 MiB`**, `cargo fmt`, `cargo clippy -- -D warnings`, testes de workspace, doctests e `view_smoke` aprovados em `release`.
+
+---
+
 ## [0.7.0] - 2026-12-01
 
 ### Adicionado
@@ -216,7 +248,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/Arkmedess/eStudy/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Arkmedess/eStudy/compare/v0.6.4...v0.7.0
 [0.6.4]: https://github.com/Arkmedess/eStudy/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/Arkmedess/eStudy/compare/v0.6.2...v0.6.3
