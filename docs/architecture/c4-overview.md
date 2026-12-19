@@ -1,6 +1,6 @@
 # Arquitetura C4 e Fronteiras do Workspace — eStudy
 
-Este documento descreve como os módulos do **eStudy** se organizam em um grafo acíclico direcionado (DAG) sem ciclos de dependência, seguindo **Arquitetura Hexagonal (Ports & Adapters)** combinada com **Fatias Verticais** na camada de interface.
+Este documento descreve como os módulos do **eStudy (`v0.7.0`)** se organizam em um grafo acíclico direcionado (DAG) sem ciclos de dependência, seguindo **Arquitetura Hexagonal (Ports & Adapters)** combinada com **Fatias Verticais MVU** na camada de interface.
 
 ---
 
@@ -9,67 +9,63 @@ Este documento descreve como os módulos do **eStudy** se organizam em um grafo 
 ```mermaid
 graph TD
     User["Usuário (Estudante / Pesquisador)"]
-    AI["Agente de IA Externo (Claude / Cursor / Antigravity)"]
-    App["eStudy Desktop (Binário Rust)"]
-    MCP["estudy-mcp (Servidor stdio)"]
+    AI["Agente de IA Externo (Planejado v0.8.0)"]
+    App["eStudy Desktop (Binário Rust + Iced wgpu)"]
+    MCP["estudy-mcp (Servidor stdio · Planejado v0.8.0)"]
     DB[("SQLite Local WAL + FTS5")]
-    Cloud["Pasta de Nuvem do Usuário (Snapshot .db)"]
-    OpenLib["Open Library API (Sob Demanda)"]
+    Audio["Saída de Áudio do SO (cpal -16 LUFS)"]
+    Cloud["Pasta de Nuvem do Usuário (Snapshot .db · Planejado v0.9.0)"]
 
-    User -->|"Usa interface Iced e Ctrl+K"| App
-    AI -->|"Invoca Tools/Resources via stdio"| MCP
-    App -->|"Lê e grava via casos de uso"| DB
-    MCP -->|"Passa pelas mesmas regras de domínio"| DB
-    App -->|"Exporta snapshot limpo e Markdown"| Cloud
-    App -->|"Busca capas em cache LRU"| OpenLib
+    User -->|"Usa interface Iced, Ctrl+K e Ctrl+M"| App
+    App -->|"Lê e grava em transações WAL"| DB
+    App -->|"Envia comandos atômicos lock-free"| Audio
+    AI -.->|"Invoca Tools/Resources via stdio"| MCP
+    MCP -.->|"Compartilha casos de uso de domínio"| DB
+    App -.->|"Exporta snapshot limpo e Markdown"| Cloud
 ```
 
 ---
 
-## 2. Nível 2 — Topologia do Cargo Workspace (v0.0.1 $\rightarrow$ v1.0.0)
+## 2. Nível 2 — Topologia do Cargo Workspace (`v0.7.0`)
 
-Na etapa atual (`v0.0.1`), estão ativos os crates **`estudy-domain`** e **`estudy-storage`**. Os demais crates entram nas etapas seguintes respeitando a mesma direção de dependências:
+Os sete pacotes ativos no workspace (`Cargo.toml`) respeitam estritamente a inversão de dependências em direção ao núcleo puro **`estudy-domain`**:
 
 ```mermaid
 flowchart TB
-    Desktop["apps/estudy-desktop\n(Composition Root + Janela Iced)"]
-    McpBin["apps/estudy-mcp\n(Servidor MCP stdio)"]
-    Preview["apps/estudy-preview\n(Sandbox de componentes)"]
+    Desktop["apps/estudy-desktop\n(Composition Root, SQLite Sync, Áudio, --screenshot)"]
+    Preview["apps/estudy-preview\n(Sandbox de UI Kit + Telas Reais)"]
+    McpBin["apps/estudy-mcp [Planejado v0.8.0]\n(Servidor stdio)"]
 
-    UI["crates/estudy-ui\n(Fatias MVU + Ctrl+K)"]
-    UIKit["crates/estudy-ui-kit\n(EstudyTheme, 5 Presets, SVGs, Canvas)"]
-    McpCore["crates/estudy-mcp-server\n(Tools, Resources, Permissões & Auditoria)"]
+    UI["crates/estudy-ui\n(Shell, Shared, Fatias Donas com API Interna e Element::map)"]
+    UIKit["crates/estudy-ui-kit\n(EstudyTheme, 5 Presets WCAG AA, 9 Fontes, 18 IllustratedIcon, 93 Icon, Canvas)"]
 
-    Domain["crates/estudy-domain [ATIVO v0.0.1]\n(Entidades, ClockPort, EventBus, Cadeia HMAC)"]
-
-    Storage["crates/estudy-storage [ATIVO v0.0.1]\n(rusqlite WAL, FTS5, Migrações, Snapshot Nuvem)"]
-    Audio["crates/estudy-audio\n(DSP Procedural + Canal Lock-Free)"]
-    Integrations["crates/estudy-integrations\n(Open Library + Updater SHA-256)"]
+    Domain["crates/estudy-domain\n(Entidades, ClockPort, EventBusPort, FSRS, Cadeia HMAC)"]
+    Storage["crates/estudy-storage\n(rusqlite WAL, FTS5, Migrações v1/v2, Repositórios)"]
+    Audio["crates/estudy-audio\n(Síntese DSP Procedural + Canal Lock-Free)"]
 
     Desktop --> UI
+    Desktop --> UIKit
     Desktop --> Storage
     Desktop --> Audio
-    Desktop --> Integrations
     Desktop --> Domain
 
-    McpBin --> McpCore
-    McpBin --> Storage
-    McpBin --> Domain
-    McpCore --> Domain
-
+    Preview --> UI
     Preview --> UIKit
+    Preview --> Domain
     UI --> UIKit
     UI --> Domain
 
     Storage --> Domain
     Audio --> Domain
-    Integrations --> Domain
+    McpBin -.-> Storage
+    McpBin -.-> Domain
 ```
 
 ---
 
 ## 3. Regras de Fronteira
 
-1. **`estudy-domain` é puro:** não depende de `rusqlite`, `directories`, sistema de arquivos, rede ou `Iced`. Recebe tempo via `ClockPort` e notifica efeitos colaterais pós-commit via `EventBusPort`.
-2. **`estudy-storage` depende apenas de `estudy-domain`:** traduz modelos e regras do domínio para transações SQLite seguras sem expor detalhes SQL para as camadas superiores.
-3. **Nenhuma operação de I/O entra no domínio:** futuras integrações (`estudy-audio`, `estudy-integrations`, `estudy-ui`) seguem a mesma inversão de dependência.
+1. **`estudy-domain` é puro:** zero dependências de `rusqlite`, rede, sistema de arquivos ou `Iced`. Recebe tempo via `ClockPort` e notifica efeitos pós-commit via `EventBusPort`.
+2. **`estudy-storage` depende apenas de `estudy-domain`:** encapsula SQLite em modo WAL, `FTS5` e migrações com backup automático sem vazar detalhes SQL para a UI.
+3. **`estudy-ui` depende apenas de `estudy-domain` e `estudy-ui-kit`:** toda a interface MVU (`EstudyApp`) roda em memória sem GPU ou banco aberto nos testes de fluxo.
+4. **`apps/estudy-desktop` é o único *Composition Root*:** sincroniza lotes pendentes (`take_dirty_*`) da UI para os repositórios SQLite e propaga estado de áudio para o `AudioController`.

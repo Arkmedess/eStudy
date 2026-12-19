@@ -1,70 +1,53 @@
 # Design System — eStudy
 
-Documento oficial de interface, tokens visuais, tipografia estática, iconografia ilustrada e acessibilidade do **eStudy** (`Iced 0.14` com motor gráfico `wgpu` sRGB por padrão).
+Documento oficial de arquitetura visual, tokens, tipografia estática, iconografia, catálogo de grafos/visualizações, planejamento da tela inicial e auditoria de usabilidade do **eStudy** (`Iced 0.14` com renderização `wgpu` sRGB por padrão e fallback `cpu`).
 
 ---
 
-## 1. Arquitetura Visual, Janela Limpa e Responsividade
+## 1. Arquitetura Visual, Janela Limpa e Princípios Permanentes
 
-O eStudy segue uma estética editorial acolhedora e tátil: zero barras horizontais no topo, foco em superfícies calmas do tema, criação direta em 1 linha nas próprias telas e modais, gavetas ou popups que sempre fecham ao clicar fora do painel. Todas as telas adaptam colunas e barras de filtro para monitores amplos (`1360×840`+) e janelas lado a lado (`950×960`).
+O eStudy adota uma estética editorial acolhedora e tátil: foco em superfícies calmas do tema, criação direta em 1 linha sem trocar de tela e camadas flutuantes que sempre fecham ao clicar fora. Todas as telas adaptam colunas e barras de filtro para monitores amplos (`1360×840`+) e janelas lado a lado (`950×960`).
 
-### 1.1 Princípios Permanentes de Usabilidade e Densidade
+### 1.1 Seis Princípios Permanentes de Usabilidade e Densidade
 
-Estas seis regras governam todas as telas atuais e os próximos módulos (`Estudos`, `Estante`, `Jardim & Pets` e `Loja`):
+Estas seis regras governam todas as telas atuais e os próximos módulos (`Jardim & Pets` e `Loja`):
 
-1. **Superfícies calmas do tema:** usar `bg`, `panel` e `card` como base, reservando `CategoryColor` para ícones, filetes e indicadores pontuais, sem placas grandes em cores chapadas saturadas nem ilustrações decorativas que ocupem área de trabalho.
-2. **Fechamento externo obrigatório (`click-outside` + `Esc`):** todo modal, gaveta, paleta `Ctrl+K`, menu de contexto, painel de notificações, popup rápido ou balão deve isolar cliques internos com `iced::widget::opaque` sobre um fundo `mouse_area` para fechar ao clicar fora e responder ao `Esc` uma camada por vez.
-3. **Sem troca forçada de rota em ações rápidas:** atalhos rápidos de criação, consulta ou disparo de foco agem na própria tela (inline ou em camada leve sobre ela); a rota só muda quando o usuário clica em navegação explícita.
-4. **Captura básica em 1 linha (`inline-first`), detalhes sob demanda:** ações cotidianas têm campo direto de 1 linha (`Enter` salva na hora), deixando modais ou painéis completos apenas para detalhamento opcional.
-5. **Aproveitamento total da janela (`Split-View` sem modais desnecessários):** módulos densos de escrita, leitura, estudo e agenda usam painéis divididos em altura cheia (navegação/lista retrátil à esquerda + área principal ampla à direita), empilhando em coluna única abaixo de `960px`.
-6. **Repouso limpo:** não repetir dezenas de caixas tracejadas vazias (`"Arraste para cá"`) nem selos óbvios de estado padrão; áreas de soltura e ações secundárias aparecem apenas durante a interação.
-
-- **Sidebar esquerda única (`216px` expandida $\leftrightarrow$ `58px` em trilho de ícones, `Ctrl+B`):**
-  - *Modo expandido (`216px`):* marca nominal **`e`***`Study`*, busca global (`Buscar... Ctrl+K`), seção `SEU ESPAÇO` com as 7 rotas ativas (*Início, Tarefas, Hábitos, Segundo cérebro, Agenda, Estudos, Estante*) marcadas por filete lateral quando ativas (atalhos `Ctrl+1..7`), medalhão do gatinho **Mochi** com dicas contextuais, alternador claro/escuro e `Ajustes`. Os popups rápidos de **Hábitos** (com campo rápido para criar hábito na hora) e **Foco** (com predefinições `15/3`, `25/5`, `50/10`, trilhas de som `DspTrack` e `Reiniciar`) funcionam sem sair da tela atual.
-  - *Modo recolhido (`58px`):* apenas os ícones ilustrados coloridos (`22px`, sem textos espremidos) e medalhão do **Mochi** clicável com balão flutuante ao lado.
-- **Fechamento ao clicar fora (`opaque` + `mouse_area`):**
-  - Modais, paleta de comandos (`Ctrl+K`), gaveta `Hoje`, menus de contexto, notificações, balão do **Mochi** e popups rápidos protegem cliques internos via `iced::widget::opaque` e fecham imediatamente ao clicar na área externa esmaecida.
-- **Pílula flutuante de Pomodoro e toast `Desfazer`:**
-  - A pílula de foco (`● MM:SS · Em foco [Pausar] [Expandir]`) aparece no **canto inferior direito** somente quando o cronômetro está rodando fora da tela de Foco, sem encobrir cabeçalhos nem botões `+ Nova tarefa`.
-  - Exclusões de tarefas, hábitos, notas, compromissos, matérias e livros exibem um aviso discreto no **canto inferior esquerdo** com botão **`Desfazer`** para restaurar na hora.
-- **Busca global (`Ctrl+K`):** além de ações rápidas (`> sortear leitura`, `> +10p`), indexa projetos, tarefas, notas do Segundo Cérebro, hábitos, matérias e livros ativos.
-- **Cabeçalho editorial unificado (`editorial_page_header`):** micro-breadcrumb acima da linha principal — título em `Newsreader` (`34px`) acompanhado do subtítulo em `Newsreader Italic` na mesma linha de base — com quebra automática de controles quando a janela fica estreita.
-- **Home (`Início`) aberta em `7fr / 5fr` (sem blocos sólidos pesados):**
-  - *Cabeçalho e captura em 1 linha:* saudação personalizada em `Newsreader` (`36px`), pílula viva do **Foco** no canto direito (tempo restante + iniciar/pausar ou abrir), barra unificada de captura rápida com seletor `[ Tarefa | Nota | Compromisso ]` + campo inline que cria o item sem tirar o usuário da `Início`, e atalho discreto para os popups rápidos.
-  - *Coluna esquerda (`7fr`, empilhada em `950×960`):* **Para fazer** (check circular direto e botão `▶` para iniciar o Pomodoro naquela tarefa) e **Notas recentes** (abertura direta no popup rápido ou na nota).
-  - *Coluna direita (`5fr`):* **Agenda de hoje** integrada com compromissos e tarefas com horário, bloco compacto de **Hábitos** em 2 colunas com check colorido e gráfico leve **Constância · 14 dias** integrado às cores calmas do tema.
-- **Tarefas (`[ Semana | Calendário | Kanban ]`):**
-  - Abre na visão **`Semana`**, com campo rápido no cabeçalho (`+ Tarefa rápida... (Enter)` + botão `Detalhada`), bandeja **`Sem dia`** retrátil por padrão no topo e **5 dias úteis completos (`206px` por coluna em `1360×840`)** visíveis sem cortar a sexta-feira.
-  - **Superfície limpa em repouso e criação inline:** em repouso, os dias exibem apenas suas tarefas e o botão `+ Adicionar` inline no dia (zero caixas tracejadas `"Arraste para cá"` em repouso; zonas de soltura aparecem apenas enquanto uma tarefa está sendo arrastada). No **Kanban**, cada coluna também traz `+ Adicionar tarefa` inline e marcador colorido de status.
-  - **Manipulação direta e modal de edição:** check circular `○ -> ✓` em 1 clique, botão `▶` direto no cartão da tarefa para iniciar o foco, pílula de status apenas quando `Em andamento` ou `Atrasada`, botão **`Excluir`** direto no rodapé do modal de edição e arraste que só ativa após `6px` de movimento para não conflitar com o clique.
-  - **Menu de contexto flutuante (clique direito):** posicionado dentro dos limites da janela e com submenus que invertem para a esquerda perto da borda direita.
-- **Hábitos:** botão `+ Novo hábito` no cabeçalho editorial, formulário inline compacto aberto no topo do cartão `Semana` quando solicitado, barra de progresso mensal e calendário com células enxutas (`38px`) e cabeçalho `DOM..SÁB`.
-- **Segundo Cérebro em Split-View (`view_second_brain`):** tela dividida ocupando toda a altura útil, com painel esquerdo retrátil (`[◧]`) trazendo busca, captura rápida de nota, filtros por tipo/tag e lista de notas, e palco direito em altura cheia com tags editáveis e alternância **`[ Escrever | Ler ]`** — sem abrir janela modal ao navegar ou criar nota na rota; o popup modal rápido continua disponível ao abrir notas pela `Início`.
-- **Agenda (`[ Calendário | Lista ]`) em `8fr / 4fr`:** no modo **`Calendário`**, a grade mensal (`74px` por célula) fica à esquerda e o painel fixo do **dia selecionado** permanece aberto à direita (empilhando abaixo de `900px`) com a agenda daquele dia e campo rápido para criar compromissos direto na data; a aba **`Lista`** exibe toda a agenda do mês em sequência rolável.
-- **Estudos (`4fr / 8fr` em Split-View):** à esquerda ficam o destaque **Matéria da vez** (`▶ Focar agora`, `+25m`, `Passar vez`) e a lista ordenada do ciclo com criação inline em 1 linha (`+ Nova matéria no ciclo...`); à direita alternam as abas **`[ Ciclo & Revisões | Flashcards | Caderno de Erros | Desempenho ]`** com registro rápido de sessões (`Teoria`, `Questões`, `Revisão`), agendamento `1/7/14/30d` e `FSRS`, palco *Active Recall* inline sem modais, caderno lista + detalhe e gráficos em `Canvas` (`Tempo por Matéria` + `Ritmo dos Últimos 14 Dias`).
-- **Estante (`7fr / 5fr` em Split-View):** cabeçalho com **Meta anual** (`-`/`+`) e **`Sortear TBR`**; à esquerda, busca, filtros de status (`Tudo | Lendo | Quero ler | Concluídos | Pausados`), prateleiras personalizadas com captura em 1 linha (`+ Adicionar livro (Título — Autor)...`) e botões `+5p` / `+10p` nos livros em curso; à direita, o **Reader Companion** com `▶ Ler em Foco`, progresso rápido, avaliação em meias estrelas (`0.5..=5.0★`), chave `Open Library / ISBN` opcional e registro inline de citações.
-- **Modo Foco e Ajustes:** anel de progresso em `Canvas` com marcações horárias e brilho suave, cronômetro em `JetBrains Mono`, trilhas sonoras integradas com barra de volume estilizada, além de **Ajustes** com amostras visuais nos 5 temas e cartão **`Perfil & Ritmo de Foco`** para personalizar seu nome e o bloco Pomodoro padrão.
+1. **Superfícies calmas do tema:** usar `bg`, `surface_soft`, `panel` e `card` como base, reservando `CategoryColor` para ícones, filetes e indicadores pontuais, sem placas grandes em cores chapadas saturadas nem decorações vazias.
+2. **Fechamento externo obrigatório (`click-outside` + `Esc`):** todo modal, gaveta, barra lateral expandida em overlay, paleta `Ctrl+K`, menu de contexto, painel de notificações, popup rápido ou balão deve isolar cliques internos com `iced::widget::opaque` sobre um fundo `mouse_area` e responder ao `Esc` uma camada por vez.
+3. **Zero reflow na navegação lateral (`Sidebar Overlay`):** o trilho recolhido (`58px`) permanece fixo na base; ao expandir para `216px` (`Ctrl+B` ou `[◧]`), a barra lateral flutua em camada sobreposta com sombra e fundo esmaecido, mantendo `effective_content_width` constante e evitando quebra ou colisão de cartões.
+4. **Captura básica em 1 linha (`inline-first`), detalhes sob demanda:** ações cotidianas têm campo direto de 1 linha (`Enter` salva na hora), deixando modais completos apenas para detalhamento opcional.
+5. **Aproveitamento total da janela (`Split-View` sem modais desnecessários):** módulos densos de escrita, leitura, estudo e agenda usam painéis divididos em altura cheia (lista retrátil à esquerda + palco principal amplo à direita), empilhando em coluna única abaixo de `960px` (`680px` no Segundo Cérebro).
+6. **Repouso limpo:** não repetir caixas tracejadas vazias (`"Arraste para cá"`) nem selos óbvios de estado padrão; áreas de soltura e ações secundárias aparecem apenas durante a interação.
 
 ---
 
-## 2. Tipografia Estática, Iconografia em 2 Camadas e Geometria
+## 2. Tokens Semânticos, Escala Espacial, Tipografia e Iconografia
 
-- **Motor gráfico padrão (`wgpu`):** `estudy-desktop` e `estudy-preview` usam renderização acelerada por `wgpu` para suavidade nas fontes, gradientes e animações a 60–144 FPS, mantendo o consumo privado de memória (`RssAnon`, memória alocada só do processo) dentro do limite de `45 MiB` (também há modo por CPU com `--no-default-features --features cpu`).
-- **9 fontes TrueType estáticas embutidas (`crates/estudy-ui-kit/assets/fonts/`):**
-  - `Newsreader 16pt` (`Regular`, `Medium`, `Italic` real) — títulos editoriais, subtítulos em itálico na mesma linha de base e números grandes.
-  - `DM Sans` (`Regular`, `Medium`, `SemiBold`, `Bold`) — textos da interface, cartões, botões e formulários.
-  - `JetBrains Mono` (`Regular`, `Medium`) — relógios, datas e contadores tabulares alinhados.
-  - Todos os helpers de texto aplicam `Shaping::Advanced` (motor de modelagem tipográfica HarfRust) para kerning correto também em strings ASCII.
-- **Iconografia em duas camadas (`crates/estudy-ui-kit/src/icons.rs`):**
-  - **`IllustratedIcon` (17 SVGs multi-cor em cache):** ícones com preenchimento próprio para módulos da sidebar, períodos do dia, prioridades e medalhão do **Mochi**. O helper `illustrated_svg_themed` adapta os traços escuros (`#2B241E`) para creme suave automaticamente no Modo Escuro.
-  - **`Icon` (89 SVGs monoline `1.75px`):** traços limpos em `14px / 16px / 20px / 24px`, incluindo `Check` e `Circle`.
-- **Primitivos visuais (`estudy-ui-kit`):** `radio_check_circle`, `dashed_frame`, `strikethrough_text`, `interactive_card_style`, `gradient_card_style`, `slider_style`, `subtle_scrollbar_style`, bordas suaves em `8%–16%` de opacidade e `SparklineCanvas` com curvas Bézier suaves e gradiente vertical.
+### 2.1 Escala Espacial e Raios Concêntricos (`crates/estudy-ui-kit/src/theme.rs`)
 
----
+- **Espaçamentos (grade base de `4px`):** `SPACE_1` (`4px`), `SPACE_2` (`8px`), `SPACE_3` (`12px`), `SPACE_4` (`16px`), `SPACE_5` (`20px`), `SPACE_6` (`24px`), `SPACE_8` (`32px`).
+- **Dimensões estruturais:** `SIDEBAR_COMPACT_WIDTH` (`58px`), `SIDEBAR_WIDTH` (`216px`), `TOPBAR_HEIGHT` (`50px`).
+- **Raios concêntricos:** `RADIUS_DRAWER` (`20px`), `RADIUS_CARD` (`16px`), `RADIUS_PANEL` (`12px`), `RADIUS_CONTROL` (`10px`), `RADIUS_CHIP` (`6px`), `RADIUS_PILL` (`999px`).
+- **Regra de concentricidade:** elementos internos dentro de um cartão (`16px` + `padding: 16px`/`20px`) usam `RADIUS_CONTROL` (`10px`) ou `RADIUS_CHIP` (`6px`), nunca o mesmo raio externo.
 
-## 3. Os 5 Presets de Tema (10 Variações Verificadas em WCAG 2.2 AA)
+### 2.2 Tipografia Estática Embutida e Escala Ajustável (`crates/estudy-ui-kit/src/fonts.rs`)
 
-As cores centrais do **Oliva Orgânico** e dos demais 4 presets preservam contraste mínimo `4.5:1` validado por testes automáticos antes de cada entrega.
+- **9 fontes TrueType estáticas** embarcadas no binário, sempre modeladas com `Shaping::Advanced` via `shaped_text`:
+  - **`Newsreader 16pt`** (`Regular`, `Medium`, `Italic` real): títulos editoriais (`FONT_SIZE_XL` `20px` em cabeçalhos de cartão, `FONT_SIZE_2XL` `26px`, `FONT_SIZE_DISPLAY` `36px`) e subtítulos em itálico na mesma linha de base.
+  - **`DM Sans`** (`Regular`, `Medium`, `SemiBold`, `Bold`): interface, botões, formulários e leitura (`FONT_SIZE_XS` `12.5px` — piso mínimo legível para metadados e badges, `FONT_SIZE_SM` `13.5px`, `FONT_SIZE_BASE` `14.5px`, `FONT_SIZE_MD` `15.5px`, `FONT_SIZE_LG` `17px`).
+  - **`JetBrains Mono`** (`Regular`, `Medium`): cronômetros (`36px` no card `Foco` da Home, `FONT_SIZE_TIMER` `44px` em popups, `FONT_SIZE_HERO_TIMER` `54px` em tela cheia), contadores, datas, porcentagens e `#tags`.
+- **Escala de Fonte Configurável pelo Usuário (`FontScale` em `Ajustes`):** além da base ampliada (`1.0x`), o usuário pode escolher entre `Compacta` (`92%`), `Confortável` (`100%`, padrão), `Grande` (`112%`) e `Ampliada` (`124%`), aplicada via `EstudyTheme::fs(base_px)` em toda a interface.
+
+### 2.3 Iconografia em 2 Camadas (`crates/estudy-ui-kit/src/icons.rs`)
+
+- **`IllustratedIcon` (18 SVGs multi-cor em cache):** módulos da sidebar, Foco/Pomodoro (`IllustratedIcon::Focus`), períodos do dia, prioridades e medalhão do mascote **Mochi**. O helper `illustrated_svg_themed` adapta traços escuros (`#2B241E`) automaticamente no Modo Escuro.
+- **`Icon` (93 SVGs monoline `1.75px`):** traços limpos em `12px–24px` (`Timer`, `Headphones`, `Volume2`/`VolumeX`, `TrendingUp`, `Brain`, `PanelLeft`, `LayoutGrid`, etc.).
+
+> Para arquitetura de software, fluxo MVU, SQLite WAL e áudio DSP, consulte [docs/architecture/system-design.md](./docs/architecture/system-design.md).
+
+### 2.4 Os 5 Presets de Tema (10 Variações Verificadas em WCAG 2.2 AA)
+
+Todas as combinações preservam contraste mínimo `>= 4.5:1` verificado por `crates/estudy-ui-kit/tests/ui_kit_contracts.rs`.
 
 | Preset | Modo | `accent` | `on_accent` | `bg` | `panel` | `card` | Contraste `accent/panel` |
 | :--- | :---: | :--- | :--- | :--- | :--- | :--- | :---: |
@@ -78,3 +61,95 @@ As cores centrais do **Oliva Orgânico** e dos demais 4 presets preservam contra
 | **4. Solar Amber** | Light | `#84380a` | `#ffffff` | `#fef8ec` | `#f9edd1` | `#ffffff` | `7.08:1` |
 | **5. Velvet Sakura** | Dark | `#f786c0` | `#0d080b` | `#0d080b` | `#160e13` | `#23171e` | `8.25:1` |
 | **5. Velvet Sakura** | Light | `#aa1452` | `#ffffff` | `#faf5f7` | `#f7e2ee` | `#ffffff` | `5.82:1` |
+
+---
+
+## 3. Catálogo Oficial de Grafos e Visualizações de Dados (`Canvas`)
+
+Toda visualização de dados no eStudy é desenhada em `iced::widget::canvas` com cores derivadas exclusivamente do `EstudyTheme` ativo (`accent`, `surface_soft`, `border_subtle`, `card`, `CategoryColor`).
+
+| Visualização | Struct / Local | Uso | Regras Visuais & Interação |
+| :--- | :--- | :--- | :--- |
+| **Grafo de Conhecimento** | `NotesGraphProgram` (`second_brain/view.rs`) | Segundo Cérebro (`Grafo`) e card direto na `Início` | Layout `layout_graph_nodes_for` por atração ao longo de arestas (`[[wikilink]]` e `#tags`) + repulsão entre nós e gravidade central proporcional ao grau. Suporta **pan natural arrastando com o mouse**, **zoom no scroll** e clique direito/meio para centralizar; no hover em um nó específico, destaca exclusivamente o nó e suas conexões, esmaecendo os demais (`0.18`) e ocultando rótulos não conectados ao estilo Obsidian. |
+| **Sparkline de Constância** | `SparklineCanvas` (`estudy-ui-kit/src/sparkline.rs`) | `Início` (`Constância · 14 dias`) e `Estudos` (`Ritmo`) | Curva Bézier cúbica suave com preenchimento em gradiente vertical (`0.14` de opacidade), guias horizontais tracejadas (`0.25 / 0.5 / 0.75`), ponto final destacado e cache de geometria invalidado por hash de valores, cor e dimensões. |
+| **Anel de Foco / Pomodoro** | `FocusRingProgram` (`focus/view.rs`) | Card `Bloco de Foco & Som` (`94px`) e `Modo Foco` (`276px`) | Trilha circular em `surface_soft`, anel contínuo sutil em `Idle` (`is_idle`), arco proporcional em execução e marcações horárias exibidas quando `dim > 116px`. |
+| **Onda Sonora DSP** | `DspWaveformProgram` (`focus/view.rs`) | Card `Foco` em rotas secundárias / popup (`22px` altura) | Forma de onda acústica minimalista refletindo a trilha DSP selecionada (`Silêncio`, `Chuva Marrom`, `Vento Rosa`, `Drone Quente`, `Alfa 10 Hz`), em `accent` quando tocando e neutra em repouso. |
+| **Terrário Botânico** | `GardenBedProgram` (`home/garden_canvas.rs`) | `Início` -> `Jardim & Enfeites` (`88..106px` altura) | Canteiro estilo Forest com halo atmosférico, grama em camadas, 5 estágios visuais ligados aos ciclos focados (`Semente Plantada` a `Floresta Mágica`) e enfeites alternáveis (`Mochi` ilustrado, `Pedra Zen`, `Lanterna`, `Cogumelos`). |
+| **Seletor Radial de Módulos** | `RadialArcProgram` (`radial_launcher.rs`) | Overlay global (`Ctrl+M` ou trilho lateral) | Anel circular em 7 setores anulares (`76px..194px`) com `IllustratedIcon`s ao redor de um núcleo central informativo e atalhos `Ctrl+1..7`. |
+| **Heatmap Anual (365d)** | `HeatmapGrid` (`estudy-ui-kit/src/heatmap.rs`) | Resumo anual de atividade (`53 × 7`) | Grade vetorial em lote com 5 níveis de intensidade (`0..=4`), cantos suaves e `canvas::Cache` por hash de dias, preset, modo e tamanho para manter renderização em 60–144 FPS. |
+| **Barras por Matéria** | `SubjectStudyBarsCanvas` (`studies/analytics_canvas.rs`) | `Estudos -> Desempenho` | Barras horizontais proporcionais com trilho `surface_soft`, preenchimento por `CategoryColor` da matéria e rótulos tabulares em `JetBrains Mono`. |
+
+---
+
+## 4. Planejamento de Organização da Tela Inicial (`Início` — "Fluxo Guiado")
+
+### 4.1 Grade Responsiva em Largura Total (`top_strip` + Duas Alas `5fr / 7fr`)
+
+Em larguras desktop (`>= 1180px`), a tela `Início` ocupa **100% da largura disponível** (sem teto fixo de `1420px`) para equilibrar captura rápida, execução de foco e conhecimento:
+
+```text
++---------------------------------------------------------------------------------------+
+| [58px] | SÁBADO, 12 DE DEZEMBRO        [Ctrl+K] [Mód] [Tarefa|Nota|Comp] [_____] [+] |
+| [ e ]  | Boa noite, Estudante                                                         |
+|        |------------------------------------------------------------------------------|
+| Início | (1) Seu dia no tempo [08:00..20:00]       | HÁBITOS DE HOJE (4/4)            |
+| Estud. | [Livre 1h][09:00][Livre 4h][14:00...][L.] | [✓ Leitura · 5d] [✓ Acad. · 1d]  |
+| Taref. |-------------------------------------------+----------------------------------|
+| Agend. | [5fr] (2) Bloco de Foco & Som             | [7fr] (3) Segundo Cérebro        |
+| Céreb. |  ╭────╮ Em foco: ...                      | [Grafo 226..268px] | [Nota + Ed.]|
+| Estan. |  │25:00│ [25/5 | 50/10 | 15/3]     Pausa   |                    |            |
+| Hábit. |  ╰────╯ [     ▶ Iniciar agora     ] [↻]   |--------------------+-------------|
+|        |  [Som de Foco | Música]        -16 LUFS   | LEITURA (6fr)      | JARDIM (4fr) |
+|        |  [Silêncio][Chuva][Vento][Drone][Alfa]    | +----+ [LENDO]     | [Terrário]   |
+|        |-------------------------------------------| |2:3 | Título      | Nível Forest |
+|        | PLANO DE HOJE                             | |84-  | Autor  [▶] | [Mochi][Ped] |
+|        | [Matéria da vez · ▶ Estudar]              | |94px|            | [Lant.][Cog] |
+|        | COMPROMISSOS FIXOS / JANELA LIVRE         | +----+             |              |
+| Tema   | AÇÕES PARA FAZER (checklist + ▶ foco)     |                    |              |
+| Ajust. +-------------------------------------------+--------------------+--------------+
+```
+
+### 4.2 Diretrizes dos Cartões Principais (`Foco`, `Plano de Hoje`, `Leitura`, `Jardim` e Mesa)
+
+- **Faixa Superior (`DayTimeline` + `Habits`):** card horizontal único unindo a régua `1 Seu dia no tempo` (`08:00..20:00`, `FillPortion(16)`) sem bordas internas com divisor fino e as pílulas translúcidas de `Hábitos` (`FillPortion(10)`).
+- **Card Foco (`view_home_pomodoro_card_with_audio`):** layout horizontal enxuto e leve (`94×94` no anel contínuo em repouso, `22px` no relógio, ação `▶ Iniciar` na mesma linha de `25/5 | 50/10 | 15/3 | Pausa`) e controle `[Som de Foco | Música]` direto abaixo de um divisor fino, sem caixas aninhadas.
+- **Card Plano de Hoje (`view_home_daily_plan_card`):** integra a faixa sem borda da `Matéria` do ciclo, os compromissos de horário fixo em linhas abertas (`home_fixed_schedule_slots`, filtrando tarefas Kanban), janela livre tracejada, ações executáveis e resumo de projetos em telas altas, acompanhando a altura útil da janela (`content_height`).
+- **Card Segundo Cérebro (`view_home_brain_card`):** ocupa o topo da ala direita (`7fr`, ~56% da altura útil das alas, `graph_h >= 222px`), usando painéis sem borda dupla (`soft_surface_borderless_style`) para o grafo e o resumo da nota.
+- **Card Leitura (`view_home_last_book_card`):** ocupa `6fr` na base direita acompanhando a altura inferior da ala, com `book_cover` em proporção `2:3` (`84..112px` na Home, `40×60` na lista da Estante e `80×120` no Companion).
+- **Card Jardim & Enfeites (`view_home_garden_card`):** ocupa `4fr` na base direita com prévia em `Canvas` expansível (`88..210px`) que avança de `Semente Plantada` a `Floresta Mágica` e alterna `Mochi`, `Pedra Zen`, `Lanterna` e `Cogumelos`.
+
+---
+
+## 5. Pilha de Camadas (`Z-Index`) e Os 5 Estados de UI
+
+### 5.1 Ordem de Sobreposição em `EstudyApp::view`
+
+1. **Base (`row![trilho 58px, palco]`):** nunca sofre reflow.
+2. **Toast `Desfazer`:** canto inferior esquerdo com margem fixa a partir do trilho `58px`.
+3. **Barra lateral expandida (`216px`):** renderizada em overlay com fundo esmaecido (`0.16` alpha); fecha ao clicar fora, ao pressionar `Esc` ou ao navegar para qualquer rota.
+4. **Balão contextual do Mochi:** canto inferior esquerdo quando a barra lateral está recolhida.
+5. **Gaveta `Hoje`:** painel direito com foco em agenda do dia.
+6. **Popups rápidos (`QuickPopup`):** Nota rápida da Home, Hábitos ou Foco rápido.
+7. **Seletor Radial de Módulos (`Ctrl+M`):** anel circular em overlay com fechamento externo.
+8. **Notificações** e **Paleta de Comandos (`Ctrl+K`)** no topo absoluto.
+
+### 5.2 Cobertura dos 5 Estados Obrigatórios
+
+- **Loading / Empty / Error:** tratados explicitamente em `view_home`, `view_notes_list_pane`, `view_note_workspace_stage` e `view_notes_graph_workspace` com ações de recuperação ou criação imediata.
+- **Overflow / Partial:** empilhamento responsivo abaixo de `900px` (`Início`) e `680px` (`Segundo Cérebro`), truncamento controlado nos nós do grafo (`22` chars) e `wrap()` em filtros/chips de som/tags.
+- **Success / Populated:** feedback visual imediato em seleção, conclusão de tarefas e áudio DSP.
+
+---
+
+## 6. Auditoria de Usabilidade e Coesão do Sistema
+
+### Pontos Coesos Validados
+- **Fluxo direto entre módulos:** tarefas, matérias do ciclo e livros na Estante possuem disparo `▶` direto para o Pomodoro sem troca manual de contexto.
+- **Captura sem fricção:** barra unificada na `Início`, adição inline em `Tarefas` e captura rápida em `Segundo Cérebro` obedecem à regra *inline-first*.
+- **Segundo Cérebro integrado:** a escrita em papel limpo (`card`), leitura Markdown, faixa clicável de conexões (`[[wikilink]]` e `#tag`) e o grafo em altura cheia conectam captura e revisão sem modais extras.
+
+### Pontos de Atenção e Evolução Concluída / Planejada
+1. **Barra superior em repouso nas rotas secundárias (`view_top_shell_bar`):** entregue na `v0.7.1` como gatilho discreto no topo direito (`25:00 · Focar · Expandir`) com abertura sob demanda e ativação automática da pílula flutuante durante ciclos em andamento.
+2. **Autocomplete de `[[wikilink]]`:** ao digitar `[[` no editor do Segundo Cérebro, oferecer sugestão inline dos títulos existentes para acelerar a criação do grafo de conhecimento.
+3. **Limpeza dos campos legados em `HomeDashboardData`:** remover os 5 campos herdados da `v0.1.0` (`today_items`, `projects`, `focus_items`, `mood_week`, `pinboard`) em uma entrega dedicada após atualizar os testes legados.
+4. **Economia e Loja do `Jardim & Enfeites` (`v0.8.0`):** conectar a prévia visual da `Início` à persistência real de inventário, moedas HMAC e pets no SQLite.
