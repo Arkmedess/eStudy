@@ -33,18 +33,18 @@ fn uf01_should_open_tasks_in_week_mode_and_manipulate_card_status_inline() {
     let mut app = make_app();
     assert_eq!(app.projects_state.view_mode, TasksViewMode::Week);
 
-    let task_id = app.projects_state.tasks[1].id.clone();
+    let task_id = app.projects_state.tasks[1].id;
     assert_eq!(app.projects_state.tasks[1].status, TaskStatus::Todo);
 
     // Clicar na pílula de status avança: Todo -> InProgress -> Done -> Todo
     app.update(AppMessage::Projects(ProjectsMessage::CycleTaskStatus(
-        task_id.clone(),
+        task_id,
     )));
     assert_eq!(app.projects_state.tasks[1].status, TaskStatus::InProgress);
 
     // Clicar no círculo ○ conclui imediatamente; clicar de novo reabre
     app.update(AppMessage::Projects(ProjectsMessage::ToggleTaskDone(
-        task_id.clone(),
+        task_id,
     )));
     assert_eq!(app.projects_state.tasks[1].status, TaskStatus::Done);
 
@@ -62,11 +62,11 @@ fn uf02_should_drag_and_drop_task_between_unscheduled_and_day_turns() {
     let target_day = today + Duration::days(1);
 
     // Tarefa 2 inicialmente não tem data (fica na bandeja SEM DIA)
-    let task_id = app.projects_state.tasks[2].id.clone();
+    let task_id = app.projects_state.tasks[2].id;
     assert!(app.projects_state.tasks[2].start_at.is_none());
 
     app.update(AppMessage::Projects(ProjectsMessage::BeginDragTask(
-        task_id.clone(),
+        task_id,
     )));
     app.update(AppMessage::Projects(ProjectsMessage::HoverDropTarget(
         Some(DragTarget::DayTurn {
@@ -101,14 +101,14 @@ fn uf02_should_drag_and_drop_task_between_unscheduled_and_day_turns() {
 #[test]
 fn uf03_should_open_context_menu_at_cursor_duplicate_set_priority_and_soft_delete() {
     let mut app = make_app();
-    let task_id = app.projects_state.tasks[0].id.clone();
+    let task_id = app.projects_state.tasks[0].id;
     let initial_len = app.projects_state.tasks.len();
 
     app.update(AppMessage::Projects(ProjectsMessage::CursorMoved(
         340.0, 220.0,
     )));
     app.update(AppMessage::Projects(ProjectsMessage::OpenContextMenu(
-        task_id.clone(),
+        task_id,
     )));
     assert!(app.projects_state.context_menu.is_some());
     if let Some(menu) = app.projects_state.context_menu.as_ref() {
@@ -117,20 +117,18 @@ fn uf03_should_open_context_menu_at_cursor_duplicate_set_priority_and_soft_delet
     }
 
     app.update(AppMessage::Projects(ProjectsMessage::ContextSetPriority(
-        task_id.clone(),
+        task_id,
         TaskPriority::Low,
     )));
     assert_eq!(app.projects_state.tasks[0].priority, TaskPriority::Low);
     assert!(app.projects_state.context_menu.is_none());
 
     app.update(AppMessage::Projects(ProjectsMessage::DuplicateTask(
-        task_id.clone(),
+        task_id,
     )));
     assert_eq!(app.projects_state.tasks.len(), initial_len + 1);
 
-    app.update(AppMessage::Projects(ProjectsMessage::DeleteTask(
-        task_id.clone(),
-    )));
+    app.update(AppMessage::Projects(ProjectsMessage::DeleteTask(task_id)));
     assert_eq!(app.projects_state.tasks.len(), initial_len);
     let deleted = app.projects_state.take_deleted_tasks();
     assert_eq!(deleted, vec![task_id]);
@@ -190,12 +188,12 @@ fn uf04_should_create_task_via_multiline_modal_and_open_calendar_day_peek() {
 fn uf05_should_navigate_directly_to_project_from_home_and_trigger_hero_quick_actions() {
     let mut app = make_app();
     let proj_title = app.projects_state.projects[1].title.clone();
-    let proj_id = app.projects_state.projects[1].id.clone();
+    let proj_id = app.projects_state.projects[1].id;
 
     app.update(AppMessage::Home(HomeMessage::PreviewProject(proj_title)));
     assert_eq!(app.route, AppRoute::Projects);
     assert_eq!(app.projects_state.selected_project_id, Some(proj_id));
-    assert!(app.active_popup.is_none());
+    assert!(app.active_popup().is_none());
 
     app.update(AppMessage::Navigate(AppRoute::Home));
     app.update(AppMessage::Home(HomeMessage::QuickCreateTask));
@@ -206,16 +204,16 @@ fn uf05_should_navigate_directly_to_project_from_home_and_trigger_hero_quick_act
 
     app.update(AppMessage::Home(HomeMessage::QuickCreateNote));
     assert_eq!(app.route, AppRoute::Home);
-    assert!(matches!(app.active_popup, Some(QuickPopup::Note(_))));
+    assert!(matches!(app.active_popup(), Some(QuickPopup::Note(_))));
     app.update(AppMessage::CloseOverlays);
-    assert!(app.active_popup.is_none());
+    assert!(app.active_popup().is_none());
 
     app.update(AppMessage::Home(HomeMessage::QuickCreateHabit));
     assert_eq!(app.route, AppRoute::Home);
-    assert_eq!(app.active_popup, Some(QuickPopup::HabitsQuick));
+    assert_eq!(app.active_popup(), Some(&QuickPopup::HabitsQuick));
     assert!(app.habits_state.create_open);
     app.update(AppMessage::CloseOverlays);
-    assert!(app.active_popup.is_none());
+    assert!(app.active_popup().is_none());
 
     app.update(AppMessage::Home(HomeMessage::QuickCreateEvent));
     assert_eq!(app.route, AppRoute::Home);
@@ -267,7 +265,7 @@ fn uf06_should_edit_multiline_note_in_second_brain_modal_and_switch_themes() {
 fn uf07_should_close_interactive_layers_one_at_a_time_on_escape() {
     let mut app = make_app();
     let today = fixed_now().date_naive();
-    let task_id = app.projects_state.tasks[0].id.clone();
+    let task_id = app.projects_state.tasks[0].id;
 
     app.update(AppMessage::Projects(ProjectsMessage::OpenDayPeek(today)));
     app.update(AppMessage::Projects(ProjectsMessage::OpenCreateTaskModal {
@@ -329,11 +327,8 @@ fn uf08_should_create_new_project_filter_by_it_and_mark_dirty() {
         return;
     };
     assert_eq!(created.title, "Pesquisa Rust");
-    let created_id = created.id.clone();
-    assert_eq!(
-        app.projects_state.selected_project_id,
-        Some(created_id.clone())
-    );
+    let created_id = created.id;
+    assert_eq!(app.projects_state.selected_project_id, Some(created_id));
 
     let (dirty_projects, _) = app.projects_state.take_dirty();
     assert_eq!(dirty_projects, vec![created_id]);
@@ -350,10 +345,8 @@ fn uf09_should_open_agenda_day_peek_edit_delete_and_undo_event() {
     assert!(app.calendar_state.day_peek_open);
     assert_eq!(app.calendar_state.cursor_date, today);
 
-    let event_id = app.calendar_state.events[0].id.clone();
-    app.update(AppMessage::Calendar(CalendarMessage::EditEvent(
-        event_id.clone(),
-    )));
+    let event_id = app.calendar_state.events[0].id;
+    app.update(AppMessage::Calendar(CalendarMessage::EditEvent(event_id)));
     assert!(app.calendar_state.create_draft.open);
     app.update(AppMessage::Calendar(CalendarMessage::NewTitleChanged(
         "Revisão Atualizada".to_string(),
@@ -376,7 +369,7 @@ fn uf09_should_open_agenda_day_peek_edit_delete_and_undo_event() {
 #[test]
 fn uf10_should_undo_deleted_task_and_respect_drag_threshold() {
     let mut app = make_app();
-    let task_id = app.projects_state.tasks[0].id.clone();
+    let task_id = app.projects_state.tasks[0].id;
     let initial_len = app.projects_state.tasks.len();
 
     // Movimento < 6px não dispara drag
@@ -384,7 +377,7 @@ fn uf10_should_undo_deleted_task_and_respect_drag_threshold() {
         100.0, 100.0,
     )));
     app.update(AppMessage::Projects(ProjectsMessage::PointerDownTask(
-        task_id.clone(),
+        task_id,
     )));
     app.update(AppMessage::Projects(ProjectsMessage::CursorMoved(
         103.0, 102.0,
@@ -395,15 +388,13 @@ fn uf10_should_undo_deleted_task_and_respect_drag_threshold() {
     app.update(AppMessage::Projects(ProjectsMessage::CursorMoved(
         112.0, 108.0,
     )));
-    assert_eq!(app.projects_state.dragging_task_id, Some(task_id.clone()));
+    assert_eq!(app.projects_state.dragging_task_id, Some(task_id));
     app.update(AppMessage::Projects(ProjectsMessage::DropTask));
     assert!(app.projects_state.dragging_task_id.is_none());
     assert!(app.projects_state.pending_drag_task.is_none());
 
     // Excluir tarefa e restaurar via Desfazer
-    app.update(AppMessage::Projects(ProjectsMessage::DeleteTask(
-        task_id.clone(),
-    )));
+    app.update(AppMessage::Projects(ProjectsMessage::DeleteTask(task_id)));
     assert_eq!(app.projects_state.tasks.len(), initial_len - 1);
     assert!(app.undo_action.is_some());
 
@@ -423,7 +414,7 @@ fn uf11_should_manage_tags_and_url_in_second_brain_and_search_in_palette() {
         .notes
         .iter()
         .find(|n| n.kind == NoteKind::Link)
-        .map(|n| n.id.clone());
+        .map(|n| n.id);
     assert!(link_note_opt.is_some());
     let Some(link_note_id) = link_note_opt else {
         return;
@@ -598,7 +589,7 @@ fn uf14_should_create_tasks_inline_in_week_day_and_kanban_column_and_toggle_unsc
 fn uf15_should_dismiss_all_modals_drawers_and_popups_via_backdrop_messages() {
     let mut app = make_app();
     let today = fixed_now().date_naive();
-    let task_id = app.projects_state.tasks[0].id.clone();
+    let task_id = app.projects_state.tasks[0].id;
 
     app.update(AppMessage::Palette(PaletteMessage::Toggle));
     assert!(app.palette.is_open);
@@ -626,7 +617,7 @@ fn uf15_should_dismiss_all_modals_drawers_and_popups_via_backdrop_messages() {
     assert!(!app.calendar_state.today_drawer_open);
 
     app.update(AppMessage::OpenQuickPopup(QuickPopup::FocusQuick));
-    assert_eq!(app.active_popup, Some(QuickPopup::FocusQuick));
+    assert_eq!(app.active_popup(), Some(&QuickPopup::FocusQuick));
     app.update(AppMessage::CloseQuickPopup);
-    assert!(app.active_popup.is_none());
+    assert!(app.active_popup().is_none());
 }

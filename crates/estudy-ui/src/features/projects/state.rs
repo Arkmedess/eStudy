@@ -6,8 +6,11 @@ use estudy_domain::{
     ProjectFramework, ProjectStatus, Task, TaskChecklistItem, TaskPriority, TaskProjectLink,
     TaskStatus, TaskTurn, classify_task_turn, validate_focus_pin_budget,
 };
+use estudy_ui_kit::Icon;
 use iced::widget::text_editor;
 use std::collections::BTreeSet;
+
+use crate::command_palette::{PaletteAction, PaletteCommand};
 
 /// Modo principal da tela `Tarefas` (`Semana | Calendário | Kanban`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -122,7 +125,7 @@ impl Clone for TaskModalState {
             has_date: self.has_date,
             date: self.date,
             turn: self.turn,
-            project_id: self.project_id.clone(),
+            project_id: self.project_id,
             notice: self.notice.clone(),
         }
     }
@@ -416,7 +419,7 @@ impl ProjectsState {
 
         let projects = vec![
             Project {
-                id: proj_estudy.clone(),
+                id: proj_estudy,
                 title: "eStudy Desktop".to_string(),
                 description: "Aplicativo local-first em Rust e Iced".to_string(),
                 color_token: "accent".to_string(),
@@ -427,7 +430,7 @@ impl ProjectsState {
                 updated_at: now_utc,
             },
             Project {
-                id: proj_semestre.clone(),
+                id: proj_semestre,
                 title: "Semestre Engenharia".to_string(),
                 description: "Provas, listas e entregas da faculdade".to_string(),
                 color_token: "warning".to_string(),
@@ -442,7 +445,7 @@ impl ProjectsState {
         let tasks = sample_tasks(&proj_estudy, &proj_semestre, today, now_utc);
         let mut weekly_focus_ids = BTreeSet::new();
         if let Some(first) = tasks.first() {
-            weekly_focus_ids.insert(first.id.clone());
+            weekly_focus_ids.insert(first.id);
         }
         let monday_offset = i64::from(today.weekday().num_days_from_monday());
         let week_start = today - Duration::days(monday_offset);
@@ -525,10 +528,10 @@ impl ProjectsState {
     /// Marca os projetos e tarefas atuais como pendentes para gravação inicial (seed).
     pub fn mark_all_dirty(&mut self) {
         for proj in &self.projects {
-            self.dirty_project_ids.insert(proj.id.clone());
+            self.dirty_project_ids.insert(proj.id);
         }
         for task in &self.tasks {
-            self.dirty_task_ids.insert(task.id.clone());
+            self.dirty_task_ids.insert(task.id);
         }
     }
 
@@ -652,7 +655,7 @@ impl ProjectsState {
                     && let Some((task_id, sx, sy)) = &self.pending_drag_task
                     && (x - *sx).hypot(y - *sy) >= 6.0
                 {
-                    self.dragging_task_id = Some(task_id.clone());
+                    self.dragging_task_id = Some(*task_id);
                     self.pending_drag_task = None;
                 }
             }
@@ -716,7 +719,7 @@ impl ProjectsState {
             ProjectsMessage::DeleteTask(id) => self.delete_task(&id),
             ProjectsMessage::RestoreTask(boxed_task) => {
                 let mut task = *boxed_task;
-                let id = task.id.clone();
+                let id = task.id;
                 task.updated_at = now_utc;
                 self.deleted_task_ids.remove(&id);
                 if !self.tasks.iter().any(|t| t.id == id) {
@@ -811,7 +814,7 @@ impl ProjectsState {
                 TaskStatus::Done
             };
             task.updated_at = now_utc;
-            self.dirty_task_ids.insert(task_id.clone());
+            self.dirty_task_ids.insert(*task_id);
         }
         self.context_menu = None;
     }
@@ -824,7 +827,7 @@ impl ProjectsState {
                 TaskStatus::Done => TaskStatus::Todo,
             };
             task.updated_at = now_utc;
-            self.dirty_task_ids.insert(task_id.clone());
+            self.dirty_task_ids.insert(*task_id);
         }
     }
 
@@ -868,7 +871,7 @@ impl ProjectsState {
                 })
                 .collect();
             self.tasks.push(Task {
-                id: new_id.clone(),
+                id: new_id,
                 title: format!("{} (cópia)", source.title),
                 checklist,
                 created_at: now_utc,
@@ -886,7 +889,7 @@ impl ProjectsState {
         if self.tasks.len() < before {
             self.dirty_task_ids.remove(task_id);
             self.deferred_task_ids.remove(task_id);
-            self.deleted_task_ids.insert(task_id.clone());
+            self.deleted_task_ids.insert(*task_id);
         }
         if self.drawer.as_ref().is_some_and(|d| &d.task_id == task_id) {
             self.drawer = None;
@@ -904,8 +907,7 @@ impl ProjectsState {
     fn open_create_modal(&mut self, date: Option<NaiveDate>, turn: TaskTurn) {
         let default_proj = self
             .selected_project_id
-            .clone()
-            .or_else(|| self.projects.first().map(|p| p.id.clone()));
+            .or_else(|| self.projects.first().map(|p| p.id));
         self.task_modal = Some(TaskModalState {
             mode: TaskModalMode::Create,
             title: String::new(),
@@ -928,9 +930,9 @@ impl ProjectsState {
         };
         let parsed_date = extract_task_date(task);
         let turn = classify_existing_or_anytime(task);
-        let project_id = task.project_links.first().map(|l| l.project_id.clone());
+        let project_id = task.project_links.first().map(|l| l.project_id);
         self.task_modal = Some(TaskModalState {
-            mode: TaskModalMode::Edit(task.id.clone()),
+            mode: TaskModalMode::Edit(task.id),
             title: task.title.clone(),
             notes_content: text_editor::Content::with_text(&task.description_md),
             checklist: task.checklist.clone(),
@@ -975,7 +977,7 @@ impl ProjectsState {
             TaskModalMode::Create => {
                 let id = EntityId::new_v7();
                 self.tasks.push(Task {
-                    id: id.clone(),
+                    id,
                     title: clean_title,
                     description_md: notes_md,
                     status: modal.status,
@@ -1023,7 +1025,7 @@ impl ProjectsState {
         let sort_order = i32::try_from(self.projects.len()).unwrap_or(0);
         let color_token = color_token_for_index(self.new_project_color_idx).to_string();
         self.projects.push(Project {
-            id: id.clone(),
+            id,
             title,
             description: String::new(),
             color_token,
@@ -1033,7 +1035,7 @@ impl ProjectsState {
             created_at: now_utc,
             updated_at: now_utc,
         });
-        self.dirty_project_ids.insert(id.clone());
+        self.dirty_project_ids.insert(id);
         self.selected_project_id = Some(id);
         self.new_project_title.clear();
         self.create_project_modal_open = false;
@@ -1219,8 +1221,7 @@ impl ProjectsState {
     fn switch_framework(&mut self, framework: ProjectFramework) {
         let target_id = self
             .selected_project_id
-            .clone()
-            .or_else(|| self.projects.first().map(|p| p.id.clone()));
+            .or_else(|| self.projects.first().map(|p| p.id));
         if let Some(id) = target_id
             && let Some(project) = self.projects.iter_mut().find(|proj| proj.id == id)
         {
@@ -1253,8 +1254,7 @@ impl ProjectsState {
     ) {
         let links = self
             .selected_project_id
-            .clone()
-            .or_else(|| self.projects.first().map(|proj| proj.id.clone()))
+            .or_else(|| self.projects.first().map(|proj| proj.id))
             .map(|project_id| {
                 vec![TaskProjectLink {
                     project_id,
@@ -1266,7 +1266,7 @@ impl ProjectsState {
         let stamp = date.map(|d| format_date_and_turn(d, turn));
         let id = EntityId::new_v7();
         self.tasks.push(Task {
-            id: id.clone(),
+            id,
             title,
             description_md: String::new(),
             status,
@@ -1321,7 +1321,7 @@ impl ProjectsState {
         if let Some(task) = self.tasks.iter_mut().find(|task| task.id == *task_id) {
             task.status = status;
             task.updated_at = now_utc;
-            self.dirty_task_ids.insert(task_id.clone());
+            self.dirty_task_ids.insert(*task_id);
         }
     }
 
@@ -1329,7 +1329,7 @@ impl ProjectsState {
         let Some(drawer) = &mut self.drawer else {
             return;
         };
-        let target_id = drawer.task_id.clone();
+        let target_id = drawer.task_id;
 
         match message {
             ProjectsMessage::SetDescriptionTab(tab) => drawer.description_tab = tab,
@@ -1416,7 +1416,7 @@ impl ProjectsState {
         match validate_focus_pin_budget(pinned_count, next_pin, task.pinned_focus) {
             Ok(()) => {
                 task.pinned_focus = next_pin;
-                self.dirty_task_ids.insert(task_id.clone());
+                self.dirty_task_ids.insert(*task_id);
                 if let Some(drawer) = &mut self.drawer {
                     drawer.notice = None;
                 }
@@ -1447,7 +1447,7 @@ impl ProjectsState {
                 milestone_name: None,
             });
         }
-        self.dirty_task_ids.insert(task_id.clone());
+        self.dirty_task_ids.insert(*task_id);
     }
 
     fn add_drawer_checklist_item(&mut self, task_id: &EntityId) {
@@ -1467,7 +1467,7 @@ impl ProjectsState {
             Ok(()) => {
                 drawer.new_checklist_title.clear();
                 drawer.notice = None;
-                self.dirty_task_ids.insert(task_id.clone());
+                self.dirty_task_ids.insert(*task_id);
             }
             Err(_) => {
                 drawer.notice = Some(format!(
@@ -1482,7 +1482,7 @@ impl ProjectsState {
             && let Some(item) = task.checklist.iter_mut().find(|item| item.id == *item_id)
         {
             item.done = !item.done;
-            self.dirty_task_ids.insert(task_id.clone());
+            self.dirty_task_ids.insert(*task_id);
         }
     }
 
@@ -1501,9 +1501,128 @@ impl ProjectsState {
                 .any(|existing| existing.eq_ignore_ascii_case(&tag))
         {
             task.tags.push(tag);
-            self.dirty_task_ids.insert(task_id.clone());
+            self.dirty_task_ids.insert(*task_id);
         }
         drawer.new_tag_name.clear();
+    }
+
+    /// Quantidade de tarefas ainda não concluídas.
+    #[must_use]
+    pub fn open_tasks_count(&self) -> usize {
+        self.tasks
+            .iter()
+            .filter(|t| t.status != TaskStatus::Done)
+            .count()
+    }
+
+    /// Badge exibida na barra lateral para tarefas pendentes.
+    #[must_use]
+    pub(crate) fn nav_badge(&self) -> Option<String> {
+        let count = self.open_tasks_count();
+        (count > 0).then(|| count.to_string())
+    }
+
+    /// Retorna o título de um projeto por ID para popups e resumos.
+    #[must_use]
+    pub(crate) fn project_title(&self, project_id: EntityId) -> Option<&str> {
+        self.projects
+            .iter()
+            .find(|p| p.id == project_id)
+            .map(|p| p.title.as_str())
+    }
+
+    /// Retorna `(título, status)` de uma tarefa por ID para popups rápidos.
+    #[must_use]
+    pub(crate) fn task_quick_info(&self, task_id: EntityId) -> Option<(&str, &'static str)> {
+        self.tasks
+            .iter()
+            .find(|t| t.id == task_id)
+            .map(|t| (t.title.as_str(), t.status.label()))
+    }
+
+    /// Entradas pesquisáveis de projetos e tarefas para a paleta `Ctrl+K`.
+    #[must_use]
+    pub(crate) fn search_entries(&self) -> Vec<PaletteCommand> {
+        let mut entries = Vec::with_capacity(self.projects.len() + self.tasks.len());
+        for proj in &self.projects {
+            entries.push(PaletteCommand {
+                id: format!("proj:{}", proj.id),
+                label: proj.title.clone(),
+                hint: format!("Projeto · {}", proj.status.label()),
+                shortcut: None,
+                icon: Icon::FolderKanban,
+                action: PaletteAction::OpenProject(proj.id),
+            });
+        }
+        for task in &self.tasks {
+            entries.push(PaletteCommand {
+                id: format!("task:{}", task.id),
+                label: task.title.clone(),
+                hint: format!("Tarefa · {}", task.status.label()),
+                shortcut: None,
+                icon: Icon::CheckSquare,
+                action: PaletteAction::OpenTask(task.id),
+            });
+        }
+        entries
+    }
+}
+
+/// Resumo de projeto exposto pela API interna de `projects` para a Home.
+pub(crate) struct ProjectHomeSummary<'a> {
+    pub(crate) title: &'a str,
+    pub(crate) color_index: usize,
+    pub(crate) open_count: usize,
+}
+
+impl ProjectsState {
+    /// Retorna o título da tarefa prioritária em foco/andamento para o card Pomodoro.
+    #[must_use]
+    pub(crate) fn active_focus_task_title(&self) -> Option<&str> {
+        self.tasks
+            .iter()
+            .find(|t| t.status == TaskStatus::InProgress)
+            .or_else(|| self.tasks.iter().find(|t| t.status == TaskStatus::Todo))
+            .map(|t| t.title.as_str())
+    }
+
+    /// Retorna os primeiros `limit` projetos com contagem de tarefas em aberto.
+    #[must_use]
+    pub(crate) fn project_summaries(&self, limit: usize) -> Vec<ProjectHomeSummary<'_>> {
+        self.projects
+            .iter()
+            .take(limit)
+            .enumerate()
+            .map(|(idx, proj)| {
+                let open_count = self
+                    .tasks
+                    .iter()
+                    .filter(|t| {
+                        t.status != TaskStatus::Done
+                            && t.project_links.iter().any(|l| l.project_id == proj.id)
+                    })
+                    .count();
+                ProjectHomeSummary {
+                    title: proj.title.as_str(),
+                    color_index: project_color_index(&proj.color_token, idx),
+                    open_count,
+                }
+            })
+            .collect()
+    }
+
+    /// Retorna as próximas `limit` tarefas ordenadas por prioridade de execução no dia.
+    #[must_use]
+    pub(crate) fn ordered_action_tasks(&self, today: NaiveDate, limit: usize) -> Vec<&Task> {
+        let mut ordered: Vec<&Task> = self.tasks.iter().collect();
+        ordered.sort_by_key(|task| {
+            let done_rank = u8::from(task.status == TaskStatus::Done);
+            let doing_rank = u8::from(task.status != TaskStatus::InProgress);
+            let overdue_rank = u8::from(extract_task_date(task).is_none_or(|d| d > today));
+            (done_rank, doing_rank, overdue_rank)
+        });
+        ordered.truncate(limit);
+        ordered
     }
 }
 
@@ -1590,7 +1709,7 @@ fn sample_tasks(
             estimated_pomos: 3,
             completed_pomos: 1,
             project_links: vec![TaskProjectLink {
-                project_id: proj_estudy.clone(),
+                project_id: *proj_estudy,
                 milestone_name: Some("Marco v0.2.0".to_string()),
             }],
             tags: vec!["rust".to_string(), "ui".to_string()],
@@ -1625,7 +1744,7 @@ fn sample_tasks(
             estimated_pomos: 2,
             completed_pomos: 0,
             project_links: vec![TaskProjectLink {
-                project_id: proj_semestre.clone(),
+                project_id: *proj_semestre,
                 milestone_name: Some("Prova P2".to_string()),
             }],
             tags: vec!["calculo".to_string()],
@@ -1647,7 +1766,7 @@ fn sample_tasks(
             estimated_pomos: 2,
             completed_pomos: 0,
             project_links: vec![TaskProjectLink {
-                project_id: proj_estudy.clone(),
+                project_id: *proj_estudy,
                 milestone_name: Some("Marco v0.1.0".to_string()),
             }],
             tags: vec!["design".to_string()],

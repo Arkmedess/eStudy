@@ -1,7 +1,7 @@
 //! Suporte a captura de tela via CLI (`--screenshot`) para inspeção visual e MCP.
 
 use estudy_ui::AppRoute;
-use estudy_ui_kit::{ThemeMode, ThemePreset};
+use estudy_ui_kit::{FontScale, ThemeMode, ThemePreset};
 use iced::window::Screenshot;
 use std::ffi::OsString;
 use std::fs::File;
@@ -27,6 +27,8 @@ pub struct ScreenshotOptions {
     pub sidebar_open: bool,
     /// Subvista, modal ou estado interno opcional para captura (`--subview`).
     pub subview: Option<String>,
+    /// Escala de fonte configurada (`--font-scale`).
+    pub font_scale: FontScale,
 }
 
 impl Default for ScreenshotOptions {
@@ -40,6 +42,7 @@ impl Default for ScreenshotOptions {
             height: 840.0,
             sidebar_open: false,
             subview: None,
+            font_scale: FontScale::Comfortable,
         }
     }
 }
@@ -123,6 +126,15 @@ pub fn parse_screenshot_args(
                     continue;
                 }
             }
+            "--font-scale" => {
+                if let Some(val) = items.get(idx + 1)
+                    && let Some(scale) = parse_font_scale(val)
+                {
+                    opts.font_scale = scale;
+                    idx += 2;
+                    continue;
+                }
+            }
             _ => {}
         }
         idx += 1;
@@ -164,6 +176,16 @@ fn parse_mode(raw: &str) -> Option<ThemeMode> {
     match raw.to_ascii_lowercase().as_str() {
         "light" | "claro" => Some(ThemeMode::Light),
         "dark" | "escuro" => Some(ThemeMode::Dark),
+        _ => None,
+    }
+}
+
+fn parse_font_scale(raw: &str) -> Option<FontScale> {
+    match raw.to_ascii_lowercase().as_str() {
+        "compact" | "compacta" => Some(FontScale::Compact),
+        "comfortable" | "confortavel" | "default" | "padrao" => Some(FontScale::Comfortable),
+        "large" | "grande" => Some(FontScale::Large),
+        "extra" | "extra-large" | "ampliada" => Some(FontScale::ExtraLarge),
         _ => None,
     }
 }
@@ -233,6 +255,7 @@ mod tests {
             height: 900.0,
             sidebar_open: true,
             subview: None,
+            font_scale: FontScale::Comfortable,
         };
         assert_eq!(parse_screenshot_args(args), Some(expected));
     }

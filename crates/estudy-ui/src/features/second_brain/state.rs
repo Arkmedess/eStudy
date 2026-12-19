@@ -2,8 +2,11 @@
 
 use chrono::{DateTime, Utc};
 use estudy_domain::{EntityId, KnowledgeNote, NoteKind};
+use estudy_ui_kit::Icon;
 use iced::widget::text_editor;
 use std::collections::BTreeSet;
+
+use crate::command_palette::{PaletteAction, PaletteCommand};
 
 /// Aba ativa do painel lateral de edição/leitura de nota.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,6 +17,28 @@ pub enum BrainEditorTab {
     Preview,
     /// Mapa de conexões entre notas estilo Obsidian.
     Graph,
+}
+
+/// Motivo da conexão entre duas notas no grafo do Segundo Cérebro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteLinkReason {
+    /// Referência explícita por `[[Título da Nota]]`.
+    Wikilink,
+    /// Tag compartilhada entre as notas.
+    SharedTag,
+}
+
+/// Resumo de uma nota conectada exibido como backlink/conexão rápida no editor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectedNoteSummary {
+    /// Identificador da nota conectada.
+    pub id: EntityId,
+    /// Título exibido no chip de navegação.
+    pub title: String,
+    /// Tipo da nota para coloração semântica.
+    pub kind: NoteKind,
+    /// Motivo principal do vínculo (`Wikilink` tem prioridade sobre `SharedTag`).
+    pub reason: NoteLinkReason,
 }
 
 /// Calcula pares de índices `(a, b)` conectados por `[[wikilink]]` ou tags compartilhadas.
@@ -42,6 +67,53 @@ pub fn compute_note_connections(notes: &[KnowledgeNote]) -> Vec<(usize, usize)> 
         }
     }
     edges
+}
+
+/// Lista notas conectadas à `target_id` por `[[wikilink]]` ou tag compartilhada.
+#[must_use]
+pub fn connected_notes_for(
+    notes: &[KnowledgeNote],
+    target_id: &EntityId,
+) -> Vec<ConnectedNoteSummary> {
+    let Some(target_idx) = notes.iter().position(|n| &n.id == target_id) else {
+        return Vec::new();
+    };
+    let target = &notes[target_idx];
+    let target_link = format!("[[{}]]", target.title.trim().to_lowercase());
+    let target_body_lower = target.body_md.to_lowercase();
+
+    let mut out = Vec::new();
+    for (idx, other) in notes.iter().enumerate() {
+        if idx == target_idx {
+            continue;
+        }
+        let other_link = format!("[[{}]]", other.title.trim().to_lowercase());
+        let linked = (!other.title.trim().is_empty() && target_body_lower.contains(&other_link))
+            || (!target.title.trim().is_empty()
+                && other.body_md.to_lowercase().contains(&target_link));
+        let shared_tag = target
+            .tags
+            .iter()
+            .any(|ti| other.tags.iter().any(|tj| ti.eq_ignore_ascii_case(tj)));
+        let reason = if linked {
+            NoteLinkReason::Wikilink
+        } else if shared_tag {
+            NoteLinkReason::SharedTag
+        } else {
+            continue;
+        };
+        out.push(ConnectedNoteSummary {
+            id: other.id,
+            title: other.title.clone(),
+            kind: other.kind,
+            reason,
+        });
+    }
+    out.sort_by_key(|item| match item.reason {
+        NoteLinkReason::Wikilink => 0,
+        NoteLinkReason::SharedTag => 1,
+    });
+    out
 }
 
 /// Mensagens da fatia Segundo Cérebro.
@@ -123,7 +195,7 @@ impl Clone for SecondBrainState {
             kind_filter: self.kind_filter,
             tag_filter: self.tag_filter.clone(),
             search_query: self.search_query.clone(),
-            selected_note_id: self.selected_note_id.clone(),
+            selected_note_id: self.selected_note_id,
             note_modal_open: self.note_modal_open,
             body_editor: text_editor::Content::with_text(&self.body_editor.text()),
             editor_tab: self.editor_tab,
@@ -142,7 +214,7 @@ impl SecondBrainState {
         let first_id = EntityId::new_v7();
         let notes = vec![
             KnowledgeNote {
-                id: first_id.clone(),
+                id: first_id,
                 title: "Princípios de UI Calma e Legível".to_string(),
                 kind: NoteKind::Reference,
                 body_md: "Hierarquia nasce de contraste tipográfico, alinhamento consistente e cor usada com intenção — nunca de bordas pesadas ou excesso de badges.".to_string(),
@@ -208,8 +280,8 @@ impl SecondBrainState {
 
     /// Consome e retorna os conjuntos de notas alteradas e removidas para persistência seletiva.
     pub fn take_dirty(&mut self) -> (Vec<EntityId>, Vec<EntityId>) {
-        let dirty = self.dirty_note_ids.iter().cloned().collect();
-        let deleted = self.deleted_note_ids.iter().cloned().collect();
+        let dirty = self.dirty_note_ids.iter().copied().collect();
+        let deleted = self.deleted_note_ids.iter().copied().collect();
         self.dirty_note_ids.clear();
         self.deleted_note_ids.clear();
         (dirty, deleted)
@@ -255,7 +327,7 @@ impl SecondBrainState {
     /// Substitui as notas carregadas (ex.: `SQLite` no boot), seleciona a primeira e sincroniza o editor.
     pub fn load_notes(&mut self, notes: Vec<KnowledgeNote>) {
         self.notes = notes;
-        self.selected_note_id = self.notes.first().map(|n| n.id.clone());
+        self.selected_note_id = self.notes.first().map(|n| n.id);
         self.new_tag_input.clear();
         self.sync_body_editor_to_selection();
     }
@@ -329,21 +401,21 @@ impl SecondBrainState {
             SecondBrainMessage::DeleteNote(id) => {
                 self.notes.retain(|n| n.id != id);
                 self.dirty_note_ids.remove(&id);
-                self.deleted_note_ids.insert(id.clone());
+                self.deleted_note_ids.insert(id);
                 if self.selected_note_id.as_ref() == Some(&id) {
                     self.note_modal_open = false;
-                    self.selected_note_id = self.notes.first().map(|n| n.id.clone());
+                    self.selected_note_id = self.notes.first().map(|n| n.id);
                     self.sync_body_editor_to_selection();
                 }
             }
             SecondBrainMessage::RestoreNote(mut note) => {
-                let id = note.id.clone();
+                let id = note.id;
                 note.updated_at = now_utc;
                 self.deleted_note_ids.remove(&id);
                 if !self.notes.iter().any(|n| n.id == id) {
                     self.notes.insert(0, note);
                 }
-                self.selected_note_id = Some(id.clone());
+                self.selected_note_id = Some(id);
                 self.sync_body_editor_to_selection();
                 self.dirty_note_ids.insert(id);
             }
@@ -356,7 +428,7 @@ impl SecondBrainState {
         self.notes.insert(
             0,
             KnowledgeNote {
-                id: id.clone(),
+                id,
                 title: "Nova nota".to_string(),
                 kind,
                 body_md: String::new(),
@@ -367,7 +439,7 @@ impl SecondBrainState {
                 updated_at: now_utc,
             },
         );
-        self.dirty_note_ids.insert(id.clone());
+        self.dirty_note_ids.insert(id);
         self.selected_note_id = Some(id);
         self.body_editor = text_editor::Content::new();
         self.note_modal_open = false;
@@ -383,7 +455,7 @@ impl SecondBrainState {
         self.notes.insert(
             0,
             KnowledgeNote {
-                id: id.clone(),
+                id,
                 title,
                 kind: NoteKind::Note,
                 body_md: String::new(),
@@ -394,7 +466,7 @@ impl SecondBrainState {
                 updated_at: now_utc,
             },
         );
-        self.dirty_note_ids.insert(id.clone());
+        self.dirty_note_ids.insert(id);
         if self.selected_note_id.is_none() {
             self.selected_note_id = Some(id);
             self.body_editor = text_editor::Content::new();
@@ -407,7 +479,7 @@ impl SecondBrainState {
         now_utc: DateTime<Utc>,
         apply: impl FnOnce(&mut KnowledgeNote),
     ) {
-        if let Some(id) = self.selected_note_id.clone()
+        if let Some(id) = self.selected_note_id
             && let Some(note) = self.notes.iter_mut().find(|n| n.id == id)
         {
             apply(note);
@@ -425,7 +497,7 @@ impl SecondBrainState {
         if clean.is_empty() {
             return;
         }
-        if let Some(id) = self.selected_note_id.clone()
+        if let Some(id) = self.selected_note_id
             && let Some(note) = self.notes.iter_mut().find(|n| n.id == id)
             && !note.tags.iter().any(|t| t.eq_ignore_ascii_case(&clean))
         {
@@ -434,5 +506,21 @@ impl SecondBrainState {
             self.dirty_note_ids.insert(id);
         }
         self.new_tag_input.clear();
+    }
+
+    /// Entradas pesquisáveis de notas para a paleta `Ctrl+K`.
+    #[must_use]
+    pub(crate) fn search_entries(&self) -> Vec<PaletteCommand> {
+        self.notes
+            .iter()
+            .map(|note| PaletteCommand {
+                id: format!("note:{}", note.id),
+                label: note.title.clone(),
+                hint: format!("Segundo cérebro · {}", note.kind.label()),
+                shortcut: None,
+                icon: Icon::Brain,
+                action: PaletteAction::OpenNote(note.id),
+            })
+            .collect()
     }
 }

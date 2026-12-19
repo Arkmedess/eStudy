@@ -35,6 +35,29 @@ impl Default for PostSessionCaptureDraft {
     }
 }
 
+/// Opções unificadas de tempo exibidas na bandeja do cabeçalho do Pomodoro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FocusPresetChoice {
+    /// Sprint curto (`15/3`).
+    Sprint15_3,
+    /// Clássico (`25/5`).
+    Classic25_5,
+    /// Bloco profundo (`50/10`).
+    Deep50_10,
+    /// Duração personalizada (`Foco / Pausa`).
+    Custom,
+}
+
+impl FocusPresetChoice {
+    /// Pílulas exibidas no `segmented_switch` único do card Pomodoro.
+    pub const ALL: [(Self, &'static str); 4] = [
+        (Self::Sprint15_3, "15/3"),
+        (Self::Classic25_5, "25/5"),
+        (Self::Deep50_10, "50/10"),
+        (Self::Custom, "Custom"),
+    ];
+}
+
 /// Mensagens da fatia Pomodoro & Modo Foco.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FocusMessage {
@@ -53,6 +76,8 @@ pub enum FocusMessage {
     },
     /// Seleciona um preset de duração (`25/5`, `50/10`, `15/3` ou `Livre`).
     SelectPreset(PomodoroPreset),
+    /// Seleciona uma opção da bandeja única (`15/3`, `25/5`, `50/10` ou `Custom`).
+    SelectPresetChoice(FocusPresetChoice),
     /// Inicia o bloco de foco atual.
     Start,
     /// Pausa o foco em andamento.
@@ -89,6 +114,8 @@ pub enum FocusMessage {
     ToggleTopPomodoroExpanded,
     /// Alterna o card Pomodoro da Home entre comprimido e expandido.
     ToggleHomePomodoroExpanded,
+    /// Alterna a exibição dos campos inline de duração personalizada na Home.
+    ToggleCustomTiming,
     /// Atualiza os minutos de foco personalizados (estilo Estuddy).
     SetCustomFocusMinutes(String),
     /// Atualiza os minutos de pausa personalizados (estilo Estuddy).
@@ -107,6 +134,8 @@ pub struct FocusState {
     pub top_pomodoro_expanded: bool,
     /// Controla se o Pomodoro integrado na Home está expandido.
     pub home_pomodoro_expanded: bool,
+    /// Exibe os campos manuais de duração somente quando `Custom` estiver selecionado.
+    pub custom_timing_open: bool,
     /// Ciclos concluídos hoje na meta diária do Pomodoro.
     pub completed_cycles_today: u32,
     /// Meta diária de ciclos Pomodoro (padrão `4`).
@@ -147,6 +176,7 @@ impl Default for FocusState {
             fullscreen_active: false,
             top_pomodoro_expanded: false,
             home_pomodoro_expanded: true,
+            custom_timing_open: false,
             completed_cycles_today: 0,
             daily_cycles_goal: 4,
             custom_focus_input: "25".to_string(),
@@ -184,9 +214,11 @@ impl FocusState {
                     self.timer.apply_preset(preset);
                     self.custom_focus_input = preset.focus_minutes().to_string();
                     self.custom_break_input = preset.break_minutes().to_string();
+                    self.custom_timing_open = matches!(preset, PomodoroPreset::Custom { .. });
                     self.capture.open = false;
                 }
             }
+            FocusMessage::SelectPresetChoice(choice) => self.select_preset_choice(choice),
             FocusMessage::Start => self.start_timer(now_utc),
             FocusMessage::Pause => {
                 self.timer.pause();
@@ -241,10 +273,15 @@ impl FocusState {
             FocusMessage::ToggleHomePomodoroExpanded => {
                 self.home_pomodoro_expanded = !self.home_pomodoro_expanded;
             }
+            FocusMessage::ToggleCustomTiming => {
+                self.custom_timing_open = !self.custom_timing_open;
+            }
             FocusMessage::SetCustomFocusMinutes(raw) => {
+                self.custom_timing_open = true;
                 self.set_custom_focus_minutes(raw);
             }
             FocusMessage::SetCustomBreakMinutes(raw) => {
+                self.custom_timing_open = true;
                 self.set_custom_break_minutes(raw);
             }
             FocusMessage::SkipPhase => self.skip_phase(),
@@ -263,6 +300,40 @@ impl FocusState {
             self.timer.phase,
             FocusPhase::Focusing | FocusPhase::ShortBreak
         )
+    }
+
+    /// Retorna a opção ativa exibida na bandeja de tempo do card Pomodoro.
+    #[must_use]
+    pub const fn active_preset_choice(&self) -> FocusPresetChoice {
+        if self.custom_timing_open {
+            return FocusPresetChoice::Custom;
+        }
+        match self.timer.preset {
+            PomodoroPreset::Sprint15_3 => FocusPresetChoice::Sprint15_3,
+            PomodoroPreset::Classic25_5 => FocusPresetChoice::Classic25_5,
+            PomodoroPreset::Deep50_10 => FocusPresetChoice::Deep50_10,
+            PomodoroPreset::Custom { .. } => FocusPresetChoice::Custom,
+        }
+    }
+
+    fn select_preset_choice(&mut self, choice: FocusPresetChoice) {
+        let target_preset = match choice {
+            FocusPresetChoice::Sprint15_3 => Some(PomodoroPreset::Sprint15_3),
+            FocusPresetChoice::Classic25_5 => Some(PomodoroPreset::Classic25_5),
+            FocusPresetChoice::Deep50_10 => Some(PomodoroPreset::Deep50_10),
+            FocusPresetChoice::Custom => None,
+        };
+        let Some(preset) = target_preset else {
+            self.custom_timing_open = true;
+            return;
+        };
+        self.custom_timing_open = false;
+        if self.timer.phase == FocusPhase::Idle || self.timer.phase == FocusPhase::Completed {
+            self.timer.apply_preset(preset);
+            self.custom_focus_input = preset.focus_minutes().to_string();
+            self.custom_break_input = preset.break_minutes().to_string();
+            self.capture.open = false;
+        }
     }
 
     fn open_with_target(
@@ -376,7 +447,7 @@ impl FocusState {
             questions_total,
             questions_right,
             note_capture: Some(self.capture.note_capture.clone()),
-            task_id: self.active_task_id.clone(),
+            task_id: self.active_task_id,
             started_at,
             ended_at: now_utc,
         };

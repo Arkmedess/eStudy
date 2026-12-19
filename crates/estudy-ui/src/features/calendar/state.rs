@@ -5,8 +5,10 @@ use estudy_domain::{
     CalendarEvent, CalendarOccurrence, CalendarViewMode, EntityId, Project, RecurrenceRule, Task,
     expand_calendar_items,
 };
-use estudy_ui_kit::CategoryColor;
+use estudy_ui_kit::{CategoryColor, Icon};
 use std::collections::BTreeSet;
+
+use crate::command_palette::{AppRoute, PaletteAction, PaletteCommand};
 
 /// As 5 categorias coloridas da Agenda exibidas na legenda e no formulário de compromisso.
 pub const AGENDA_CATEGORIES: [(&str, &str, CategoryColor); 5] = [
@@ -135,15 +137,15 @@ impl CalendarState {
     /// Cria estado inicial com eventos realistas vinculados à data atual.
     #[must_use]
     pub fn sample(today: NaiveDate, now_utc: DateTime<Utc>, projects: &[Project]) -> Self {
-        let first_proj = projects.first().map(|proj| proj.id.clone());
-        let second_proj = projects.get(1).map(|proj| proj.id.clone());
+        let first_proj = projects.first().map(|proj| proj.id);
+        let second_proj = projects.get(1).map(|proj| proj.id);
 
         let events = vec![
             CalendarEvent {
                 id: EntityId::new_v7(),
                 title: "Bloco de revisão diária".to_string(),
                 description: "Revisões espaçadas e flashcards".to_string(),
-                project_id: second_proj.clone(),
+                project_id: second_proj,
                 starts_at: combine_utc(today, 9, 0),
                 ends_at: combine_utc(today, 10, 0),
                 all_day: false,
@@ -341,7 +343,7 @@ impl CalendarState {
                 }
             }
             CalendarMessage::RestoreEvent(mut event) => {
-                let id = event.id.clone();
+                let id = event.id;
                 event.updated_at = now_utc;
                 self.deleted_event_ids.remove(&id);
                 if !self.events.iter().any(|ev| ev.id == id) {
@@ -373,10 +375,10 @@ impl CalendarState {
         }
         let id = EntityId::new_v7();
         self.events.push(CalendarEvent {
-            id: id.clone(),
+            id,
             title: trimmed,
             description: String::new(),
-            project_id: self.selected_project_ids.iter().next().cloned(),
+            project_id: self.selected_project_ids.iter().next().copied(),
             starts_at: combine_utc(self.cursor_date, 10, 0),
             ends_at: combine_utc(self.cursor_date, 11, 0),
             all_day: false,
@@ -490,10 +492,10 @@ impl CalendarState {
         } else {
             let id = EntityId::new_v7();
             self.events.push(CalendarEvent {
-                id: id.clone(),
+                id,
                 title,
                 description: String::new(),
-                project_id: self.selected_project_ids.iter().next().cloned(),
+                project_id: self.selected_project_ids.iter().next().copied(),
                 starts_at,
                 ends_at,
                 all_day: self.create_draft.all_day,
@@ -508,6 +510,22 @@ impl CalendarState {
 
         self.create_draft.title.clear();
         self.create_draft.open = false;
+    }
+
+    /// Entradas pesquisáveis de compromissos para a paleta `Ctrl+K`.
+    #[must_use]
+    pub(crate) fn search_entries(&self) -> Vec<PaletteCommand> {
+        self.events
+            .iter()
+            .map(|event| PaletteCommand {
+                id: format!("event:{}", event.id),
+                label: event.title.clone(),
+                hint: format!("Compromisso · {}", event.starts_at.format("%d/%m %H:%M")),
+                shortcut: None,
+                icon: Icon::Calendar,
+                action: PaletteAction::Navigate(AppRoute::Calendar),
+            })
+            .collect()
     }
 }
 

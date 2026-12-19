@@ -54,16 +54,16 @@ fn should_toggle_context_sidebar_filter_tags_and_switch_frameworks() {
 #[test]
 fn should_move_kanban_tasks_and_edit_drawer_checklist_markdown_and_multi_project() {
     let mut app = make_projects_app();
-    let task_id = app.projects_state.tasks[1].id.clone();
+    let task_id = app.projects_state.tasks[1].id;
 
     app.update(AppMessage::Projects(ProjectsMessage::MoveTaskStatus(
-        task_id.clone(),
+        task_id,
         TaskStatus::Done,
     )));
     assert_eq!(app.projects_state.tasks[1].status, TaskStatus::Done);
 
     app.update(AppMessage::Projects(ProjectsMessage::OpenTaskDrawer(
-        task_id.clone(),
+        task_id,
     )));
     assert!(app.projects_state.drawer_task().is_some());
 
@@ -78,7 +78,7 @@ fn should_move_kanban_tasks_and_edit_drawer_checklist_markdown_and_multi_project
         Some(DescriptionTab::Preview)
     );
 
-    let extra_project_id = app.projects_state.projects[0].id.clone();
+    let extra_project_id = app.projects_state.projects[0].id;
     app.update(AppMessage::Projects(
         ProjectsMessage::DrawerToggleProjectLink(extra_project_id),
     ));
@@ -135,7 +135,7 @@ fn should_prevent_more_than_5_focus_pins_in_projects_drawer() {
         .tasks
         .iter()
         .filter(|task| !task.pinned_focus)
-        .map(|task| task.id.clone())
+        .map(|task| task.id)
         .collect();
 
     for id in task_ids {
@@ -166,9 +166,9 @@ fn should_avoid_dirty_writes_during_typing_and_flush_only_changed_task_on_close(
     let mut app = make_projects_app();
     let _ = app.projects_state.take_dirty();
 
-    let task_id = app.projects_state.tasks[0].id.clone();
+    let task_id = app.projects_state.tasks[0].id;
     app.update(AppMessage::Projects(ProjectsMessage::OpenTaskDrawer(
-        task_id.clone(),
+        task_id,
     )));
     let (p0, t0) = app.projects_state.take_dirty();
     assert_eq!(p0, []);
@@ -237,9 +237,9 @@ fn should_switch_to_weekly_turns_create_task_in_turn_and_start_focus_from_task()
             .is_some_and(|raw| raw.contains("14:00"))
     );
 
-    let created_id = created.id.clone();
+    let created_id = created.id;
     app.update(AppMessage::Projects(ProjectsMessage::StartFocusForTask(
-        created_id.clone(),
+        created_id,
     )));
     assert!(app.focus_state.fullscreen_active);
     assert_eq!(app.focus_state.active_task_id, Some(created_id));

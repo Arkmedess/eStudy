@@ -54,9 +54,9 @@ fn should_filter_calendar_by_project_and_create_events() {
     app.update(AppMessage::Calendar(CalendarMessage::CreateEvent));
     assert_eq!(app.calendar_state.events.len(), initial_count + 1);
 
-    let first_proj_id = app.projects_state.projects[0].id.clone();
+    let first_proj_id = app.projects_state.projects[0].id;
     app.update(AppMessage::Calendar(CalendarMessage::ToggleProjectFilter(
-        first_proj_id.clone(),
+        first_proj_id,
     )));
     let filtered = app
         .calendar_state

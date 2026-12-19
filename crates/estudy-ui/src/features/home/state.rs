@@ -1,13 +1,248 @@
 //! Estado e regras de interação da fatia Home Pessoal Viva.
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
+use estudy_domain::{CalendarEvent, Task, TimelineSlot, build_today_timeline};
 use estudy_ui_kit::{BoardFrameStyle, HeatmapData, Icon};
+use iced::widget::image;
 
 /// Limite máximo de itens fixados em "Em foco".
 pub const MAX_FOCUS_PINS: usize = 5;
 
 /// Limite máximo de medalhas fixadas na vitrine do perfil.
 pub const MAX_PINNED_MEDALS: usize = 3;
+
+/// Blocos oficiais exibidos na Mesa do Dia (`Início` v0.7.1 — Proposta B + A + Jardim).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HomeDeskCard {
+    /// Régua visual horizontal do dia (`08:00..21:00`) no topo da Proposta B.
+    DayTimeline,
+    /// Check-in compacto de hábitos em pílulas.
+    Habits,
+    /// Card compacto de Foco / Pomodoro com seletor unificado de áudio (`DSP` / `Música`).
+    Pomodoro,
+    /// Plano de Hoje unificando compromissos com hora marcada, Matéria da Vez e ações executáveis.
+    DailyPlan,
+    /// Grafo interativo do Segundo Cérebro estilo Obsidian + painel de leitura legível.
+    SecondBrain,
+    /// Card do último livro lido na Estante com capa padronizada `2:3`.
+    LastBook,
+    /// Espaço interativo do futuro jardim botânico e enfeites (estilo Forest / `Snoopy_Vault`).
+    GardenPreview,
+}
+
+impl GardenPreviewState {
+    /// Alterna um enfeite pré-visualizado no canteiro.
+    pub fn toggle_ornament(&mut self, ornament: GardenOrnament) {
+        if let Some(pos) = self.active_ornaments.iter().position(|o| *o == ornament) {
+            self.active_ornaments.remove(pos);
+        } else {
+            self.active_ornaments.push(ornament);
+        }
+    }
+}
+
+/// Organização oficial da tela `Início` em faixa superior + duas alas assimétricas fluidas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HomeDeskLayoutPlan {
+    /// Faixa horizontal superior única (`Proposta B`): Régua do dia e check-in de `Hábitos`.
+    pub top_strip: [HomeDeskCard; 2],
+    /// Ala esquerda de execução: Pomodoro compacto + Plano de Hoje unificado.
+    pub left_wing: [HomeDeskCard; 2],
+    /// Ala direita superior: Segundo Cérebro amplo.
+    pub right_wing_top: HomeDeskCard,
+    /// Ala direita inferior: Leitura (`2:3`) e Jardim & Enfeites.
+    pub right_wing_bottom: [HomeDeskCard; 2],
+}
+
+/// Retorna a disposição equilibrada oficial da tela `Início`.
+#[must_use]
+pub const fn home_desk_layout_plan() -> HomeDeskLayoutPlan {
+    HomeDeskLayoutPlan {
+        top_strip: [HomeDeskCard::DayTimeline, HomeDeskCard::Habits],
+        left_wing: [HomeDeskCard::Pomodoro, HomeDeskCard::DailyPlan],
+        right_wing_top: HomeDeskCard::SecondBrain,
+        right_wing_bottom: [HomeDeskCard::LastBook, HomeDeskCard::GardenPreview],
+    }
+}
+
+/// Aba ativa do controle unificado de áudio dentro do card Pomodoro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HomeAudioTab {
+    /// Paisagem sonora procedural (`-16 LUFS`).
+    #[default]
+    FocusDsp,
+    /// Reprodutor externo conectado via MPRIS / link.
+    MusicMpris,
+}
+
+impl HomeAudioTab {
+    /// Opções exibidas no seletor do player unificado.
+    pub const ALL: [(Self, &'static str); 2] = [
+        (Self::FocusDsp, "Som de Foco"),
+        (Self::MusicMpris, "Música"),
+    ];
+}
+
+/// Estágio evolutivo da planta do jardim conforme ciclos concluídos hoje (`Snoopy_Vault`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BotanicalStage {
+    /// Nível progressivo (`1..=5`).
+    pub level: u8,
+    /// Nome do estágio botânico.
+    pub title: &'static str,
+    /// Orientação curta para o usuário.
+    pub hint: &'static str,
+    /// Ciclos para o próximo nível (`None` no máximo).
+    pub next_target_cycles: Option<u32>,
+}
+
+/// Calcula o estágio evolutivo da planta do jardim a partir dos ciclos focados hoje.
+#[must_use]
+pub const fn botanical_stage_for_cycles(cycles: u32) -> BotanicalStage {
+    if cycles >= 8 {
+        BotanicalStage {
+            level: 5,
+            title: "Floresta Mágica",
+            hint: "Ecossistema completo desbloqueado hoje.",
+            next_target_cycles: None,
+        }
+    } else if cycles >= 6 {
+        BotanicalStage {
+            level: 4,
+            title: "Pinheiro Robusto",
+            hint: "Raízes firmes; +2 ciclos para Floresta.",
+            next_target_cycles: Some(8),
+        }
+    } else if cycles >= 4 {
+        BotanicalStage {
+            level: 3,
+            title: "Cerejeira em Flor",
+            hint: "Meta diária batida; continue cultivando.",
+            next_target_cycles: Some(6),
+        }
+    } else if cycles >= 2 {
+        BotanicalStage {
+            level: 2,
+            title: "Brotinho Verdejante",
+            hint: "Em crescimento; +2 ciclos para Cerejeira.",
+            next_target_cycles: Some(4),
+        }
+    } else if cycles == 1 {
+        BotanicalStage {
+            level: 1,
+            title: "Plântula Ativa",
+            hint: "Primeiro ciclo concluído hoje.",
+            next_target_cycles: Some(2),
+        }
+    } else {
+        BotanicalStage {
+            level: 1,
+            title: "Semente Plantada",
+            hint: "Inicie um foco para germinar.",
+            next_target_cycles: Some(1),
+        }
+    }
+}
+
+/// Enfeites e companhias posicionáveis no canteiro do jardim (`v0.8.0`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GardenOrnament {
+    /// Mascote gatinho Mochi descansando no canteiro.
+    Mochi,
+    /// Pedra Zen minimalista.
+    ZenStone,
+    /// Lanterna de papel japonesa.
+    PaperLantern,
+    /// Pequenos cogumelos no gramado.
+    Mushrooms,
+}
+
+impl GardenOrnament {
+    /// Todos os enfeites disponíveis para pré-visualização no espaço do jardim.
+    pub const ALL: [Self; 4] = [
+        Self::Mochi,
+        Self::ZenStone,
+        Self::PaperLantern,
+        Self::Mushrooms,
+    ];
+
+    /// Rótulo curto para exibição em chips.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Mochi => "Mochi",
+            Self::ZenStone => "Pedra Zen",
+            Self::PaperLantern => "Lanterna",
+            Self::Mushrooms => "Cogumelos",
+        }
+    }
+}
+
+/// Estado do espaço dedicado ao futuro jardim botânico e enfeites na Home.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GardenPreviewState {
+    /// Enfeites visíveis atualmente no canteiro.
+    pub active_ornaments: Vec<GardenOrnament>,
+}
+
+impl Default for GardenPreviewState {
+    fn default() -> Self {
+        Self {
+            active_ornaments: vec![GardenOrnament::Mochi, GardenOrnament::ZenStone],
+        }
+    }
+}
+
+/// Bloco de compromisso com horário fixo exibido na Agenda sem duplicar tarefas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixedScheduleSlot {
+    /// Título do compromisso.
+    pub title: String,
+    /// Minuto de início (`0..1440`).
+    pub start_minute: u16,
+    /// Minuto de término (`0..1440`).
+    pub end_minute: u16,
+    /// Indica se é uma tarefa (sempre `false` nos compromissos fixos).
+    pub is_task: bool,
+    /// Indica se já foi concluído.
+    pub is_completed: bool,
+    /// Indica se está acontecendo agora.
+    pub is_now: bool,
+}
+
+/// Retorna apenas compromissos reais de horário fixo (sem duplicar tarefas na Agenda da Home).
+#[must_use]
+pub fn home_fixed_schedule_slots(
+    events: &[CalendarEvent],
+    tasks: &[Task],
+    now_utc: DateTime<Utc>,
+) -> Vec<FixedScheduleSlot> {
+    let timeline = build_today_timeline(events, tasks, now_utc);
+    timeline
+        .slots
+        .into_iter()
+        .filter_map(|slot| match slot {
+            TimelineSlot::Busy {
+                title,
+                start_minute,
+                end_minute,
+                is_task: false,
+                is_completed,
+                ..
+            } => Some(FixedScheduleSlot {
+                title,
+                start_minute,
+                end_minute,
+                is_task: false,
+                is_completed,
+                is_now: !is_completed
+                    && timeline.now_minute >= start_minute
+                    && timeline.now_minute < end_minute,
+            }),
+            _ => None,
+        })
+        .collect()
+}
 
 /// Estado de carregamento da Home cobrindo os 5 estados obrigatórios de UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,6 +420,54 @@ impl QuickCaptureKind {
     }
 }
 
+/// Metadados da última música vinculada/reproduzida no Spotify.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpotifyTrackInfo {
+    /// Nome da faixa.
+    pub title: String,
+    /// Nome do artista ou banda.
+    pub artist: String,
+    /// URL da capa do álbum (quando disponível via MPRIS ou oEmbed).
+    pub cover_url: Option<String>,
+    /// Bytes decodificáveis (PNG/JPEG/WebP) da capa do álbum em memória.
+    pub cover_bytes: Option<Vec<u8>>,
+    /// URL original do Spotify vinculada manualmente, se houver.
+    pub track_url: Option<String>,
+}
+
+/// Estado do card de Música / Spotify na tela inicial.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SpotifyCardState {
+    /// Última faixa sincronizada ou salva pelo usuário.
+    pub track: Option<SpotifyTrackInfo>,
+    /// Handle reutilizável da capa em cache para evitar decodificação por frame.
+    pub cover_handle: Option<image::Handle>,
+    /// Indica se o editor inline de link/faixa está aberto.
+    pub editing: bool,
+    /// Rascunho de URL do Spotify (`open.spotify.com/...`) ou texto livre.
+    pub link_input: String,
+    /// Rascunho manual do título da faixa.
+    pub title_input: String,
+    /// Rascunho manual do artista da faixa.
+    pub artist_input: String,
+    /// Indica se uma sincronização externa está em andamento.
+    pub syncing: bool,
+    /// Mensagem curta de estado ou aviso (ex.: Spotify fechado).
+    pub status_hint: Option<String>,
+}
+
+impl SpotifyCardState {
+    /// Atualiza a faixa ativa e pré-constrói o `image::Handle` uma única vez quando houver capa.
+    pub fn set_track(&mut self, track: Option<SpotifyTrackInfo>) {
+        self.cover_handle = track
+            .as_ref()
+            .and_then(|info| info.cover_bytes.as_ref())
+            .filter(|bytes| !bytes.is_empty())
+            .map(|bytes| image::Handle::from_bytes(bytes.clone()));
+        self.track = track;
+    }
+}
+
 /// Dados consolidados da tela Home.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HomeDashboardData {
@@ -212,6 +495,12 @@ pub struct HomeDashboardData {
     pub capture_kind: QuickCaptureKind,
     /// Texto digitado na barra de captura rápida inline.
     pub capture_input: String,
+    /// Estado do card da última música do Spotify.
+    pub spotify: SpotifyCardState,
+    /// Aba ativa do controle unificado de som (`Som de Foco` vs `Música`).
+    pub audio_tab: HomeAudioTab,
+    /// Estado visual do canteiro e enfeites do futuro jardim botânico.
+    pub garden: GardenPreviewState,
 }
 
 /// Mensagens da fatia Home.
@@ -223,6 +512,33 @@ pub enum HomeMessage {
     CaptureInputChanged(String),
     /// Salva o item digitado na barra de captura rápida sem sair da Home.
     SubmitQuickCapture,
+    /// Solicita sincronização da faixa atual/última no Spotify desktop (MPRIS).
+    RequestSpotifySync,
+    /// Recebe o resultado assíncrono da sincronização de faixa do Spotify.
+    SpotifyTrackSynced(Result<SpotifyTrackInfo, String>),
+    /// Alterna a exibição do editor inline do card Spotify.
+    ToggleSpotifyEditor,
+    /// Atualiza o campo de URL do Spotify no editor inline.
+    SpotifyLinkInputChanged(String),
+    /// Atualiza o campo manual de título da música no editor inline.
+    SpotifyTitleInputChanged(String),
+    /// Atualiza o campo manual de artista da música no editor inline.
+    SpotifyArtistInputChanged(String),
+    /// Salva o vínculo via link oEmbed do Spotify ou dados manuais digitados.
+    SubmitSpotifyManualOrLink,
+    /// Alterna entre a trilha DSP de foco e o player de música no card Pomodoro.
+    SelectAudioTab(HomeAudioTab),
+    /// Alterna um enfeite pré-visualizado no espaço do jardim botânico.
+    ToggleGardenOrnament(GardenOrnament),
+    /// Armazena os bytes baixados da capa de um livro para exibição na Home.
+    BookCoverLoaded {
+        /// Identificador do livro (`EntityId::to_string()`).
+        book_id: String,
+        /// Bytes da imagem da capa.
+        bytes: Vec<u8>,
+    },
+    /// Abre a Estante focando diretamente no último livro lido.
+    OpenLastBook,
     /// Seleciona o humor do dia atual (último item da semana).
     SelectTodayMood(MoodLevel),
     /// Alterna entre visão de 7 dias e visão anual do Diário de Humor.
@@ -284,6 +600,9 @@ impl HomeDashboardData {
             },
             capture_kind: QuickCaptureKind::Task,
             capture_input: String::new(),
+            spotify: SpotifyCardState::default(),
+            audio_tab: HomeAudioTab::FocusDsp,
+            garden: GardenPreviewState::default(),
         }
     }
 
@@ -320,6 +639,9 @@ impl HomeDashboardData {
             },
             capture_kind: QuickCaptureKind::Task,
             capture_input: String::new(),
+            spotify: SpotifyCardState::default(),
+            audio_tab: HomeAudioTab::FocusDsp,
+            garden: GardenPreviewState::default(),
         }
     }
 

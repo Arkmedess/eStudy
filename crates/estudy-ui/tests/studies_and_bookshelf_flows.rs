@@ -40,8 +40,7 @@ fn should_rotate_study_cycle_and_start_pomodoro_on_active_subject() {
     let mut app = make_app();
     let first_id = current_cycle_subject(&app.studies_state.subjects)
         .expect("ciclo inicial")
-        .id
-        .clone();
+        .id;
     let first_name = current_cycle_subject(&app.studies_state.subjects)
         .expect("ciclo inicial")
         .name
@@ -49,7 +48,7 @@ fn should_rotate_study_cycle_and_start_pomodoro_on_active_subject() {
     let before_sessions = app.studies_state.sessions.len();
 
     app.update(AppMessage::Studies(StudiesMessage::RecordCycleMinutes {
-        subject_id: first_id.clone(),
+        subject_id: first_id,
         minutes: 25,
     }));
     assert_eq!(app.studies_state.sessions.len(), before_sessions + 1);
@@ -64,7 +63,7 @@ fn should_rotate_study_cycle_and_start_pomodoro_on_active_subject() {
     );
 
     app.update(AppMessage::Studies(StudiesMessage::StartSubjectFocus(
-        first_id.clone(),
+        first_id,
     )));
     assert!(app.is_focus_ticking());
     assert!(
@@ -79,8 +78,7 @@ fn should_rotate_study_cycle_and_start_pomodoro_on_active_subject() {
     app.update(AppMessage::Studies(StudiesMessage::AdvanceCycleTurn));
     let next_id = current_cycle_subject(&app.studies_state.subjects)
         .expect("próxima matéria")
-        .id
-        .clone();
+        .id;
     assert_ne!(next_id, first_id);
 }
 
@@ -95,7 +93,7 @@ fn should_schedule_reviews_with_fixed_and_fsrs_and_log_quick_question_session() 
     )));
     app.update(AppMessage::Studies(StudiesMessage::CreateReview));
 
-    let created_id = app.studies_state.reviews[0].id.clone();
+    let created_id = app.studies_state.reviews[0].id;
     assert_eq!(
         app.studies_state.reviews[0].topic_title,
         "Derivadas parciais"
@@ -106,7 +104,7 @@ fn should_schedule_reviews_with_fixed_and_fsrs_and_log_quick_question_session() 
     );
 
     app.update(AppMessage::Studies(StudiesMessage::RateReview {
-        review_id: created_id.clone(),
+        review_id: created_id,
         rating: RecallRating::Good,
     }));
     let updated = app
@@ -158,7 +156,7 @@ fn should_practice_flashcards_and_edit_error_notebook_inline() {
     app.update(AppMessage::Studies(StudiesMessage::FlipFlashcard));
     assert!(app.studies_state.flashcard_revealed);
 
-    let rated_id = app.studies_state.flashcards[0].id.clone();
+    let rated_id = app.studies_state.flashcards[0].id;
     app.update(AppMessage::Studies(StudiesMessage::RateActiveFlashcard(
         RecallRating::Easy,
     )));
@@ -207,13 +205,13 @@ fn should_manage_bookshelf_progress_shelves_quotes_tbr_and_undo() {
         BookshelfMessage::QuickBookTitleChanged("O Homem que Calculava — Malba Tahan".to_string()),
     ));
     app.update(AppMessage::Bookshelf(BookshelfMessage::QuickCreateBook));
-    let book_id = app.bookshelf_state.books[0].id.clone();
+    let book_id = app.bookshelf_state.books[0].id;
     assert_eq!(app.bookshelf_state.books[0].title, "O Homem que Calculava");
     assert_eq!(app.bookshelf_state.books[0].author, "Malba Tahan");
     assert_eq!(app.bookshelf_state.books[0].status, BookStatus::WantToRead);
 
     app.update(AppMessage::Bookshelf(BookshelfMessage::AdvanceProgress {
-        book_id: book_id.clone(),
+        book_id,
         delta: 15,
     }));
     assert_eq!(app.bookshelf_state.books[0].status, BookStatus::Reading);
@@ -230,7 +228,7 @@ fn should_manage_bookshelf_progress_shelves_quotes_tbr_and_undo() {
     );
 
     app.update(AppMessage::Bookshelf(BookshelfMessage::SetRating {
-        book_id: book_id.clone(),
+        book_id,
         half_stars: Some(9),
     }));
     assert_eq!(app.bookshelf_state.books[0].rating_half_stars, Some(9));

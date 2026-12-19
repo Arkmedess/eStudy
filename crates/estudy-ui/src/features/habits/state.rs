@@ -2,7 +2,10 @@
 
 use chrono::{Datelike, Duration, NaiveDate};
 use estudy_domain::{EntityId, Habit, overall_monthly_adherence_pct};
+use estudy_ui_kit::Icon;
 use std::collections::BTreeSet;
+
+use crate::command_palette::{AppRoute, PaletteAction, PaletteCommand};
 
 /// Mensagens de interação da fatia Hábitos.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,8 +135,8 @@ impl HabitsState {
 
     /// Consome e retorna os conjuntos de hábitos alterados e removidos para persistência seletiva.
     pub fn take_dirty(&mut self) -> (Vec<EntityId>, Vec<EntityId>) {
-        let dirty = self.dirty_habit_ids.iter().cloned().collect();
-        let deleted = self.deleted_habit_ids.iter().cloned().collect();
+        let dirty = self.dirty_habit_ids.iter().copied().collect();
+        let deleted = self.deleted_habit_ids.iter().copied().collect();
         self.dirty_habit_ids.clear();
         self.deleted_habit_ids.clear();
         (dirty, deleted)
@@ -196,7 +199,7 @@ impl HabitsState {
                 let new_id = EntityId::new_v7();
                 let color_index = self.new_color_index;
                 self.habits.push(Habit {
-                    id: new_id.clone(),
+                    id: new_id,
                     title,
                     subtitle,
                     color_index,
@@ -215,7 +218,7 @@ impl HabitsState {
                 self.deleted_habit_ids.insert(id);
             }
             HabitsMessage::RestoreHabit(habit) => {
-                let id = habit.id.clone();
+                let id = habit.id;
                 self.deleted_habit_ids.remove(&id);
                 if !self.habits.iter().any(|h| h.id == id) {
                     self.habits.push(habit);
@@ -223,6 +226,54 @@ impl HabitsState {
                 self.dirty_habit_ids.insert(id);
             }
         }
+    }
+
+    /// Badge exibida na barra lateral (`concluídos/total` do dia).
+    #[must_use]
+    pub(crate) fn nav_badge(&self, today: NaiveDate) -> Option<String> {
+        let (done, total) = self.today_progress(today);
+        (total > 0).then(|| format!("{done}/{total}"))
+    }
+
+    /// Entradas pesquisáveis de hábitos para a paleta `Ctrl+K`.
+    #[must_use]
+    pub(crate) fn search_entries(&self) -> Vec<PaletteCommand> {
+        self.habits
+            .iter()
+            .map(|habit| PaletteCommand {
+                id: format!("habit:{}", habit.id),
+                label: habit.title.clone(),
+                hint: format!("Hábito · {}", habit.subtitle),
+                shortcut: None,
+                icon: Icon::Flame,
+                action: PaletteAction::Navigate(AppRoute::Habits),
+            })
+            .collect()
+    }
+}
+
+/// Pílula resumida de hábito exposta pela API interna para a faixa superior da Home.
+pub(crate) struct HabitHomePill<'a> {
+    pub(crate) id: EntityId,
+    pub(crate) title: &'a str,
+    pub(crate) checked: bool,
+    pub(crate) streak_days: u32,
+}
+
+impl HabitsState {
+    /// Retorna até `limit` hábitos prontos para o check-in compacto do dia.
+    #[must_use]
+    pub(crate) fn home_pills(&self, today: NaiveDate, limit: usize) -> Vec<HabitHomePill<'_>> {
+        self.habits
+            .iter()
+            .take(limit)
+            .map(|habit| HabitHomePill {
+                id: habit.id,
+                title: habit.title.as_str(),
+                checked: habit.is_done_on(today),
+                streak_days: habit.current_streak(today),
+            })
+            .collect()
     }
 }
 

@@ -1,6 +1,7 @@
 //! Binário desktop principal do **eStudy** (Composition Root).
 
 mod screenshot_cli;
+mod spotify;
 
 use chrono::{Datelike, SecondsFormat, Utc};
 use estudy_audio::AudioController;
@@ -12,11 +13,12 @@ use estudy_storage::{
     open_connection,
 };
 use estudy_ui::features::focus::FocusMessage;
+use estudy_ui::features::second_brain::BrainEditorTab;
 use estudy_ui::{
-    AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfState, CalendarMessage, CalendarState,
-    EstudyApp, HomeDashboardData, HomeLoadState, PaletteAction, PaletteCommand, PaletteMessage,
-    ProjectsMessage, ProjectsState, SecondBrainMessage, StudiesDirtyBatch, StudiesState,
-    StudiesTab, TasksViewMode,
+    ActiveOverlay, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfState, CalendarMessage,
+    CalendarState, EstudyApp, HomeDashboardData, HomeLoadState, HomeMessage, PaletteAction,
+    PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState, SecondBrainMessage,
+    StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -41,6 +43,7 @@ struct DesktopShell {
     app: EstudyApp,
     conn: Option<Connection>,
     profile_id: Option<EntityId>,
+    app_paths: Option<AppPaths>,
     audio: Option<AudioController>,
     last_focus_tick: Option<Instant>,
     last_fts_query: Option<String>,
@@ -59,6 +62,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
     app.route = opts.route;
     app.loadout.theme_preset = opts.preset;
     app.loadout.theme_mode = opts.mode;
+    app.loadout.font_scale = opts.font_scale;
     app.nav_sidebar_open = opts.sidebar_open;
     app.window_size = (opts.width, opts.height);
 
@@ -99,7 +103,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
                     date: Some(today),
                     turn: TaskTurn::Morning,
                 },
-                |task| ProjectsMessage::OpenEditTaskModal(task.id.clone()),
+                |task| ProjectsMessage::OpenEditTaskModal(task.id),
             );
             app.projects_state.update(msg, now);
         }
@@ -113,7 +117,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
                 .notes
                 .first()
                 .map_or(SecondBrainMessage::CreateNote, |note| {
-                    SecondBrainMessage::SelectNote(note.id.clone())
+                    SecondBrainMessage::SelectNote(note.id)
                 });
             app.update(AppMessage::SecondBrain(msg));
         }
@@ -139,6 +143,12 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "analytics" => {
             app.studies_state.active_tab = StudiesTab::Analytics;
         }
+        "graph" | "grafo" => {
+            app.second_brain_state.editor_tab = BrainEditorTab::Graph;
+        }
+        "radial" => {
+            app.active_overlay = ActiveOverlay::RadialLauncher;
+        }
         _ => {}
     }
 }
@@ -159,6 +169,7 @@ impl DesktopShell {
             app,
             conn: None,
             profile_id: None,
+            app_paths: None,
             audio: None,
             last_focus_tick: None,
             last_fts_query: None,
@@ -171,13 +182,14 @@ impl DesktopShell {
         screenshot_opts: Option<ScreenshotOptions>,
     ) -> (Self, iced::Task<ShellMessage>) {
         let capture = screenshot_opts.is_some();
-        let shell = Self::boot(screenshot_opts);
+        let mut shell = Self::boot(screenshot_opts);
         let task = if capture {
             iced::Task::future(sleep_background(Duration::from_millis(550)))
                 .then(|()| iced::window::oldest().and_then(iced::window::screenshot))
                 .map(ShellMessage::ScreenshotCaptured)
         } else {
-            iced::Task::none()
+            shell.app.pending_spotify_sync = true;
+            shell.drain_home_background_tasks()
         };
         (shell, task)
     }
@@ -209,14 +221,18 @@ impl DesktopShell {
             .ok()
             .and_then(|paths| init_structured_logging(&paths.logs_dir()));
 
-        match paths_res.and_then(|paths| open_and_migrate_with_paths(&paths)) {
-            Ok((conn, profile_id, display_name)) => Self::boot_loaded_shell(
+        match paths_res.and_then(|paths| {
+            let db_res = open_and_migrate_with_paths(&paths)?;
+            Ok((paths, db_res))
+        }) {
+            Ok((paths, (conn, profile_id, display_name))) => Self::boot_loaded_shell(
                 clock,
                 projects_state,
                 calendar_state,
                 conn,
                 profile_id,
                 display_name,
+                paths,
                 boot_started,
                 log_guard,
                 screenshot_opts,
@@ -240,6 +256,7 @@ impl DesktopShell {
                     app,
                     conn: None,
                     profile_id: None,
+                    app_paths: None,
                     audio: None,
                     last_focus_tick: None,
                     last_fts_query: None,
@@ -258,6 +275,7 @@ impl DesktopShell {
         conn: Connection,
         profile_id: EntityId,
         display_name: String,
+        app_paths: AppPaths,
         boot_started: Instant,
         log_guard: Option<WorkerGuard>,
         screenshot_opts: Option<ScreenshotOptions>,
@@ -270,8 +288,11 @@ impl DesktopShell {
             calendar_state = loaded_cal;
         }
         let today_focus = SqliteFocusRepository::today_focus_minutes(&conn, today).unwrap_or(0);
-        let home_state =
-            HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace(display_name)));
+        let mut home_data = HomeDashboardData::sample_workspace(display_name);
+        if let Some(saved_track) = spotify::load_saved_spotify_track(&app_paths) {
+            home_data.spotify.set_track(Some(saved_track));
+        }
+        let home_state = HomeLoadState::Ready(Box::new(home_data));
         let mut app = EstudyApp::with_state(clock, home_state, projects_state, calendar_state);
         if let Ok(habits) = SqliteHabitsRepository::list_habits(&conn)
             && !habits.is_empty()
@@ -310,7 +331,7 @@ impl DesktopShell {
             target: "estudy.desktop",
             service_version = env!("CARGO_PKG_VERSION"),
             boot_ms,
-            renderer = if cfg!(feature = "gpu") { "wgpu" } else { "tiny-skia" },
+            renderer = "wgpu",
             "aplicativo desktop inicializado"
         );
         if let Some(opts) = &screenshot_opts {
@@ -320,6 +341,7 @@ impl DesktopShell {
             app,
             conn: Some(conn),
             profile_id: Some(profile_id),
+            app_paths: Some(app_paths),
             audio: None,
             last_focus_tick: None,
             last_fts_query: None,
@@ -375,8 +397,10 @@ impl DesktopShell {
             _ => None,
         };
 
-        self.app.update(message);
-        self.sync_audio_engine();
+        let effects = self.app.update_with_effects(message);
+        if effects.sync_audio {
+            self.sync_audio_engine();
+        }
 
         if self.app.is_focus_ticking() && self.last_focus_tick.is_none() {
             self.last_focus_tick = Some(Instant::now());
@@ -388,8 +412,69 @@ impl DesktopShell {
             self.run_fts_palette_search(&query);
         }
 
-        self.persist_dirty_changes();
-        window_task.unwrap_or_else(iced::Task::none)
+        if effects.persist_dirty {
+            self.persist_dirty_changes();
+        }
+        let bg_task = if effects.drain_background {
+            self.drain_home_background_tasks()
+        } else {
+            iced::Task::none()
+        };
+        match window_task {
+            Some(win) => iced::Task::batch([win, bg_task]),
+            None => bg_task,
+        }
+    }
+
+    fn drain_home_background_tasks(&mut self) -> iced::Task<ShellMessage> {
+        if let Some(track) = self.app.pending_spotify_persist.take()
+            && let Some(paths) = &self.app_paths
+        {
+            spotify::save_spotify_track(paths, &track);
+        }
+
+        let mut tasks: Vec<iced::Task<ShellMessage>> = Vec::new();
+        if self.app.pending_spotify_sync {
+            self.app.pending_spotify_sync = false;
+            tasks.push(iced::Task::perform(
+                async { spotify::fetch_mpris_spotify_track() },
+                |res| ShellMessage::App(AppMessage::Home(HomeMessage::SpotifyTrackSynced(res))),
+            ));
+        }
+
+        if let Some(url) = self.app.pending_spotify_oembed_url.take() {
+            tasks.push(iced::Task::perform(
+                async move { spotify::fetch_spotify_oembed(&url) },
+                |res| ShellMessage::App(AppMessage::Home(HomeMessage::SpotifyTrackSynced(res))),
+            ));
+        }
+
+        if let Some((book_id, cover_url)) = self.app.take_pending_book_cover_fetch() {
+            let covers_dir = self
+                .app_paths
+                .as_ref()
+                .map_or_else(std::env::temp_dir, AppPaths::covers_cache_dir);
+            tasks.push(iced::Task::perform(
+                async move {
+                    let bytes =
+                        spotify::load_or_fetch_book_cover(&covers_dir, &book_id, &cover_url)
+                            .unwrap_or_default();
+                    (book_id, bytes)
+                },
+                |(book_id, bytes)| {
+                    ShellMessage::App(AppMessage::Home(HomeMessage::BookCoverLoaded {
+                        book_id,
+                        bytes,
+                    }))
+                },
+            ));
+        }
+
+        if tasks.is_empty() {
+            iced::Task::none()
+        } else {
+            iced::Task::batch(tasks)
+        }
     }
 
     fn sync_audio_engine(&mut self) {
@@ -931,7 +1016,7 @@ fn load_or_seed_projects(
     }
 
     let mut state = fallback.clone();
-    state.selected_project_id = projects.first().map(|proj| proj.id.clone());
+    state.selected_project_id = projects.first().map(|proj| proj.id);
     state.projects = projects;
     state.tasks = tasks;
     Ok(state)

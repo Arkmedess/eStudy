@@ -16,8 +16,7 @@ use iced::widget::{button, column, container, row, scrollable, stack, text, text
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::state::{AGENDA_CATEGORIES, CalendarMessage, CalendarState};
-use crate::features::projects::modals::{month_name_pt, weekday_full_pt_from_date};
-use crate::features::projects::project_color_index;
+use crate::shared::{month_name_pt, project_color_index, weekday_full_pt_from_date};
 
 /// Renderiza a tela completa da Agenda com Card do Dia clicável, lista mensal e categorias interativas.
 pub fn view_calendar<'a, Message: Clone + 'a>(
@@ -210,7 +209,7 @@ fn view_agenda_toolbar<'a, Message: Clone + 'a>(
             Some(CategoryColor::from_index(color_idx).solid(theme)),
             None,
             checked,
-            map_msg(CalendarMessage::ToggleProjectFilter(proj.id.clone())),
+            map_msg(CalendarMessage::ToggleProjectFilter(proj.id)),
             theme,
         ));
     }
@@ -648,13 +647,13 @@ fn view_agenda_list<'a, Message: Clone + 'a>(
             row_items = row_items
                 .push(
                     button(icon_svg(Icon::Pencil, 15.0, theme.text_muted))
-                        .on_press(map_msg(CalendarMessage::EditEvent(occ.source_id.clone())))
+                        .on_press(map_msg(CalendarMessage::EditEvent(occ.source_id)))
                         .padding(6.0)
                         .style(move |_, status| theme.subtle_button_style(status)),
                 )
                 .push(
                     button(icon_svg(Icon::Trash2, 15.0, theme.danger))
-                        .on_press(map_msg(CalendarMessage::DeleteEvent(occ.source_id.clone())))
+                        .on_press(map_msg(CalendarMessage::DeleteEvent(occ.source_id)))
                         .padding(6.0)
                         .style(move |_, status| theme.subtle_button_style(status)),
                 );
@@ -873,13 +872,13 @@ fn view_agenda_day_peek_item<'a, Message: Clone + 'a>(
         row_el = row_el
             .push(
                 button(icon_svg(Icon::Pencil, 14.0, theme.text_muted))
-                    .on_press(map_msg(CalendarMessage::EditEvent(occ.source_id.clone())))
+                    .on_press(map_msg(CalendarMessage::EditEvent(occ.source_id)))
                     .padding(5.0)
                     .style(move |_, status| theme.subtle_button_style(status)),
             )
             .push(
                 button(icon_svg(Icon::Trash2, 14.0, theme.danger))
-                    .on_press(map_msg(CalendarMessage::DeleteEvent(occ.source_id.clone())))
+                    .on_press(map_msg(CalendarMessage::DeleteEvent(occ.source_id)))
                     .padding(5.0)
                     .style(move |_, status| theme.subtle_button_style(status)),
             );

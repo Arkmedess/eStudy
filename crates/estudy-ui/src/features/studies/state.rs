@@ -6,7 +6,10 @@ use estudy_domain::{
     StudySessionRecord, StudySubject, advance_subject_turn, current_cycle_subject,
     record_cycle_minutes,
 };
+use estudy_ui_kit::Icon;
 use std::collections::BTreeSet;
+
+use crate::command_palette::{AppRoute, PaletteAction, PaletteCommand};
 
 /// Aba principal exibida na área de trabalho de Estudos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -224,12 +227,12 @@ impl StudiesState {
     #[must_use]
     pub fn sample(today: NaiveDate, now_utc: DateTime<Utc>) -> Self {
         let subjects = sample_subjects();
-        let ed_id = subjects[0].id.clone();
+        let ed_id = subjects[0].id;
         let reviews = sample_reviews(&subjects, today, now_utc);
         let flashcards = sample_flashcards(&subjects, today);
-        let fc_first = flashcards[0].id.clone();
+        let fc_first = flashcards[0].id;
         let error_notes = sample_error_notes(&subjects, now_utc);
-        let err_first = error_notes[0].id.clone();
+        let err_first = error_notes[0].id;
         let sessions = sample_sessions(&subjects, today);
 
         Self {
@@ -280,11 +283,11 @@ impl StudiesState {
         self.error_notes = error_notes;
         self.sessions = sessions;
         self.selected_subject_id = current_cycle_subject(&self.subjects)
-            .map(|s| s.id.clone())
-            .or_else(|| self.subjects.first().map(|s| s.id.clone()));
-        self.selected_flashcard_id = self.flashcards.first().map(|f| f.id.clone());
+            .map(|s| s.id)
+            .or_else(|| self.subjects.first().map(|s| s.id));
+        self.selected_flashcard_id = self.flashcards.first().map(|f| f.id);
         self.flashcard_revealed = false;
-        self.selected_error_id = self.error_notes.first().map(|e| e.id.clone());
+        self.selected_error_id = self.error_notes.first().map(|e| e.id);
         self.clear_dirty_flags();
     }
 
@@ -431,7 +434,7 @@ impl StudiesState {
             StudiesMessage::QuickErrorSummaryChanged(text) => self.quick_error_summary = text,
             StudiesMessage::CreateErrorNote => self.create_error_note(now_utc),
             StudiesMessage::ErrorQuestionChanged(val) => {
-                if let Some(id) = self.selected_error_id.clone()
+                if let Some(id) = self.selected_error_id
                     && let Some(err) = self.error_notes.iter_mut().find(|e| e.id == id)
                 {
                     err.question_summary = val;
@@ -439,7 +442,7 @@ impl StudiesState {
                 }
             }
             StudiesMessage::ErrorReasonChanged(val) => {
-                if let Some(id) = self.selected_error_id.clone()
+                if let Some(id) = self.selected_error_id
                     && let Some(err) = self.error_notes.iter_mut().find(|e| e.id == id)
                 {
                     err.mistake_reason = val;
@@ -447,7 +450,7 @@ impl StudiesState {
                 }
             }
             StudiesMessage::ErrorCorrectionChanged(val) => {
-                if let Some(id) = self.selected_error_id.clone()
+                if let Some(id) = self.selected_error_id
                     && let Some(err) = self.error_notes.iter_mut().find(|e| e.id == id)
                 {
                     err.correction_md = val;
@@ -481,7 +484,7 @@ impl StudiesState {
         let next_pos = u32::try_from(self.subjects.len()).unwrap_or(u32::MAX);
         let id = EntityId::new_v7();
         let subject = StudySubject {
-            id: id.clone(),
+            id,
             name,
             color_index: self.subjects.len() % 7,
             cycle_position: next_pos,
@@ -490,28 +493,28 @@ impl StudiesState {
             active_in_cycle: true,
         };
         self.subjects.push(subject);
-        self.selected_subject_id = Some(id.clone());
+        self.selected_subject_id = Some(id);
         self.new_subject_name.clear();
-        self.dirty_subject_ids.insert(id.clone());
+        self.dirty_subject_ids.insert(id);
         self.deleted_subject_ids.remove(&id);
     }
 
     fn cycle_subject_color(&mut self, id: &EntityId) {
         if let Some(subject) = self.subjects.iter_mut().find(|s| &s.id == id) {
             subject.color_index = (subject.color_index + 1) % 7;
-            self.dirty_subject_ids.insert(id.clone());
+            self.dirty_subject_ids.insert(*id);
         }
     }
 
     fn advance_turn(&mut self) {
-        let target_id = current_cycle_subject(&self.subjects).map(|s| s.id.clone());
+        let target_id = current_cycle_subject(&self.subjects).map(|s| s.id);
         if let Some(id) = target_id
             && advance_subject_turn(&mut self.subjects, &id)
         {
             for sub in &self.subjects {
-                self.dirty_subject_ids.insert(sub.id.clone());
+                self.dirty_subject_ids.insert(sub.id);
             }
-            self.selected_subject_id = current_cycle_subject(&self.subjects).map(|s| s.id.clone());
+            self.selected_subject_id = current_cycle_subject(&self.subjects).map(|s| s.id);
         }
     }
 
@@ -520,17 +523,17 @@ impl StudiesState {
         self.subjects.retain(|s| &s.id != id);
         if self.subjects.len() < before {
             self.dirty_subject_ids.remove(id);
-            self.deleted_subject_ids.insert(id.clone());
+            self.deleted_subject_ids.insert(*id);
             if self.selected_subject_id.as_ref() == Some(id) {
-                self.selected_subject_id = self.subjects.first().map(|s| s.id.clone());
+                self.selected_subject_id = self.subjects.first().map(|s| s.id);
             }
         }
     }
 
     fn restore_subject(&mut self, subject: StudySubject) {
-        let id = subject.id.clone();
+        let id = subject.id;
         self.deleted_subject_ids.remove(&id);
-        self.dirty_subject_ids.insert(id.clone());
+        self.dirty_subject_ids.insert(id);
         if !self.subjects.iter().any(|s| s.id == id) {
             self.subjects.push(subject);
             self.subjects.sort_by_key(|s| s.cycle_position);
@@ -551,11 +554,11 @@ impl StudiesState {
             return;
         }
         if record_cycle_minutes(&mut self.subjects, subject_id, minutes) {
-            self.dirty_subject_ids.insert(subject_id.clone());
+            self.dirty_subject_ids.insert(*subject_id);
         }
         let session = StudySessionRecord {
             id: EntityId::new_v7(),
-            subject_id: subject_id.clone(),
+            subject_id: *subject_id,
             modality,
             duration_minutes: minutes,
             questions_total,
@@ -571,14 +574,14 @@ impl StudiesState {
         if topic.is_empty() {
             return;
         }
-        let Some(subject_id) = self.active_subject().map(|s| s.id.clone()) else {
+        let Some(subject_id) = self.active_subject().map(|s| s.id) else {
             return;
         };
         let id = EntityId::new_v7();
         self.reviews.insert(
             0,
             SpacedReview {
-                id: id.clone(),
+                id,
                 subject_id,
                 topic_title: topic,
                 algorithm: self.new_review_algorithm,
@@ -591,7 +594,7 @@ impl StudiesState {
             },
         );
         self.new_review_topic.clear();
-        self.dirty_review_ids.insert(id.clone());
+        self.dirty_review_ids.insert(id);
         self.deleted_review_ids.remove(&id);
     }
 
@@ -599,8 +602,8 @@ impl StudiesState {
         let mut subject_id = None;
         if let Some(review) = self.reviews.iter_mut().find(|r| &r.id == review_id) {
             review.apply_review(rating, today);
-            subject_id = Some(review.subject_id.clone());
-            self.dirty_review_ids.insert(review_id.clone());
+            subject_id = Some(review.subject_id);
+            self.dirty_review_ids.insert(*review_id);
         }
         if let Some(sub_id) = subject_id {
             self.record_minutes_and_session(&sub_id, StudyModality::Review, 15, 0, 0, today);
@@ -612,7 +615,7 @@ impl StudiesState {
         self.reviews.retain(|r| &r.id != review_id);
         if self.reviews.len() < before {
             self.dirty_review_ids.remove(review_id);
-            self.deleted_review_ids.insert(review_id.clone());
+            self.deleted_review_ids.insert(*review_id);
         }
     }
 
@@ -622,14 +625,14 @@ impl StudiesState {
         if front.is_empty() || back.is_empty() {
             return;
         }
-        let Some(subject_id) = self.active_subject().map(|s| s.id.clone()) else {
+        let Some(subject_id) = self.active_subject().map(|s| s.id) else {
             return;
         };
         let id = EntityId::new_v7();
         self.flashcards.insert(
             0,
             Flashcard {
-                id: id.clone(),
+                id,
                 subject_id,
                 front_md: front,
                 back_md: back,
@@ -641,21 +644,21 @@ impl StudiesState {
                 last_rating: None,
             },
         );
-        self.selected_flashcard_id = Some(id.clone());
+        self.selected_flashcard_id = Some(id);
         self.flashcard_revealed = false;
         self.new_flashcard_front.clear();
         self.new_flashcard_back.clear();
-        self.dirty_flashcard_ids.insert(id.clone());
+        self.dirty_flashcard_ids.insert(id);
         self.deleted_flashcard_ids.remove(&id);
     }
 
     fn rate_active_flashcard(&mut self, rating: RecallRating, today: NaiveDate) {
-        let Some(active_id) = self.active_flashcard(today).map(|f| f.id.clone()) else {
+        let Some(active_id) = self.active_flashcard(today).map(|f| f.id) else {
             return;
         };
         if let Some(card) = self.flashcards.iter_mut().find(|f| f.id == active_id) {
             card.apply_rating(rating, today);
-            self.dirty_flashcard_ids.insert(active_id.clone());
+            self.dirty_flashcard_ids.insert(active_id);
         }
         self.flashcard_revealed = false;
         let next = self
@@ -663,7 +666,7 @@ impl StudiesState {
             .iter()
             .find(|f| f.id != active_id && f.due_date <= today)
             .or_else(|| self.flashcards.iter().find(|f| f.id != active_id))
-            .map(|f| f.id.clone());
+            .map(|f| f.id);
         if let Some(next_id) = next {
             self.selected_flashcard_id = Some(next_id);
         }
@@ -674,9 +677,9 @@ impl StudiesState {
         self.flashcards.retain(|f| &f.id != id);
         if self.flashcards.len() < before {
             self.dirty_flashcard_ids.remove(id);
-            self.deleted_flashcard_ids.insert(id.clone());
+            self.deleted_flashcard_ids.insert(*id);
             if self.selected_flashcard_id.as_ref() == Some(id) {
-                self.selected_flashcard_id = self.flashcards.first().map(|f| f.id.clone());
+                self.selected_flashcard_id = self.flashcards.first().map(|f| f.id);
                 self.flashcard_revealed = false;
             }
         }
@@ -687,14 +690,14 @@ impl StudiesState {
         if summary.is_empty() {
             return;
         }
-        let Some(subject_id) = self.active_subject().map(|s| s.id.clone()) else {
+        let Some(subject_id) = self.active_subject().map(|s| s.id) else {
             return;
         };
         let id = EntityId::new_v7();
         self.error_notes.insert(
             0,
             ErrorNote {
-                id: id.clone(),
+                id,
                 subject_id,
                 question_summary: summary,
                 mistake_reason: String::new(),
@@ -702,9 +705,9 @@ impl StudiesState {
                 created_at: now_utc,
             },
         );
-        self.selected_error_id = Some(id.clone());
+        self.selected_error_id = Some(id);
         self.quick_error_summary.clear();
-        self.dirty_error_ids.insert(id.clone());
+        self.dirty_error_ids.insert(id);
         self.deleted_error_ids.remove(&id);
     }
 
@@ -713,15 +716,15 @@ impl StudiesState {
         self.error_notes.retain(|e| &e.id != id);
         if self.error_notes.len() < before {
             self.dirty_error_ids.remove(id);
-            self.deleted_error_ids.insert(id.clone());
+            self.deleted_error_ids.insert(*id);
             if self.selected_error_id.as_ref() == Some(id) {
-                self.selected_error_id = self.error_notes.first().map(|e| e.id.clone());
+                self.selected_error_id = self.error_notes.first().map(|e| e.id);
             }
         }
     }
 
     fn log_quick_session(&mut self, today: NaiveDate) {
-        let Some(subject_id) = self.active_subject().map(|s| s.id.clone()) else {
+        let Some(subject_id) = self.active_subject().map(|s| s.id) else {
             return;
         };
         let total = if self.session_modality == StudyModality::Questions {
@@ -751,6 +754,59 @@ impl StudiesState {
         );
         self.session_questions_total.clear();
         self.session_questions_right.clear();
+    }
+
+    /// Badge exibida na barra lateral para revisões espaçadas pendentes.
+    #[must_use]
+    pub(crate) fn nav_badge(&self, today: NaiveDate) -> Option<String> {
+        let due = self.pending_due_count(today);
+        (due > 0).then(|| due.to_string())
+    }
+
+    /// Entradas pesquisáveis de matérias para a paleta `Ctrl+K`.
+    #[must_use]
+    pub(crate) fn search_entries(&self) -> Vec<PaletteCommand> {
+        self.subjects
+            .iter()
+            .map(|subject| PaletteCommand {
+                id: format!("subject:{}", subject.id),
+                label: subject.name.clone(),
+                hint: format!(
+                    "Estudos · {}/{} min",
+                    subject.completed_minutes, subject.target_minutes
+                ),
+                shortcut: None,
+                icon: Icon::GraduationCap,
+                action: PaletteAction::Navigate(AppRoute::Studies),
+            })
+            .collect()
+    }
+}
+
+/// Resumo da matéria atual no ciclo contínuo exposto pela API interna de `studies`.
+pub(crate) struct StudyTurnSummary<'a> {
+    pub(crate) subject_id: EntityId,
+    pub(crate) name: &'a str,
+    pub(crate) color_index: usize,
+    pub(crate) completed_minutes: u16,
+    pub(crate) target_minutes: u16,
+    pub(crate) due_reviews: usize,
+}
+
+impl StudiesState {
+    /// Retorna o resumo da matéria da vez e revisões pendentes para a Home.
+    #[must_use]
+    pub(crate) fn active_cycle_summary(&self, today: NaiveDate) -> Option<StudyTurnSummary<'_>> {
+        let subj = current_cycle_subject(&self.subjects)?;
+        let due_reviews = self.reviews.iter().filter(|r| r.due_date <= today).count();
+        Some(StudyTurnSummary {
+            subject_id: subj.id,
+            name: subj.name.as_str(),
+            color_index: subj.color_index,
+            completed_minutes: subj.completed_minutes,
+            target_minutes: subj.target_minutes,
+            due_reviews,
+        })
     }
 }
 
@@ -803,7 +859,7 @@ fn sample_reviews(
     vec![
         SpacedReview {
             id: EntityId::new_v7(),
-            subject_id: subjects[0].id.clone(),
+            subject_id: subjects[0].id,
             topic_title: "Árvores B+ e balanceamento AVL".to_string(),
             algorithm: ReviewAlgorithm::Fsrs,
             interval_days: 7,
@@ -815,7 +871,7 @@ fn sample_reviews(
         },
         SpacedReview {
             id: EntityId::new_v7(),
-            subject_id: subjects[1].id.clone(),
+            subject_id: subjects[1].id,
             topic_title: "Integrais múltiplas e jacobiano".to_string(),
             algorithm: ReviewAlgorithm::Fixed,
             interval_days: 1,
@@ -827,7 +883,7 @@ fn sample_reviews(
         },
         SpacedReview {
             id: EntityId::new_v7(),
-            subject_id: subjects[3].id.clone(),
+            subject_id: subjects[3].id,
             topic_title: "Fronteiras Hexagonais vs. Vertical Slice".to_string(),
             algorithm: ReviewAlgorithm::Fsrs,
             interval_days: 14,
@@ -844,7 +900,7 @@ fn sample_flashcards(subjects: &[StudySubject], today: NaiveDate) -> Vec<Flashca
     vec![
         Flashcard {
             id: EntityId::new_v7(),
-            subject_id: subjects[0].id.clone(),
+            subject_id: subjects[0].id,
             front_md: "Qual é a complexidade amortizada de inserção em um Vec redimensionável?"
                 .to_string(),
             back_md:
@@ -859,7 +915,7 @@ fn sample_flashcards(subjects: &[StudySubject], today: NaiveDate) -> Vec<Flashca
         },
         Flashcard {
             id: EntityId::new_v7(),
-            subject_id: subjects[1].id.clone(),
+            subject_id: subjects[1].id,
             front_md: "Quando o determinante jacobiano anula em uma mudança de variáveis?"
                 .to_string(),
             back_md:
@@ -874,7 +930,7 @@ fn sample_flashcards(subjects: &[StudySubject], today: NaiveDate) -> Vec<Flashca
         },
         Flashcard {
             id: EntityId::new_v7(),
-            subject_id: subjects[2].id.clone(),
+            subject_id: subjects[2].id,
             front_md: "Traduza o termo técnico 'backpressure' em sistemas de mensageria."
                 .to_string(),
             back_md:
@@ -894,7 +950,7 @@ fn sample_error_notes(subjects: &[StudySubject], now_utc: DateTime<Utc>) -> Vec<
     vec![
         ErrorNote {
             id: EntityId::new_v7(),
-            subject_id: subjects[1].id.clone(),
+            subject_id: subjects[1].id,
             question_summary: "Limites de integração ao converter coordenadas cartesianas para polares".to_string(),
             mistake_reason: "Esqueci de multiplicar o integrando pelo fator radial r (r dr dθ).".to_string(),
             correction_md: "Regra prática: dA = r · dr · dθ sempre que sair de (x, y) para (r, θ).".to_string(),
@@ -902,7 +958,7 @@ fn sample_error_notes(subjects: &[StudySubject], now_utc: DateTime<Utc>) -> Vec<
         },
         ErrorNote {
             id: EntityId::new_v7(),
-            subject_id: subjects[0].id.clone(),
+            subject_id: subjects[0].id,
             question_summary: "Remoção em Árvore Binária de Busca com dois filhos".to_string(),
             mistake_reason: "Troquei o nó pelo sucessor in-order sem remover o sucessor da subárvore direita.".to_string(),
             correction_md: "Copiar a chave do menor nó da direita e chamar remoção recursiva apenas nessa subárvore.".to_string(),
@@ -915,7 +971,7 @@ fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySess
     vec![
         StudySessionRecord {
             id: EntityId::new_v7(),
-            subject_id: subjects[0].id.clone(),
+            subject_id: subjects[0].id,
             modality: StudyModality::Theory,
             duration_minutes: 50,
             questions_total: 0,
@@ -924,7 +980,7 @@ fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySess
         },
         StudySessionRecord {
             id: EntityId::new_v7(),
-            subject_id: subjects[1].id.clone(),
+            subject_id: subjects[1].id,
             modality: StudyModality::Questions,
             duration_minutes: 45,
             questions_total: 12,
@@ -933,7 +989,7 @@ fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySess
         },
         StudySessionRecord {
             id: EntityId::new_v7(),
-            subject_id: subjects[2].id.clone(),
+            subject_id: subjects[2].id,
             modality: StudyModality::Review,
             duration_minutes: 30,
             questions_total: 10,
@@ -942,7 +998,7 @@ fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySess
         },
         StudySessionRecord {
             id: EntityId::new_v7(),
-            subject_id: subjects[3].id.clone(),
+            subject_id: subjects[3].id,
             modality: StudyModality::Theory,
             duration_minutes: 40,
             questions_total: 0,
@@ -951,7 +1007,7 @@ fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySess
         },
         StudySessionRecord {
             id: EntityId::new_v7(),
-            subject_id: subjects[0].id.clone(),
+            subject_id: subjects[0].id,
             modality: StudyModality::Questions,
             duration_minutes: 50,
             questions_total: 15,

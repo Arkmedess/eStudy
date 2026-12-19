@@ -9,8 +9,8 @@ use estudy_ui_kit::widgets::{
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
     FONT_SERIF, FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_LG,
-    FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_CONTROL,
-    RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_PANEL,
+    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
 };
 use iced::widget::{
     button, column, container, mouse_area, opaque, row, scrollable, stack, text, text_editor,
@@ -22,7 +22,8 @@ use super::state::{
     ContextSubmenu, ProjectsMessage, ProjectsState, TaskContextMenu, TaskModalMode, TaskModalState,
     extract_task_date, project_color_index,
 };
-use super::view::{priority_illustrated_icon, turn_illustrated_icon, weekday_full_pt};
+use super::view::{priority_illustrated_icon, turn_illustrated_icon};
+use crate::shared::{editor_soft_style, month_name_pt, weekday_full_pt};
 
 /// Renderiza o modal central estruturado de criação/edição de tarefa (com `text_editor` multi-linha real).
 #[allow(clippy::too_many_lines)]
@@ -131,7 +132,7 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
                 .spacing(6.0)
                 .align_y(Alignment::Center),
             )
-            .on_press(map_msg(ProjectsMessage::DeleteTask(task_id.clone())))
+            .on_press(map_msg(ProjectsMessage::DeleteTask(*task_id)))
             .padding([8.0, 12.0])
             .style(move |_, status| theme.subtle_button_style(status)),
         );
@@ -329,20 +330,16 @@ fn view_modal_checklist<'a, Message: Clone + 'a>(
                     item.done,
                     theme.success,
                     18.0,
-                    map_msg(ProjectsMessage::ModalToggleChecklistItem(item.id.clone())),
+                    map_msg(ProjectsMessage::ModalToggleChecklistItem(item.id)),
                     theme,
                 ),
                 button(label_el)
-                    .on_press(map_msg(ProjectsMessage::ModalToggleChecklistItem(
-                        item.id.clone(),
-                    )))
+                    .on_press(map_msg(ProjectsMessage::ModalToggleChecklistItem(item.id,)))
                     .width(Length::Fill)
                     .padding([4.0, 6.0])
                     .style(move |_, status| theme.subtle_button_style(status)),
                 button(icon_svg(Icon::X, 14.0, theme.text_muted))
-                    .on_press(map_msg(ProjectsMessage::ModalRemoveChecklistItem(
-                        item.id.clone(),
-                    )))
+                    .on_press(map_msg(ProjectsMessage::ModalRemoveChecklistItem(item.id,)))
                     .padding(4.0)
                     .style(move |_, status| theme.subtle_button_style(status)),
             ]
@@ -508,7 +505,7 @@ fn view_modal_properties<'a, Message: Clone + 'a>(
         proj_pills = proj_pills.push(choice_chip(
             &proj.title,
             active,
-            map_msg(ProjectsMessage::ModalSetProject(Some(proj.id.clone()))),
+            map_msg(ProjectsMessage::ModalSetProject(Some(proj.id))),
             theme,
         ));
     }
@@ -739,11 +736,11 @@ fn view_day_peek_turn_group<'a, Message: Clone + 'a>(
                         done,
                         theme.success,
                         18.0,
-                        map_msg(ProjectsMessage::ToggleTaskDone(task.id.clone())),
+                        map_msg(ProjectsMessage::ToggleTaskDone(task.id)),
                         theme,
                     ),
                     button(title_el)
-                        .on_press(map_msg(ProjectsMessage::OpenEditTaskModal(task.id.clone())))
+                        .on_press(map_msg(ProjectsMessage::OpenEditTaskModal(task.id)))
                         .width(Length::Fill)
                         .padding([2.0, 4.0])
                         .style(move |_, status| theme.subtle_button_style(status)),
@@ -768,7 +765,7 @@ pub fn view_task_context_menu<'a, Message: Clone + 'a>(
     theme: EstudyTheme,
     map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    let task_id = menu.task_id.clone();
+    let task_id = menu.task_id;
     let is_done = state
         .tasks
         .iter()
@@ -780,25 +777,25 @@ pub fn view_task_context_menu<'a, Message: Clone + 'a>(
             ctx_btn(
                 "Editar",
                 false,
-                map_msg(ProjectsMessage::OpenEditTaskModal(task_id.clone())),
+                map_msg(ProjectsMessage::OpenEditTaskModal(task_id)),
                 theme,
             ),
             ctx_btn(
                 "Duplicar",
                 false,
-                map_msg(ProjectsMessage::DuplicateTask(task_id.clone())),
+                map_msg(ProjectsMessage::DuplicateTask(task_id)),
                 theme,
             ),
             ctx_btn(
                 if is_done { "Reabrir" } else { "Concluir" },
                 false,
-                map_msg(ProjectsMessage::ToggleTaskDone(task_id.clone())),
+                map_msg(ProjectsMessage::ToggleTaskDone(task_id)),
                 theme,
             ),
             ctx_btn(
                 "Iniciar foco (25m)",
                 false,
-                map_msg(ProjectsMessage::StartFocusForTask(task_id.clone())),
+                map_msg(ProjectsMessage::StartFocusForTask(task_id)),
                 theme,
             ),
             hairline_divider(theme),
@@ -838,7 +835,7 @@ pub fn view_task_context_menu<'a, Message: Clone + 'a>(
             ctx_btn(
                 "Excluir",
                 true,
-                map_msg(ProjectsMessage::DeleteTask(task_id.clone())),
+                map_msg(ProjectsMessage::DeleteTask(task_id)),
                 theme,
             ),
         ]
@@ -908,33 +905,33 @@ fn view_context_submenu_box<'a, Message: Clone + 'a>(
         ContextSubmenu::Status => vec![
             (
                 "Falta fazer",
-                ProjectsMessage::MoveTaskStatus(task_id.clone(), TaskStatus::Todo),
+                ProjectsMessage::MoveTaskStatus(*task_id, TaskStatus::Todo),
             ),
             (
                 "Fazendo",
-                ProjectsMessage::MoveTaskStatus(task_id.clone(), TaskStatus::InProgress),
+                ProjectsMessage::MoveTaskStatus(*task_id, TaskStatus::InProgress),
             ),
             (
                 "Concluído",
-                ProjectsMessage::MoveTaskStatus(task_id.clone(), TaskStatus::Done),
+                ProjectsMessage::MoveTaskStatus(*task_id, TaskStatus::Done),
             ),
         ],
         ContextSubmenu::Priority => vec![
             (
                 "Baixa",
-                ProjectsMessage::ContextSetPriority(task_id.clone(), TaskPriority::Low),
+                ProjectsMessage::ContextSetPriority(*task_id, TaskPriority::Low),
             ),
             (
                 "Média",
-                ProjectsMessage::ContextSetPriority(task_id.clone(), TaskPriority::Medium),
+                ProjectsMessage::ContextSetPriority(*task_id, TaskPriority::Medium),
             ),
             (
                 "Alta",
-                ProjectsMessage::ContextSetPriority(task_id.clone(), TaskPriority::High),
+                ProjectsMessage::ContextSetPriority(*task_id, TaskPriority::High),
             ),
             (
                 "Urgente",
-                ProjectsMessage::ContextSetPriority(task_id.clone(), TaskPriority::Urgent),
+                ProjectsMessage::ContextSetPriority(*task_id, TaskPriority::Urgent),
             ),
         ],
         ContextSubmenu::Turn => TaskTurn::ALL
@@ -942,26 +939,26 @@ fn view_context_submenu_box<'a, Message: Clone + 'a>(
             .map(|turn| {
                 (
                     turn.label(),
-                    ProjectsMessage::ContextSetTurn(task_id.clone(), turn),
+                    ProjectsMessage::ContextSetTurn(*task_id, turn),
                 )
             })
             .collect(),
         ContextSubmenu::Day => vec![
             (
                 "Hoje",
-                ProjectsMessage::ContextSetDayOffset(task_id.clone(), Some(0)),
+                ProjectsMessage::ContextSetDayOffset(*task_id, Some(0)),
             ),
             (
                 "Amanhã",
-                ProjectsMessage::ContextSetDayOffset(task_id.clone(), Some(1)),
+                ProjectsMessage::ContextSetDayOffset(*task_id, Some(1)),
             ),
             (
                 "+1 semana",
-                ProjectsMessage::ContextSetDayOffset(task_id.clone(), Some(7)),
+                ProjectsMessage::ContextSetDayOffset(*task_id, Some(7)),
             ),
             (
                 "Sem dia",
-                ProjectsMessage::ContextSetDayOffset(task_id.clone(), None),
+                ProjectsMessage::ContextSetDayOffset(*task_id, None),
             ),
         ],
     };
@@ -1078,55 +1075,6 @@ fn ctx_submenu_trigger<'a, Message: Clone + 'a>(
     )
     .on_enter(on_enter)
     .into()
-}
-
-/// Estilo limpo para `text_editor` multi-linha alinhado aos tokens do tema.
-#[must_use]
-pub fn editor_soft_style(theme: EstudyTheme, status: text_editor::Status) -> text_editor::Style {
-    let border_color = match status {
-        text_editor::Status::Focused { .. } => theme.accent,
-        text_editor::Status::Hovered => Color {
-            a: 0.35,
-            ..theme.text_muted
-        },
-        text_editor::Status::Active | text_editor::Status::Disabled => theme.border_subtle,
-    };
-    text_editor::Style {
-        background: theme.surface_soft.into(),
-        border: Border {
-            color: border_color,
-            width: 1.0,
-            radius: RADIUS_CONTROL.into(),
-        },
-        placeholder: theme.text_muted,
-        value: theme.text_primary,
-        selection: theme.accent_subtle,
-    }
-}
-
-/// Nome completo do dia da semana em português a partir de uma data.
-#[must_use]
-pub fn weekday_full_pt_from_date(date: NaiveDate) -> &'static str {
-    weekday_full_pt(date.weekday())
-}
-
-/// Nome do mês em português.
-#[must_use]
-pub const fn month_name_pt(month: u32) -> &'static str {
-    match month {
-        1 => "janeiro",
-        2 => "fevereiro",
-        3 => "março",
-        4 => "abril",
-        5 => "maio",
-        6 => "junho",
-        7 => "julho",
-        8 => "agosto",
-        9 => "setembro",
-        10 => "outubro",
-        11 => "novembro",
-        _ => "dezembro",
-    }
 }
 
 /// Indicador colorido de status de tarefa.

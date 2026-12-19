@@ -5,7 +5,12 @@ use estudy_domain::{
     Book, BookFormat, BookQuote, BookStatus, Bookshelf, EntityId, ProgressUnit, ReadingLog,
     pick_tbr_book,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use estudy_ui_kit::Icon;
+use iced::widget::image;
+
+use crate::command_palette::{AppRoute, PaletteAction, PaletteCommand};
 
 fn utc_at(day: NaiveDate) -> DateTime<Utc> {
     day.and_hms_opt(12, 0, 0).map_or_else(Utc::now, |naive| {
@@ -186,6 +191,8 @@ pub struct BookshelfState {
     pub search_query: String,
     /// Livro aberto no *Reader Companion*.
     pub selected_book_id: Option<EntityId>,
+    /// Identificador do último livro efetivamente lido ou atualizado na Estante.
+    pub last_read_book_id: Option<EntityId>,
     /// Rascunho de captura rápida em 1 linha (`Título — Autor`).
     pub quick_book_title: String,
     /// Rascunho de nova prateleira.
@@ -197,6 +204,8 @@ pub struct BookshelfState {
     /// Nome do último título sorteado via `Sortear TBR`.
     pub last_tbr_pick: Option<String>,
     tbr_cursor: usize,
+    cover_cache: BTreeMap<EntityId, image::Handle>,
+    attempted_cover_ids: BTreeSet<EntityId>,
     dirty_shelf_ids: BTreeSet<EntityId>,
     deleted_shelf_ids: BTreeSet<EntityId>,
     dirty_book_ids: BTreeSet<EntityId>,
@@ -212,6 +221,11 @@ impl BookshelfState {
         let shelves = sample_shelves();
         let (books, first_id) = sample_books(today, &shelves);
 
+        let last_read_book_id = books
+            .iter()
+            .find(|b| b.status == BookStatus::Reading)
+            .map(|b| b.id);
+
         Self {
             books,
             shelves,
@@ -221,12 +235,15 @@ impl BookshelfState {
             active_shelf_id: None,
             search_query: String::new(),
             selected_book_id: Some(first_id),
+            last_read_book_id,
             quick_book_title: String::new(),
             new_shelf_name: String::new(),
             new_quote_text: String::new(),
             new_quote_page: String::new(),
             last_tbr_pick: None,
             tbr_cursor: 0,
+            cover_cache: BTreeMap::new(),
+            attempted_cover_ids: BTreeSet::new(),
             dirty_shelf_ids: BTreeSet::new(),
             deleted_shelf_ids: BTreeSet::new(),
             dirty_book_ids: BTreeSet::new(),
@@ -253,8 +270,83 @@ impl BookshelfState {
             .iter()
             .find(|b| b.status == BookStatus::Reading)
             .or_else(|| self.books.first())
-            .map(|b| b.id.clone());
+            .map(|b| b.id);
+        self.last_read_book_id = self
+            .books
+            .iter()
+            .find(|b| b.status == BookStatus::Reading)
+            .or_else(|| {
+                self.books
+                    .iter()
+                    .rfind(|b| b.status == BookStatus::Completed)
+            })
+            .map(|b| b.id);
+        self.attempted_cover_ids.clear();
         self.clear_dirty_flags();
+    }
+
+    /// Retorna o handle em cache da capa do livro, se já carregado.
+    #[must_use]
+    pub fn cover_handle(&self, book_id: EntityId) -> Option<&image::Handle> {
+        self.cover_cache.get(&book_id)
+    }
+
+    /// Converte bytes baixados em `image::Handle` reutilizável e armazena no cache do módulo.
+    pub fn store_cover_bytes(&mut self, book_id: EntityId, bytes: Vec<u8>) {
+        if !bytes.is_empty() {
+            self.cover_cache
+                .insert(book_id, image::Handle::from_bytes(bytes));
+        }
+    }
+
+    /// Retorna `(book_id, cover_url)` do próximo livro sem capa em cache, priorizando a leitura ativa.
+    pub fn take_pending_cover_fetch(&mut self) -> Option<(String, String)> {
+        if let Some((book_id, cover_url)) = self
+            .last_read_book()
+            .filter(|book| !self.cover_cache.contains_key(&book.id))
+            .and_then(|book| book.open_library_cover_url().map(|url| (book.id, url)))
+            && self.attempted_cover_ids.insert(book_id)
+        {
+            return Some((book_id.to_string(), cover_url));
+        }
+
+        for book in &self.books {
+            if !self.cover_cache.contains_key(&book.id)
+                && let Some(cover_url) = book.open_library_cover_url()
+                && self.attempted_cover_ids.insert(book.id)
+            {
+                return Some((book.id.to_string(), cover_url));
+            }
+        }
+
+        None
+    }
+
+    /// Badge exibida na barra lateral para livros em leitura ativa.
+    #[must_use]
+    pub(crate) fn nav_badge(&self) -> Option<String> {
+        let reading = self
+            .books
+            .iter()
+            .filter(|b| b.status == BookStatus::Reading)
+            .count();
+        (reading > 0).then(|| reading.to_string())
+    }
+
+    /// Entradas pesquisáveis da Estante para a paleta `Ctrl+K`.
+    #[must_use]
+    pub(crate) fn search_entries(&self) -> Vec<PaletteCommand> {
+        self.books
+            .iter()
+            .map(|book| PaletteCommand {
+                id: format!("book:{}", book.id),
+                label: book.title.clone(),
+                hint: format!("Estante · {} ({})", book.author, book.status.label()),
+                shortcut: None,
+                icon: Icon::BookOpen,
+                action: PaletteAction::Navigate(AppRoute::Bookshelf),
+            })
+            .collect()
     }
 
     /// Retira alterações pendentes para gravação incremental no banco local.
@@ -317,6 +409,21 @@ impl BookshelfState {
             .or_else(|| self.books.first())
     }
 
+    /// Retorna o último livro lido (prioriza o mais recentemente atualizado/selecionado em leitura).
+    #[must_use]
+    pub fn last_read_book(&self) -> Option<&Book> {
+        self.last_read_book_id
+            .as_ref()
+            .and_then(|id| self.books.iter().find(|b| &b.id == id))
+            .or_else(|| self.books.iter().find(|b| b.status == BookStatus::Reading))
+            .or_else(|| {
+                self.books
+                    .iter()
+                    .rfind(|b| b.status == BookStatus::Completed)
+            })
+            .or_else(|| self.books.first())
+    }
+
     /// Aplica uma transição MVU pura no estado da Estante.
     pub fn update(&mut self, message: BookshelfMessage, today: NaiveDate) {
         match message {
@@ -330,7 +437,7 @@ impl BookshelfState {
                 self.search_query = q;
             }
             BookshelfMessage::SelectBook(id) | BookshelfMessage::StartReadingFocus(id) => {
-                self.selected_book_id = Some(id);
+                self.select_book(id);
             }
             BookshelfMessage::QuickBookTitleChanged(text) => {
                 self.quick_book_title = text;
@@ -359,7 +466,7 @@ impl BookshelfState {
                 }
             }
             BookshelfMessage::AuthorChanged(author) => {
-                if let Some(id) = self.selected_book_id.clone()
+                if let Some(id) = self.selected_book_id
                     && let Some(book) = self.books.iter_mut().find(|b| b.id == id)
                 {
                     book.author = author;
@@ -367,7 +474,7 @@ impl BookshelfState {
                 }
             }
             BookshelfMessage::TotalUnitsChanged(raw) => {
-                if let Some(id) = self.selected_book_id.clone()
+                if let Some(id) = self.selected_book_id
                     && let Ok(units) = raw.trim().parse::<u32>()
                     && units > 0
                     && let Some(book) = self.books.iter_mut().find(|b| b.id == id)
@@ -377,7 +484,7 @@ impl BookshelfState {
                 }
             }
             BookshelfMessage::FormatChanged(format) => {
-                if let Some(id) = self.selected_book_id.clone()
+                if let Some(id) = self.selected_book_id
                     && let Some(book) = self.books.iter_mut().find(|b| b.id == id)
                 {
                     book.format = format;
@@ -385,7 +492,7 @@ impl BookshelfState {
                 }
             }
             BookshelfMessage::OpenLibraryKeyChanged(raw) => {
-                if let Some(id) = self.selected_book_id.clone()
+                if let Some(id) = self.selected_book_id
                     && let Some(book) = self.books.iter_mut().find(|b| b.id == id)
                 {
                     let trimmed = raw.trim().to_string();
@@ -415,6 +522,17 @@ impl BookshelfState {
         }
     }
 
+    fn select_book(&mut self, id: EntityId) {
+        if self
+            .books
+            .iter()
+            .any(|b| b.id == id && b.status == BookStatus::Reading)
+        {
+            self.last_read_book_id = Some(id);
+        }
+        self.selected_book_id = Some(id);
+    }
+
     fn quick_create_book(&mut self) {
         let raw = self.quick_book_title.trim().to_string();
         if raw.is_empty() {
@@ -432,9 +550,9 @@ impl BookshelfState {
         }
 
         let id = EntityId::new_v7();
-        let shelf_ids = self.active_shelf_id.iter().cloned().collect();
+        let shelf_ids = self.active_shelf_id.iter().copied().collect();
         let book = Book {
-            id: id.clone(),
+            id,
             title,
             author,
             format: BookFormat::Physical,
@@ -452,9 +570,9 @@ impl BookshelfState {
             finished_at: None,
         };
         self.books.insert(0, book);
-        self.selected_book_id = Some(id.clone());
+        self.selected_book_id = Some(id);
         self.quick_book_title.clear();
-        self.dirty_book_ids.insert(id.clone());
+        self.dirty_book_ids.insert(id);
         self.deleted_book_ids.remove(&id);
     }
 
@@ -466,14 +584,14 @@ impl BookshelfState {
         let id = EntityId::new_v7();
         let sort_order = i32::try_from(self.shelves.len()).unwrap_or(i32::MAX);
         self.shelves.push(Bookshelf {
-            id: id.clone(),
+            id,
             name,
             description: String::new(),
             sort_order,
         });
-        self.active_shelf_id = Some(id.clone());
+        self.active_shelf_id = Some(id);
         self.new_shelf_name.clear();
-        self.dirty_shelf_ids.insert(id.clone());
+        self.dirty_shelf_ids.insert(id);
         self.deleted_shelf_ids.remove(&id);
     }
 
@@ -482,9 +600,9 @@ impl BookshelfState {
             if let Some(pos) = book.shelf_ids.iter().position(|s| s == shelf_id) {
                 book.shelf_ids.remove(pos);
             } else {
-                book.shelf_ids.push(shelf_id.clone());
+                book.shelf_ids.push(*shelf_id);
             }
-            self.dirty_book_ids.insert(book_id.clone());
+            self.dirty_book_ids.insert(*book_id);
         }
     }
 
@@ -492,8 +610,11 @@ impl BookshelfState {
         if let Some(book) = self.books.iter_mut().find(|b| &b.id == book_id) {
             book.status = status;
             match status {
-                BookStatus::Reading if book.started_at.is_none() => {
-                    book.started_at = Some(today);
+                BookStatus::Reading => {
+                    if book.started_at.is_none() {
+                        book.started_at = Some(today);
+                    }
+                    self.last_read_book_id = Some(*book_id);
                 }
                 BookStatus::Completed => {
                     if book.total_units > 0 {
@@ -502,18 +623,20 @@ impl BookshelfState {
                     if book.finished_at.is_none() {
                         book.finished_at = Some(today);
                     }
+                    self.last_read_book_id = Some(*book_id);
                 }
                 _ => {}
             }
-            self.dirty_book_ids.insert(book_id.clone());
+            self.dirty_book_ids.insert(*book_id);
         }
     }
 
     fn advance_book_progress(&mut self, book_id: &EntityId, delta: u32, today: NaiveDate) {
         if let Some(book) = self.books.iter_mut().find(|b| &b.id == book_id) {
             let log = book.advance_progress(delta, today);
+            self.last_read_book_id = Some(*book_id);
             self.pending_logs.push(log);
-            self.dirty_book_ids.insert(book_id.clone());
+            self.dirty_book_ids.insert(*book_id);
         }
     }
 
@@ -522,7 +645,7 @@ impl BookshelfState {
         if text.is_empty() {
             return;
         }
-        let Some(book_id) = self.selected_book_id.clone() else {
+        let Some(book_id) = self.selected_book_id else {
             return;
         };
         let page_ref = self.new_quote_page.trim().to_string();
@@ -531,7 +654,7 @@ impl BookshelfState {
                 0,
                 BookQuote {
                     id: EntityId::new_v7(),
-                    book_id: book_id.clone(),
+                    book_id,
                     page_ref,
                     quote_text: text,
                     comment: String::new(),
@@ -550,7 +673,7 @@ impl BookshelfState {
             pick_tbr_book(&self.books, self.active_shelf_id.as_ref(), self.tbr_cursor)
                 .or_else(|| pick_tbr_book(&self.books, None, self.tbr_cursor))
         {
-            let id = picked.id.clone();
+            let id = picked.id;
             let title = picked.title.clone();
             self.selected_book_id = Some(id);
             self.last_tbr_pick = Some(title);
@@ -562,17 +685,24 @@ impl BookshelfState {
         self.books.retain(|b| &b.id != book_id);
         if self.books.len() < before {
             self.dirty_book_ids.remove(book_id);
-            self.deleted_book_ids.insert(book_id.clone());
+            self.deleted_book_ids.insert(*book_id);
             if self.selected_book_id.as_ref() == Some(book_id) {
-                self.selected_book_id = self.books.first().map(|b| b.id.clone());
+                self.selected_book_id = self.books.first().map(|b| b.id);
+            }
+            if self.last_read_book_id.as_ref() == Some(book_id) {
+                self.last_read_book_id = self
+                    .books
+                    .iter()
+                    .find(|b| b.status == BookStatus::Reading)
+                    .map(|b| b.id);
             }
         }
     }
 
     fn restore_book(&mut self, book: Book) {
-        let id = book.id.clone();
+        let id = book.id;
         self.deleted_book_ids.remove(&id);
-        self.dirty_book_ids.insert(id.clone());
+        self.dirty_book_ids.insert(id);
         if !self.books.iter().any(|b| b.id == id) {
             self.books.insert(0, book);
         }
@@ -646,11 +776,11 @@ impl SampleBookSeed<'_> {
 
 fn sample_books(today: NaiveDate, shelves: &[Bookshelf]) -> (Vec<Book>, EntityId) {
     let first_id = EntityId::new_v7();
-    let tech = shelves[0].id.clone();
-    let classics = shelves[1].id.clone();
-    let light = shelves[2].id.clone();
+    let tech = shelves[0].id;
+    let classics = shelves[1].id;
+    let light = shelves[2].id;
 
-    let mut books = sample_reading_books(today, first_id.clone(), &tech, &light);
+    let mut books = sample_reading_books(today, first_id, &tech, &light);
     books.extend(sample_archive_and_tbr_books(
         today, &tech, &classics, &light,
     ));
@@ -665,7 +795,7 @@ fn sample_reading_books(
 ) -> Vec<Book> {
     let first_quote = BookQuote {
         id: EntityId::new_v7(),
-        book_id: first_id.clone(),
+        book_id: first_id,
         page_ref: "p. 114".to_string(),
         quote_text: "A complexidade não surge da escala sozinha, mas de acoplamentos acidentais entre modelos de dados.".to_string(),
         comment: "Conectar com módulos do eStudy.".to_string(),
@@ -684,7 +814,7 @@ fn sample_reading_books(
             genre: "Sistemas Distribuídos",
             ol_key: Some("9781449373320"),
             color_index: 2,
-            shelf_id: tech.clone(),
+            shelf_id: *tech,
             quotes: vec![first_quote],
             started_at: Some(today - Duration::days(18)),
             finished_at: None,
@@ -702,7 +832,7 @@ fn sample_reading_books(
             genre: "Produtividade",
             ol_key: None,
             color_index: 0,
-            shelf_id: light.clone(),
+            shelf_id: *light,
             quotes: Vec::new(),
             started_at: Some(today - Duration::days(10)),
             finished_at: None,
@@ -720,7 +850,7 @@ fn sample_archive_and_tbr_books(
     let med_id = EntityId::new_v7();
     let med_quote = BookQuote {
         id: EntityId::new_v7(),
-        book_id: med_id.clone(),
+        book_id: med_id,
         page_ref: "Livro IV".to_string(),
         quote_text: "Retira-te para dentro de ti mesmo; em nenhum lugar a alma encontra refúgio mais tranquilo.".to_string(),
         comment: String::new(),
@@ -739,7 +869,7 @@ fn sample_archive_and_tbr_books(
             genre: "Filosofia",
             ol_key: Some("OL27448W"),
             color_index: 3,
-            shelf_id: classics.clone(),
+            shelf_id: *classics,
             quotes: vec![med_quote],
             started_at: Some(today - Duration::days(45)),
             finished_at: Some(today - Duration::days(20)),
@@ -756,7 +886,7 @@ fn sample_archive_and_tbr_books(
             genre: "Hábitos",
             ol_key: None,
             color_index: 5,
-            shelf_id: light.clone(),
+            shelf_id: *light,
             quotes: Vec::new(),
             started_at: Some(today - Duration::days(80)),
             finished_at: Some(today - Duration::days(52)),
@@ -773,7 +903,7 @@ fn sample_archive_and_tbr_books(
             genre: "Fantasia",
             ol_key: Some("9788599296493"),
             color_index: 4,
-            shelf_id: classics.clone(),
+            shelf_id: *classics,
             quotes: Vec::new(),
             started_at: None,
             finished_at: None,
@@ -790,7 +920,7 @@ fn sample_archive_and_tbr_books(
             genre: "Linguagens",
             ol_key: Some("9781718501850"),
             color_index: 1,
-            shelf_id: tech.clone(),
+            shelf_id: *tech,
             quotes: Vec::new(),
             started_at: None,
             finished_at: None,

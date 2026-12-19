@@ -1,0 +1,142 @@
+//! Smoke tests de construção da árvore visual (`view()`) em todas as rotas, overlays, temas e viewports.
+
+#![allow(clippy::expect_used)]
+
+use std::sync::Arc;
+
+use chrono::{DateTime, TimeZone};
+use estudy_domain::FixedClock;
+use estudy_ui::features::focus::FocusMessage;
+use estudy_ui::features::projects::ProjectsMessage;
+use estudy_ui::{
+    AppMessage, AppRoute, EstudyApp, HomeDashboardData, HomeLoadState, PaletteMessage, QuickPopup,
+};
+use estudy_ui_kit::{FontScale, ThemeMode, ThemePreset};
+
+fn make_ready_app() -> EstudyApp {
+    let base = DateTime::from_timestamp(1_760_000_000, 0).expect("timestamp válido");
+    let clock = Arc::new(FixedClock::new(base));
+    EstudyApp::new(
+        clock,
+        HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur"))),
+    )
+}
+
+#[test]
+fn should_build_view_across_all_routes_and_viewports_without_panicking() {
+    let mut app = make_ready_app();
+    let routes = [
+        AppRoute::Home,
+        AppRoute::Projects,
+        AppRoute::Habits,
+        AppRoute::SecondBrain,
+        AppRoute::Calendar,
+        AppRoute::Studies,
+        AppRoute::Bookshelf,
+        AppRoute::Focus,
+        AppRoute::Settings,
+        AppRoute::GardenAndPets,
+        AppRoute::Shop,
+    ];
+
+    for size in [(1360.0, 840.0), (950.0, 960.0), (1920.0, 1080.0)] {
+        app.update(AppMessage::WindowResized(size.0, size.1));
+        for route in routes {
+            app.update(AppMessage::Navigate(route));
+            assert_eq!(app.route, route);
+            let _tree = app.view();
+        }
+    }
+}
+
+#[test]
+fn should_build_view_across_home_load_states_and_overlays() {
+    let base = DateTime::from_timestamp(1_760_000_000, 0).expect("timestamp válido");
+    let clock = Arc::new(FixedClock::new(base));
+
+    let loading_app = EstudyApp::new(clock.clone(), HomeLoadState::Loading);
+    assert!(matches!(loading_app.home_state, HomeLoadState::Loading));
+    let _ = loading_app.view();
+
+    let err_app = EstudyApp::new(
+        clock.clone(),
+        HomeLoadState::Error("falha teste".to_string()),
+    );
+    assert!(matches!(err_app.home_state, HomeLoadState::Error(_)));
+    let _ = err_app.view();
+
+    let empty_app = EstudyApp::new(
+        clock,
+        HomeLoadState::Ready(Box::new(HomeDashboardData::empty("Arthur"))),
+    );
+    let _ = empty_app.view();
+
+    let mut app = make_ready_app();
+    let note_id = app.second_brain_state.notes[0].id;
+    let project_id = app.projects_state.projects[0].id;
+    let task_id = app.projects_state.tasks[0].id;
+
+    for popup in [
+        QuickPopup::Note(note_id),
+        QuickPopup::HabitsQuick,
+        QuickPopup::FocusQuick,
+        QuickPopup::ProjectOverview(project_id),
+        QuickPopup::TaskQuick(task_id),
+    ] {
+        app.update(AppMessage::OpenQuickPopup(popup));
+        assert!(app.active_popup().is_some());
+        let _ = app.view();
+    }
+
+    app.update(AppMessage::ToggleNotifications);
+    assert!(app.is_notifications_open());
+    let _ = app.view();
+
+    app.update(AppMessage::ToggleRadialLauncher);
+    assert!(app.is_radial_launcher_open());
+    let _ = app.view();
+
+    app.update(AppMessage::ToggleNavSidebar);
+    assert!(app.nav_sidebar_open);
+    let _ = app.view();
+
+    app.update(AppMessage::ToggleTodayDrawer);
+    assert!(app.calendar_state.today_drawer_open);
+    let _ = app.view();
+
+    app.update(AppMessage::Palette(PaletteMessage::Toggle));
+    assert!(app.palette.is_open);
+    let _ = app.view();
+
+    app.update(AppMessage::CloseOverlays);
+    app.update(AppMessage::Projects(ProjectsMessage::OpenEditTaskModal(
+        task_id,
+    )));
+    let _ = app.view();
+
+    app.update(AppMessage::Focus(FocusMessage::EnterFullscreen));
+    assert!(app.focus_state.fullscreen_active);
+    let _ = app.view();
+}
+
+#[test]
+fn should_build_view_across_all_theme_presets_modes_and_font_scales() {
+    let mut app = make_ready_app();
+    for preset in ThemePreset::ALL {
+        app.update(AppMessage::SelectThemePreset(preset));
+        for scale in FontScale::ALL {
+            app.update(AppMessage::SetFontScale(scale));
+            let _ = app.view();
+        }
+        app.update(AppMessage::ToggleThemeMode);
+        assert_eq!(app.loadout.theme_mode, ThemeMode::Dark);
+        let _ = app.view();
+        app.update(AppMessage::ToggleThemeMode);
+        assert_eq!(app.loadout.theme_mode, ThemeMode::Light);
+    }
+    let dt = chrono::Utc
+        .with_ymd_and_hms(2026, 12, 17, 10, 0, 0)
+        .single()
+        .expect("data válida");
+    assert_eq!(dt.format("%Y").to_string(), "2026");
+}

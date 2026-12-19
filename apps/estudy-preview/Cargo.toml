@@ -8,13 +8,10 @@ authors.workspace = true
 description = "Sandbox isolado para inspecionar presets, ícones SVG, molduras e componentes do estudy-ui-kit."
 
 [dependencies]
+estudy-domain = { path = "../../crates/estudy-domain" }
+estudy-ui = { path = "../../crates/estudy-ui" }
 estudy-ui-kit = { path = "../../crates/estudy-ui-kit" }
 iced.workspace = true
-
-[features]
-default = ["gpu"]
-gpu = ["iced/wgpu"]
-cpu = []
 
 [lints]
 workspace = true

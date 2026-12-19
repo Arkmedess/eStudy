@@ -7,4 +7,5 @@ pub mod habits;
 pub mod home;
 pub mod projects;
 pub mod second_brain;
+pub mod settings;
 pub mod studies;

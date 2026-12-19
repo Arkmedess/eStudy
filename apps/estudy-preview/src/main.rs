@@ -1,5 +1,9 @@
-//! Sandbox isolado de visualização dos componentes do `estudy-ui-kit`.
+//! Sandbox isolado de visualização dos componentes do `estudy-ui-kit` e das telas reais de `estudy-ui`.
 
+use std::sync::Arc;
+
+use estudy_domain::SystemClock;
+use estudy_ui::{AppMessage, AppRoute, EstudyApp, HomeDashboardData, HomeLoadState};
 use estudy_ui_kit::widgets::{
     banner_toast, card, editorial_page_header, empty_placeholder, hairline_divider, icon_svg,
     illustrated_svg, kbd_hint, metric_stat, pill_chip, progress_track, section_header,
@@ -20,20 +24,52 @@ enum PreviewFilter {
     Ideas,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PreviewSurface {
+    Screens,
+    UiKit,
+}
+
+impl PreviewSurface {
+    const ALL: [(Self, &str); 2] = [(Self::Screens, "Telas Reais"), (Self::UiKit, "UI Kit")];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PreviewViewport {
+    Fluid,
+    Desktop1360,
+    Compact950,
+}
+
+impl PreviewViewport {
+    const ALL: [(Self, &str); 3] = [
+        (Self::Fluid, "Fluido"),
+        (Self::Desktop1360, "1360×840"),
+        (Self::Compact950, "950×960"),
+    ];
+}
+
+#[derive(Debug, Clone)]
 enum PreviewMessage {
+    SelectSurface(PreviewSurface),
+    SelectViewport(PreviewViewport),
+    SelectRoute(AppRoute),
     SelectPreset(ThemePreset),
     ToggleMode,
     SelectFrame(BoardFrameStyle),
     SelectFilter(PreviewFilter),
+    App(AppMessage),
 }
 
 struct PreviewApp {
+    surface: PreviewSurface,
+    viewport: PreviewViewport,
     preset: ThemePreset,
     mode: ThemeMode,
     frame: BoardFrameStyle,
     filter: PreviewFilter,
     heatmap: HeatmapData,
+    real_app: EstudyApp,
 }
 
 impl PreviewApp {
@@ -45,26 +81,103 @@ impl PreviewApp {
                 *cell = ((idx * 5 + 2) % 11) as u16;
             }
         }
+        let real_app = EstudyApp::new(
+            Arc::new(SystemClock),
+            HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Preview"))),
+        );
         Self {
+            surface: PreviewSurface::Screens,
+            viewport: PreviewViewport::Fluid,
             preset: ThemePreset::OlivaOrganico,
             mode: ThemeMode::Light,
             frame: BoardFrameStyle::Japandi,
             filter: PreviewFilter::All,
             heatmap,
+            real_app,
         }
     }
 
     fn update(&mut self, message: PreviewMessage) {
         match message {
-            PreviewMessage::SelectPreset(preset) => self.preset = preset,
-            PreviewMessage::ToggleMode => self.mode = self.mode.toggle(),
+            PreviewMessage::SelectSurface(surface) => self.surface = surface,
+            PreviewMessage::SelectViewport(viewport) => {
+                self.viewport = viewport;
+                let size = match viewport {
+                    PreviewViewport::Fluid | PreviewViewport::Desktop1360 => (1360.0, 840.0),
+                    PreviewViewport::Compact950 => (950.0, 960.0),
+                };
+                self.real_app.window_size = size;
+            }
+            PreviewMessage::SelectRoute(route) => {
+                self.real_app.update(AppMessage::Navigate(route));
+            }
+            PreviewMessage::SelectPreset(preset) => {
+                self.preset = preset;
+                self.real_app.update(AppMessage::SelectThemePreset(preset));
+            }
+            PreviewMessage::ToggleMode => {
+                self.mode = self.mode.toggle();
+                self.real_app.update(AppMessage::ToggleThemeMode);
+            }
             PreviewMessage::SelectFrame(frame) => self.frame = frame,
             PreviewMessage::SelectFilter(filter) => self.filter = filter,
+            PreviewMessage::App(app_msg) => {
+                self.real_app.update(app_msg);
+                self.preset = self.real_app.loadout.theme_preset;
+                self.mode = self.real_app.loadout.theme_mode;
+            }
+        }
+    }
+
+    fn view_screens_stage(&self, theme: EstudyTheme) -> Element<'_, PreviewMessage> {
+        let screen_el = self.real_app.view().map(PreviewMessage::App);
+        match self.viewport {
+            PreviewViewport::Fluid => container(screen_el)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into(),
+            PreviewViewport::Desktop1360 => container(
+                container(screen_el)
+                    .width(Length::Fixed(1360.0))
+                    .height(Length::Fixed(840.0))
+                    .clip(true)
+                    .style(move |_| theme.card_style()),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .into(),
+            PreviewViewport::Compact950 => container(
+                container(screen_el)
+                    .width(Length::Fixed(950.0))
+                    .height(Length::Fixed(960.0))
+                    .clip(true)
+                    .style(move |_| theme.card_style()),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .into(),
         }
     }
 
     fn view(&self) -> Element<'_, PreviewMessage> {
         let theme = EstudyTheme::resolve(self.preset, self.mode);
+        let top_toolbar = self.view_preview_toolbar(theme);
+
+        if self.surface == PreviewSurface::Screens {
+            return column![
+                top_toolbar,
+                hairline_divider(theme),
+                self.view_screens_stage(theme),
+            ]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into();
+        }
+
         let preset_row = self.view_preset_row(theme);
         let mode_btn = pill_chip(
             self.mode.label(),
@@ -118,6 +231,7 @@ impl PreviewApp {
 
         let content = container(
             column![
+                top_toolbar,
                 header,
                 preset_row,
                 banner_toast(
@@ -152,6 +266,74 @@ impl PreviewApp {
         .into()
     }
 
+    fn view_preview_toolbar(&self, theme: EstudyTheme) -> Element<'_, PreviewMessage> {
+        const ROUTES: [AppRoute; 8] = [
+            AppRoute::Home,
+            AppRoute::Studies,
+            AppRoute::Projects,
+            AppRoute::Calendar,
+            AppRoute::SecondBrain,
+            AppRoute::Bookshelf,
+            AppRoute::Habits,
+            AppRoute::Settings,
+        ];
+
+        let surface_switch = segmented_switch(
+            &PreviewSurface::ALL,
+            self.surface,
+            PreviewMessage::SelectSurface,
+            theme,
+        );
+        let viewport_switch = segmented_switch(
+            &PreviewViewport::ALL,
+            self.viewport,
+            PreviewMessage::SelectViewport,
+            theme,
+        );
+        let mut route_row = row![].spacing(SPACE_2);
+        if self.surface == PreviewSurface::Screens {
+            for route in ROUTES {
+                route_row = route_row.push(pill_chip(
+                    route.label(),
+                    None,
+                    None,
+                    self.real_app.route == route,
+                    PreviewMessage::SelectRoute(route),
+                    theme,
+                ));
+            }
+        }
+        let mode_btn = pill_chip(
+            self.mode.label(),
+            None,
+            Some(match self.mode {
+                ThemeMode::Light => Icon::Moon,
+                ThemeMode::Dark => Icon::Sun,
+            }),
+            true,
+            PreviewMessage::ToggleMode,
+            theme,
+        );
+
+        container(
+            row![
+                surface_switch,
+                viewport_switch,
+                route_row.wrap().vertical_spacing(4.0),
+                container(mode_btn)
+                    .align_x(Alignment::End)
+                    .width(Length::Fill),
+            ]
+            .spacing(SPACE_3)
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+        )
+        .padding([SPACE_2, SPACE_4])
+        .width(Length::Fill)
+        .style(move |_| theme.panel_style())
+        .into()
+    }
+
     fn view_preset_row(&self, theme: EstudyTheme) -> Element<'_, PreviewMessage> {
         let mut preset_row = row![].spacing(SPACE_2);
         for preset in ThemePreset::ALL {
@@ -178,14 +360,8 @@ impl PreviewApp {
         let stats = row![
             metric_stat("Sessões", "18", "nos últimos 7 dias", theme.accent, theme)
                 .width(Length::Fill),
-            metric_stat(
-                "RAM Alvo",
-                "33 MiB",
-                "tiny-skia padrão",
-                theme.success,
-                theme
-            )
-            .width(Length::Fill),
+            metric_stat("RAM Alvo", "33 MiB", "wgpu nativo", theme.success, theme)
+                .width(Length::Fill),
             tonal_card(
                 column![
                     text("Foco ativo").size(FONT_SIZE_SM).color(theme.on_accent),

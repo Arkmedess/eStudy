@@ -6,8 +6,11 @@
 pub mod app;
 pub mod command_palette;
 pub mod features;
+pub mod radial_launcher;
+pub(crate) mod shared;
+pub(crate) mod shell;
 
-pub use app::{AppMessage, EstudyApp, QuickPopup, UndoAction};
+pub use app::{ActiveOverlay, AppEffects, AppMessage, EstudyApp, QuickPopup, UndoAction};
 pub use command_palette::{
     AppRoute, CommandPaletteState, PaletteAction, PaletteCommand, PaletteMessage,
 };
@@ -19,7 +22,7 @@ pub use features::habits::{HabitsMessage, HabitsState};
 pub use features::home::{
     FocusPinItem, HomeDashboardData, HomeLoadState, HomeMessage, MAX_FOCUS_PINS, MAX_PINNED_MEDALS,
     MedalBadge, MoodDayEntry, MoodLevel, MoodViewMode, PinboardState, ProfileSummary,
-    ProjectCardSummary, QuickCaptureKind, TodayItem,
+    ProjectCardSummary, QuickCaptureKind, SpotifyCardState, SpotifyTrackInfo, TodayItem,
 };
 pub use features::projects::{
     CONTEXT_SIDEBAR_WIDTH, ContextSubmenu, DescriptionTab, DragTarget, ProjectsMessage,

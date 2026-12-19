@@ -16,7 +16,7 @@ use iced::widget::{button, column, container, row, scrollable, text, text_input}
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::state::{HabitsMessage, HabitsState};
-use crate::features::projects::modals::month_name_pt;
+use crate::shared::month_name_pt;
 
 /// Renderiza a tela completa de Hábitos no padrão editorial limpo e responsivo.
 pub fn view_habits<'a, Message: Clone + 'a>(
@@ -69,16 +69,11 @@ pub fn view_habits<'a, Message: Clone + 'a>(
 
     scrollable(
         container(
-            container(
-                column![header, weekly_card, monthly_section]
-                    .spacing(SPACE_4)
-                    .width(Length::Fill),
-            )
-            .max_width(1360.0)
-            .width(Length::Fill),
+            column![header, weekly_card, monthly_section]
+                .spacing(SPACE_4)
+                .width(Length::Fill),
         )
         .padding([SPACE_5, SPACE_6])
-        .center_x(Length::Fill)
         .width(Length::Fill),
     )
     .direction(scrollable::Direction::Vertical(
@@ -370,7 +365,7 @@ fn view_weekly_habit_row<'a, Message: Clone + 'a>(
             cat.solid(theme),
             30.0,
             map_msg(HabitsMessage::ToggleHabitDate {
-                habit_id: habit.id.clone(),
+                habit_id: habit.id,
                 date: d,
             }),
             theme,
@@ -384,7 +379,7 @@ fn view_weekly_habit_row<'a, Message: Clone + 'a>(
     }
 
     let delete_btn = button(icon_svg(Icon::Trash2, 14.0, theme.text_muted))
-        .on_press(map_msg(HabitsMessage::RemoveHabit(habit.id.clone())))
+        .on_press(map_msg(HabitsMessage::RemoveHabit(habit.id)))
         .width(Length::Fixed(28.0))
         .padding(6.0)
         .style(move |_, status| theme.subtle_button_style(status));

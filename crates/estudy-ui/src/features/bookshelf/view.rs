@@ -2,13 +2,13 @@
 
 use estudy_domain::{Book, BookFormat, BookStatus};
 use estudy_ui_kit::widgets::{
-    card, color_dot, editorial_page_header, empty_placeholder, hairline_divider, icon_svg,
-    pill_chip, progress_track, section_header, segmented_switch, shaped_text, soft_surface,
-    status_badge,
+    book_cover, card, color_dot, editorial_page_header, empty_placeholder, hairline_divider,
+    icon_svg, pill_chip, progress_track, section_header, segmented_switch, shaped_text,
+    soft_surface, status_badge,
 };
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF,
-    FONT_SERIF_MEDIUM, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CHIP,
+    FONT_SERIF_MEDIUM, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon,
     RADIUS_CONTROL, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
 };
 use iced::widget::{button, column, container, row, scrollable, text, text_input};
@@ -61,16 +61,11 @@ pub fn view_bookshelf<'a, Message: Clone + 'a>(
 
     scrollable(
         container(
-            container(
-                column![header, split_body]
-                    .spacing(SPACE_4)
-                    .width(Length::Fill),
-            )
-            .max_width(1360.0)
-            .width(Length::Fill),
+            column![header, split_body]
+                .spacing(SPACE_4)
+                .width(Length::Fill),
         )
         .padding([SPACE_5, SPACE_6])
-        .center_x(Length::Fill)
         .width(Length::Fill),
     )
     .direction(scrollable::Direction::Vertical(
@@ -199,7 +194,14 @@ fn view_catalog_column<'a, Message: Clone + 'a>(
         let mut cards = column![].spacing(SPACE_2).width(Length::Fill);
         for book in filtered {
             let selected = state.selected_book_id.as_ref() == Some(&book.id);
-            cards = cards.push(view_book_card(book, selected, theme, map_msg.clone()));
+            let cached = state.cover_handle(book.id);
+            cards = cards.push(view_book_card(
+                book,
+                selected,
+                cached,
+                theme,
+                map_msg.clone(),
+            ));
         }
         cards.into()
     };
@@ -244,7 +246,7 @@ fn view_shelf_strip<'a, Message: Clone + 'a>(
             None,
             None,
             active,
-            map_msg(BookshelfMessage::SelectShelf(Some(shelf.id.clone()))),
+            map_msg(BookshelfMessage::SelectShelf(Some(shelf.id))),
             theme,
         ));
     }
@@ -266,14 +268,22 @@ fn view_shelf_strip<'a, Message: Clone + 'a>(
 fn view_book_card<'a, Message: Clone + 'a>(
     book: &'a Book,
     selected: bool,
+    cached_cover: Option<&'a iced::widget::image::Handle>,
     theme: EstudyTheme,
     map_msg: impl Fn(BookshelfMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
     let color = CategoryColor::from_index(book.color_index).solid(theme);
     let pct = book.progress_pct();
-    let book_id = book.id.clone();
+    let book_id = book.id;
 
-    let cover_thumb = view_book_cover(book, false, theme);
+    let cover_thumb = book_cover(
+        &book.title,
+        &book.author,
+        book.color_index,
+        40.0,
+        cached_cover,
+        theme,
+    );
 
     let select_info = view_book_card_info(book, pct, color, theme, map_msg.clone());
     let mut row_items = row![cover_thumb, select_info]
@@ -286,7 +296,7 @@ fn view_book_card<'a, Message: Clone + 'a>(
             .push(
                 button(shaped_text("+5p", FONT_SIZE_XS, FONT_MONO, theme.accent))
                     .on_press(map_msg(BookshelfMessage::AdvanceProgress {
-                        book_id: book_id.clone(),
+                        book_id,
                         delta: 5,
                     }))
                     .padding([5.0, 8.0])
@@ -393,7 +403,7 @@ fn view_book_card_info<'a, Message: Clone + 'a>(
         .spacing(4.0)
         .width(Length::Fill),
     )
-    .on_press(map_msg(BookshelfMessage::SelectBook(book.id.clone())))
+    .on_press(map_msg(BookshelfMessage::SelectBook(book.id)))
     .padding([4.0, 6.0])
     .width(Length::Fill)
     .style(move |_, status| theme.subtle_button_style(status))
@@ -422,13 +432,45 @@ fn view_reader_companion<'a, Message: Clone + 'a>(
 
     let color = CategoryColor::from_index(book.color_index).solid(theme);
     let pct = book.progress_pct();
-    let book_id = book.id.clone();
-
+    let header_block = view_reader_companion_header(
+        book,
+        state.cover_handle(book.id),
+        color,
+        theme,
+        map_msg.clone(),
+    );
     let status_row = view_status_pills(book, theme, map_msg.clone());
     let progress_row = view_progress_controls(book, pct, color, theme, map_msg.clone());
     let metadata_section = view_metadata_and_rating(book, theme, map_msg.clone());
-    let quotes_section = view_quotes_section(state, book, theme, map_msg.clone());
+    let quotes_section = view_quotes_section(state, book, theme, map_msg);
 
+    card(
+        column![
+            header_block,
+            status_row,
+            hairline_divider(theme),
+            progress_row,
+            hairline_divider(theme),
+            metadata_section,
+            hairline_divider(theme),
+            quotes_section,
+        ]
+        .spacing(SPACE_3)
+        .width(Length::Fill),
+        theme,
+    )
+    .width(Length::Fill)
+    .into()
+}
+
+fn view_reader_companion_header<'a, Message: Clone + 'a>(
+    book: &'a Book,
+    cached_cover: Option<&'a iced::widget::image::Handle>,
+    color: Color,
+    theme: EstudyTheme,
+    map_msg: impl Fn(BookshelfMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let book_id = book.id;
     let focus_btn = button(
         row![
             icon_svg(Icon::Play, 14.0, theme.on_accent),
@@ -442,9 +484,7 @@ fn view_reader_companion<'a, Message: Clone + 'a>(
         .spacing(6.0)
         .align_y(Alignment::Center),
     )
-    .on_press(map_msg(BookshelfMessage::StartReadingFocus(
-        book_id.clone(),
-    )))
+    .on_press(map_msg(BookshelfMessage::StartReadingFocus(book_id)))
     .padding([7.0, 14.0])
     .style(move |_, status| theme.primary_button_style(status));
 
@@ -453,58 +493,52 @@ fn view_reader_companion<'a, Message: Clone + 'a>(
         .padding([6.0, 8.0])
         .style(move |_, status| theme.subtle_button_style(status));
 
-    card(
-        column![
-            row![
-                color_dot(color),
-                shaped_text(
-                    "READER COMPANION",
-                    FONT_SIZE_XS,
-                    FONT_SANS_SEMIBOLD,
-                    theme.text_muted
-                ),
-                container(delete_btn)
-                    .align_x(Alignment::End)
-                    .width(Length::Fill),
+    column![
+        row![
+            color_dot(color),
+            shaped_text(
+                "READER COMPANION",
+                FONT_SIZE_XS,
+                FONT_SANS_SEMIBOLD,
+                theme.text_muted
+            ),
+            container(delete_btn)
+                .align_x(Alignment::End)
+                .width(Length::Fill),
+        ]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center),
+        row![
+            book_cover(
+                &book.title,
+                &book.author,
+                book.color_index,
+                80.0,
+                cached_cover,
+                theme,
+            ),
+            column![
+                text(&book.title)
+                    .size(FONT_SIZE_XL)
+                    .font(FONT_SERIF)
+                    .color(theme.text_primary)
+                    .shaping(text::Shaping::Advanced),
+                text(if book.author.is_empty() {
+                    "Autor não informado"
+                } else {
+                    book.author.as_str()
+                })
+                .size(FONT_SIZE_SM)
+                .color(theme.text_muted),
+                focus_btn,
             ]
             .spacing(SPACE_2)
-            .align_y(Alignment::Center),
-            row![
-                view_book_cover(book, true, theme),
-                column![
-                    text(&book.title)
-                        .size(FONT_SIZE_XL)
-                        .font(FONT_SERIF)
-                        .color(theme.text_primary)
-                        .shaping(text::Shaping::Advanced),
-                    text(if book.author.is_empty() {
-                        "Autor não informado"
-                    } else {
-                        book.author.as_str()
-                    })
-                    .size(FONT_SIZE_SM)
-                    .color(theme.text_muted),
-                    row![focus_btn, status_badge(book.status.label(), color, theme)]
-                        .spacing(SPACE_2)
-                        .align_y(Alignment::Center),
-                ]
-                .spacing(SPACE_2)
-                .width(Length::Fill),
-            ]
-            .spacing(SPACE_3)
-            .align_y(Alignment::Center),
-            status_row,
-            hairline_divider(theme),
-            progress_row,
-            hairline_divider(theme),
-            metadata_section,
-            hairline_divider(theme),
-            quotes_section,
+            .width(Length::Fill),
         ]
         .spacing(SPACE_3)
-        .width(Length::Fill),
-        theme,
-    )
+        .align_y(Alignment::Center),
+    ]
+    .spacing(SPACE_3)
     .width(Length::Fill)
     .into()
 }
@@ -523,7 +557,7 @@ fn view_status_pills<'a, Message: Clone + 'a>(
             None,
             active,
             map_msg(BookshelfMessage::SetBookStatus {
-                book_id: book.id.clone(),
+                book_id: book.id,
                 status,
             }),
             theme,
@@ -549,7 +583,7 @@ fn view_progress_controls<'a, Message: Clone + 'a>(
                 theme.text_primary,
             ))
             .on_press(map_msg(BookshelfMessage::AdvanceProgress {
-                book_id: book.id.clone(),
+                book_id: book.id,
                 delta,
             }))
             .padding([6.0, 10.0])
@@ -623,7 +657,7 @@ fn view_metadata_and_rating<'a, Message: Clone + 'a>(
                 },
             ))
             .on_press(map_msg(BookshelfMessage::SetRating {
-                book_id: book.id.clone(),
+                book_id: book.id,
                 half_stars: if current == half_value {
                     None
                 } else {
@@ -655,10 +689,11 @@ fn view_metadata_and_rating<'a, Message: Clone + 'a>(
         ));
     }
 
-    let cover_hint = book.open_library_cover_url().map_or_else(
-        || "Opcional: informe ISBN ou ID OL para vincular capa".to_string(),
-        |url| format!("Capa Open Library vinculada: {url}"),
-    );
+    let cover_hint = if book.open_library_cover_url().is_some() {
+        "Capa vinculada via Open Library"
+    } else {
+        "Opcional: informe ISBN ou ID OL para baixar capa"
+    };
 
     column![
         row![
@@ -684,7 +719,7 @@ fn view_metadata_and_rating<'a, Message: Clone + 'a>(
             .size(FONT_SIZE_XS)
             .style(move |_, status| theme.soft_input_style(status))
             .width(Length::Fill),
-        shaped_text(cover_hint, FONT_SIZE_XS, FONT_MONO, theme.text_muted),
+        shaped_text(cover_hint, FONT_SIZE_XS, FONT_SANS, theme.text_muted),
     ]
     .spacing(SPACE_2)
     .width(Length::Fill)
@@ -706,8 +741,8 @@ fn view_quotes_section<'a, Message: Clone + 'a>(
             None,
             linked,
             map_msg(BookshelfMessage::ToggleBookShelf {
-                book_id: book.id.clone(),
-                shelf_id: shelf.id.clone(),
+                book_id: book.id,
+                shelf_id: shelf.id,
             }),
             theme,
         ));
@@ -775,91 +810,5 @@ fn view_quotes_section<'a, Message: Clone + 'a>(
     ]
     .spacing(SPACE_2)
     .width(Length::Fill)
-    .into()
-}
-
-/// Capa visual do livro (miniatura na lista ou destaque no Reader Companion).
-fn view_book_cover<'a, Message: 'a>(
-    book: &'a Book,
-    large: bool,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    let color = CategoryColor::from_index(book.color_index).solid(theme);
-    let (width, height) = if large { (72.0, 102.0) } else { (38.0, 54.0) };
-    let initials: String = book
-        .title
-        .split_whitespace()
-        .filter_map(|w| w.chars().next())
-        .take(2)
-        .collect::<String>()
-        .to_uppercase();
-    let initials_label = if initials.is_empty() {
-        "LV".to_string()
-    } else {
-        initials
-    };
-
-    let spine = container(text("").size(1))
-        .width(Length::Fixed(if large { 5.0 } else { 3.5 }))
-        .height(Length::Fixed(height))
-        .style(move |_| container::Style {
-            background: Some(color.into()),
-            ..container::Style::default()
-        });
-
-    let mut art_col = column![
-        container(
-            text(initials_label)
-                .font(FONT_SERIF)
-                .size(if large { 20.0 } else { 12.0 })
-                .color(color),
-        )
-        .width(Length::Fill)
-        .center_x(Length::Fill),
-    ]
-    .spacing(if large { 4.0 } else { 1.0 })
-    .align_x(Alignment::Center)
-    .width(Length::Fill);
-
-    if large {
-        let ol_badge = if book.open_library_key.is_some() {
-            "OL"
-        } else {
-            book.format.label()
-        };
-        art_col = art_col.push(
-            text(ol_badge)
-                .font(FONT_MONO)
-                .size(9.0)
-                .color(theme.text_muted),
-        );
-    }
-
-    let cover_bg = iced::Color { a: 0.14, ..color };
-    container(
-        row![
-            spine,
-            container(art_col)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .padding(if large { 6.0 } else { 3.0 }),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill),
-    )
-    .width(Length::Fixed(width))
-    .height(Length::Fixed(height))
-    .clip(true)
-    .style(move |_| container::Style {
-        background: Some(cover_bg.into()),
-        border: Border {
-            color: iced::Color { a: 0.45, ..color },
-            width: 1.0,
-            radius: RADIUS_CHIP.into(),
-        },
-        ..container::Style::default()
-    })
     .into()
 }

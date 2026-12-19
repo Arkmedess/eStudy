@@ -91,16 +91,11 @@ pub fn view_studies<'a, Message: Clone + 'a>(
 
     scrollable(
         container(
-            container(
-                column![header, banner, kpi_row, split_body]
-                    .spacing(SPACE_4)
-                    .width(Length::Fill),
-            )
-            .max_width(1360.0)
-            .width(Length::Fill),
+            column![header, banner, kpi_row, split_body]
+                .spacing(SPACE_4)
+                .width(Length::Fill),
         )
         .padding([SPACE_5, SPACE_6])
-        .center_x(Length::Fill)
         .width(Length::Fill),
     )
     .direction(scrollable::Direction::Vertical(
@@ -199,7 +194,7 @@ fn view_cycle_spotlight_actions<'a, Message: Clone + 'a>(
     theme: EstudyTheme,
     map_msg: impl Fn(StudiesMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    let subject_id = current.id.clone();
+    let subject_id = current.id;
 
     let focus_btn = button(
         row![
@@ -214,9 +209,7 @@ fn view_cycle_spotlight_actions<'a, Message: Clone + 'a>(
         .spacing(6.0)
         .align_y(Alignment::Center),
     )
-    .on_press(map_msg(StudiesMessage::StartSubjectFocus(
-        subject_id.clone(),
-    )))
+    .on_press(map_msg(StudiesMessage::StartSubjectFocus(subject_id)))
     .padding([7.0, 14.0])
     .style(move |_, status| theme.primary_button_style(status));
 
@@ -313,10 +306,10 @@ fn view_subject_row<'a, Message: Clone + 'a>(
     map_msg: impl Fn(StudiesMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
     let color = CategoryColor::from_index(subject.color_index).solid(theme);
-    let sub_id = subject.id.clone();
+    let sub_id = subject.id;
 
     let dot_btn = button(color_dot(color))
-        .on_press(map_msg(StudiesMessage::CycleSubjectColor(sub_id.clone())))
+        .on_press(map_msg(StudiesMessage::CycleSubjectColor(sub_id)))
         .padding([6.0, 6.0])
         .style(move |_, status| theme.subtle_button_style(status));
 
@@ -342,14 +335,14 @@ fn view_subject_row<'a, Message: Clone + 'a>(
         .spacing(2.0)
         .width(Length::Fill),
     )
-    .on_press(map_msg(StudiesMessage::SelectSubject(sub_id.clone())))
+    .on_press(map_msg(StudiesMessage::SelectSubject(sub_id)))
     .padding([4.0, 6.0])
     .width(Length::Fill)
     .style(move |_, status| theme.subtle_button_style(status));
 
     let add_15 = button(shaped_text("+15m", FONT_SIZE_XS, FONT_MONO, theme.accent))
         .on_press(map_msg(StudiesMessage::RecordCycleMinutes {
-            subject_id: sub_id.clone(),
+            subject_id: sub_id,
             minutes: 15,
         }))
         .padding([5.0, 8.0])
@@ -610,7 +603,7 @@ fn view_review_item<'a, Message: Clone + 'a>(
 
     let mut ratings = row![].spacing(6.0).align_y(Alignment::Center);
     for rating in RecallRating::ALL {
-        let rev_id = review.id.clone();
+        let rev_id = review.id;
         ratings = ratings.push(
             button(shaped_text(
                 rating.label(),
@@ -627,7 +620,7 @@ fn view_review_item<'a, Message: Clone + 'a>(
         );
     }
 
-    let rev_id = review.id.clone();
+    let rev_id = review.id;
     let del_btn = button(icon_svg(Icon::Trash2, 13.0, theme.text_muted))
         .on_press(map_msg(StudiesMessage::RemoveReview(rev_id)))
         .padding([4.0, 6.0])
@@ -910,7 +903,7 @@ fn view_error_list<'a, Message: Clone + 'a>(
     for err in &state.error_notes {
         let selected = state.selected_error_id.as_ref() == Some(&err.id);
         let sub_name = state.subject_name(&err.subject_id);
-        let err_id = err.id.clone();
+        let err_id = err.id;
         col = col.push(
             button(
                 column![
@@ -978,7 +971,7 @@ fn view_error_detail_card<'a, Message: Clone + 'a>(
         .into();
     };
 
-    let err_id = err.id.clone();
+    let err_id = err.id;
     let on_q = map_msg.clone();
     let on_r = map_msg.clone();
     let on_c = map_msg.clone();
@@ -1237,7 +1230,7 @@ fn view_framework_banner<'a, Message: Clone + 'a>(
                     }),
                 column![
                     shaped_text(
-                        "FRAMEWORK DE ESTUDOS",
+                        "Ciclo Contínuo Ativo",
                         FONT_SIZE_LG,
                         FONT_SANS_SEMIBOLD,
                         theme.text_primary,
@@ -1281,7 +1274,7 @@ fn view_framework_banner_actions<'a, Message: Clone + 'a>(
     let Some(subj) = active_subject else {
         return actions_row.into();
     };
-    let sid = subj.id.clone();
+    let sid = subj.id;
     actions_row = actions_row
         .push(
             button(shaped_text(
@@ -1291,7 +1284,7 @@ fn view_framework_banner_actions<'a, Message: Clone + 'a>(
                 theme.text_primary,
             ))
             .on_press(map_msg(StudiesMessage::RecordCycleMinutes {
-                subject_id: sid.clone(),
+                subject_id: sid,
                 minutes: 25,
             }))
             .padding([6.0, 10.0])

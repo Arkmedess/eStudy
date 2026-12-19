@@ -101,7 +101,7 @@ fn should_start_focus_linked_to_pin_from_home() {
     let task_id = EntityId::new_v7();
     app.update(AppMessage::Focus(FocusMessage::OpenWithTarget {
         title: "Estudar Sistemas".to_string(),
-        task_id: Some(task_id.clone()),
+        task_id: Some(task_id),
         preset: PomodoroPreset::Classic25_5,
     }));
 
@@ -163,4 +163,80 @@ fn should_toggle_collapsible_pomodoro_and_custom_cycle_controls() {
     app.update(AppMessage::WindowMinimize);
     app.update(AppMessage::WindowToggleMaximize);
     app.update(AppMessage::WindowClose);
+}
+
+#[test]
+fn should_control_presets_and_dsp_sounds_directly_for_home_pomodoro_card() {
+    let clock = Arc::new(FixedClock::new(
+        Utc.with_ymd_and_hms(2026, 11, 23, 14, 0, 0)
+            .single()
+            .expect("horário válido"),
+    ));
+    let mut app = EstudyApp::new(
+        clock,
+        HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur"))),
+    );
+
+    assert_eq!(DspTrack::ALL.len(), 5);
+    app.update(AppMessage::Focus(FocusMessage::SelectPreset(
+        PomodoroPreset::Sprint15_3,
+    )));
+    assert_eq!(app.focus_state.timer.remaining_seconds(), 15 * 60);
+
+    app.update(AppMessage::Focus(FocusMessage::SelectDspTrack(
+        DspTrack::BinauralAlpha,
+    )));
+    app.update(AppMessage::Focus(FocusMessage::SetVolumePercent(40)));
+    assert_eq!(app.focus_state.dsp_track, DspTrack::BinauralAlpha);
+    assert_eq!(app.focus_state.volume_percent, 40);
+
+    app.update(AppMessage::Focus(FocusMessage::ToggleMute));
+    assert!(app.focus_state.muted);
+
+    // Alternar compressão do card na Home preserva preset e som configurados.
+    app.update(AppMessage::Focus(FocusMessage::ToggleHomePomodoroExpanded));
+    assert!(!app.focus_state.home_pomodoro_expanded);
+    assert_eq!(app.focus_state.dsp_track, DspTrack::BinauralAlpha);
+    assert_eq!(app.focus_state.timer.preset, PomodoroPreset::Sprint15_3);
+}
+
+#[test]
+fn should_toggle_custom_preset_mode_without_duplicating_standard_presets() {
+    use estudy_ui::features::focus::FocusPresetChoice;
+
+    let clock = Arc::new(FixedClock::new(
+        Utc.with_ymd_and_hms(2026, 11, 23, 14, 0, 0)
+            .single()
+            .expect("horário válido"),
+    ));
+    let mut app = EstudyApp::new(
+        clock,
+        HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur"))),
+    );
+
+    assert!(!app.focus_state.custom_timing_open);
+    assert_eq!(
+        app.focus_state.active_preset_choice(),
+        FocusPresetChoice::Classic25_5
+    );
+
+    app.update(AppMessage::Focus(FocusMessage::SelectPresetChoice(
+        FocusPresetChoice::Custom,
+    )));
+    assert!(app.focus_state.custom_timing_open);
+    assert_eq!(
+        app.focus_state.active_preset_choice(),
+        FocusPresetChoice::Custom
+    );
+
+    app.update(AppMessage::Focus(FocusMessage::SelectPresetChoice(
+        FocusPresetChoice::Deep50_10,
+    )));
+    assert!(!app.focus_state.custom_timing_open);
+    assert_eq!(app.focus_state.timer.preset, PomodoroPreset::Deep50_10);
+
+    app.update(AppMessage::Focus(FocusMessage::ToggleCustomTiming));
+    assert!(app.focus_state.custom_timing_open);
+    app.update(AppMessage::Focus(FocusMessage::ToggleCustomTiming));
+    assert!(!app.focus_state.custom_timing_open);
 }

@@ -17,14 +17,11 @@ estudy-ui-kit = { path = "../../crates/estudy-ui-kit" }
 iced.workspace = true
 png = "0.17.16"
 rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
-
-[features]
-default = ["gpu"]
-gpu = ["iced/wgpu"]
-cpu = []
 
 [lints]
 workspace = true

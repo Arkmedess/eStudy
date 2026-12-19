@@ -19,14 +19,14 @@ use iced::widget::{
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::modals::{
-    month_name_pt, project_tag_inline, task_status_visual, view_create_project_modal,
-    view_day_peek_modal, view_drag_ghost, view_task_context_menu, view_task_modal,
+    project_tag_inline, task_status_visual, view_create_project_modal, view_day_peek_modal,
+    view_drag_ghost, view_task_context_menu, view_task_modal,
 };
 use super::state::{
     DragTarget, ProjectsMessage, ProjectsState, TasksViewMode, extract_task_date,
     project_color_index,
 };
-use crate::features::home::TodayItem;
+use crate::shared::{month_name_pt, weekday_full_pt};
 
 /// Largura mantida como constante pública de compatibilidade.
 pub const CONTEXT_SIDEBAR_WIDTH: f32 = 264.0;
@@ -35,7 +35,6 @@ pub const CONTEXT_SIDEBAR_WIDTH: f32 = 264.0;
 pub fn view_projects<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     today: NaiveDate,
-    _today_summary: &'a [TodayItem],
     window_size: (f32, f32),
     theme: EstudyTheme,
     map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
@@ -187,7 +186,7 @@ fn view_controls_bar<'a, Message: Clone + 'a>(
             Some(dot),
             None,
             active,
-            map_msg(ProjectsMessage::SelectProject(Some(proj.id.clone()))),
+            map_msg(ProjectsMessage::SelectProject(Some(proj.id))),
             theme,
         ));
     }
@@ -357,7 +356,11 @@ fn view_week_workspace<'a, Message: Clone + 'a>(
         .collect();
 
     let unscheduled_tray = view_unscheduled_tray(state, today, &unscheduled, theme, &map_msg);
-    let col_width = if window_width >= 1340.0 { 206.0 } else { 200.0 };
+    let col_width = if window_width >= 1260.0 {
+        ((window_width - 178.0) / 7.0).clamp(168.0, 260.0)
+    } else {
+        200.0
+    };
 
     let mut days_row = row![].spacing(SPACE_3).height(Length::Fill);
 
@@ -510,7 +513,7 @@ fn view_unscheduled_compact_row<'a, Message: Clone + 'a>(
                     done,
                     CategoryColor::Sage.solid(theme),
                     15.0,
-                    map_msg(ProjectsMessage::ToggleTaskDone(task.id.clone())),
+                    map_msg(ProjectsMessage::ToggleTaskDone(task.id)),
                     theme,
                 ),
                 button(shaped_text(
@@ -523,7 +526,7 @@ fn view_unscheduled_compact_row<'a, Message: Clone + 'a>(
                         theme.text_primary
                     },
                 ))
-                .on_press(map_msg(ProjectsMessage::OpenEditTaskModal(task.id.clone())))
+                .on_press(map_msg(ProjectsMessage::OpenEditTaskModal(task.id)))
                 .padding([2.0, 4.0])
                 .style(|_, _| button::Style::default()),
             ]
@@ -543,9 +546,9 @@ fn view_unscheduled_compact_row<'a, Message: Clone + 'a>(
 
         strip = strip.push(
             mouse_area(pill)
-                .on_press(map_msg(ProjectsMessage::PointerDownTask(task.id.clone())))
+                .on_press(map_msg(ProjectsMessage::PointerDownTask(task.id)))
                 .on_release(map_msg(ProjectsMessage::DropTask))
-                .on_right_press(map_msg(ProjectsMessage::OpenContextMenu(task.id.clone()))),
+                .on_right_press(map_msg(ProjectsMessage::OpenContextMenu(task.id))),
         );
     }
 
@@ -997,7 +1000,7 @@ pub fn view_task_card<'a, Message: Clone + 'a>(
         is_done,
         CategoryColor::Sage.solid(theme),
         18.0,
-        map_msg(ProjectsMessage::ToggleTaskDone(task.id.clone())),
+        map_msg(ProjectsMessage::ToggleTaskDone(task.id)),
         theme,
     );
 
@@ -1019,7 +1022,7 @@ pub fn view_task_card<'a, Message: Clone + 'a>(
     };
 
     let title_btn = button(title_el)
-        .on_press(map_msg(ProjectsMessage::OpenEditTaskModal(task.id.clone())))
+        .on_press(map_msg(ProjectsMessage::OpenEditTaskModal(task.id)))
         .padding(0.0)
         .width(Length::Fill)
         .style(|_, _| button::Style::default());
@@ -1031,7 +1034,7 @@ pub fn view_task_card<'a, Message: Clone + 'a>(
     if !is_done {
         top_row = top_row.push(
             button(icon_svg(Icon::Play, 13.0, theme.accent))
-                .on_press(map_msg(ProjectsMessage::StartFocusForTask(task.id.clone())))
+                .on_press(map_msg(ProjectsMessage::StartFocusForTask(task.id)))
                 .padding(3.0)
                 .style(move |_, status| theme.subtle_button_style(status)),
         );
@@ -1075,9 +1078,9 @@ pub fn view_task_card<'a, Message: Clone + 'a>(
         });
 
     mouse_area(card_surface)
-        .on_press(map_msg(ProjectsMessage::PointerDownTask(task.id.clone())))
+        .on_press(map_msg(ProjectsMessage::PointerDownTask(task.id)))
         .on_release(map_msg(ProjectsMessage::DropTask))
-        .on_right_press(map_msg(ProjectsMessage::OpenContextMenu(task.id.clone())))
+        .on_right_press(map_msg(ProjectsMessage::OpenContextMenu(task.id)))
         .into()
 }
 
@@ -1093,7 +1096,7 @@ fn view_task_card_pills<'a, Message: Clone + 'a>(
     if task.status == TaskStatus::InProgress {
         pills_row = pills_row.push(task_status_pill(
             task.status,
-            map_msg(ProjectsMessage::CycleTaskStatus(task.id.clone())),
+            map_msg(ProjectsMessage::CycleTaskStatus(task.id)),
             theme,
         ));
         has_pill = true;
@@ -1610,20 +1613,6 @@ fn turn_label_color(turn: TaskTurn, theme: EstudyTheme) -> Color {
         TaskTurn::Morning => CategoryColor::Ochre.solid(theme),
         TaskTurn::Afternoon => CategoryColor::Terracotta.solid(theme),
         TaskTurn::Evening => CategoryColor::Lavender.solid(theme),
-    }
-}
-
-/// Nome do dia da semana em português.
-#[must_use]
-pub const fn weekday_full_pt(weekday: chrono::Weekday) -> &'static str {
-    match weekday {
-        chrono::Weekday::Mon => "Segunda",
-        chrono::Weekday::Tue => "Terça",
-        chrono::Weekday::Wed => "Quarta",
-        chrono::Weekday::Thu => "Quinta",
-        chrono::Weekday::Fri => "Sexta",
-        chrono::Weekday::Sat => "Sábado",
-        chrono::Weekday::Sun => "Domingo",
     }
 }
 
