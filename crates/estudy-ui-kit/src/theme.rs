@@ -1,7 +1,8 @@
 //! Tokens visuais, os 5 presets WCAG 2.2 AA e slots cosméticos do eStudy.
 
 use iced::gradient::Linear;
-use iced::widget::{button, container, scrollable, slider, text_input};
+use iced::overlay::menu;
+use iced::widget::{button, container, pick_list, scrollable, slider, text_input};
 use iced::{Background, Border, Color, Gradient, Radians, Shadow, Vector};
 
 /// Unidade base de espaçamento (`4px`).
@@ -165,6 +166,63 @@ impl BoardFrameStyle {
     }
 }
 
+/// Escala tipográfica configurável pelo usuário em Ajustes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FontScale {
+    /// Leitura mais densa (`92%`).
+    Compact,
+    /// Escala padrão confortável (`100%`).
+    #[default]
+    Comfortable,
+    /// Leitura ampliada (`112%`).
+    Large,
+    /// Máximo conforto visual (`124%`).
+    ExtraLarge,
+}
+
+impl FontScale {
+    /// Todas as opções disponíveis na tela de Ajustes.
+    pub const ALL: [Self; 4] = [
+        Self::Compact,
+        Self::Comfortable,
+        Self::Large,
+        Self::ExtraLarge,
+    ];
+
+    /// Fator multiplicador aplicado aos tamanhos de fonte.
+    #[must_use]
+    pub const fn multiplier(self) -> f32 {
+        match self {
+            Self::Compact => 0.92,
+            Self::Comfortable => 1.0,
+            Self::Large => 1.12,
+            Self::ExtraLarge => 1.24,
+        }
+    }
+
+    /// Rótulo legível para o usuário.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Compact => "Compacta",
+            Self::Comfortable => "Confortável",
+            Self::Large => "Grande",
+            Self::ExtraLarge => "Ampliada",
+        }
+    }
+
+    /// Percentual formatado exibido junto à opção.
+    #[must_use]
+    pub const fn pct_label(self) -> &'static str {
+        match self {
+            Self::Compact => "92%",
+            Self::Comfortable => "100%",
+            Self::Large => "112%",
+            Self::ExtraLarge => "124%",
+        }
+    }
+}
+
 /// Slots cosméticos modulares combináveis independentemente do tema ativo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CosmeticLoadout {
@@ -172,6 +230,8 @@ pub struct CosmeticLoadout {
     pub theme_preset: ThemePreset,
     /// Modo claro ou escuro.
     pub theme_mode: ThemeMode,
+    /// Escala global de tamanho de fonte escolhida em Ajustes.
+    pub font_scale: FontScale,
     /// Moldura do quadro na coluna direita da Home.
     pub board_frame: BoardFrameStyle,
     /// Chave do pet ativo.
@@ -189,6 +249,7 @@ impl Default for CosmeticLoadout {
         Self {
             theme_preset: ThemePreset::OlivaOrganico,
             theme_mode: ThemeMode::Light,
+            font_scale: FontScale::Comfortable,
             board_frame: BoardFrameStyle::Japandi,
             active_pet: "calico_cat".to_string(),
             pet_accessory: None,
@@ -205,6 +266,8 @@ pub struct EstudyTheme {
     pub preset: ThemePreset,
     /// Modo claro ou escuro.
     pub mode: ThemeMode,
+    /// Fator multiplicador aplicado às fontes da interface.
+    pub font_scale: f32,
     /// Fundo base da janela.
     pub bg: Color,
     /// Superfície suave intermediária para bandejas, linhas alternadas e apoios leves.
@@ -251,16 +314,34 @@ const fn rgba(hex: u32, alpha: f32) -> Color {
 }
 
 impl EstudyTheme {
-    /// Constrói o tema correspondente ao par `(preset, mode)`.
+    /// Constrói o tema correspondente ao par `(preset, mode)` na escala padrão (`100%`).
     #[must_use]
     pub const fn resolve(preset: ThemePreset, mode: ThemeMode) -> Self {
-        match preset {
+        Self::resolve_with_scale(preset, mode, FontScale::Comfortable)
+    }
+
+    /// Constrói o tema correspondente a `(preset, mode, scale)`.
+    #[must_use]
+    pub const fn resolve_with_scale(
+        preset: ThemePreset,
+        mode: ThemeMode,
+        scale: FontScale,
+    ) -> Self {
+        let mut resolved = match preset {
             ThemePreset::OlivaOrganico => Self::oliva_organico(mode),
             ThemePreset::EstudyMenta => Self::estudy_menta(mode),
             ThemePreset::CyberMinimalist => Self::cyber_minimalist(mode),
             ThemePreset::SolarAmber => Self::solar_amber(mode),
             ThemePreset::VelvetSakura => Self::velvet_sakura(mode),
-        }
+        };
+        resolved.font_scale = scale.multiplier();
+        resolved
+    }
+
+    /// Calcula o tamanho de fonte escalado conforme a preferência do usuário.
+    #[must_use]
+    pub fn fs(&self, base_px: f32) -> f32 {
+        (base_px * self.font_scale).round().max(11.0)
     }
 
     const fn oliva_organico(mode: ThemeMode) -> Self {
@@ -269,16 +350,16 @@ impl EstudyTheme {
                 ThemePreset::OlivaOrganico,
                 mode,
                 rgb(0xf6_f3_ec),
-                rgb(0xea_e5_db),
+                rgb(0xf1_ed_e3),
                 rgb(0xe8_e3_d8),
                 rgb(0xff_ff_ff),
-                rgb(0xf0_ec_e3),
-                rgba(0x1f_26_20, 0.10),
+                rgb(0xf4_f0_e7),
+                rgba(0x1f_26_20, 0.085),
                 rgb(0x11_16_12),
-                rgb(0x2f_3a_31),
+                rgb(0x47_54_49),
                 rgb(0x37_4c_3b),
                 rgb(0xff_ff_ff),
-                rgba(0x37_4c_3b, 0.14),
+                rgba(0x37_4c_3b, 0.12),
             ),
             ThemeMode::Dark => Self::make(
                 ThemePreset::OlivaOrganico,
@@ -462,6 +543,7 @@ impl EstudyTheme {
         Self {
             preset,
             mode,
+            font_scale: 1.0,
             bg,
             surface_soft,
             panel,
@@ -497,13 +579,13 @@ impl EstudyTheme {
 
     const fn card_shadow(&self) -> Shadow {
         let alpha = match self.mode {
-            ThemeMode::Light => 0.045,
-            ThemeMode::Dark => 0.22,
+            ThemeMode::Light => 0.025,
+            ThemeMode::Dark => 0.20,
         };
         Shadow {
             color: Color::from_rgba(0.08, 0.06, 0.04, alpha),
             offset: Vector::new(0.0, 2.0),
-            blur_radius: 10.0,
+            blur_radius: 8.0,
         }
     }
 
@@ -561,6 +643,38 @@ impl EstudyTheme {
                 color: self.border_subtle,
                 width: 1.0,
                 radius: RADIUS_PANEL.into(),
+            },
+            shadow: Shadow::default(),
+            snap: true,
+        }
+    }
+
+    /// Superfície tonal leve sem contorno externo para reduzir peso visual em painéis aninhados.
+    #[must_use]
+    pub fn soft_surface_borderless_style(&self) -> container::Style {
+        container::Style {
+            background: Some(self.surface_soft.into()),
+            text_color: Some(self.text_primary),
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: RADIUS_PANEL.into(),
+            },
+            shadow: Shadow::default(),
+            snap: true,
+        }
+    }
+
+    /// Bandeja em cápsula sem borda externa para seletores segmentados leves.
+    #[must_use]
+    pub fn pill_tray_borderless_style(&self) -> container::Style {
+        container::Style {
+            background: Some(self.surface_soft.into()),
+            text_color: Some(self.text_primary),
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: RADIUS_PILL.into(),
             },
             shadow: Shadow::default(),
             snap: true,
@@ -789,6 +903,48 @@ impl EstudyTheme {
         }
     }
 
+    /// Estilo translúcido editorial (`accent_subtle` + borda de acento) para pílulas leves da Home.
+    #[must_use]
+    pub fn soft_pill_button_style(&self, active: bool, status: button::Status) -> button::Style {
+        if active {
+            let bg = match status {
+                button::Status::Hovered | button::Status::Pressed => Color {
+                    a: (self.accent_subtle.a + 0.07).min(0.32),
+                    ..self.accent_subtle
+                },
+                _ => self.accent_subtle,
+            };
+            button::Style {
+                background: Some(bg.into()),
+                text_color: self.accent,
+                border: Border {
+                    color: self.accent,
+                    width: 1.0,
+                    radius: RADIUS_PILL.into(),
+                },
+                shadow: Shadow::default(),
+                snap: true,
+            }
+        } else {
+            let bg = match status {
+                button::Status::Hovered => Some(self.card_hover.into()),
+                button::Status::Pressed => Some(self.accent_subtle.into()),
+                _ => Some(self.surface_soft.into()),
+            };
+            button::Style {
+                background: bg,
+                text_color: self.text_primary,
+                border: Border {
+                    color: Color::TRANSPARENT,
+                    width: 0.0,
+                    radius: RADIUS_PILL.into(),
+                },
+                shadow: Shadow::default(),
+                snap: true,
+            }
+        }
+    }
+
     /// Estilo suave para campos de texto alinhados ao tema ativo.
     #[must_use]
     pub fn soft_input_style(&self, status: text_input::Status) -> text_input::Style {
@@ -820,6 +976,44 @@ impl EstudyTheme {
             placeholder: self.text_muted,
             value: self.text_primary,
             selection: self.accent_subtle,
+        }
+    }
+
+    /// Estilo limpo de seletor suspenso (`pick_list`) alinhado ao tema.
+    #[must_use]
+    pub fn pick_list_style(&self, status: pick_list::Status) -> pick_list::Style {
+        let (bg, border_color) = match status {
+            pick_list::Status::Hovered => (self.card_hover, self.accent),
+            pick_list::Status::Opened { .. } => (self.card, self.accent),
+            pick_list::Status::Active => (self.surface_soft, self.border_subtle),
+        };
+        pick_list::Style {
+            text_color: self.text_primary,
+            placeholder_color: self.text_muted,
+            handle_color: self.text_muted,
+            background: bg.into(),
+            border: Border {
+                color: border_color,
+                width: 1.0,
+                radius: RADIUS_CONTROL.into(),
+            },
+        }
+    }
+
+    /// Estilo do menu suspenso (`overlay::menu`) com sombra elevada e contraste garantido.
+    #[must_use]
+    pub fn pick_list_menu_style(&self) -> menu::Style {
+        menu::Style {
+            background: self.card.into(),
+            border: Border {
+                color: self.border_subtle,
+                width: 1.0,
+                radius: RADIUS_CONTROL.into(),
+            },
+            text_color: self.text_primary,
+            selected_text_color: self.on_accent,
+            selected_background: self.accent.into(),
+            shadow: self.elevated_shadow(),
         }
     }
 

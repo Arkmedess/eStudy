@@ -95,7 +95,7 @@ fn should_pass_wcag_aa_contrast_across_all_10_theme_variants() {
 
 #[test]
 fn should_provide_89_unique_valid_svg_icons_without_emojis() {
-    assert_eq!(Icon::ALL.len(), 93);
+    assert_eq!(Icon::ALL.len(), 94);
     assert!(Icon::ALL.contains(&Icon::Check));
     assert!(Icon::ALL.contains(&Icon::Circle));
 
@@ -124,7 +124,8 @@ fn should_provide_89_unique_valid_svg_icons_without_emojis() {
 
 #[test]
 fn should_provide_17_multicolor_illustrated_icons_with_distinct_fills() {
-    assert_eq!(IllustratedIcon::ALL.len(), 17);
+    assert_eq!(IllustratedIcon::ALL.len(), 18);
+    assert!(IllustratedIcon::ALL.contains(&IllustratedIcon::Focus));
     let mut names = HashSet::new();
     for icon in IllustratedIcon::ALL {
         let name = icon.name();
@@ -355,4 +356,51 @@ fn should_build_click_outside_overlays_with_backdrop_message() {
     let _modal = modal_surface(text("Modal"), 420.0, Msg::Dismiss, theme);
     let _drawer = floating_drawer(text("Drawer"), 440.0, Msg::Dismiss, theme);
     let _backdrop = drawer_backdrop(text("Backdrop"), 400.0, Msg::Dismiss, theme);
+}
+
+#[test]
+fn should_resolve_and_scale_font_sizes_across_font_scale_presets() {
+    use estudy_ui_kit::FontScale;
+
+    let loadout = CosmeticLoadout::default();
+    assert_eq!(loadout.font_scale, FontScale::Comfortable);
+    assert_eq!(FontScale::ALL.len(), 4);
+
+    let base = EstudyTheme::resolve_with_scale(
+        ThemePreset::OlivaOrganico,
+        ThemeMode::Light,
+        FontScale::Comfortable,
+    );
+    let large = EstudyTheme::resolve_with_scale(
+        ThemePreset::OlivaOrganico,
+        ThemeMode::Light,
+        FontScale::Large,
+    );
+    let extra = EstudyTheme::resolve_with_scale(
+        ThemePreset::OlivaOrganico,
+        ThemeMode::Light,
+        FontScale::ExtraLarge,
+    );
+    let compact = EstudyTheme::resolve_with_scale(
+        ThemePreset::OlivaOrganico,
+        ThemeMode::Light,
+        FontScale::Compact,
+    );
+
+    assert!((base.fs(15.0) - 15.0).abs() < f32::EPSILON);
+    assert!(compact.fs(15.0) < base.fs(15.0));
+    assert!(large.fs(15.0) > base.fs(15.0));
+    assert!(extra.fs(15.0) > large.fs(15.0));
+}
+
+#[test]
+fn should_enforce_two_to_three_book_cover_aspect_ratio() {
+    use estudy_ui_kit::widgets::book_cover_dimensions;
+
+    let (w_sm, h_sm) = book_cover_dimensions(40.0);
+    let (w_md, h_md) = book_cover_dimensions(92.0);
+    assert!((w_sm - 40.0).abs() < f32::EPSILON);
+    assert!((h_sm - 60.0).abs() < f32::EPSILON);
+    assert!((w_md - 92.0).abs() < f32::EPSILON);
+    assert!((h_md - 138.0).abs() < f32::EPSILON);
 }

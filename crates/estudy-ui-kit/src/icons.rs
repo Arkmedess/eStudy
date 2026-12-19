@@ -187,6 +187,8 @@ pub enum Icon {
     Droplets,
     /// Fone / Áudio foco.
     Headphones,
+    /// Música / Spotify.
+    Music,
     /// Café / Pausa.
     Coffee,
     /// Olho / Visualizar.
@@ -641,6 +643,11 @@ const ICON_SPECS: &[IconSpec] = &[
         geometry: r#"<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z"/>"#,
     },
     IconSpec {
+        icon: Icon::Music,
+        name: "music",
+        geometry: r#"<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>"#,
+    },
+    IconSpec {
         icon: Icon::Coffee,
         name: "coffee",
         geometry: r#"<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" x2="6" y1="2" y2="4"/><line x1="10" x2="10" y1="2" y2="4"/><line x1="14" x2="14" y1="2" y2="4"/>"#,
@@ -678,8 +685,8 @@ const ICON_SPECS: &[IconSpec] = &[
 ];
 
 impl Icon {
-    /// Lista completa dos 89 ícones suportados pelo eStudy.
-    pub const ALL: [Self; 93] = [
+    /// Lista completa dos 94 ícones suportados pelo eStudy.
+    pub const ALL: [Self; 94] = [
         Self::Home,
         Self::Search,
         Self::Command,
@@ -762,6 +769,7 @@ impl Icon {
         Self::Flower2,
         Self::Droplets,
         Self::Headphones,
+        Self::Music,
         Self::Coffee,
         Self::Eye,
         Self::Code2,
@@ -826,6 +834,8 @@ pub enum IllustratedIcon {
     Studies,
     /// Pilha de livros artesanal (Estante).
     Bookshelf,
+    /// Relógio Pomodoro artesanal (Foco).
+    Focus,
     /// Engrenagem em latão/oliva (Ajustes).
     Settings,
     /// Relógio suave (Período: Qualquer hora).
@@ -917,6 +927,12 @@ const ILLUSTRATED_SPECS: &[IllustratedSpec] = &[
         body: r##"<rect x="4" y="5" width="4.2" height="14.5" rx="1" fill="#4E6B52" stroke="#2B241E" stroke-width="1.4"/><rect x="8.8" y="6.5" width="4.2" height="13" rx="1" fill="#E0A642" stroke="#2B241E" stroke-width="1.4"/><path d="M14.2 6.2l3.9-1 2.4 13.4-3.9 1-2.4-13.4Z" fill="#C85A36" stroke="#2B241E" stroke-width="1.4" stroke-linejoin="round"/><line x1="2.8" y1="20" x2="21.2" y2="20" stroke="#2B241E" stroke-width="1.6" stroke-linecap="round"/>"##,
     },
     IllustratedSpec {
+        icon: IllustratedIcon::Focus,
+        name: "illus-focus",
+        view_box: "0 0 24 24",
+        body: r##"<circle cx="12" cy="13.2" r="7.5" fill="#D8633B" stroke="#2B241E" stroke-width="1.5"/><circle cx="12" cy="13.2" r="4.8" fill="#FCF9F2" stroke="#2B241E" stroke-width="1.2"/><path d="M12 10.4v3l2.2 1.3" fill="none" stroke="#374C3B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.6 5.3c.8-1.4 2-2.1 2.4-2.1s1.6.7 2.4 2.1l-2.4.8-2.4-.8Z" fill="#4E6B52" stroke="#2B241E" stroke-width="1.3" stroke-linejoin="round"/>"##,
+    },
+    IllustratedSpec {
         icon: IllustratedIcon::Settings,
         name: "illus-settings",
         view_box: "0 0 24 24",
@@ -979,8 +995,8 @@ const ILLUSTRATED_SPECS: &[IllustratedSpec] = &[
 ];
 
 impl IllustratedIcon {
-    /// Lista completa dos 17 ícones ilustrados multi-cor.
-    pub const ALL: [Self; 17] = [
+    /// Lista completa dos 18 ícones ilustrados multi-cor.
+    pub const ALL: [Self; 18] = [
         Self::Home,
         Self::Tasks,
         Self::Habits,
@@ -988,6 +1004,7 @@ impl IllustratedIcon {
         Self::Calendar,
         Self::Studies,
         Self::Bookshelf,
+        Self::Focus,
         Self::Settings,
         Self::TurnAnytime,
         Self::TurnMorning,

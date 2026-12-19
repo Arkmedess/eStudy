@@ -4,17 +4,18 @@ use iced::border;
 use iced::widget::canvas::{self, Canvas, Geometry, LineCap, LineDash, Path, Stroke};
 use iced::widget::text::{LineHeight, Shaping};
 use iced::widget::{
-    Stack, button, column, container, mouse_area, opaque, progress_bar, rich_text, row, span,
-    stack, svg, text,
+    Stack, button, column, container, image, mouse_area, opaque, progress_bar, rich_text, row,
+    span, stack, svg, text,
 };
 use iced::{
-    Alignment, Border, Color, Element, Font, Length, Point, Rectangle, Renderer, Size, Theme,
+    Alignment, Border, Color, ContentFit, Element, Font, Length, Point, Rectangle, Renderer, Size,
+    Theme,
 };
 
 use crate::fonts::{
-    FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF, FONT_SERIF_ITALIC,
-    FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_DISPLAY, FONT_SIZE_LG,
-    FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS,
+    FONT_MONO, FONT_MONO_MEDIUM, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF,
+    FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_DISPLAY,
+    FONT_SIZE_LG, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS,
 };
 use crate::icons::{Icon, IllustratedIcon};
 use crate::theme::{
@@ -308,7 +309,7 @@ pub fn status_badge<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     container(shaped_text(
         label.into(),
-        FONT_SIZE_XS,
+        theme.fs(FONT_SIZE_XS),
         FONT_SANS_SEMIBOLD,
         tint,
     ))
@@ -332,7 +333,7 @@ pub fn kbd_hint<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     container(shaped_text(
         shortcut.into(),
-        FONT_SIZE_XS,
+        theme.fs(FONT_SIZE_XS),
         FONT_MONO,
         theme.text_muted,
     ))
@@ -358,30 +359,115 @@ pub fn pill_chip<'a, Message: Clone + 'a>(
     on_press: Message,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
+    build_pill_chip(
+        label,
+        dot_color,
+        icon,
+        active,
+        on_press,
+        false,
+        FONT_SIZE_BASE,
+        [6.0, 14.0],
+        theme,
+    )
+}
+
+/// Chip editorial suave em estilo `Proposta B` (`accent_subtle` + contorno fino), evitando peso excessivo.
+pub fn soft_pill_chip<'a, Message: Clone + 'a>(
+    label: impl Into<String>,
+    active: bool,
+    font_size: f32,
+    padding: [f32; 2],
+    on_press: Message,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    build_pill_chip(
+        label, None, None, active, on_press, true, font_size, padding, theme,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_pill_chip<'a, Message: Clone + 'a>(
+    label: impl Into<String>,
+    dot_color: Option<Color>,
+    icon: Option<Icon>,
+    active: bool,
+    on_press: Message,
+    soft_surface_fill: bool,
+    font_size: f32,
+    padding: [f32; 2],
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
     let text_color = if active {
-        theme.on_accent
+        if soft_surface_fill {
+            theme.accent
+        } else {
+            theme.on_accent
+        }
     } else {
         theme.text_primary
     };
     let mut items = row![].spacing(6.0).align_y(Alignment::Center);
     if let Some(dot) = dot_color {
-        items = items.push(color_dot(if active { theme.on_accent } else { dot }));
+        items = items.push(color_dot(if active && !soft_surface_fill {
+            theme.on_accent
+        } else {
+            dot
+        }));
     }
     if let Some(ic) = icon {
         items = items.push(icon_svg(ic, 16.0, text_color));
     }
     items = items.push(shaped_text(
         label.into(),
-        FONT_SIZE_BASE,
-        FONT_SANS_MEDIUM,
+        theme.fs(font_size),
+        if soft_surface_fill {
+            FONT_SANS_SEMIBOLD
+        } else {
+            FONT_SANS_MEDIUM
+        },
         text_color,
     ));
 
     button(items)
         .on_press(on_press)
-        .padding([6.0, 14.0])
-        .style(move |_, status| theme.pill_button_style(active, status))
+        .padding(padding)
+        .style(move |_, status| {
+            if soft_surface_fill {
+                theme.soft_pill_button_style(active, status)
+            } else {
+                theme.pill_button_style(active, status)
+            }
+        })
         .into()
+}
+
+/// Selo circular numerado (`1`, `2`, `3`) com tom sutil da Proposta B (baixo peso visual).
+#[must_use]
+pub fn step_badge<'a, Message: 'a>(step: &'static str, theme: EstudyTheme) -> Element<'a, Message> {
+    container(shaped_text(
+        step,
+        theme.fs(FONT_SIZE_XS),
+        FONT_MONO_MEDIUM,
+        theme.accent,
+    ))
+    .width(Length::Fixed(20.0))
+    .height(Length::Fixed(20.0))
+    .center_x(Length::Fixed(20.0))
+    .center_y(Length::Fixed(20.0))
+    .style(move |_| container::Style {
+        background: Some(theme.accent_subtle.into()),
+        border: Border {
+            color: Color {
+                a: 0.38,
+                ..theme.accent
+            },
+            width: 1.0,
+            radius: RADIUS_PILL.into(),
+        },
+        ..container::Style::default()
+    })
+    .into()
 }
 
 /// Seletor segmentado em bandeja cápsula (`Semana | Calendário`, `7 dias | Ano`).
@@ -395,11 +481,11 @@ where
     T: Copy + PartialEq + 'a,
     Message: Clone + 'a,
 {
-    let mut row_items = row![].spacing(4.0).align_y(Alignment::Center);
+    let mut row_items = row![].spacing(3.0).align_y(Alignment::Center);
     for &(value, label) in items {
         let is_active = value == active;
         let label_color = if is_active {
-            theme.on_accent
+            theme.accent
         } else {
             theme.text_muted
         };
@@ -409,33 +495,48 @@ where
             FONT_SANS_MEDIUM
         };
         row_items = row_items.push(
-            button(shaped_text(label, FONT_SIZE_BASE, label_font, label_color))
-                .on_press_maybe((!is_active).then(|| on_select(value)))
-                .padding([6.0, 15.0])
-                .style(move |_, status| {
-                    if is_active {
-                        theme.pill_button_style(true, status)
-                    } else {
-                        button::Style {
-                            background: match status {
-                                button::Status::Hovered => Some(theme.card_hover.into()),
-                                _ => None,
-                            },
-                            text_color: theme.text_muted,
-                            border: Border {
-                                radius: RADIUS_PILL.into(),
-                                ..Border::default()
-                            },
-                            ..button::Style::default()
-                        }
+            button(shaped_text(
+                label,
+                theme.fs(FONT_SIZE_SM),
+                label_font,
+                label_color,
+            ))
+            .on_press_maybe((!is_active).then(|| on_select(value)))
+            .padding([4.0, 12.0])
+            .style(move |_, status| {
+                if is_active {
+                    button::Style {
+                        background: Some(theme.card.into()),
+                        text_color: theme.accent,
+                        border: Border {
+                            color: theme.border_subtle,
+                            width: 1.0,
+                            radius: RADIUS_PILL.into(),
+                        },
+                        shadow: theme.card_style().shadow,
+                        snap: true,
                     }
-                }),
+                } else {
+                    button::Style {
+                        background: match status {
+                            button::Status::Hovered => Some(theme.card_hover.into()),
+                            _ => None,
+                        },
+                        text_color: theme.text_muted,
+                        border: Border {
+                            radius: RADIUS_PILL.into(),
+                            ..Border::default()
+                        },
+                        ..button::Style::default()
+                    }
+                }
+            }),
         );
     }
 
     container(row_items)
         .padding(3.0)
-        .style(move |_| theme.pill_tray_style())
+        .style(move |_| theme.pill_tray_borderless_style())
         .into()
 }
 
@@ -472,12 +573,22 @@ pub fn metric_stat<'a, Message: 'a>(
         column![
             shaped_text(
                 label.into(),
-                FONT_SIZE_SM,
+                theme.fs(FONT_SIZE_SM),
                 FONT_SANS_MEDIUM,
                 theme.text_muted
             ),
-            shaped_text(value.into(), FONT_SIZE_2XL, FONT_SERIF_MEDIUM, tint),
-            shaped_text(subtitle.into(), FONT_SIZE_SM, FONT_SANS, theme.text_muted),
+            shaped_text(
+                value.into(),
+                theme.fs(FONT_SIZE_2XL),
+                FONT_SERIF_MEDIUM,
+                tint
+            ),
+            shaped_text(
+                subtitle.into(),
+                theme.fs(FONT_SIZE_SM),
+                FONT_SANS,
+                theme.text_muted
+            ),
         ]
         .spacing(SPACE_1),
         theme,
@@ -505,11 +616,16 @@ pub fn empty_placeholder<'a, Message: 'a>(
             }),
         shaped_text(
             title.into(),
-            FONT_SIZE_LG,
+            theme.fs(FONT_SIZE_LG),
             FONT_SERIF_MEDIUM,
             theme.text_primary
         ),
-        shaped_text(subtitle.into(), FONT_SIZE_BASE, FONT_SANS, theme.text_muted),
+        shaped_text(
+            subtitle.into(),
+            theme.fs(FONT_SIZE_BASE),
+            FONT_SANS,
+            theme.text_muted
+        ),
     ]
     .spacing(SPACE_2)
     .align_x(Alignment::Center);
@@ -536,7 +652,7 @@ pub fn banner_toast<'a, Message: Clone + 'a>(
         icon_svg(icon, 16.0, theme.accent),
         shaped_text(
             message.into(),
-            FONT_SIZE_BASE,
+            theme.fs(FONT_SIZE_BASE),
             FONT_SANS,
             theme.text_primary
         ),
@@ -659,7 +775,7 @@ pub fn section_header<'a, Message: 'a>(
         icon_svg(icon, 16.0, theme.accent),
         shaped_text(
             title.into(),
-            FONT_SIZE_LG,
+            theme.fs(FONT_SIZE_LG),
             FONT_SANS_SEMIBOLD,
             theme.text_primary
         ),
@@ -678,21 +794,21 @@ pub fn editorial_page_header<'a, Message: 'a>(
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
     let crumb = text(breadcrumb.into())
-        .size(FONT_SIZE_XS)
+        .size(theme.fs(FONT_SIZE_XS))
         .font(FONT_SANS_MEDIUM)
         .color(theme.text_muted)
         .shaping(Shaping::Advanced);
 
     let title_row = row![
         text(title.into())
-            .size(FONT_SIZE_DISPLAY)
+            .size(theme.fs(FONT_SIZE_DISPLAY))
             .font(FONT_SERIF)
             .color(theme.text_primary)
             .shaping(Shaping::Advanced)
             .line_height(LineHeight::Relative(1.12)),
         container(
             text(italic_subtitle.into())
-                .size(FONT_SIZE_XL)
+                .size(theme.fs(FONT_SIZE_XL))
                 .font(FONT_SERIF_ITALIC)
                 .color(theme.text_muted)
                 .shaping(Shaping::Advanced)
@@ -732,13 +848,13 @@ pub fn editorial_heading<'a, Message: 'a>(
     if sub.chars().count() <= 48 {
         row![
             text(title.into())
-                .size(FONT_SIZE_DISPLAY)
+                .size(theme.fs(FONT_SIZE_DISPLAY))
                 .font(FONT_SERIF_MEDIUM)
                 .color(theme.text_primary)
                 .shaping(Shaping::Advanced)
                 .line_height(LineHeight::Relative(1.12)),
             text(sub)
-                .size(FONT_SIZE_XL)
+                .size(theme.fs(FONT_SIZE_XL))
                 .font(FONT_SERIF_ITALIC)
                 .color(theme.text_muted)
                 .shaping(Shaping::Advanced),
@@ -749,12 +865,12 @@ pub fn editorial_heading<'a, Message: 'a>(
     } else {
         column![
             text(title.into())
-                .size(FONT_SIZE_DISPLAY)
+                .size(theme.fs(FONT_SIZE_DISPLAY))
                 .font(FONT_SERIF_MEDIUM)
                 .color(theme.text_primary)
                 .shaping(Shaping::Advanced)
                 .line_height(LineHeight::Relative(1.15)),
-            shaped_text(sub, FONT_SIZE_MD, FONT_SANS, theme.text_muted),
+            shaped_text(sub, theme.fs(FONT_SIZE_MD), FONT_SANS, theme.text_muted),
         ]
         .spacing(SPACE_1)
         .into()
@@ -802,7 +918,7 @@ pub fn category_pill<'a, Message: 'a>(
             color_dot(fg),
             shaped_text(
                 label.into(),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_MEDIUM,
                 theme.text_primary
             ),
@@ -860,4 +976,190 @@ pub fn floating_drawer<'a, Message: Clone + 'a>(
     .width(Length::Fill)
     .height(Length::Fill)
     .into()
+}
+
+/// Calcula dimensões na proporção editorial `2:3` para capas de livro.
+#[must_use]
+pub const fn book_cover_dimensions(width: f32) -> (f32, f32) {
+    let clamped = if width < 24.0 { 24.0 } else { width };
+    (clamped, clamped * 1.5)
+}
+
+fn truncate_cover_text(raw: &str, max_chars: usize) -> String {
+    if raw.chars().count() <= max_chars {
+        raw.to_string()
+    } else {
+        let head: String = raw.chars().take(max_chars.saturating_sub(1)).collect();
+        format!("{head}…")
+    }
+}
+
+fn cover_monogram(title: &str) -> String {
+    let initials: String = title
+        .split_whitespace()
+        .filter_map(|word| word.chars().next())
+        .take(2)
+        .collect::<String>()
+        .to_uppercase();
+    if initials.is_empty() {
+        "LV".to_string()
+    } else {
+        initials
+    }
+}
+
+fn book_cover_image<'a, Message: 'a>(
+    handle: &'a image::Handle,
+    cover_w: f32,
+    cover_h: f32,
+    spine_w: f32,
+) -> Element<'a, Message> {
+    let img = image(handle.clone())
+        .width(Length::Fixed(cover_w))
+        .height(Length::Fixed(cover_h))
+        .content_fit(ContentFit::Cover);
+    let spine_gloss = container(text("").size(1))
+        .width(Length::Fixed(spine_w))
+        .height(Length::Fixed(cover_h))
+        .style(|_| container::Style {
+            background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.22).into()),
+            ..container::Style::default()
+        });
+    stack![img, spine_gloss].into()
+}
+
+fn book_cover_jacket<'a, Message: 'a>(
+    title: &'a str,
+    author: &'a str,
+    base_color: Color,
+    cover_w: f32,
+    cover_h: f32,
+    spine_w: f32,
+) -> Element<'a, Message> {
+    let cloth_bg = Color::from_rgb(
+        (base_color.r * 0.42).clamp(0.08, 0.34),
+        (base_color.g * 0.42).clamp(0.08, 0.34),
+        (base_color.b * 0.42).clamp(0.08, 0.34),
+    );
+    let ink = Color::from_rgb8(0xf6, 0xf3, 0xec);
+    let ink_muted = Color::from_rgba(0.96, 0.95, 0.92, 0.78);
+
+    let spine = container(text("").size(1))
+        .width(Length::Fixed(spine_w))
+        .height(Length::Fixed(cover_h))
+        .style(move |_| container::Style {
+            background: Some(base_color.into()),
+            ..container::Style::default()
+        });
+
+    let body: Element<'a, Message> = if cover_w >= 64.0 {
+        let clean_title = truncate_cover_text(title, 48);
+        let clean_author = if author.trim().is_empty() {
+            "EDIÇÃO PESSOAL".to_string()
+        } else {
+            truncate_cover_text(author, 24).to_uppercase()
+        };
+        let accent_rule = container(text("").size(1))
+            .width(Length::Fixed(22.0))
+            .height(Length::Fixed(2.0))
+            .style(move |_| container::Style {
+                background: Some(base_color.into()),
+                border: Border {
+                    radius: RADIUS_PILL.into(),
+                    ..Border::default()
+                },
+                ..container::Style::default()
+            });
+
+        container(
+            column![
+                accent_rule,
+                container(
+                    text(clean_title)
+                        .font(FONT_SERIF_MEDIUM)
+                        .size(10.8)
+                        .line_height(LineHeight::Relative(1.18))
+                        .color(ink)
+                        .shaping(Shaping::Advanced),
+                )
+                .height(Length::Fill)
+                .center_y(Length::Fill),
+                shaped_text(clean_author, 8.2, FONT_MONO_MEDIUM, ink_muted),
+            ]
+            .spacing(SPACE_1)
+            .width(Length::Fill)
+            .height(Length::Fill),
+        )
+        .padding(iced::Padding {
+            top: 9.0,
+            right: 8.0,
+            bottom: 8.0,
+            left: 8.0,
+        })
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |_| container::Style {
+            background: Some(cloth_bg.into()),
+            ..container::Style::default()
+        })
+        .into()
+    } else {
+        container(shaped_text(
+            cover_monogram(title),
+            12.5,
+            FONT_SERIF_MEDIUM,
+            ink,
+        ))
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |_| container::Style {
+            background: Some(cloth_bg.into()),
+            ..container::Style::default()
+        })
+        .into()
+    };
+
+    row![spine, body]
+        .width(Length::Fixed(cover_w))
+        .height(Length::Fixed(cover_h))
+        .into()
+}
+
+/// Renderiza uma capa de livro padronizada em proporção `2:3` (imagem real ou jaqueta editorial).
+#[must_use]
+pub fn book_cover<'a, Message: 'a>(
+    title: &'a str,
+    author: &'a str,
+    color_index: usize,
+    width: f32,
+    cached_cover: Option<&'a image::Handle>,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let (cover_w, cover_h) = book_cover_dimensions(width);
+    let spine_w = if cover_w >= 72.0 { 5.0 } else { 3.5 };
+    let base_color = CategoryColor::from_index(color_index).solid(theme);
+
+    let inner: Element<'a, Message> = if let Some(handle) = cached_cover {
+        book_cover_image(handle, cover_w, cover_h, spine_w)
+    } else {
+        book_cover_jacket(title, author, base_color, cover_w, cover_h, spine_w)
+    };
+
+    container(inner)
+        .width(Length::Fixed(cover_w))
+        .height(Length::Fixed(cover_h))
+        .clip(true)
+        .style(move |_| container::Style {
+            background: Some(theme.surface_soft.into()),
+            border: Border {
+                color: theme.border_subtle,
+                width: 1.0,
+                radius: RADIUS_CHIP.into(),
+            },
+            shadow: theme.card_style().shadow,
+            ..container::Style::default()
+        })
+        .into()
 }

@@ -92,22 +92,22 @@ pub const FONT_MONO_MEDIUM: Font = Font {
     ..Font::DEFAULT
 };
 
-/// Tamanho mínimo legível para micro-etiquetas, atalhos de teclado e legendas (`12px`).
-pub const FONT_SIZE_XS: f32 = 12.0;
-/// Tamanho compacto para metadados, contadores secundários, tags e badges (`13px`).
-pub const FONT_SIZE_SM: f32 = 13.0;
-/// Tamanho base padrão para controles, inputs, chips e descrições (`14px`).
-pub const FONT_SIZE_BASE: f32 = 14.0;
-/// Tamanho principal de leitura para itens de lista, navegação e tarefas (`15px`).
-pub const FONT_SIZE_MD: f32 = 15.0;
-/// Tamanho de destaque para cabeçalhos de seção e títulos de cartão (`16px`).
-pub const FONT_SIZE_LG: f32 = 16.0;
-/// Tamanho de subtítulo editorial em itálico e títulos de entrada (`18px`).
-pub const FONT_SIZE_XL: f32 = 18.0;
-/// Tamanho de título de modal ou cartão de resumo (`24px`).
-pub const FONT_SIZE_2XL: f32 = 24.0;
-/// Tamanho editorial de abertura de página e métricas principais (`34px`).
-pub const FONT_SIZE_DISPLAY: f32 = 34.0;
+/// Tamanho mínimo legível para micro-etiquetas, atalhos de teclado e legendas (`12.5px`).
+pub const FONT_SIZE_XS: f32 = 12.5;
+/// Tamanho compacto para metadados, contadores secundários, tags e badges (`13.5px`).
+pub const FONT_SIZE_SM: f32 = 13.5;
+/// Tamanho base padrão para controles, inputs, chips e descrições (`14.5px`).
+pub const FONT_SIZE_BASE: f32 = 14.5;
+/// Tamanho principal de leitura para itens de lista, navegação e tarefas (`15.5px`).
+pub const FONT_SIZE_MD: f32 = 15.5;
+/// Tamanho de destaque para cabeçalhos de seção e títulos de cartão (`17px`).
+pub const FONT_SIZE_LG: f32 = 17.0;
+/// Tamanho de subtítulo editorial em itálico e títulos de entrada (`20px`).
+pub const FONT_SIZE_XL: f32 = 20.0;
+/// Tamanho de título de modal ou cartão de resumo (`26px`).
+pub const FONT_SIZE_2XL: f32 = 26.0;
+/// Tamanho editorial de abertura de página e métricas principais (`36px`).
+pub const FONT_SIZE_DISPLAY: f32 = 36.0;
 /// Tamanho de relógio compacto para popups do Pomodoro (`44px`).
 pub const FONT_SIZE_TIMER: f32 = 44.0;
 /// Tamanho de relógio principal no Modo Foco em tela cheia (`54px`).
