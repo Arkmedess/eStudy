@@ -14,3 +14,7 @@ Fornece o Design System oficial do **eStudy** em `Iced 0.14`: os 5 presets de te
 cargo test -p estudy-ui-kit
 cargo run -p estudy-preview
 ```
+
+## Folga do texto
+
+Recuos vêm de `INSET_*` e `SPACE_*`, conforme [DESIGN.md](../../DESIGN.md) §2.1.

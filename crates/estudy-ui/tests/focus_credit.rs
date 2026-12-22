@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use chrono::DateTime;
 use estudy_domain::FixedClock;
+use estudy_domain::PomodoroPreset;
 use estudy_ui::features::focus::FocusMessage;
 use estudy_ui::features::projects::ProjectsMessage;
 use estudy_ui::features::studies::StudiesMessage;
@@ -53,7 +54,9 @@ fn focusing_on_a_task_counts_a_pomodoro_and_credits_no_subject() {
     app.update(AppMessage::Projects(ProjectsMessage::StartFocusForTask(
         task.id,
     )));
-    app.update(AppMessage::Focus(FocusMessage::Start));
+    app.update(AppMessage::Projects(ProjectsMessage::ConfirmFocus(
+        PomodoroPreset::Classic25_5,
+    )));
     finish_block(&mut app);
 
     assert_eq!(

@@ -1,9 +1,15 @@
 //! Fatia Tarefas & Projetos (`Semana | Calendário | Kanban`, Drag & Drop, Menu de Contexto e Modais).
 
+pub mod focus_request;
 pub mod modals;
+mod month;
+pub mod routine;
 pub mod state;
 pub mod view;
+mod week;
 
+pub use focus_request::view_focus_request;
+pub use routine::RoutineMessage;
 pub use state::{
     ContextSubmenu, DescriptionTab, DragTarget, ProjectsMessage, ProjectsState, TaskContextMenu,
     TaskDrawerState, TaskModalMode, TaskModalState, TasksViewMode, UpcomingEventItem,

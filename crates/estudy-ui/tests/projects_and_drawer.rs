@@ -6,6 +6,7 @@ use chrono::DateTime;
 use estudy_domain::{
     FixedClock, MAX_FOCUS_PINNED_TASKS, MAX_TASK_CHECKLIST_ITEMS, ProjectFramework, TaskStatus,
 };
+use estudy_domain::{FocusPhase, PomodoroPreset};
 use estudy_ui::{
     AppMessage, AppRoute, DescriptionTab, EstudyApp, HomeDashboardData, HomeLoadState,
     ProjectsMessage,
@@ -241,7 +242,17 @@ fn should_switch_to_weekly_turns_create_task_in_turn_and_start_focus_from_task()
     app.update(AppMessage::Projects(ProjectsMessage::StartFocusForTask(
         created_id,
     )));
-    assert!(app.focus_state.fullscreen_active);
+    // O play só pergunta a duração: nada começa sozinho.
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::Idle);
+    assert_eq!(app.projects_state.focus_request, Some(created_id));
+
+    app.update(AppMessage::Projects(ProjectsMessage::ConfirmFocus(
+        PomodoroPreset::Deep50_10,
+    )));
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::Focusing);
+    assert_eq!(app.focus_state.timer.preset, PomodoroPreset::Deep50_10);
+    assert!(!app.focus_state.fullscreen_active);
+    assert_eq!(app.projects_state.focus_request, None);
     assert_eq!(app.focus_state.active_task_id, Some(created_id));
     assert_eq!(
         app.focus_state.active_target_title.as_deref(),

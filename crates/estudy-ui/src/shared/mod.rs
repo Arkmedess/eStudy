@@ -1,6 +1,8 @@
 //! Utilitários visuais e de formatação compartilhados entre as fatias da UI.
 
-use chrono::{Datelike, NaiveDate, Weekday};
+pub(crate) mod hover;
+
+use chrono::Weekday;
 use estudy_ui_kit::{EstudyTheme, RADIUS_CONTROL};
 use iced::widget::text_editor;
 use iced::{Border, Color};
@@ -43,12 +45,6 @@ pub const fn weekday_full_pt(weekday: Weekday) -> &'static str {
     }
 }
 
-/// Nome completo do dia da semana em português a partir de uma data.
-#[must_use]
-pub fn weekday_full_pt_from_date(date: NaiveDate) -> &'static str {
-    weekday_full_pt(date.weekday())
-}
-
 /// Nome do mês em português.
 #[must_use]
 pub const fn month_name_pt(month: u32) -> &'static str {
@@ -65,20 +61,5 @@ pub const fn month_name_pt(month: u32) -> &'static str {
         10 => "outubro",
         11 => "novembro",
         _ => "dezembro",
-    }
-}
-
-/// Mapeia o token semântico de cor de projeto para um índice da paleta `CategoryColor`.
-#[must_use]
-pub fn project_color_index(color_token: &str, fallback_idx: usize) -> usize {
-    match color_token {
-        "sage" => 0,
-        "terracotta" => 1,
-        "slate" => 2,
-        "ochre" => 3,
-        "lavender" => 4,
-        "moss" => 5,
-        "coral" => 6,
-        _ => fallback_idx % 7,
     }
 }

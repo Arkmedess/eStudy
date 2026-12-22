@@ -3,8 +3,8 @@
 use estudy_domain::FocusPhase;
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
-    EstudyTheme, FONT_MONO, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, FONT_SIZE_XS, Icon,
-    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
+    EstudyTheme, FONT_MONO, FONT_SANS_MEDIUM, FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_PILL,
+    SPACE_1, SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{Space, button, container, row, text};
 use iced::{Alignment, Color, Element, Length, Padding};
@@ -12,6 +12,9 @@ use iced::{Alignment, Color, Element, Length, Padding};
 use crate::app::AppMessage;
 use crate::command_palette::AppRoute;
 use crate::features::focus::{FocusMessage, FocusState, view_pomodoro_card};
+
+/// Maior nome de tarefa mostrado na cápsula do cronômetro.
+const CAPSULE_TITLE: usize = 28;
 
 /// Renderiza os controles de janela e a pílula/card Pomodoro do topo fora da Home.
 pub(crate) fn view_top_shell_bar<'a>(
@@ -49,49 +52,12 @@ pub(crate) fn view_top_shell_bar<'a>(
         .into();
     }
 
-    if focus_state.timer.phase == FocusPhase::Idle && !focus_state.top_pomodoro_expanded {
-        let rem = focus_state.timer.remaining_seconds();
-        let clock = format!("{:02}:{:02}", rem / 60, rem % 60);
-        let discrete_pill = container(
-            row![
-                icon_svg(Icon::Timer, 14.0, theme.accent),
-                shaped_text(clock, theme.fs(FONT_SIZE_SM), FONT_MONO, theme.text_primary),
-                button(
-                    row![
-                        icon_svg(Icon::Play, 11.0, theme.on_accent),
-                        shaped_text(
-                            "Focar",
-                            theme.fs(FONT_SIZE_XS),
-                            FONT_SANS_SEMIBOLD,
-                            theme.on_accent,
-                        ),
-                    ]
-                    .spacing(4.0)
-                    .align_y(Alignment::Center),
-                )
-                .on_press(AppMessage::Focus(FocusMessage::Start))
-                .padding([3.0, 9.0])
-                .style(move |_, status| theme.primary_button_style(status)),
-                button(shaped_text(
-                    "Expandir",
-                    theme.fs(FONT_SIZE_XS),
-                    FONT_SANS_MEDIUM,
-                    theme.text_muted,
-                ))
-                .on_press(AppMessage::Focus(FocusMessage::ToggleTopPomodoroExpanded))
-                .padding([3.0, 8.0])
-                .style(move |_, status| theme.subtle_button_style(status)),
-            ]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center),
-        )
-        .padding([4.0, 10.0])
-        .style(move |_| theme.card_style());
-
+    // Só o fim do bloco (anotação) e o pedido de expandir abrem o cartão inteiro.
+    if focus_state.timer.phase != FocusPhase::Completed && !focus_state.top_pomodoro_expanded {
         return container(
             row![
                 container(text("")).width(Length::Fill),
-                discrete_pill,
+                view_timer_capsule(focus_state, theme),
                 win_controls,
             ]
             .spacing(SPACE_2)
@@ -120,6 +86,70 @@ pub(crate) fn view_top_shell_bar<'a>(
     .padding([SPACE_2, SPACE_4])
     .width(Length::Fill)
     .into()
+}
+
+/// Iniciar ou pausar, o que está em foco e o tempo; o clique no tempo expande.
+fn view_timer_capsule<'a>(focus: &FocusState, theme: EstudyTheme) -> Element<'a, AppMessage> {
+    let phase = focus.timer.phase;
+    let rem = focus.timer.remaining_seconds();
+    let mut clock = format!("{:02}:{:02}", rem / 60, rem % 60);
+    match phase {
+        FocusPhase::Paused => clock = format!("Pausado · {clock}"),
+        FocusPhase::ShortBreak => clock = format!("Pausa · {clock}"),
+        FocusPhase::Focusing => {
+            if let Some(title) = &focus.active_target_title {
+                clock = format!("{} · {clock}", shortened(title));
+            }
+        }
+        FocusPhase::Idle | FocusPhase::Completed => {}
+    }
+
+    let mut line = row![].align_y(Alignment::Center);
+    let action = match phase {
+        FocusPhase::Idle => Some((Icon::Play, FocusMessage::Start)),
+        FocusPhase::Focusing => Some((Icon::Pause, FocusMessage::Pause)),
+        FocusPhase::Paused => Some((Icon::Play, FocusMessage::Resume)),
+        FocusPhase::ShortBreak | FocusPhase::Completed => None,
+    };
+    if let Some((icon, message)) = action {
+        line = line.push(
+            button(icon_svg(icon, 11.0, theme.on_accent))
+                .on_press(AppMessage::Focus(message))
+                .padding(6.0)
+                .style(move |_, status| {
+                    let mut style = theme.primary_button_style(status);
+                    style.border.radius = RADIUS_PILL.into();
+                    style
+                }),
+        );
+    }
+    line = line.push(
+        button(shaped_text(
+            clock,
+            theme.fs(FONT_SIZE_SM),
+            FONT_MONO,
+            theme.text_primary,
+        ))
+        .on_press(AppMessage::Focus(FocusMessage::ToggleTopPomodoroExpanded))
+        .padding([SPACE_1, SPACE_3])
+        .style(move |_, status| {
+            let mut style = theme.subtle_button_style(status);
+            style.border.radius = RADIUS_PILL.into();
+            style
+        }),
+    );
+    container(line)
+        .padding(SPACE_1)
+        .style(move |_| capsule(theme))
+        .into()
+}
+
+fn shortened(title: &str) -> String {
+    if title.chars().count() <= CAPSULE_TITLE {
+        return title.to_string();
+    }
+    let head: String = title.chars().take(CAPSULE_TITLE).collect();
+    format!("{}…", head.trim_end())
 }
 
 /// Cápsula flutuante que agrupa ações da barra.

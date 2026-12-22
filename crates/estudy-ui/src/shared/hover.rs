@@ -5,19 +5,17 @@ use std::time::Duration;
 use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, FONT_SIZE_XS, Icon,
-    RADIUS_CARD, SPACE_2, SPACE_3,
+    RADIUS_CARD, RADIUS_CONTROL, SPACE_2, SPACE_3,
 };
 use iced::widget::{Space, column, container, row, tooltip};
 use iced::{Alignment, Border, Element, Length, Shadow, Vector};
-
-use super::cards::icon_tile;
 
 /// Espera antes de o resumo aparecer.
 const DWELL: Duration = Duration::from_millis(550);
 const WIDTH: f32 = 264.0;
 
 /// Contorna o item sob o ponteiro; não intercepta cliques nem arrasto.
-pub(super) fn lift<'a, Message: 'a>(
+pub(crate) fn lift<'a, Message: 'a>(
     target: impl Into<Element<'a, Message>>,
     radius: f32,
     theme: EstudyTheme,
@@ -37,20 +35,20 @@ pub(super) fn lift<'a, Message: 'a>(
 }
 
 /// Conteúdo do cartão-resumo.
-pub(super) struct Summary {
-    pub(super) icon: Icon,
-    pub(super) category: CategoryColor,
-    pub(super) title: String,
+pub(crate) struct Summary {
+    pub(crate) icon: Icon,
+    pub(crate) category: CategoryColor,
+    pub(crate) title: String,
     /// Linhas com ícone; as de texto vazio são ignoradas.
-    pub(super) rows: Vec<(Icon, String)>,
+    pub(crate) rows: Vec<(Icon, String)>,
     /// De 0 a 1, quando há andamento a mostrar.
-    pub(super) progress: Option<f32>,
+    pub(crate) progress: Option<f32>,
     /// O que o clique ou o arrasto fazem.
-    pub(super) hint: &'static str,
+    pub(crate) hint: &'static str,
 }
 
 /// Envolve `target` com o resumo que aparece quando o ponteiro fica parado.
-pub(super) fn hover_card<'a, Message: 'a>(
+pub(crate) fn hover_card<'a, Message: 'a>(
     target: impl Into<Element<'a, Message>>,
     summary: Summary,
     position: tooltip::Position,
@@ -118,6 +116,27 @@ fn summary_card<'a, Message: 'a>(summary: Summary, theme: EstudyTheme) -> Elemen
                 color: theme.scrim(0.22),
                 offset: Vector::new(0.0, 8.0),
                 blur_radius: 24.0,
+            },
+            ..container::Style::default()
+        })
+        .into()
+}
+
+/// Ícone de linha sobre o fundo pastel da área.
+pub(crate) fn icon_tile<'a, Message: 'a>(
+    icon: Icon,
+    category: CategoryColor,
+    size: f32,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    container(icon_svg(icon, size * 0.64, category.solid(theme)))
+        .center_x(Length::Fixed(size))
+        .center_y(Length::Fixed(size))
+        .style(move |_| container::Style {
+            background: Some(category.chip(theme).into()),
+            border: Border {
+                radius: RADIUS_CONTROL.into(),
+                ..Border::default()
             },
             ..container::Style::default()
         })

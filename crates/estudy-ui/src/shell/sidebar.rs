@@ -53,10 +53,7 @@ impl SidebarProps {
 
 /// Grupos da barra, na ordem em que aparecem.
 const GROUPS: [(&str, &[AppRoute]); 3] = [
-    (
-        "Hoje",
-        &[AppRoute::Home, AppRoute::Projects, AppRoute::Calendar],
-    ),
+    ("Hoje", &[AppRoute::Home, AppRoute::Projects]),
     (
         "Estudar",
         &[
@@ -568,7 +565,7 @@ const fn sidebar_route_tooltip(route: AppRoute) -> &'static str {
         AppRoute::Projects => "Tarefas  ·  Ctrl+2",
         AppRoute::Habits => "Hábitos  ·  Ctrl+3",
         AppRoute::SecondBrain => "Segundo Cérebro  ·  Ctrl+4",
-        AppRoute::Calendar => "Agenda  ·  Ctrl+5",
+        AppRoute::Calendar => "Mês  ·  Ctrl+5",
         AppRoute::Studies => "Estudos  ·  Ctrl+6",
         AppRoute::Bookshelf => "Estante  ·  Ctrl+7",
         AppRoute::Settings => "Ajustes",

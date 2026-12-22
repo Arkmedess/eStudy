@@ -5,7 +5,6 @@ pub(crate) mod day_plan;
 pub(crate) mod dial;
 mod garden_scene;
 mod hills;
-mod hover;
 pub mod layout;
 mod plant_pot_canvas;
 pub(crate) mod popup;

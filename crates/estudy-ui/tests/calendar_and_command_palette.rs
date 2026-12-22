@@ -6,7 +6,7 @@ use chrono::DateTime;
 use estudy_domain::{CalendarViewMode, FixedClock};
 use estudy_ui::{
     AppMessage, AppRoute, CalendarMessage, EstudyApp, HomeDashboardData, HomeLoadState,
-    HomeMessage, PaletteMessage,
+    HomeMessage, PaletteMessage, ProjectsMessage, TasksViewMode,
 };
 use std::sync::Arc;
 
@@ -31,11 +31,25 @@ fn should_open_today_timeline_and_week_calendar_from_home() {
     assert!(!app.calendar_state.today_drawer_open);
 
     app.update(AppMessage::Home(HomeMessage::OpenCalendarWeek));
-    assert_eq!(app.route, AppRoute::Calendar);
-    assert_eq!(app.calendar_state.view_mode, CalendarViewMode::Week);
+    assert_eq!(app.route, AppRoute::Projects);
+    assert_eq!(app.projects_state.view_mode, TasksViewMode::Week);
 
     app.update(AppMessage::ToggleContextSidebar);
-    assert!(!app.calendar_state.sidebar_visible);
+    assert!(!app.projects_state.sidebar_visible);
+}
+
+#[test]
+fn should_open_agenda_route_as_the_month_tab_of_tasks() {
+    let mut app = make_app();
+    app.update(AppMessage::Navigate(AppRoute::Calendar));
+    assert_eq!(app.route, AppRoute::Projects);
+    assert_eq!(app.projects_state.view_mode, TasksViewMode::Calendar);
+
+    let today = DateTime::from_timestamp(1_760_000_000, 0)
+        .expect("timestamp válido")
+        .date_naive();
+    app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
+    assert!(app.calendar_state.create_draft.open);
 }
 
 #[test]
@@ -87,7 +101,8 @@ fn should_execute_inline_command_palette_actions_and_global_search() {
         "> novo evento Mentoria".to_string(),
     )));
     app.update(AppMessage::Palette(PaletteMessage::ExecuteSelected));
-    assert_eq!(app.route, AppRoute::Calendar);
+    assert_eq!(app.route, AppRoute::Projects);
+    assert_eq!(app.projects_state.view_mode, TasksViewMode::Calendar);
     assert_eq!(app.calendar_state.events.len(), initial_events + 1);
 
     app.update(AppMessage::Palette(PaletteMessage::Toggle));

@@ -44,7 +44,12 @@ fn should_build_view_across_all_routes_and_viewports_without_panicking() {
         app.update(AppMessage::WindowResized(size.0, size.1));
         for route in routes {
             app.update(AppMessage::Navigate(route));
-            assert_eq!(app.route, route);
+            // A Agenda é uma aba de Tarefas: pedir por ela leva até lá.
+            let expected = match route {
+                AppRoute::Calendar => AppRoute::Projects,
+                other => other,
+            };
+            assert_eq!(app.route, expected);
             let _tree = app.view();
         }
     }

@@ -36,7 +36,7 @@ pub const RADIAL_ROUTES: [RadialRouteSlot; 7] = [
     RadialRouteSlot {
         route: AppRoute::Projects,
         icon: IllustratedIcon::Tasks,
-        summary: "Semana e Kanban",
+        summary: "Semana e quadro",
         shortcut: "Ctrl+2",
     },
     RadialRouteSlot {

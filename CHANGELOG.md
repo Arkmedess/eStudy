@@ -10,15 +10,32 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 - Contorno ao passar o mouse nos cartões do quadro, da agenda e da leitura; botões com estado de ponteiro e clique.
 - Cartão-resumo com ícone, linhas e andamento no quadro, na agenda e na leitura.
+- Captura rápida entende data, período e horário no fim da frase (`amanhã à tarde`, `quinta às 15h30`, `dia 5`, `28/12`).
+- `Minha rotina`: faculdade, trabalho e estudo cadastrados uma vez, como eventos semanais da Agenda.
+- Tempo livre de cada dia (07:00–23:00) na `Semana`, com sugestão de tarefa que cabe na janela de hoje.
+- `Ficou para trás` em `Tarefas`, com `Trazer para hoje`.
+- Na `Semana`: contorno ao passar o mouse, cartão-resumo em tarefas e compromissos, `+ adicionar` no espaço livre de cada dia e bloco `Sua semana`.
+- Aba `Mês` em `Tarefas`: grade do mês com compromissos e tarefas, painel do dia com tempo livre, criar, editar e apagar.
+- Recuos de texto nomeados (`INSET_*`), mais folga em `Tarefas` e trava nas telas convertidas.
 
 ### Alterado
 
+- `Semana` redesenhada: hoje em destaque por período, `Sem dia` na lateral, progresso por projeto e cartões com a faixa do projeto.
+- `Tarefas` passa a ter `Semana`, `Quadro` e `Mês`; `Ctrl+5` abre o `Mês`.
+- O play de uma tarefa pergunta a duração antes de começar e não abre mais a tela cheia.
+- O cronômetro do topo é uma cápsula só, também em andamento: pausar, tarefa e tempo (clicar no tempo expande).
+- Na `Semana`, blocos de mesma altura e mais folga entre a borda e o texto.
+- A legenda de cores saiu; as horas por tipo ficam em `Sua semana`.
 - Data por extenso e hábitos no mesmo cartão do cabeçalho; captura no centro exato da faixa.
 - O compromisso atual fica no centro do topo, e os controles de janela perderam o fundo.
 - `Painel` e claro/escuro saíram do topo para o rodapé da barra lateral; abrir a barra não move os ícones.
 - `Seu dia` com horário e duração em cada bloco, selo `agora` e barra de andamento.
 - `Leitura` com a capa numa prateleira, título em serifa e mais largura que `Finanças`.
 - O relógio ganhou o título `Pomodoro`.
+
+### Removido
+
+- Tela `Agenda`, com a visão em lista, os filtros por categoria, etiqueta e projeto e o cartão do dia.
 
 ### Corrigido
 

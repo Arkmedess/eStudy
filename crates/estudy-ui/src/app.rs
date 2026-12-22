@@ -2,7 +2,7 @@
 
 use crate::features::projects::modals::view_drag_ghost;
 use chrono::Timelike;
-use estudy_domain::{CalendarViewMode, ClockPort, EntityId, PomodoroPreset, TaskTurn};
+use estudy_domain::{ClockPort, EntityId, PomodoroPreset, TaskTurn, parse_quick_entry};
 use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, FontScale, SIDEBAR_COMPACT_WIDTH, ThemePreset};
 use iced::keyboard::{self, Key, Modifiers};
 use iced::widget::{column, container, row, stack};
@@ -11,7 +11,9 @@ use std::sync::Arc;
 
 use crate::command_palette::{AppRoute, CommandPaletteState, PaletteAction, PaletteMessage};
 use crate::features::bookshelf::{BookshelfMessage, BookshelfState, view_bookshelf};
-use crate::features::calendar::{CalendarMessage, CalendarState, view_calendar, view_today_drawer};
+use crate::features::calendar::{
+    CalendarMessage, CalendarState, view_create_event_modal, view_today_drawer,
+};
 use crate::features::focus::{FocusMessage, FocusState, view_focus_mode};
 use crate::features::habits::{HabitsMessage, HabitsState, view_habits};
 use crate::features::home::day_plan::wall_minute;
@@ -23,7 +25,10 @@ use crate::features::home::{
     HomeDashboardData, HomeDeskEvent, HomeLoadState, HomeMessage, HomePrefs, HomeViewProps,
     LayoutMessage, MoodViewMode, SpotifyTrackInfo, WeatherSnapshot, view_home,
 };
-use crate::features::projects::{ProjectsMessage, ProjectsState, view_projects};
+use crate::features::projects::{
+    ProjectsMessage, ProjectsState, RoutineMessage, TasksViewMode, view_focus_request,
+    view_projects,
+};
 use crate::features::second_brain::{SecondBrainMessage, SecondBrainState, view_second_brain};
 use crate::features::settings::{SettingsMessage, SettingsViewProps, view_settings};
 use crate::features::studies::{StudiesMessage, StudiesState, view_studies};
@@ -350,7 +355,6 @@ impl EstudyApp {
             AppRoute::Home,
             AppRoute::Studies,
             AppRoute::Projects,
-            AppRoute::Calendar,
             AppRoute::SecondBrain,
             AppRoute::Bookshelf,
             AppRoute::Habits,
@@ -512,7 +516,46 @@ impl EstudyApp {
             AppMessage::Studies(msg) => self.handle_studies_message(msg),
             AppMessage::Bookshelf(msg) => self.handle_bookshelf_message(msg),
         }
+        self.open_agenda_in_tasks();
         effects
+    }
+
+    /// A Agenda não tem mais tela própria: quem pede por ela cai em `Tarefas · Mês`.
+    fn open_agenda_in_tasks(&mut self) {
+        if self.route != AppRoute::Calendar {
+            return;
+        }
+        self.route = AppRoute::Projects;
+        let now = self.clock.now();
+        self.projects_state.update(
+            ProjectsMessage::SetTasksViewMode(TasksViewMode::Calendar),
+            now,
+        );
+    }
+
+    /// Começa o foco já confirmado, sem tirar a pessoa da tela em que está.
+    fn start_requested_focus(&mut self, preset: PomodoroPreset) {
+        let Some(task_id) = self.projects_state.focus_request.take() else {
+            return;
+        };
+        let title = self
+            .projects_state
+            .tasks
+            .iter()
+            .find(|task| task.id == task_id)
+            .map_or_else(|| "Tarefa em foco".to_string(), |task| task.title.clone());
+        let now = self.clock.now();
+        self.focus_state.update(
+            FocusMessage::OpenWithTarget {
+                title,
+                task_id: Some(task_id),
+                preset,
+            },
+            now,
+        );
+        self.focus_state.update(FocusMessage::Start, now);
+        self.focus_state.fullscreen_active = false;
+        self.undo_action = None;
     }
 
     fn apply_home_layout(&mut self, message: LayoutMessage) {
@@ -573,7 +616,7 @@ impl EstudyApp {
                 HomeMessage::StartFocusWithMinutes(_) | HomeMessage::StartFocusForPin(_),
             )
             | AppMessage::Studies(StudiesMessage::StartSubjectFocus(_))
-            | AppMessage::Projects(ProjectsMessage::StartFocusForTask(_))
+            | AppMessage::Projects(ProjectsMessage::ConfirmFocus(_))
             | AppMessage::Bookshelf(BookshelfMessage::StartReadingFocus(_))
             | AppMessage::UndoLastAction
             | AppMessage::Palette(
@@ -667,11 +710,6 @@ impl EstudyApp {
                     self.nav_sidebar_open = !self.nav_sidebar_open;
                     self.projects_state
                         .update(ProjectsMessage::ToggleSidebar, self.clock.now());
-                }
-                AppRoute::Calendar => {
-                    self.nav_sidebar_open = !self.nav_sidebar_open;
-                    self.calendar_state
-                        .update(CalendarMessage::ToggleSidebar, self.clock.now());
                 }
                 _ => {
                     self.nav_sidebar_open = !self.nav_sidebar_open;
@@ -984,6 +1022,10 @@ impl EstudyApp {
             self.second_brain_state.note_modal_open = false;
         } else if self.second_brain_state.note_modal_open {
             self.second_brain_state.note_modal_open = false;
+        } else if self.projects_state.focus_request.is_some() {
+            self.projects_state.focus_request = None;
+        } else if self.projects_state.routine_draft.is_some() {
+            self.projects_state.routine_draft = None;
         } else if self.calendar_state.create_draft.open {
             self.calendar_state.create_draft.open = false;
         } else if self.calendar_state.day_peek_open {
@@ -1102,6 +1144,15 @@ impl EstudyApp {
             ));
         }
 
+        // A Início já desenha o formulário junto dos próprios popups.
+        if self.calendar_state.create_draft.open && self.route == AppRoute::Projects {
+            layers.push(view_create_event_modal(
+                &self.calendar_state,
+                theme,
+                AppMessage::Calendar,
+            ));
+        }
+
         if self.calendar_state.today_drawer_open {
             layers.push(view_today_drawer(
                 &self.calendar_state.events,
@@ -1114,6 +1165,17 @@ impl EstudyApp {
 
         self.push_active_overlay_layer(&mut layers, theme);
         self.push_home_popup(&mut layers, theme);
+
+        if let Some(task_id) = self.projects_state.focus_request {
+            let running = self.focus_state.timer.phase != estudy_domain::FocusPhase::Idle;
+            layers.push(view_focus_request(
+                &self.projects_state,
+                task_id,
+                running,
+                theme,
+                AppMessage::Projects,
+            ));
+        }
 
         if self.palette.is_open {
             layers.push(self.palette.view(theme, AppMessage::Palette));
@@ -1204,29 +1266,66 @@ impl EstudyApp {
             self.undo_action = Some(UndoAction::RestoreTask(task));
         }
         if let ProjectsMessage::StartFocusForTask(task_id) = msg {
-            let title = self
-                .projects_state
-                .tasks
-                .iter()
-                .find(|task| task.id == task_id)
-                .map_or_else(|| "Tarefa em foco".to_string(), |task| task.title.clone());
-            let now = self.clock.now();
             self.projects_state.context_menu = None;
-            self.focus_state.update(
-                FocusMessage::OpenWithTarget {
-                    title: title.clone(),
-                    task_id: Some(task_id),
-                    preset: PomodoroPreset::Classic25_5,
-                },
-                now,
-            );
-            self.focus_state.update(FocusMessage::Start, now);
-            self.undo_action = None;
-            self.status_banner = Some(format!("Pomodoro iniciado para \"{title}\"."));
+            self.projects_state.focus_request = Some(task_id);
+            return;
+        }
+        if let ProjectsMessage::ConfirmFocus(preset) = msg {
+            self.start_requested_focus(preset);
             return;
         }
         let now = self.clock.now();
-        self.projects_state.update(msg, now);
+        match msg {
+            ProjectsMessage::NewAppointment(date) => {
+                self.calendar_state
+                    .update(CalendarMessage::SelectDate(date), now);
+                self.calendar_state
+                    .update(CalendarMessage::ToggleCreateForm, now);
+            }
+            ProjectsMessage::EditAppointment(id) => {
+                self.calendar_state
+                    .update(CalendarMessage::EditEvent(id), now);
+            }
+            ProjectsMessage::DeleteAppointment(id) => {
+                self.handle_calendar_message(CalendarMessage::DeleteEvent(id));
+            }
+            ProjectsMessage::Routine(RoutineMessage::Save) => self.save_routine(now),
+            ProjectsMessage::Routine(RoutineMessage::Remove(title)) => {
+                self.remove_routine(&title, now);
+            }
+            msg => self.projects_state.update(msg, now),
+        }
+    }
+
+    /// Grava na Agenda os horários fixos preenchidos em `Minha rotina`.
+    fn save_routine(&mut self, now: chrono::DateTime<chrono::Utc>) {
+        let Some(events) = self.projects_state.take_routine_events(now) else {
+            return;
+        };
+        for event in events {
+            self.calendar_state
+                .update(CalendarMessage::RestoreEvent(event), now);
+        }
+    }
+
+    fn remove_routine(&mut self, title: &str, now: chrono::DateTime<chrono::Utc>) {
+        let ids: Vec<_> = self
+            .calendar_state
+            .events
+            .iter()
+            .filter(|event| event.title == title)
+            .filter(|event| {
+                event
+                    .tags
+                    .iter()
+                    .any(|tag| tag == estudy_domain::ROUTINE_TAG)
+            })
+            .map(|event| event.id)
+            .collect();
+        for id in ids {
+            self.calendar_state
+                .update(CalendarMessage::DeleteEvent(id), now);
+        }
     }
 
     fn handle_palette_message(&mut self, message: PaletteMessage) {
@@ -1459,13 +1558,14 @@ impl EstudyApp {
                 self.calendar_state.today_drawer_open = true;
             }
             HomeMessage::OpenCalendarWeek => {
-                self.route = AppRoute::Calendar;
-                self.calendar_state.view_mode = CalendarViewMode::Week;
+                self.route = AppRoute::Projects;
+                self.projects_state
+                    .update(ProjectsMessage::SetTasksViewMode(TasksViewMode::Week), now);
             }
             HomeMessage::OpenCalendarDate(date) => {
                 self.route = AppRoute::Calendar;
-                self.calendar_state
-                    .update(CalendarMessage::SelectDate(date), now);
+                self.projects_state
+                    .update(ProjectsMessage::JumpToWeekOf(date), now);
             }
             HomeMessage::StartFocusWithMinutes(_)
             | HomeMessage::StartFocusForPin(_)
@@ -1701,6 +1801,7 @@ impl EstudyApp {
 
         match kind {
             crate::features::home::QuickCaptureKind::Task => {
+                let day = parse_quick_entry(&title, today).date.unwrap_or(today);
                 self.projects_state
                     .update(ProjectsMessage::QuickTaskTitleChanged(title), now);
                 self.projects_state.update(
@@ -1710,7 +1811,11 @@ impl EstudyApp {
                     },
                     now,
                 );
-                self.status_banner = Some("Tarefa adicionada para hoje.".to_string());
+                self.status_banner = Some(if day == today {
+                    "Tarefa adicionada para hoje.".to_string()
+                } else {
+                    format!("Tarefa adicionada para {}.", day.format("%d/%m"))
+                });
             }
             crate::features::home::QuickCaptureKind::Note => {
                 self.second_brain_state
@@ -1745,13 +1850,6 @@ impl EstudyApp {
 
         let route_body: Element<'_, AppMessage> = match self.route {
             AppRoute::Home => self.view_home_route(today, content_width, theme),
-            AppRoute::Projects => view_projects(
-                &self.projects_state,
-                today,
-                self.window_size,
-                theme,
-                AppMessage::Projects,
-            ),
             AppRoute::Habits => view_habits(
                 &self.habits_state,
                 today,
@@ -1765,14 +1863,14 @@ impl EstudyApp {
                 theme,
                 AppMessage::SecondBrain,
             ),
-            AppRoute::Calendar => view_calendar(
-                &self.calendar_state,
-                &self.projects_state.projects,
-                &self.projects_state.tasks,
-                today,
-                content_width,
+            // A Agenda vive em `Tarefas · Mês`; `open_agenda_in_tasks` troca a rota.
+            AppRoute::Calendar | AppRoute::Projects => view_projects(
+                &self.projects_state,
+                &self.calendar_state.events,
+                self.clock.now(),
+                self.window_size,
                 theme,
-                AppMessage::Calendar,
+                AppMessage::Projects,
             ),
             AppRoute::Studies => view_studies(
                 &self.studies_state,
@@ -1888,11 +1986,7 @@ impl EstudyApp {
         } else if self.calendar_state.create_draft.open {
             stack![
                 base_home,
-                crate::features::calendar::view::view_create_event_modal(
-                    &self.calendar_state,
-                    theme,
-                    AppMessage::Calendar,
-                )
+                view_create_event_modal(&self.calendar_state, theme, AppMessage::Calendar,)
             ]
             .into()
         } else {

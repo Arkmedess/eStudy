@@ -2,14 +2,16 @@
 
 use chrono::{Datelike, Duration, NaiveDate};
 use estudy_domain::{
-    EisenhowerQuadrant, EntityId, MAX_FOCUS_PINNED_TASKS, MAX_TASK_CHECKLIST_ITEMS, Project,
-    ProjectFramework, ProjectStatus, Task, TaskChecklistItem, TaskPriority, TaskProjectLink,
-    TaskStatus, TaskTurn, classify_task_turn, validate_focus_pin_budget,
+    EisenhowerQuadrant, EntityId, MAX_FOCUS_PINNED_TASKS, MAX_TASK_CHECKLIST_ITEMS, PomodoroPreset,
+    Project, ProjectFramework, ProjectStatus, Task, TaskChecklistItem, TaskPriority,
+    TaskProjectLink, TaskStatus, TaskTurn, classify_task_turn, parse_quick_entry,
+    validate_focus_pin_budget,
 };
 use estudy_ui_kit::Icon;
 use iced::widget::text_editor;
 use std::collections::BTreeSet;
 
+use super::routine::{RoutineDraft, RoutineMessage};
 use crate::command_palette::{PaletteAction, PaletteCommand};
 
 /// Modo principal da tela `Tarefas` (`Semana | Calendário | Kanban`).
@@ -27,8 +29,8 @@ impl TasksViewMode {
     /// Opções exibidas no seletor segmentado principal de Tarefas.
     pub const ALL: [(Self, &'static str); 3] = [
         (Self::Week, "Semana"),
-        (Self::Calendar, "Calendário"),
-        (Self::Kanban, "Kanban"),
+        (Self::Kanban, "Quadro"),
+        (Self::Calendar, "Mês"),
     ];
 }
 
@@ -213,6 +215,10 @@ pub struct ProjectsState {
     pub day_peek_date: Option<NaiveDate>,
     /// Indica se o modal de criação rápida de projeto está aberto.
     pub create_project_modal_open: bool,
+    /// Formulário aberto de `Minha rotina`.
+    pub routine_draft: Option<RoutineDraft>,
+    /// Tarefa esperando a escolha da duração antes de o foco começar.
+    pub focus_request: Option<EntityId>,
     /// Nome temporário para o novo projeto em criação.
     pub new_project_title: String,
     /// Índice de cor (`0..7`) selecionado para o novo projeto.
@@ -274,6 +280,20 @@ pub enum ProjectsMessage {
     DeleteTask(EntityId),
     /// Restaura uma tarefa recém-excluída (Desfazer).
     RestoreTask(Box<Task>),
+    /// Painel `Minha rotina`.
+    Routine(RoutineMessage),
+    /// Começa o foco pedido, na duração escolhida (tratado pelo app).
+    ConfirmFocus(PomodoroPreset),
+    /// Desiste do foco pedido.
+    CancelFocus,
+    /// Passa para hoje as tarefas abertas com data vencida.
+    BringOverdueToToday(NaiveDate),
+    /// Abre o formulário de compromisso no dia (tratado pelo app).
+    NewAppointment(NaiveDate),
+    /// Abre um compromisso para edição (tratado pelo app).
+    EditAppointment(EntityId),
+    /// Apaga um compromisso (tratado pelo app).
+    DeleteAppointment(EntityId),
     /// Abre o modal central para criar nova tarefa (com data e período opcionais pré-preenchidos).
     OpenCreateTaskModal {
         /// Data inicial sugerida (`None` = Sem dia).
@@ -486,6 +506,8 @@ impl ProjectsState {
             task_modal: None,
             day_peek_date: None,
             create_project_modal_open: false,
+            routine_draft: None,
+            focus_request: None,
             new_project_title: String::new(),
             new_project_color_idx: 0,
             unscheduled_expanded: false,
@@ -672,7 +694,9 @@ impl ProjectsState {
                     submenu: None,
                 });
             }
-            ProjectsMessage::CloseContextMenu | ProjectsMessage::StartFocusForTask(_) => {
+            ProjectsMessage::CloseContextMenu
+            | ProjectsMessage::StartFocusForTask(_)
+            | ProjectsMessage::ConfirmFocus(_) => {
                 self.context_menu = None;
             }
             ProjectsMessage::SetContextSubmenu(submenu) => {
@@ -699,6 +723,14 @@ impl ProjectsState {
                     self.dirty_task_ids.insert(id);
                 }
                 self.context_menu = None;
+            }
+            ProjectsMessage::Routine(message) => self.update_routine(message),
+            ProjectsMessage::CancelFocus => self.focus_request = None,
+            ProjectsMessage::NewAppointment(_)
+            | ProjectsMessage::EditAppointment(_)
+            | ProjectsMessage::DeleteAppointment(_) => {}
+            ProjectsMessage::BringOverdueToToday(today) => {
+                self.bring_overdue_to(today, now_utc);
             }
             ProjectsMessage::ContextSetDayOffset(id, maybe_offset) => {
                 let base_day = self.selected_day;
@@ -1272,7 +1304,7 @@ impl ProjectsState {
         date: Option<NaiveDate>,
         turn: TaskTurn,
         now_utc: chrono::DateTime<chrono::Utc>,
-    ) {
+    ) -> EntityId {
         let links = self
             .selected_project_id
             .or_else(|| self.projects.first().map(|proj| proj.id))
@@ -1306,6 +1338,29 @@ impl ProjectsState {
             updated_at: now_utc,
         });
         self.dirty_task_ids.insert(id);
+        id
+    }
+
+    /// Cria a tarefa lendo data, período e horário escritos no fim da frase.
+    fn insert_from_text(
+        &mut self,
+        text: &str,
+        date: Option<NaiveDate>,
+        turn: TaskTurn,
+        now_utc: chrono::DateTime<chrono::Utc>,
+    ) {
+        let entry = parse_quick_entry(text, now_utc.date_naive());
+        let date = entry.date.or(date);
+        let turn = entry.turn.unwrap_or(turn);
+        let id = self.insert_inline_task(entry.title, TaskStatus::Todo, date, turn, now_utc);
+        let (Some(date), Some((hour, minute))) = (date, entry.time) else {
+            return;
+        };
+        if let Some(task) = self.tasks.iter_mut().find(|task| task.id == id) {
+            let stamp = format!("{} {hour:02}:{minute:02}", date.format("%Y-%m-%d"));
+            task.start_at = Some(stamp.clone());
+            task.due_at = Some(stamp);
+        }
     }
 
     fn create_quick_task(&mut self, now_utc: chrono::DateTime<chrono::Utc>) {
@@ -1313,7 +1368,7 @@ impl ProjectsState {
         if title.is_empty() {
             return;
         }
-        self.insert_inline_task(title, TaskStatus::Todo, None, TaskTurn::Anytime, now_utc);
+        self.insert_from_text(&title, None, TaskTurn::Anytime, now_utc);
         self.quick_task_title.clear();
     }
 
@@ -1329,8 +1384,23 @@ impl ProjectsState {
         } else {
             self.quick_task_title.trim().to_string()
         };
-        self.insert_inline_task(title, TaskStatus::Todo, Some(date), turn, now_utc);
+        self.insert_from_text(&title, Some(date), turn, now_utc);
         self.quick_task_title.clear();
+    }
+
+    /// Mantém o período de cada tarefa ao trocar a data.
+    fn bring_overdue_to(&mut self, today: NaiveDate, now_utc: chrono::DateTime<chrono::Utc>) {
+        for task in &mut self.tasks {
+            let overdue = extract_task_date(task).is_some_and(|date| date < today);
+            if !overdue || task.status == TaskStatus::Done {
+                continue;
+            }
+            let stamp = format_date_and_turn(today, classify_existing_or_anytime(task));
+            task.start_at = Some(stamp.clone());
+            task.due_at = Some(stamp);
+            task.updated_at = now_utc;
+            self.dirty_task_ids.insert(task.id);
+        }
     }
 
     fn move_task_status(
@@ -1810,6 +1880,45 @@ fn sample_tasks(
 #[allow(clippy::unwrap_used)]
 mod home_board_tests {
     use super::*;
+
+    #[test]
+    fn brings_only_open_overdue_tasks_to_today() {
+        let now = now();
+        let today = now.date_naive();
+        let mut state = ProjectsState::sample(today, now);
+        let yesterday = today - Duration::days(1);
+        state.tasks[0].start_at = Some(format!("{yesterday} 14:00"));
+        state.tasks[0].due_at = None;
+        state.tasks[0].status = TaskStatus::Todo;
+        state.tasks[1].start_at = Some(yesterday.to_string());
+        state.tasks[1].status = TaskStatus::Done;
+
+        state.update(ProjectsMessage::BringOverdueToToday(today), now);
+
+        let moved = format!("{today} 14:00");
+        assert_eq!(state.tasks[0].start_at.as_deref(), Some(moved.as_str()));
+        assert_eq!(extract_task_date(&state.tasks[1]), Some(yesterday));
+    }
+
+    #[test]
+    fn quick_entry_schedules_the_day_and_time_written_in_the_text() {
+        let now = now();
+        let mut state = ProjectsState::sample(now.date_naive(), now);
+        state.update(
+            ProjectsMessage::QuickTaskTitleChanged("Revisar notas amanhã às 15h".into()),
+            now,
+        );
+        state.update(
+            ProjectsMessage::CreateQuickTaskInTurn {
+                date: now.date_naive(),
+                turn: TaskTurn::Anytime,
+            },
+            now,
+        );
+        let task = state.tasks.last().unwrap();
+        assert_eq!(task.title, "Revisar notas");
+        assert_eq!(task.start_at.as_deref(), Some("2026-12-23 15:00"));
+    }
 
     fn now() -> chrono::DateTime<chrono::Utc> {
         "2026-12-22T15:00:00Z".parse().unwrap()

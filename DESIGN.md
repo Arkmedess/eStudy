@@ -30,6 +30,22 @@ Estas seis regras governam todas as telas atuais e os próximos módulos (`Jardi
 - **Raios concêntricos:** `RADIUS_DRAWER` (`20px`), `RADIUS_CARD` (`16px`), `RADIUS_PANEL` (`12px`), `RADIUS_CONTROL` (`10px`), `RADIUS_CHIP` (`6px`), `RADIUS_PILL` (`999px`).
 - **Regra de concentricidade:** elementos internos dentro de um cartão (`16px` + `padding: 16px`/`20px`) usam `RADIUS_CONTROL` (`10px`) ou `RADIUS_CHIP` (`6px`), nunca o mesmo raio externo.
 
+#### Folga do texto
+
+Texto nunca encosta na borda nem no limite de um fundo colorido. Use os recuos nomeados (`estudy-ui-kit/src/theme.rs`):
+
+| Onde | Token | Vertical × horizontal |
+| :--- | :--- | :--- |
+| Bloco (painel, cartão grande) | `INSET_BLOCK` | `16` × `16` |
+| Coluna estreita (dia, quadro) | `INSET_COLUMN` | `12` × `8` |
+| Cartão de item | `INSET_CARD` | `12` × `14` |
+| Compromisso, faixa, campo e botão com texto | `INSET_CHIP` | `10` × `14` |
+
+- Só selos de uma palavra (`agora`, `40%`, contadores) usam menos.
+- Se não couber, reduza o texto exibido ou a quantidade de colunas, nunca o recuo.
+- Entre linhas do mesmo item, `SPACE_1`; entre itens, `SPACE_2`; entre blocos, `SPACE_3` ou mais.
+- Confira em `1366×768`, onde as colunas são mais estreitas.
+
 ### 2.2 Tipografia Estática Embutida e Escala Ajustável (`crates/estudy-ui-kit/src/fonts.rs`)
 
 - **9 fontes TrueType estáticas** embarcadas no binário, sempre modeladas com `Shaping::Advanced` via `shaped_text`:
@@ -114,6 +130,16 @@ Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas
 
 ---
 
+### Tarefas · Semana
+Cabeçalho em uma linha (ícone da área, título, visão, período, captura rápida, `Nova`). À esquerda, `Ficou para trás` e `Sem dia`; hoje ocupa a coluna larga, por período. Cada dia tem a barra das 07:00 às 23:00 e o total livre. Compromissos aparecem em todos os dias; a sobra de cada coluna é área de `+ adicionar`, visível sob o ponteiro, e `Sua semana` soma as horas livres. Cores da rotina: `Faculdade` lavanda, `Trabalho` ardósia, `Estudo` ocre, outros compromissos coral, livre sálvia.
+
+### Tarefas · Mês
+Grade de segunda a domingo ocupando a altura toda, com compromissos (menos a rotina) e tarefas em etiquetas e `+n` para o excedente. À direita, o dia escolhido: barra de ocupação, tempo livre, `+ Compromisso`, `+ Tarefa` e as listas do dia. Substitui a antiga tela `Agenda`.
+
+O play de uma tarefa só abre a escolha da duração (15, 25 ou 50 min); nada começa antes. O foco começa sem sair da tela.
+
+No topo das telas fora da `Início`, o cronômetro é uma cápsula única: iniciar ou pausar, o nome da tarefa e o tempo, que expande o cartão. Na `Semana`, os blocos das colunas estreitas têm todos a mesma altura.
+
 ## 4.1 Padrão de interface
 
 Vale para toda tela nova ou redesenhada.
@@ -122,7 +148,7 @@ Vale para toda tela nova ou redesenhada.
 | Estado | Aparência | Onde |
 | :--- | :--- | :--- |
 | Repouso | sem contorno | todos |
-| Ponteiro sobre | contorno de `1,5px` em `accent` (cartões) ou fundo `card_hover` (botões) | `home/hover.rs::lift`, `subtle_button_style` |
+| Ponteiro sobre | contorno de `1,5px` em `accent` (cartões) ou fundo `card_hover` (botões) | `shared/hover.rs::lift`, `subtle_button_style` |
 | Pressionado | fundo `accent_subtle` | botões |
 | Arrasto | cartão erguido, sem sombra, com vaga `Solte aqui` | kanban |
 

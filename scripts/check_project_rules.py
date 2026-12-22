@@ -14,6 +14,17 @@ UNSCALED_SIZE = re.compile(r"\.size\(\s*(FONT_SIZE_\w+|\d+\.\d+)\s*\)|^\s*FONT_S
 FIXED_COLOR = re.compile(r"Color::from_rgb|Color::BLACK|Color::WHITE|Color\s*\{\s*r:")
 
 
+# Telas já convertidas para os recuos nomeados; acrescente as demais ao redesenhá-las.
+INSET_SCREENS = (
+    "crates/estudy-ui/src/features/home",
+    "crates/estudy-ui/src/features/projects/week.rs",
+    "crates/estudy-ui/src/features/projects/month.rs",
+    "crates/estudy-ui/src/features/projects/routine.rs",
+)
+# Os dois valores digitados; selos com um valor literal e outro token passam.
+LITERAL_INSET = re.compile(r"\.padding\(\[\s*\d[\d.]*\s*,\s*\d")
+
+
 def _read(root: Path, name: str) -> str:
     path = root / name
     return path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -64,6 +75,20 @@ def fixed_colors(root: Path) -> list[str]:
     )
 
 
+def text_insets(root: Path) -> list[str]:
+    """Texto colado na borda costuma vir de recuo digitado à mão."""
+    message = "recuo digitado; use `INSET_*` ou `SPACE_*` (DESIGN.md §2.1)"
+    problems = []
+    for screen in INSET_SCREENS:
+        base = root / screen
+        files = [base] if base.is_file() else sorted(base.rglob("*.rs"))
+        for path in files:
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if LITERAL_INSET.search(line):
+                    problems.append(f"{path.relative_to(root).as_posix()}:{number}: {message}")
+    return problems
+
+
 def layering(root: Path) -> list[str]:
     """Dependências que atravessam camadas."""
     forbidden = {
@@ -79,7 +104,7 @@ def layering(root: Path) -> list[str]:
     ]
 
 
-RULES = (iced_features, toolchain, font_scale, fixed_colors, layering)
+RULES = (iced_features, toolchain, font_scale, fixed_colors, text_insets, layering)
 
 
 def check(root: Path) -> list[str]:

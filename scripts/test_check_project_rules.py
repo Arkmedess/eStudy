@@ -48,6 +48,16 @@ class ProjectRulesTest(unittest.TestCase):
         }
         self.assertEqual(rules.fixed_colors(project(allowed)), [])
 
+    def test_converted_screens_reject_typed_insets(self):
+        screen = "crates/estudy-ui/src/features/home/card.rs"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / screen
+            path.parent.mkdir(parents=True)
+            path.write_text("a.padding([4.0, 8.0]);\nb.padding(INSET_CARD);\n", encoding="utf-8")
+            found = rules.text_insets(root)
+        self.assertEqual([line.split(": ")[0] for line in found], [f"{screen}:1"])
+
     def test_ui_cannot_reach_storage(self):
         manifest = '[dependencies]\nestudy-storage = { path = "x" }\n'
         root = project({"crates/estudy-ui/Cargo.toml": manifest})

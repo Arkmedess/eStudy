@@ -15,12 +15,12 @@ use iced::{Alignment, Border, Color, Element, Length, Padding, mouse};
 use super::{BlockHead, HomeDeskEvent, block, text_link, truncate_card_label};
 use crate::command_palette::AppRoute;
 use crate::features::home::day_plan::{Segment, period_of, timeline, wall_minute};
-use crate::features::home::hover::{Summary, hover_card, lift};
 use crate::features::home::layout::{HomeBlock, LayoutMessage};
 use crate::features::home::popup::{HomePopup, clock, span_label};
 use crate::features::home::state::{FixedScheduleSlot, HomeMessage, home_fixed_schedule_slots};
 use crate::features::home::view::HomeViewProps;
 use crate::features::projects::{ProjectsMessage, project_color_index};
+use crate::shared::hover::{Summary, hover_card, lift};
 
 /// Pendências listadas de cada tipo.
 const PENDING: usize = 3;

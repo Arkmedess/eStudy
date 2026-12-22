@@ -7,7 +7,9 @@ mod weather;
 
 use chrono::{Datelike, SecondsFormat, Utc};
 use estudy_audio::AudioController;
-use estudy_domain::{CalendarViewMode, ClockPort, EntityId, PomodoroPreset, SystemClock, TaskTurn};
+use estudy_domain::{
+    CalendarViewMode, ClockPort, EntityId, PomodoroPreset, RoutineKind, SystemClock, TaskTurn,
+};
 use estudy_storage::{
     AppPaths, SearchEntityKind, SqliteBookshelfRepository, SqliteCalendarRepository,
     SqliteFocusRepository, SqliteHabitsRepository, SqliteProjectRepository, SqliteSearchRepository,
@@ -20,7 +22,7 @@ use estudy_ui::{
     ActiveOverlay, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfState, CalendarMessage,
     CalendarState, EstudyApp, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
     LayoutMessage, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState,
-    SecondBrainMessage, StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
+    RoutineMessage, SecondBrainMessage, StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -60,8 +62,34 @@ impl Drop for DesktopShell {
     }
 }
 
+/// Semana com rotina cadastrada e o painel fechado.
+fn seed_tasks_demo(app: &mut EstudyApp) {
+    seed_routine(app);
+    app.update(AppMessage::Projects(ProjectsMessage::Routine(
+        RoutineMessage::Close,
+    )));
+}
+
+/// Cadastra horários de exemplo e deixa o painel `Minha rotina` aberto para a captura.
+fn seed_routine(app: &mut EstudyApp) {
+    let mut send = |message| app.update(AppMessage::Projects(ProjectsMessage::Routine(message)));
+    send(RoutineMessage::Open);
+    for (kind, start, end, days) in [
+        (RoutineKind::College, "08:00", "12:00", 0..4),
+        (RoutineKind::Work, "13:00", "17:00", 0..4),
+    ] {
+        send(RoutineMessage::Kind(kind));
+        send(RoutineMessage::Start(start.to_string()));
+        send(RoutineMessage::End(end.to_string()));
+        for day in days {
+            send(RoutineMessage::ToggleDay(day));
+        }
+        send(RoutineMessage::Save);
+    }
+}
+
 fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
-    app.route = opts.route;
+    app.update(AppMessage::Navigate(opts.route));
     app.loadout.theme_preset = opts.preset;
     app.loadout.theme_mode = opts.mode;
     app.loadout.font_scale = opts.font_scale;
@@ -109,10 +137,8 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
             );
             app.projects_state.update(msg, now);
         }
-        "day-peek" => {
-            app.calendar_state
-                .update(CalendarMessage::OpenDayPeek(today), now);
-        }
+        "routine" | "rotina" => seed_routine(app),
+        "tasks-demo" => seed_tasks_demo(app),
         "note-modal" => {
             let msg = app
                 .second_brain_state
@@ -152,10 +178,30 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "graph" | "grafo" => {
             app.second_brain_state.editor_tab = BrainEditorTab::Graph;
         }
+        "month-event" => {
+            app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
+        }
+        "focus-request" | "focus-capsule" => seed_focus_request(app, subview),
         "radial" => {
             app.active_overlay = ActiveOverlay::RadialLauncher;
         }
         other => apply_home_subview(app, other),
+    }
+}
+
+/// Play numa tarefa: a escolha da duração ou, em `focus-capsule`, o foco já em andamento.
+fn seed_focus_request(app: &mut EstudyApp, subview: &str) {
+    seed_tasks_demo(app);
+    let Some(task_id) = app.projects_state.tasks.first().map(|task| task.id) else {
+        return;
+    };
+    app.update(AppMessage::Projects(ProjectsMessage::StartFocusForTask(
+        task_id,
+    )));
+    if subview == "focus-capsule" {
+        app.update(AppMessage::Projects(ProjectsMessage::ConfirmFocus(
+            estudy_domain::PomodoroPreset::Classic25_5,
+        )));
     }
 }
 

@@ -31,6 +31,15 @@ pub const SIDEBAR_COMPACT_WIDTH: f32 = 58.0;
 pub const RADIUS_DRAWER: f32 = 20.0;
 /// Raio amplo e orgânico de cartões principais (`16px`).
 pub const RADIUS_CARD: f32 = 16.0;
+
+/// Recuo entre a borda de um bloco e o conteúdo (`DESIGN.md` §2.1).
+pub const INSET_BLOCK: f32 = 16.0;
+/// Recuo de colunas estreitas, `[vertical, horizontal]`.
+pub const INSET_COLUMN: [f32; 2] = [12.0, 8.0];
+/// Recuo do texto em cartões.
+pub const INSET_CARD: [f32; 2] = [12.0, 14.0];
+/// Recuo do texto em compromissos, faixas e botões com texto.
+pub const INSET_CHIP: [f32; 2] = [10.0, 14.0];
 /// Raio externo de painéis e gavetas (`12px`).
 pub const RADIUS_PANEL: f32 = 12.0;
 /// Raio de controles internos (`10px`, mantendo concentricidade).

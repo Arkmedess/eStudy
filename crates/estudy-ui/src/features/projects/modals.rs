@@ -1,16 +1,15 @@
 //! Modais previsíveis da tela de Tarefas: `Nova/Editar Tarefa` (multi-linha real), `Novo Projeto`, `Card do Dia` e `Menu de Contexto`.
 
 use chrono::{Datelike, Duration, NaiveDate};
-use estudy_domain::{Task, TaskPriority, TaskStatus, TaskTurn, classify_task_turn};
+use estudy_domain::{Task, TaskPriority, TaskStatus, TaskTurn};
 use estudy_ui_kit::widgets::{
     color_dot, hairline_divider, icon_svg, illustrated_svg_themed, modal_surface,
-    radio_check_circle, shaped_text, soft_surface, strikethrough_text,
+    radio_check_circle, shaped_text, strikethrough_text,
 };
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SERIF, FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_LG,
-    FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_PANEL,
-    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL,
+    FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_5,
 };
 use iced::widget::{
     button, column, container, mouse_area, opaque, row, scrollable, stack, text, text_editor,
@@ -20,10 +19,10 @@ use iced::{Alignment, Border, Color, Element, Length};
 
 use super::state::{
     ContextSubmenu, ProjectsMessage, ProjectsState, TaskContextMenu, TaskModalMode, TaskModalState,
-    extract_task_date, project_color_index,
+    project_color_index,
 };
-use super::view::{priority_illustrated_icon, turn_illustrated_icon};
-use crate::shared::{editor_soft_style, month_name_pt, weekday_full_pt};
+use super::view::priority_illustrated_icon;
+use crate::shared::editor_soft_style;
 
 /// Renderiza o modal central estruturado de criação/edição de tarefa (com `text_editor` multi-linha real).
 #[allow(clippy::too_many_lines)]
@@ -571,199 +570,6 @@ fn choice_chip<'a, Message: Clone + 'a>(
         }
     })
     .into()
-}
-
-/// Renderiza o Card do Dia ao clicar em uma célula do modo Calendário.
-pub fn view_day_peek_modal<'a, Message: Clone + 'a>(
-    state: &'a ProjectsState,
-    date: NaiveDate,
-    theme: EstudyTheme,
-    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    let header = view_day_peek_header(date, theme, &map_msg);
-
-    let day_tasks: Vec<&Task> = state
-        .filtered_tasks()
-        .into_iter()
-        .filter(|t| extract_task_date(t) == Some(date))
-        .collect();
-
-    let mut groups = column![].spacing(SPACE_3);
-    if day_tasks.is_empty() {
-        groups = groups.push(
-            soft_surface(
-                shaped_text(
-                    "Nenhuma tarefa marcada para este dia ainda.",
-                    theme.fs(FONT_SIZE_BASE),
-                    FONT_SANS,
-                    theme.text_muted,
-                ),
-                theme,
-            )
-            .padding(SPACE_4)
-            .width(Length::Fill),
-        );
-    } else {
-        for turn in TaskTurn::ALL {
-            let in_turn: Vec<&Task> = day_tasks
-                .iter()
-                .copied()
-                .filter(|t| {
-                    classify_task_turn(t.start_at.as_deref(), t.due_at.as_deref(), t.priority)
-                        == turn
-                })
-                .collect();
-            if in_turn.is_empty() {
-                continue;
-            }
-            groups = groups.push(view_day_peek_turn_group(turn, &in_turn, theme, &map_msg));
-        }
-    }
-
-    let add_btn = button(
-        container(
-            row![
-                icon_svg(Icon::Plus, 16.0, theme.text_primary),
-                shaped_text(
-                    "Nova tarefa neste dia",
-                    theme.fs(FONT_SIZE_BASE),
-                    FONT_SANS_MEDIUM,
-                    theme.text_primary,
-                ),
-            ]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center),
-        )
-        .center_x(Length::Fill)
-        .width(Length::Fill),
-    )
-    .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
-        date: Some(date),
-        turn: TaskTurn::Anytime,
-    }))
-    .width(Length::Fill)
-    .padding([10.0, SPACE_3])
-    .style(move |_, status| theme.ghost_button_style(status));
-
-    modal_surface(
-        column![
-            header,
-            hairline_divider(theme),
-            scrollable(groups).height(Length::Shrink),
-            add_btn
-        ]
-        .spacing(SPACE_3),
-        460.0,
-        map_msg(ProjectsMessage::CloseDayPeek),
-        theme,
-    )
-}
-
-fn view_day_peek_header<'a, Message: Clone + 'a>(
-    date: NaiveDate,
-    theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    let close_btn = button(icon_svg(Icon::X, 16.0, theme.text_muted))
-        .on_press(map_msg(ProjectsMessage::CloseDayPeek))
-        .padding(SPACE_1)
-        .style(move |_, status| theme.subtle_button_style(status));
-
-    let weekday_title = weekday_full_pt(date.weekday());
-    let full_subtitle = format!(
-        "{}, {} de {}",
-        weekday_title.to_lowercase(),
-        date.day(),
-        month_name_pt(date.month())
-    );
-
-    row![
-        column![
-            text(weekday_title)
-                .size(theme.fs(FONT_SIZE_2XL))
-                .font(FONT_SERIF)
-                .color(theme.text_primary)
-                .shaping(text::Shaping::Advanced),
-            text(full_subtitle)
-                .size(theme.fs(FONT_SIZE_BASE))
-                .font(FONT_SERIF_ITALIC)
-                .color(theme.text_muted)
-                .shaping(text::Shaping::Advanced),
-        ]
-        .spacing(2.0),
-        container(close_btn)
-            .align_x(Alignment::End)
-            .width(Length::Fill),
-    ]
-    .align_y(Alignment::Start)
-    .into()
-}
-
-fn view_day_peek_turn_group<'a, Message: Clone + 'a>(
-    turn: TaskTurn,
-    in_turn: &[&'a Task],
-    theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    let mut turn_col = column![
-        row![
-            illustrated_svg_themed(turn_illustrated_icon(turn), 16.0, theme),
-            shaped_text(
-                turn.label().to_uppercase(),
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS_SEMIBOLD,
-                theme.text_muted,
-            ),
-        ]
-        .spacing(6.0)
-        .align_y(Alignment::Center)
-    ]
-    .spacing(SPACE_2);
-
-    for task in in_turn {
-        let done = task.status == TaskStatus::Done;
-        let title_el: Element<'a, Message> = if done {
-            strikethrough_text(
-                task.title.as_str(),
-                theme.fs(FONT_SIZE_MD),
-                FONT_SANS_MEDIUM,
-                theme.text_muted,
-            )
-        } else {
-            shaped_text(
-                task.title.as_str(),
-                theme.fs(FONT_SIZE_MD),
-                FONT_SANS_MEDIUM,
-                theme.text_primary,
-            )
-            .into()
-        };
-
-        turn_col = turn_col.push(
-            soft_surface(
-                row![
-                    radio_check_circle(
-                        done,
-                        theme.success,
-                        18.0,
-                        map_msg(ProjectsMessage::ToggleTaskDone(task.id)),
-                        theme,
-                    ),
-                    button(title_el)
-                        .on_press(map_msg(ProjectsMessage::OpenEditTaskModal(task.id)))
-                        .width(Length::Fill)
-                        .padding([2.0, 4.0])
-                        .style(move |_, status| theme.subtle_button_style(status)),
-                    illustrated_svg_themed(priority_illustrated_icon(task.priority), 16.0, theme),
-                ]
-                .spacing(SPACE_2)
-                .align_y(Alignment::Center),
-                theme,
-            )
-            .padding([SPACE_2, SPACE_3]),
-        );
-    }
-    turn_col.into()
 }
 
 /// Renderiza o Menu de Contexto flutuante exatamente na coordenada `(x, y)` do clique direito, clampado à janela real.

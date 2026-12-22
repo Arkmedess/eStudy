@@ -7,13 +7,13 @@ pub(super) mod reading;
 pub(super) mod side;
 
 use crate::features::calendar::CalendarMessage;
-use estudy_ui_kit::widgets::{icon_svg, shaped_text};
+use estudy_ui_kit::widgets::shaped_text;
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_LG, FONT_SIZE_SM,
-    FONT_SIZE_XS, Icon, RADIUS_CONTROL, SPACE_2, SPACE_3, SPACE_4,
+    FONT_SIZE_XS, Icon, SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{button, column, container, row};
-use iced::{Alignment, Border, Element, Length};
+use iced::{Alignment, Element, Length};
 
 /// Lado do ícone no título de um bloco.
 const TILE: f32 = 30.0;
@@ -77,26 +77,7 @@ pub(super) fn truncate_card_label(raw: &str, max_chars: usize) -> String {
     format!("{trimmed}…")
 }
 
-/// Ícone de linha sobre o fundo pastel da área.
-pub(in crate::features::home) fn icon_tile<'a, Message: 'a>(
-    icon: Icon,
-    category: CategoryColor,
-    size: f32,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    container(icon_svg(icon, size * 0.64, category.solid(theme)))
-        .center_x(Length::Fixed(size))
-        .center_y(Length::Fixed(size))
-        .style(move |_| container::Style {
-            background: Some(category.chip(theme).into()),
-            border: Border {
-                radius: RADIUS_CONTROL.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
-        .into()
-}
+pub(in crate::features::home) use crate::shared::hover::icon_tile;
 
 /// Título de bloco: ícone da área e nome.
 pub(super) fn heading<'a>(

@@ -27,8 +27,8 @@ pub use features::home::{
 };
 pub use features::projects::{
     CONTEXT_SIDEBAR_WIDTH, ContextSubmenu, DescriptionTab, DragTarget, ProjectsMessage,
-    ProjectsState, TaskContextMenu, TaskDrawerState, TaskModalMode, TaskModalState, TasksViewMode,
-    UpcomingEventItem,
+    ProjectsState, RoutineMessage, TaskContextMenu, TaskDrawerState, TaskModalMode, TaskModalState,
+    TasksViewMode, UpcomingEventItem,
 };
 pub use features::second_brain::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
 pub use features::studies::{StudiesDirtyBatch, StudiesMessage, StudiesState, StudiesTab};

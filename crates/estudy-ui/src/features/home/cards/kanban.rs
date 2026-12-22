@@ -13,10 +13,10 @@ use iced::widget::{
 use iced::{Alignment, Border, Color, Element, Length, Padding, Shadow, mouse};
 
 use super::{BlockHead, HomeDeskEvent, block, truncate_card_label};
-use crate::features::home::hover::{Summary, hover_card, lift};
 use crate::features::home::layout::HomeBlock;
 use crate::features::home::view::HomeViewProps;
 use crate::features::projects::{DragTarget, ProjectsMessage};
+use crate::shared::hover::{Summary, hover_card, lift};
 
 /// Cartões visíveis em cada coluna; o restante fica em Projetos.
 const VISIBLE: usize = 6;

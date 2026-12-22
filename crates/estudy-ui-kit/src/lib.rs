@@ -22,8 +22,9 @@ pub use layout::{
 };
 pub use sparkline::{SparklineCanvas, SparklineData};
 pub use theme::{
-    BoardFrameStyle, CategoryColor, CosmeticLoadout, EstudyTheme, FontScale, Landscape,
-    RADIUS_CARD, RADIUS_CHIP, RADIUS_CONTROL, RADIUS_DRAWER, RADIUS_PANEL, RADIUS_PILL,
-    SIDEBAR_COMPACT_WIDTH, SIDEBAR_WIDTH, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
-    SPACE_8, TOPBAR_HEIGHT, ThemeMode, ThemePreset, contrast_ratio, meets_wcag_aa,
+    BoardFrameStyle, CategoryColor, CosmeticLoadout, EstudyTheme, FontScale, INSET_BLOCK,
+    INSET_CARD, INSET_CHIP, INSET_COLUMN, Landscape, RADIUS_CARD, RADIUS_CHIP, RADIUS_CONTROL,
+    RADIUS_DRAWER, RADIUS_PANEL, RADIUS_PILL, SIDEBAR_COMPACT_WIDTH, SIDEBAR_WIDTH, SPACE_1,
+    SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6, SPACE_8, TOPBAR_HEIGHT, ThemeMode, ThemePreset,
+    contrast_ratio, meets_wcag_aa,
 };

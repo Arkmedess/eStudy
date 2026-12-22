@@ -13,9 +13,9 @@ use iced::{Alignment, Border, Element, Length, mouse};
 use super::{BlockHead, HomeDeskEvent, block, text_link, truncate_card_label};
 use crate::command_palette::AppRoute;
 use crate::features::bookshelf::BookshelfMessage;
-use crate::features::home::hover::{Summary, hover_card, lift};
 use crate::features::home::layout::HomeBlock;
 use crate::features::home::view::{HomeViewProps, home_width};
+use crate::shared::hover::{Summary, hover_card, lift};
 
 /// Largura da capa; a altura segue a proporção 2:3.
 const COVER: f32 = 86.0;

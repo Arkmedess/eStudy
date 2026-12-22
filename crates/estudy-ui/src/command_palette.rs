@@ -48,7 +48,7 @@ impl AppRoute {
             Self::Projects => "Tarefas",
             Self::Habits => "Hábitos",
             Self::SecondBrain => "Segundo cérebro",
-            Self::Calendar => "Agenda",
+            Self::Calendar => "Mês",
             Self::Studies => "Estudos",
             Self::Bookshelf => "Estante",
             Self::Finance => "Financeiro",

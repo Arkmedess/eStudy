@@ -1,32 +1,31 @@
 //! Renderização fluida da tela `Tarefas` (`Semana | Calendário | Kanban`), bandeja `SEM DIA` e cartões táteis.
 
-use chrono::{Datelike, Duration, NaiveDate};
-use estudy_domain::{Task, TaskPriority, TaskStatus, TaskTurn, classify_task_turn, days_in_month};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
+use estudy_domain::{CalendarEvent, Project, Task, TaskPriority, TaskStatus, TaskTurn};
 use estudy_ui_kit::widgets::{
-    color_dot, dashed_frame, editorial_page_header, hairline_divider, icon_svg,
-    illustrated_svg_themed, pill_chip, radio_check_circle, segmented_switch, shaped_text,
-    soft_surface, strikethrough_text,
+    color_dot, hairline_divider, icon_svg, illustrated_svg_themed, pill_chip, radio_check_circle,
+    segmented_switch, shaped_text, soft_surface, strikethrough_text,
 };
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, Icon, IllustratedIcon, RADIUS_CARD,
-    RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
-    SPACE_6,
+    CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
+    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, Icon, IllustratedIcon,
+    RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
 };
-use iced::widget::{
-    button, column, container, mouse_area, row, scrollable, stack, text, text_input,
-};
+use iced::widget::{button, column, container, mouse_area, row, scrollable, stack, text_input};
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::modals::{
-    project_tag_inline, task_status_visual, view_create_project_modal, view_day_peek_modal,
-    view_drag_ghost, view_task_context_menu, view_task_modal,
+    project_tag_inline, task_status_visual, view_create_project_modal, view_drag_ghost,
+    view_task_context_menu, view_task_modal,
 };
+use super::month::view_month;
+use super::routine::view_routine_modal;
 use super::state::{
     DragTarget, ProjectsMessage, ProjectsState, TasksViewMode, extract_task_date,
     project_color_index,
 };
-use crate::shared::{month_name_pt, weekday_full_pt};
+use super::week::{mini_progress, view_routine_button, view_week};
+use crate::shared::month_name_pt;
 
 /// Largura mantida como constante pública de compatibilidade.
 pub const CONTEXT_SIDEBAR_WIDTH: f32 = 264.0;
@@ -34,63 +33,22 @@ pub const CONTEXT_SIDEBAR_WIDTH: f32 = 264.0;
 /// Renderiza a tela completa de Tarefas sem segunda sidebar, com captura rápida inline, `Sem dia` recolhível, Drag & Drop e Modais.
 pub fn view_projects<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
-    today: NaiveDate,
+    events: &'a [CalendarEvent],
+    now: DateTime<Utc>,
     window_size: (f32, f32),
     theme: EstudyTheme,
     map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    let quick_w = if window_size.0 < 920.0 { 176.0 } else { 240.0 };
-    let on_quick = map_msg.clone();
-    let quick_input = text_input("+ Tarefa rápida hoje... (Enter)", &state.quick_task_title)
-        .on_input(move |v| on_quick(ProjectsMessage::QuickTaskTitleChanged(v)))
-        .on_submit(map_msg(ProjectsMessage::CreateQuickTaskInTurn {
-            date: today,
-            turn: TaskTurn::Anytime,
-        }))
-        .padding([8.0, 12.0])
-        .size(theme.fs(FONT_SIZE_BASE))
-        .width(Length::Fixed(quick_w))
-        .style(move |_, status| theme.soft_input_style(status));
+    let today = now.date_naive();
+    let page_header = view_page_header(state, today, window_size.0, theme, &map_msg);
 
-    let new_task_btn = button(
-        row![
-            icon_svg(Icon::Plus, 15.0, theme.on_accent),
-            shaped_text(
-                "Detalhada",
-                theme.fs(FONT_SIZE_BASE),
-                FONT_SANS_SEMIBOLD,
-                theme.on_accent,
-            ),
-        ]
-        .spacing(5.0)
-        .align_y(Alignment::Center),
-    )
-    .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
-        date: Some(today),
-        turn: TaskTurn::Anytime,
-    }))
-    .padding([8.0, 14.0])
-    .style(move |_, status| theme.pill_button_style(true, status));
-
-    let header_actions = row![quick_input, new_task_btn]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center);
-
-    let page_header = editorial_page_header(
-        "ESTUDY  /  TAREFAS",
-        "Tarefas",
-        "A semana e o calendário",
-        Some(header_actions.into()),
-        theme,
-    );
-
-    let controls_bar = view_controls_bar(state, today, window_size.0, theme, map_msg.clone());
+    let controls_bar = view_controls_bar(state, theme, map_msg.clone());
 
     let main_body: Element<'a, Message> = match state.view_mode {
-        TasksViewMode::Week => {
-            view_week_workspace(state, today, window_size.0, theme, map_msg.clone())
+        TasksViewMode::Week => view_week(state, events, now, window_size, theme, map_msg.clone()),
+        TasksViewMode::Calendar => {
+            view_month(state, events, now, window_size.0, theme, map_msg.clone())
         }
-        TasksViewMode::Calendar => view_tasks_calendar_grid(state, today, theme, &map_msg),
         TasksViewMode::Kanban => {
             view_kanban_board(state, today, window_size.0, theme, map_msg.clone())
         }
@@ -98,11 +56,11 @@ pub fn view_projects<'a, Message: Clone + 'a>(
 
     let page_shell = container(
         column![page_header, controls_bar, main_body]
-            .spacing(SPACE_4)
+            .spacing(SPACE_3)
             .width(Length::Fill)
             .height(Length::Fill),
     )
-    .padding([SPACE_5, SPACE_6])
+    .padding([SPACE_3, SPACE_4])
     .width(Length::Fill)
     .height(Length::Fill);
 
@@ -119,16 +77,11 @@ pub fn view_projects<'a, Message: Clone + 'a>(
     if let Some(ghost) = view_drag_ghost(state, window_size, theme) {
         layers.push(ghost);
     }
-    if let Some(peek_date) = state.day_peek_date {
-        layers.push(view_day_peek_modal(
-            state,
-            peek_date,
-            theme,
-            map_msg.clone(),
-        ));
-    }
     if let Some(modal) = &state.task_modal {
         layers.push(view_task_modal(state, modal, today, theme, map_msg.clone()));
+    }
+    if let Some(draft) = &state.routine_draft {
+        layers.push(view_routine_modal(draft, events, theme, map_msg.clone()));
     }
     if state.create_project_modal_open {
         layers.push(view_create_project_modal(state, theme, map_msg.clone()));
@@ -149,12 +102,13 @@ pub fn view_projects<'a, Message: Clone + 'a>(
         .into()
 }
 
-fn view_controls_bar<'a, Message: Clone + 'a>(
+/// Título, modo de visão, período, captura rápida e nova tarefa.
+fn view_page_header<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     today: NaiveDate,
     window_width: f32,
     theme: EstudyTheme,
-    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
+    map_msg: &(impl Fn(ProjectsMessage) -> Message + Clone + 'a),
 ) -> Element<'a, Message> {
     let on_mode = map_msg.clone();
     let mode_switch = segmented_switch(
@@ -163,10 +117,91 @@ fn view_controls_bar<'a, Message: Clone + 'a>(
         move |mode| on_mode(ProjectsMessage::SetTasksViewMode(mode)),
         theme,
     );
+    let new_task_btn = button(
+        row![
+            icon_svg(Icon::Plus, 15.0, theme.on_accent),
+            shaped_text(
+                "Nova",
+                theme.fs(FONT_SIZE_BASE),
+                FONT_SANS_SEMIBOLD,
+                theme.on_accent,
+            ),
+        ]
+        .spacing(5.0)
+        .align_y(Alignment::Center),
+    )
+    .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
+        date: Some(today),
+        turn: TaskTurn::Anytime,
+    }))
+    .padding([8.0, 14.0])
+    .style(move |_, status| theme.pill_button_style(true, status));
 
-    let period_nav = view_period_navigation(state, today, theme, &map_msg);
+    let terracotta = CategoryColor::Terracotta;
+    let tile = container(icon_svg(Icon::CheckSquare, 21.0, terracotta.solid(theme)))
+        .center_x(Length::Fixed(34.0))
+        .center_y(Length::Fixed(34.0))
+        .style(move |_| container::Style {
+            background: Some(terracotta.chip(theme).into()),
+            border: Border {
+                radius: RADIUS_CONTROL.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
 
-    let mut project_filters = row![pill_chip(
+    row![
+        tile,
+        shaped_text(
+            "Tarefas",
+            theme.fs(FONT_SIZE_2XL),
+            FONT_SERIF_MEDIUM,
+            theme.text_primary,
+        ),
+        mode_switch,
+        view_period_navigation(state, today, theme, map_msg),
+        container(view_quick_input(state, today, window_width, theme, map_msg))
+            .align_x(Alignment::End)
+            .width(Length::Fill),
+        new_task_btn,
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+/// Campo de captura rápida; a data escrita no fim do texto vale mais que o dia atual.
+fn view_quick_input<'a, Message: Clone + 'a>(
+    state: &'a ProjectsState,
+    today: NaiveDate,
+    window_width: f32,
+    theme: EstudyTheme,
+    map_msg: &(impl Fn(ProjectsMessage) -> Message + Clone + 'a),
+) -> Element<'a, Message> {
+    let quick_w = if window_width < 920.0 { 208.0 } else { 320.0 };
+    let on_quick = map_msg.clone();
+    text_input(
+        "+ Ex.: revisar capítulo 4 amanhã à tarde",
+        &state.quick_task_title,
+    )
+    .on_input(move |v| on_quick(ProjectsMessage::QuickTaskTitleChanged(v)))
+    .on_submit(map_msg(ProjectsMessage::CreateQuickTaskInTurn {
+        date: today,
+        turn: TaskTurn::Anytime,
+    }))
+    .padding([8.0, 12.0])
+    .size(theme.fs(FONT_SIZE_BASE))
+    .width(Length::Fixed(quick_w))
+    .style(move |_, status| theme.soft_input_style(status))
+    .into()
+}
+
+fn view_controls_bar<'a, Message: Clone + 'a>(
+    state: &'a ProjectsState,
+    theme: EstudyTheme,
+    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let mut filters = row![pill_chip(
         "Todos",
         None,
         None,
@@ -180,18 +215,18 @@ fn view_controls_bar<'a, Message: Clone + 'a>(
     for (idx, proj) in state.projects.iter().enumerate() {
         let active = state.selected_project_id.as_ref() == Some(&proj.id);
         let color_idx = project_color_index(&proj.color_token, idx);
-        let dot = CategoryColor::from_index(color_idx).solid(theme);
-        project_filters = project_filters.push(pill_chip(
-            &proj.title,
-            Some(dot),
-            None,
+        let tint = CategoryColor::from_index(color_idx).solid(theme);
+        filters = filters.push(view_project_chip(
+            state,
+            proj,
+            tint,
             active,
             map_msg(ProjectsMessage::SelectProject(Some(proj.id))),
             theme,
         ));
     }
 
-    project_filters = project_filters.push(
+    filters = filters.push(
         button(
             row![
                 icon_svg(Icon::Plus, 13.0, theme.text_muted),
@@ -210,30 +245,68 @@ fn view_controls_bar<'a, Message: Clone + 'a>(
         .style(move |_, status| theme.ghost_button_style(status)),
     );
 
-    let left_cluster = row![mode_switch, period_nav]
-        .spacing(SPACE_3)
-        .align_y(Alignment::Center);
-
-    if window_width >= 1240.0 {
-        row![
-            left_cluster,
-            container(project_filters.wrap().vertical_spacing(SPACE_1))
-                .align_x(Alignment::End)
-                .width(Length::Fill),
-        ]
-        .spacing(SPACE_3)
-        .align_y(Alignment::Center)
-        .width(Length::Fill)
-        .into()
-    } else {
-        column![
-            left_cluster,
-            project_filters.wrap().vertical_spacing(SPACE_1)
-        ]
-        .spacing(SPACE_2)
-        .width(Length::Fill)
-        .into()
+    let filters = filters.wrap().vertical_spacing(SPACE_1);
+    if state.view_mode == TasksViewMode::Kanban {
+        return filters.into();
     }
+    row![
+        container(filters).width(Length::Fill),
+        view_routine_button(theme, &map_msg)
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+/// Chip do projeto: cor, nome, barra e contagem `feitas/total`.
+fn view_project_chip<'a, Message: Clone + 'a>(
+    state: &'a ProjectsState,
+    project: &'a Project,
+    tint: Color,
+    active: bool,
+    on_press: Message,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let tasks = state.tasks.iter().filter(|task| {
+        task.project_links
+            .iter()
+            .any(|link| link.project_id == project.id)
+    });
+    let (mut done, mut total) = (0_u16, 0_u16);
+    for task in tasks {
+        total = total.saturating_add(1);
+        if task.status == TaskStatus::Done {
+            done = done.saturating_add(1);
+        }
+    }
+    let (ink, soft) = if active {
+        (theme.on_accent, theme.on_accent)
+    } else {
+        (theme.text_primary, theme.text_muted)
+    };
+    let body = row![
+        color_dot(if active { theme.on_accent } else { tint }),
+        shaped_text(
+            project.title.as_str(),
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS_MEDIUM,
+            ink
+        ),
+        mini_progress(f32::from(done) / f32::from(total.max(1)), tint, theme),
+        shaped_text(
+            format!("{done}/{total}"),
+            theme.fs(FONT_SIZE_XS),
+            FONT_MONO,
+            soft
+        ),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
+    button(body)
+        .on_press(on_press)
+        .padding([5.0, 11.0])
+        .style(move |_, status| theme.pill_button_style(active, status))
+        .into()
 }
 
 fn view_period_navigation<'a, Message: Clone + 'a>(
@@ -353,650 +426,6 @@ fn nav_arrow_btn<'a, Message: Clone + 'a>(
         .on_press(on_press)
         .padding(6.0)
         .style(move |_, status| theme.subtle_button_style(status))
-        .into()
-}
-
-fn view_week_workspace<'a, Message: Clone + 'a>(
-    state: &'a ProjectsState,
-    today: NaiveDate,
-    window_width: f32,
-    theme: EstudyTheme,
-    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    let tasks = state.filtered_tasks();
-    let unscheduled: Vec<&Task> = tasks
-        .iter()
-        .copied()
-        .filter(|t| extract_task_date(t).is_none())
-        .collect();
-
-    let unscheduled_tray = view_unscheduled_tray(state, today, &unscheduled, theme, &map_msg);
-    let col_width = if window_width >= 1260.0 {
-        ((window_width - 178.0) / 7.0).clamp(168.0, 260.0)
-    } else {
-        200.0
-    };
-
-    let mut days_row = row![].spacing(SPACE_3).height(Length::Fill);
-
-    for offset in 0..7_i64 {
-        let day = state.week_start + Duration::days(offset);
-        let day_tasks: Vec<&Task> = tasks
-            .iter()
-            .copied()
-            .filter(|t| extract_task_date(t) == Some(day))
-            .collect();
-
-        days_row = days_row.push(view_day_column(
-            state,
-            day,
-            today,
-            &day_tasks,
-            col_width,
-            theme,
-            map_msg.clone(),
-        ));
-    }
-
-    let days_scroll = scrollable(days_row)
-        .direction(scrollable::Direction::Horizontal(
-            scrollable::Scrollbar::new().width(6).scroller_width(6),
-        ))
-        .style(move |_, status| theme.subtle_scrollbar_style(status))
-        .width(Length::Fill)
-        .height(Length::Fill);
-
-    column![unscheduled_tray, days_scroll]
-        .spacing(SPACE_3)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
-}
-
-fn view_unscheduled_tray<'a, Message: Clone + 'a>(
-    state: &'a ProjectsState,
-    today: NaiveDate,
-    unscheduled: &[&'a Task],
-    theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    let expanded = state.unscheduled_expanded || state.dragging_task_id.is_some();
-    let is_drop_hovered = state.dragging_task_id.is_some()
-        && state.hovered_drop_target == Some(DragTarget::Unscheduled);
-
-    let toggle_btn = button(
-        row![
-            shaped_text(
-                format!("SEM DIA ({})", unscheduled.len()),
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS_SEMIBOLD,
-                theme.text_muted,
-            ),
-            icon_svg(
-                if expanded {
-                    Icon::ChevronDown
-                } else {
-                    Icon::ChevronRight
-                },
-                14.0,
-                theme.text_muted,
-            ),
-        ]
-        .spacing(4.0)
-        .align_y(Alignment::Center),
-    )
-    .on_press(map_msg(ProjectsMessage::ToggleUnscheduledTray))
-    .padding([4.0, 8.0])
-    .style(move |_, status| theme.subtle_button_style(status));
-
-    let add_unscheduled = button(icon_svg(Icon::Plus, 16.0, theme.text_muted))
-        .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
-            date: None,
-            turn: TaskTurn::Anytime,
-        }))
-        .padding(5.0)
-        .style(move |_, status| theme.subtle_button_style(status));
-
-    let body_el: Element<'a, Message> = if expanded {
-        view_unscheduled_expanded_body(state, today, unscheduled, is_drop_hovered, theme, map_msg)
-    } else {
-        view_unscheduled_compact_row(unscheduled, theme, map_msg)
-    };
-
-    let tray_inner = row![
-        toggle_btn,
-        container(body_el).width(Length::Fill),
-        add_unscheduled
-    ]
-    .spacing(SPACE_3)
-    .align_y(Alignment::Center)
-    .width(Length::Fill);
-
-    let tray = container(tray_inner)
-        .padding([6.0, SPACE_3])
-        .width(Length::Fill)
-        .style(move |_| container::Style {
-            background: Some(
-                if is_drop_hovered {
-                    theme.accent_subtle
-                } else {
-                    theme.surface_soft
-                }
-                .into(),
-            ),
-            border: Border {
-                color: if is_drop_hovered {
-                    theme.accent
-                } else {
-                    theme.border_subtle
-                },
-                width: if is_drop_hovered { 1.5 } else { 1.0 },
-                radius: RADIUS_CARD.into(),
-            },
-            ..container::Style::default()
-        });
-
-    mouse_area(tray)
-        .on_enter(map_msg(ProjectsMessage::HoverDropTarget(Some(
-            DragTarget::Unscheduled,
-        ))))
-        .on_release(map_msg(ProjectsMessage::DropTask))
-        .into()
-}
-
-fn view_unscheduled_compact_row<'a, Message: Clone + 'a>(
-    unscheduled: &[&'a Task],
-    theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    if unscheduled.is_empty() {
-        return shaped_text(
-            "Nenhuma tarefa sem data fixa",
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS,
-            theme.text_muted,
-        )
-        .into();
-    }
-
-    let mut strip = row![].spacing(SPACE_2).align_y(Alignment::Center);
-    for task in unscheduled.iter().take(2) {
-        let done = task.status == TaskStatus::Done;
-        let pill = container(
-            row![
-                radio_check_circle(
-                    done,
-                    CategoryColor::Sage.solid(theme),
-                    15.0,
-                    map_msg(ProjectsMessage::ToggleTaskDone(task.id)),
-                    theme,
-                ),
-                button(shaped_text(
-                    truncate_str(&task.title, 28),
-                    theme.fs(FONT_SIZE_XS),
-                    FONT_SANS_MEDIUM,
-                    if done {
-                        theme.text_muted
-                    } else {
-                        theme.text_primary
-                    },
-                ))
-                .on_press(map_msg(ProjectsMessage::OpenEditTaskModal(task.id)))
-                .padding([2.0, 4.0])
-                .style(|_, _| button::Style::default()),
-            ]
-            .spacing(6.0)
-            .align_y(Alignment::Center),
-        )
-        .padding([3.0, 9.0])
-        .style(move |_| container::Style {
-            background: Some(theme.card.into()),
-            border: Border {
-                color: theme.border_subtle,
-                width: 1.0,
-                radius: RADIUS_PILL.into(),
-            },
-            ..container::Style::default()
-        });
-
-        strip = strip.push(
-            mouse_area(pill)
-                .on_press(map_msg(ProjectsMessage::PointerDownTask(task.id)))
-                .on_release(map_msg(ProjectsMessage::DropTask))
-                .on_right_press(map_msg(ProjectsMessage::OpenContextMenu(task.id))),
-        );
-    }
-
-    if unscheduled.len() > 2 {
-        strip = strip.push(
-            button(shaped_text(
-                format!("+{} mais", unscheduled.len() - 2),
-                theme.fs(FONT_SIZE_XS),
-                FONT_MONO,
-                theme.accent,
-            ))
-            .on_press(map_msg(ProjectsMessage::ToggleUnscheduledTray))
-            .padding([3.0, 8.0])
-            .style(move |_, status| theme.subtle_button_style(status)),
-        );
-    }
-
-    strip.wrap().vertical_spacing(SPACE_1).into()
-}
-
-fn view_unscheduled_expanded_body<'a, Message: Clone + 'a>(
-    state: &'a ProjectsState,
-    today: NaiveDate,
-    unscheduled: &[&'a Task],
-    is_drop_hovered: bool,
-    theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    if unscheduled.is_empty() {
-        let hint = if state.dragging_task_id.is_some() {
-            "Solte aqui para deixar sem data fixa"
-        } else {
-            "Nenhuma tarefa sem data — clique em + ou arraste uma tarefa para cá"
-        };
-        return dashed_frame(
-            container(shaped_text(
-                hint,
-                theme.fs(FONT_SIZE_SM),
-                FONT_SANS,
-                if is_drop_hovered {
-                    theme.accent
-                } else {
-                    theme.text_muted
-                },
-            ))
-            .padding([SPACE_2, SPACE_3])
-            .width(Length::Fill),
-            if is_drop_hovered {
-                theme.accent
-            } else {
-                theme.border_subtle
-            },
-            is_drop_hovered.then_some(theme.accent_subtle),
-            RADIUS_CONTROL,
-        );
-    }
-
-    let mut cards_row = row![].spacing(SPACE_2);
-    for task in unscheduled {
-        cards_row = cards_row.push(
-            container(view_task_card(state, task, today, theme, map_msg))
-                .width(Length::Fixed(220.0)),
-        );
-    }
-    cards_row.wrap().vertical_spacing(SPACE_2).into()
-}
-
-fn view_day_column<'a, Message: Clone + 'a>(
-    state: &'a ProjectsState,
-    day: NaiveDate,
-    today: NaiveDate,
-    day_tasks: &[&'a Task],
-    col_width: f32,
-    theme: EstudyTheme,
-    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    let is_today = day == today;
-    let open_count = day_tasks
-        .iter()
-        .filter(|t| t.status != TaskStatus::Done)
-        .count();
-    let col_header = view_day_column_header(day, is_today, open_count, theme, &map_msg);
-
-    let mut content_col = column![].spacing(SPACE_2);
-    if let Some((draft_day, draft_text)) = &state.inline_day_draft
-        && *draft_day == day
-    {
-        content_col = content_col.push(view_inline_day_draft_box(
-            day,
-            draft_text,
-            theme,
-            map_msg.clone(),
-        ));
-    }
-
-    if state.dragging_task_id.is_some() {
-        for turn in TaskTurn::ALL {
-            content_col = content_col.push(view_period_drop_slot(
-                state, day, today, turn, day_tasks, theme, &map_msg,
-            ));
-        }
-    } else {
-        content_col = content_col.push(view_resting_day_tasks(
-            state, day, today, day_tasks, theme, &map_msg,
-        ));
-    }
-
-    let border_c = if is_today {
-        CategoryColor::Terracotta.border(theme)
-    } else {
-        theme.border_subtle
-    };
-
-    let day_scroll = scrollable(content_col)
-        .direction(scrollable::Direction::Vertical(
-            scrollable::Scrollbar::new().width(5).scroller_width(5),
-        ))
-        .style(move |_, status| theme.subtle_scrollbar_style(status))
-        .height(Length::Fill);
-
-    container(
-        column![col_header, hairline_divider(theme), day_scroll]
-            .spacing(SPACE_2)
-            .height(Length::Fill),
-    )
-    .padding(SPACE_3)
-    .width(Length::Fixed(col_width))
-    .height(Length::Fill)
-    .style(move |_| container::Style {
-        background: Some(
-            Color {
-                a: if theme.mode == estudy_ui_kit::ThemeMode::Light {
-                    0.55
-                } else {
-                    0.65
-                },
-                ..theme.surface_soft
-            }
-            .into(),
-        ),
-        border: Border {
-            color: border_c,
-            width: if is_today { 1.5 } else { 1.0 },
-            radius: RADIUS_CARD.into(),
-        },
-        ..container::Style::default()
-    })
-    .into()
-}
-
-fn view_inline_day_draft_box<'a, Message: Clone + 'a>(
-    day: NaiveDate,
-    draft_text: &'a str,
-    theme: EstudyTheme,
-    map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    let on_input = map_msg.clone();
-    let input = text_input("Nova tarefa... (Enter)", draft_text)
-        .on_input(move |v| on_input(ProjectsMessage::InlineDayDraftChanged(v)))
-        .on_submit(map_msg(ProjectsMessage::SubmitInlineDayDraft))
-        .padding([6.0, 9.0])
-        .size(theme.fs(FONT_SIZE_SM))
-        .width(Length::Fill)
-        .style(move |_, status| theme.soft_input_style(status));
-
-    column![
-        row![
-            input,
-            button(icon_svg(Icon::X, 13.0, theme.text_muted))
-                .on_press(map_msg(ProjectsMessage::CloseInlineDayDraft))
-                .padding(4.0)
-                .style(move |_, status| theme.subtle_button_style(status)),
-        ]
-        .spacing(4.0)
-        .align_y(Alignment::Center),
-        button(shaped_text(
-            "Mais opções…",
-            theme.fs(11.0),
-            FONT_SANS_MEDIUM,
-            theme.accent,
-        ))
-        .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
-            date: Some(day),
-            turn: TaskTurn::Anytime,
-        }))
-        .padding([2.0, 4.0])
-        .style(move |_, status| theme.subtle_button_style(status)),
-    ]
-    .spacing(3.0)
-    .into()
-}
-
-fn view_resting_day_tasks<'a, Message: Clone + 'a>(
-    state: &'a ProjectsState,
-    day: NaiveDate,
-    today: NaiveDate,
-    day_tasks: &[&'a Task],
-    theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    let has_draft = state
-        .inline_day_draft
-        .as_ref()
-        .is_some_and(|(d, _)| *d == day);
-
-    if day_tasks.is_empty() {
-        if has_draft {
-            return container(text("").size(1)).into();
-        }
-        return button(
-            row![
-                icon_svg(Icon::Plus, 14.0, theme.text_muted),
-                shaped_text(
-                    "Adicionar",
-                    theme.fs(FONT_SIZE_XS),
-                    FONT_SANS_MEDIUM,
-                    theme.text_muted
-                ),
-            ]
-            .spacing(5.0)
-            .align_y(Alignment::Center),
-        )
-        .on_press(map_msg(ProjectsMessage::OpenInlineDayDraft(day)))
-        .width(Length::Fill)
-        .padding([7.0, 8.0])
-        .style(move |_, status| theme.subtle_button_style(status))
-        .into();
-    }
-
-    let mut col = column![].spacing(SPACE_2);
-    for turn in TaskTurn::ALL {
-        let mut matching: Vec<&Task> = day_tasks
-            .iter()
-            .copied()
-            .filter(|t| {
-                classify_task_turn(t.start_at.as_deref(), t.due_at.as_deref(), t.priority) == turn
-            })
-            .collect();
-        if matching.is_empty() {
-            continue;
-        }
-        matching.sort_by_key(|t| t.status == TaskStatus::Done);
-
-        if turn != TaskTurn::Anytime {
-            col = col.push(
-                row![
-                    illustrated_svg_themed(turn_illustrated_icon(turn), 14.0, theme),
-                    shaped_text(
-                        turn.label(),
-                        theme.fs(FONT_SIZE_XS),
-                        FONT_SANS_SEMIBOLD,
-                        turn_label_color(turn, theme),
-                    ),
-                ]
-                .spacing(5.0)
-                .align_y(Alignment::Center),
-            );
-        }
-        for task in matching {
-            col = col.push(view_task_card(state, task, today, theme, map_msg));
-        }
-    }
-
-    col.into()
-}
-
-fn view_day_column_header<'a, Message: Clone + 'a>(
-    day: NaiveDate,
-    is_today: bool,
-    open_count: usize,
-    theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    let title_color = if is_today {
-        CategoryColor::Terracotta.solid(theme)
-    } else {
-        theme.text_primary
-    };
-
-    let mut header_left = row![
-        shaped_text(
-            weekday_full_pt(day.weekday()),
-            theme.fs(FONT_SIZE_MD),
-            FONT_SANS_SEMIBOLD,
-            title_color,
-        ),
-        shaped_text(
-            format!("{:02}/{:02}", day.day(), day.month()),
-            theme.fs(FONT_SIZE_SM),
-            FONT_MONO,
-            theme.text_muted,
-        ),
-    ]
-    .spacing(6.0)
-    .align_y(Alignment::Center);
-
-    if open_count > 0 {
-        header_left = header_left.push(
-            container(shaped_text(
-                format!("{open_count}"),
-                theme.fs(FONT_SIZE_XS),
-                FONT_MONO,
-                theme.text_muted,
-            ))
-            .padding([1.0, 6.0])
-            .style(move |_| container::Style {
-                background: Some(theme.surface_soft.into()),
-                border: Border {
-                    radius: RADIUS_PILL.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
-        );
-    }
-
-    let add_day_btn = button(icon_svg(Icon::Plus, 16.0, theme.text_muted))
-        .on_press(map_msg(ProjectsMessage::OpenInlineDayDraft(day)))
-        .padding(4.0)
-        .style(move |_, status| theme.subtle_button_style(status));
-
-    row![
-        header_left,
-        container(add_day_btn)
-            .align_x(Alignment::End)
-            .width(Length::Fill),
-    ]
-    .align_y(Alignment::Center)
-    .into()
-}
-
-fn view_period_drop_slot<'a, Message: Clone + 'a>(
-    state: &'a ProjectsState,
-    day: NaiveDate,
-    today: NaiveDate,
-    turn: TaskTurn,
-    day_tasks: &[&'a Task],
-    theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    let mut matching: Vec<&Task> = day_tasks
-        .iter()
-        .copied()
-        .filter(|t| {
-            classify_task_turn(t.start_at.as_deref(), t.due_at.as_deref(), t.priority) == turn
-        })
-        .collect();
-    matching.sort_by_key(|t| t.status == TaskStatus::Done);
-
-    let target = DragTarget::DayTurn { date: day, turn };
-    let is_hovered = state.dragging_task_id.is_some() && state.hovered_drop_target == Some(target);
-
-    let period_header = row![
-        illustrated_svg_themed(turn_illustrated_icon(turn), 16.0, theme),
-        shaped_text(
-            turn.label(),
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS_SEMIBOLD,
-            turn_label_color(turn, theme),
-        ),
-        container(
-            button(icon_svg(Icon::Plus, 14.0, theme.text_muted))
-                .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
-                    date: Some(day),
-                    turn,
-                }))
-                .padding(2.0)
-                .style(move |_, status| theme.subtle_button_style(status)),
-        )
-        .align_x(Alignment::End)
-        .width(Length::Fill),
-    ]
-    .spacing(5.0)
-    .align_y(Alignment::Center);
-
-    let mut slot_col = column![period_header].spacing(SPACE_2);
-
-    if matching.is_empty() {
-        let empty_zone = dashed_frame(
-            container(shaped_text(
-                "Arraste para cá",
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS,
-                Color {
-                    a: if is_hovered { 0.98 } else { 0.65 },
-                    ..if is_hovered {
-                        theme.accent
-                    } else {
-                        theme.text_muted
-                    }
-                },
-            ))
-            .padding([10.0, SPACE_2])
-            .center_x(Length::Fill)
-            .width(Length::Fill),
-            if is_hovered {
-                theme.accent
-            } else {
-                Color {
-                    a: 0.45,
-                    ..theme.border_subtle
-                }
-            },
-            is_hovered.then_some(theme.accent_subtle),
-            RADIUS_PANEL,
-        );
-        slot_col = slot_col.push(empty_zone);
-    } else {
-        for task in matching {
-            slot_col = slot_col.push(view_task_card(state, task, today, theme, map_msg));
-        }
-    }
-
-    let slot_box = container(slot_col)
-        .padding([SPACE_1, 2.0])
-        .width(Length::Fill)
-        .style(move |_| container::Style {
-            background: is_hovered.then_some(theme.accent_subtle.into()),
-            border: Border {
-                color: if is_hovered {
-                    theme.accent
-                } else {
-                    Color::TRANSPARENT
-                },
-                width: if is_hovered { 1.5 } else { 0.0 },
-                radius: RADIUS_PANEL.into(),
-            },
-            ..container::Style::default()
-        });
-
-    mouse_area(slot_box)
-        .on_enter(map_msg(ProjectsMessage::HoverDropTarget(Some(target))))
-        .on_release(map_msg(ProjectsMessage::DropTask))
         .into()
 }
 
@@ -1236,215 +665,6 @@ fn task_status_pill<'a, Message: Clone + 'a>(
     .into()
 }
 
-fn view_tasks_calendar_grid<'a, Message: Clone + 'a>(
-    state: &'a ProjectsState,
-    today: NaiveDate,
-    theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    let total_days = days_in_month(state.calendar_year, state.calendar_month);
-    let first = NaiveDate::from_ymd_opt(state.calendar_year, state.calendar_month, 1);
-    let offset = first.map_or(0, |d| d.weekday().num_days_from_sunday() as usize);
-
-    let mut cells: Vec<Option<NaiveDate>> = vec![None; offset];
-    for d in 1..=total_days {
-        cells.push(NaiveDate::from_ymd_opt(
-            state.calendar_year,
-            state.calendar_month,
-            d,
-        ));
-    }
-
-    let weekdays = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
-    let mut header = row![].spacing(SPACE_2).width(Length::Fill);
-    for w in weekdays {
-        header = header.push(
-            container(shaped_text(
-                w,
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS_SEMIBOLD,
-                theme.text_muted,
-            ))
-            .center_x(Length::Fill)
-            .width(Length::FillPortion(1)),
-        );
-    }
-
-    let tasks = state.filtered_tasks();
-    let mut grid = column![header].spacing(SPACE_2);
-
-    for week in cells.chunks(7) {
-        let mut line = row![].spacing(SPACE_2).width(Length::Fill);
-        for slot in week {
-            line = line.push(view_calendar_task_cell(
-                *slot, &tasks, today, theme, map_msg,
-            ));
-        }
-        for _ in week.len()..7 {
-            line = line.push(
-                container(text(""))
-                    .height(Length::Fixed(108.0))
-                    .width(Length::FillPortion(1)),
-            );
-        }
-        grid = grid.push(line);
-    }
-
-    scrollable(grid).height(Length::Fill).into()
-}
-
-fn view_calendar_task_cell<'a, Message: Clone + 'a>(
-    slot: Option<NaiveDate>,
-    tasks: &[&'a Task],
-    today: NaiveDate,
-    theme: EstudyTheme,
-    map_msg: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    let Some(date) = slot else {
-        return empty_calendar_task_slot(theme);
-    };
-
-    let day_tasks: Vec<&Task> = tasks
-        .iter()
-        .copied()
-        .filter(|t| extract_task_date(t) == Some(date))
-        .collect();
-    let is_today = date == today;
-    let top = calendar_cell_top_bar(date, is_today, day_tasks.len(), theme);
-
-    let mut list = column![top].spacing(4.0);
-    for t in day_tasks.iter().take(3) {
-        let (_, tint) = task_status_visual(t.status, theme);
-        list = list.push(
-            row![
-                color_dot(tint),
-                shaped_text(
-                    truncate_str(&t.title, 20),
-                    theme.fs(FONT_SIZE_XS),
-                    FONT_SANS_MEDIUM,
-                    if t.status == TaskStatus::Done {
-                        theme.text_muted
-                    } else {
-                        theme.text_primary
-                    },
-                ),
-            ]
-            .spacing(4.0)
-            .align_y(Alignment::Center),
-        );
-    }
-
-    button(list)
-        .on_press(map_msg(ProjectsMessage::OpenDayPeek(date)))
-        .width(Length::FillPortion(1))
-        .height(Length::Fixed(108.0))
-        .padding(SPACE_2)
-        .style(move |_, status| button::Style {
-            background: Some(
-                if matches!(status, button::Status::Hovered) {
-                    theme.card_hover
-                } else {
-                    theme.card
-                }
-                .into(),
-            ),
-            text_color: theme.text_primary,
-            border: Border {
-                color: if is_today {
-                    CategoryColor::Terracotta.solid(theme)
-                } else {
-                    theme.border_subtle
-                },
-                width: if is_today { 1.5 } else { 1.0 },
-                radius: RADIUS_CONTROL.into(),
-            },
-            ..button::Style::default()
-        })
-        .into()
-}
-
-fn empty_calendar_task_slot<'a, Message: 'a>(theme: EstudyTheme) -> Element<'a, Message> {
-    container(text(""))
-        .height(Length::Fixed(108.0))
-        .width(Length::FillPortion(1))
-        .style(move |_| container::Style {
-            background: Some(
-                Color {
-                    a: 0.35,
-                    ..theme.surface_soft
-                }
-                .into(),
-            ),
-            border: Border {
-                color: theme.border_subtle,
-                width: 1.0,
-                radius: RADIUS_CONTROL.into(),
-            },
-            ..container::Style::default()
-        })
-        .into()
-}
-
-fn calendar_cell_top_bar<'a, Message: 'a>(
-    date: NaiveDate,
-    is_today: bool,
-    count: usize,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    let day_num: Element<'a, Message> = if is_today {
-        container(shaped_text(
-            format!("{}", date.day()),
-            theme.fs(FONT_SIZE_XS),
-            FONT_MONO,
-            theme.on_accent,
-        ))
-        .padding([2.0, 7.0])
-        .style(move |_| container::Style {
-            background: Some(CategoryColor::Terracotta.solid(theme).into()),
-            border: Border {
-                radius: RADIUS_PILL.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
-        .into()
-    } else {
-        shaped_text(
-            format!("{}", date.day()),
-            theme.fs(FONT_SIZE_SM),
-            FONT_MONO,
-            theme.text_primary,
-        )
-        .into()
-    };
-
-    let mut top = row![day_num].align_y(Alignment::Center);
-    if count > 0 {
-        top = top.push(
-            container(
-                container(shaped_text(
-                    format!("{count}"),
-                    theme.fs(11.0),
-                    FONT_MONO,
-                    theme.on_accent,
-                ))
-                .padding([1.0, 6.0])
-                .style(move |_| container::Style {
-                    background: Some(theme.text_primary.into()),
-                    border: Border {
-                        radius: RADIUS_PILL.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                }),
-            )
-            .align_x(Alignment::End)
-            .width(Length::Fill),
-        );
-    }
-    top.into()
-}
-
 fn view_kanban_board<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     today: NaiveDate,
@@ -1627,21 +847,12 @@ pub const fn priority_illustrated_icon(priority: TaskPriority) -> IllustratedIco
     }
 }
 
-fn turn_label_color(turn: TaskTurn, theme: EstudyTheme) -> Color {
+pub(super) fn turn_label_color(turn: TaskTurn, theme: EstudyTheme) -> Color {
     match turn {
         TaskTurn::Anytime => theme.text_muted,
         TaskTurn::Morning => CategoryColor::Ochre.solid(theme),
         TaskTurn::Afternoon => CategoryColor::Terracotta.solid(theme),
         TaskTurn::Evening => CategoryColor::Lavender.solid(theme),
-    }
-}
-
-fn truncate_str(raw: &str, max_chars: usize) -> String {
-    if raw.chars().count() <= max_chars {
-        raw.to_string()
-    } else {
-        let head: String = raw.chars().take(max_chars.saturating_sub(1)).collect();
-        format!("{head}…")
     }
 }
 

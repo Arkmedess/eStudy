@@ -17,7 +17,7 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 ## Travas
 
 - `python3 scripts/check_project_rules.py` reprova: `web-colors`/`tiny-skia`, toolchain
-  divergente entre máquina e CI, texto sem `theme.fs`, cor fixa e dependência entre camadas.
+  divergente entre máquina e CI, texto sem `theme.fs`, cor fixa, recuo digitado nas telas já convertidas e dependência entre camadas.
   Roda no `bench_and_validate.sh` (local e CI).
 - Hooks em `.githooks/` (ative com `git config core.hooksPath .githooks`): `pre-commit` roda as
   regras e o `fmt`; `pre-push` roda a validação rápida.
@@ -41,6 +41,9 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 - Tokens e direção visual em [DESIGN.md](DESIGN.md). Não use cor fixa no código.
 - Monte telas com `page_shell`, `section_card`, `action_button`, `list_row` e `empty_state`
   (`estudy-ui-kit/src/layout.rs`). Cartões têm a altura do conteúdo.
+- Texto nunca encosta na borda: use `INSET_BLOCK`, `INSET_COLUMN`, `INSET_CARD` ou `INSET_CHIP`
+  ([DESIGN.md](DESIGN.md) §2.1). Falta de espaço se resolve com menos texto ou colunas.
+- Contorno e cartão-resumo ao passar o mouse vêm de `estudy-ui/src/shared/hover.rs`.
 - Toda mudança visual é conferida por captura. O MCP `estudy-ui` (`.mcp.json`) compila antes e tem:
   - `capture_ui_screenshot`: um tamanho (`preset` ou `width`/`height`).
   - `capture_ui_responsive`: meia tela, 1366×768, 1440×900, 1536×864, 1920×1080, 2560×1440 e tela cheia.
