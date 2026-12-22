@@ -1372,6 +1372,35 @@ impl ProjectsState {
         self.quick_task_title.clear();
     }
 
+    /// Cria uma tarefa sem data a partir de outro módulo, sem mexer no rascunho da captura.
+    pub(crate) fn add_task_titled(
+        &mut self,
+        title: &str,
+        now_utc: chrono::DateTime<chrono::Utc>,
+    ) -> Option<EntityId> {
+        let title = title.trim();
+        if title.is_empty() {
+            return None;
+        }
+        let before = self.tasks.len();
+        self.insert_from_text(title, None, TaskTurn::Anytime, now_utc);
+        self.tasks.get(before).map(|task| task.id)
+    }
+
+    /// Troca o título de uma tarefa.
+    pub(crate) fn rename_task(
+        &mut self,
+        id: EntityId,
+        title: String,
+        now_utc: chrono::DateTime<chrono::Utc>,
+    ) {
+        if let Some(task) = self.tasks.iter_mut().find(|task| task.id == id) {
+            task.title = title;
+            task.updated_at = now_utc;
+            self.dirty_task_ids.insert(id);
+        }
+    }
+
     fn create_quick_task_in_turn(
         &mut self,
         date: NaiveDate,

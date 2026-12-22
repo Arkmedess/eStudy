@@ -18,6 +18,9 @@ fn sample_subjects() -> Vec<StudySubject> {
             target_minutes: 60,
             completed_minutes: 0,
             active_in_cycle: true,
+            exam_date: None,
+            book_ids: Vec::new(),
+            task_ids: Vec::new(),
         },
         StudySubject {
             id: EntityId::new_v7(),
@@ -27,6 +30,9 @@ fn sample_subjects() -> Vec<StudySubject> {
             target_minutes: 50,
             completed_minutes: 0,
             active_in_cycle: true,
+            exam_date: None,
+            book_ids: Vec::new(),
+            task_ids: Vec::new(),
         },
         StudySubject {
             id: EntityId::new_v7(),
@@ -36,6 +42,9 @@ fn sample_subjects() -> Vec<StudySubject> {
             target_minutes: 40,
             completed_minutes: 0,
             active_in_cycle: false,
+            exam_date: None,
+            book_ids: Vec::new(),
+            task_ids: Vec::new(),
         },
     ]
 }
@@ -177,6 +186,7 @@ fn should_compute_study_analytics_series_and_accuracy() {
             questions_total: 20,
             questions_right: 16,
             session_date: today - Duration::days(1),
+            topic_id: None,
         },
         StudySessionRecord {
             id: EntityId::new_v7(),
@@ -186,6 +196,7 @@ fn should_compute_study_analytics_series_and_accuracy() {
             questions_total: 10,
             questions_right: 8,
             session_date: today,
+            topic_id: None,
         },
     ];
 

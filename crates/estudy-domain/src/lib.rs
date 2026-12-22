@@ -17,6 +17,9 @@ pub mod quick_entry;
 pub mod routine;
 pub mod second_brain;
 pub mod studies;
+pub mod study_entry;
+pub mod study_stats;
+pub mod study_topics;
 pub mod wallet;
 
 pub use bookshelf::{
@@ -50,7 +53,15 @@ pub use studies::{
     ErrorNote, FIXED_REVIEW_INTERVALS, Flashcard, RecallRating, ReviewAlgorithm, SpacedReview,
     StudyModality, StudySessionRecord, StudySubject, advance_subject_turn, current_cycle_subject,
     daily_study_minutes_series, minutes_per_subject, overall_question_accuracy,
-    record_cycle_minutes,
+    record_cycle_minutes, week_study_minutes,
+};
+pub use study_entry::{StudyEntry, parse_study_entry, parse_study_tag};
+pub use study_stats::{
+    ERROR_CAUSES, due_forecast, join_error_cause, split_error_cause, study_streak,
+};
+pub use study_topics::{
+    REDO_PREFIX, StudyTopic, SyllabusEntry, memory_level, parse_syllabus, same_topic, syllabus,
+    topic_score, wikilinks,
 };
 pub use wallet::{
     DAILY_COIN_CAP, GENESIS_PREV_HASH, LedgerEntryType, SignedWalletEntry, WalletChain,

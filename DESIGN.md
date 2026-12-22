@@ -167,6 +167,24 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ---
 
+## 4.2 Estudos
+
+- **Central**, o sumário da matéria em três colunas: matérias, `Para hoje` e semana (`210px`); a página (o restante); ação, anotação, placar e ligações (`248px`, abaixo da página se faltar `900px`). Usa a largura toda, alinhada ao cabeçalho, como `Início` e `Tarefas`.
+- Mesmas peças das outras telas: cada cartão lateral tem ícone em quadrado pastel, título e contador; `Para hoje` usa blocos pastel na cor da matéria; a próxima ação é um destaque em `accent`, como o `Focar` das Tarefas.
+- A página é um índice de livro: título serifado centrado, partes, e em cada linha o nome, o pontilhado, cinco pontos de memória e a próxima revisão. A cor da matéria marca as partes, os pontos e a linha escolhida, sempre em tom pastel; `hoje` é uma etiqueta terracota.
+- Os pontos seguem o intervalo da revisão: menos de 7 dias `1`, depois 7, 14, 30 e 60. Assunto sem revisão é `não visto`.
+- `+ assunto · colar ementa`: um assunto por linha; linha terminada em `:` abre uma parte.
+- A coluna direita leva a ação do assunto (`Revisar` quando vence, `▶ Estudar` nos demais), a anotação com `↑` `↓` `Renomear`, o placar, o que está ligado e o material da matéria.
+- Nada solta direto sobre o fundo texturizado: cada grupo ao lado da página é um cartão.
+- Placar é uma barra dividida: `success` para acerto, `danger` para erro, sempre com os números escritos ao lado.
+- Registro em uma linha, com a frase abaixo do campo dizendo o que o `Enter` vai gravar. Detalhes só sob pedido.
+- A revisão ocupa a aba sozinha, um item por vez, e cada avaliação mostra quando o item volta.
+- `Cartões`, `Erros` e `Desempenho` usam duas colunas `7:5`: à esquerda o trabalho da aba, à direita números e cadastro.
+- Sem matérias, a aba mostra só a pergunta `O que você está estudando?`.
+- Nenhum tempo de estudo é presumido: só conta o que a pessoa registrou ou o que o foco mediu.
+
+---
+
 ## 5. Pilha de Camadas (`Z-Index`) e Os 5 Estados de UI
 
 ### 5.1 Ordem de Sobreposição em `EstudyApp::view`

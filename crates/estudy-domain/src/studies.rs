@@ -1,6 +1,6 @@
 //! Regras puras do módulo de Estudos: ciclo contínuo, revisões espaçadas, flashcards e métricas.
 
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use std::collections::HashMap;
 
 use crate::ids::EntityId;
@@ -164,6 +164,12 @@ pub struct StudySubject {
     pub completed_minutes: u16,
     /// Define se participa atualmente do rodízio do ciclo.
     pub active_in_cycle: bool,
+    /// Data da prova ou da entrega que a matéria prepara, se houver.
+    pub exam_date: Option<NaiveDate>,
+    /// Livros da Estante que pertencem à matéria.
+    pub book_ids: Vec<EntityId>,
+    /// Tarefas que pertencem à matéria.
+    pub task_ids: Vec<EntityId>,
 }
 
 impl StudySubject {
@@ -406,6 +412,8 @@ pub struct StudySessionRecord {
     pub questions_right: u16,
     /// Data calendário da sessão.
     pub session_date: NaiveDate,
+    /// Assunto do sumário a que a sessão pertence.
+    pub topic_id: Option<EntityId>,
 }
 
 /// Calcula o aproveitamento percentual (`0..=100`) agregado em questões resolvidas.
@@ -470,4 +478,20 @@ pub fn daily_study_minutes_series(
         out.push(f32::from(u16::try_from(mins).unwrap_or(u16::MAX)));
     }
     out
+}
+
+/// Minutos de cada dia, de segunda a domingo, na semana que contém `today`.
+#[must_use]
+pub fn week_study_minutes(sessions: &[StudySessionRecord], today: NaiveDate) -> [u32; 7] {
+    let monday = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
+    let mut week = [0_u32; 7];
+    for session in sessions {
+        let offset = (session.session_date - monday).num_days();
+        if let Ok(index) = usize::try_from(offset)
+            && let Some(day) = week.get_mut(index)
+        {
+            *day = day.saturating_add(u32::from(session.duration_minutes));
+        }
+    }
+    week
 }

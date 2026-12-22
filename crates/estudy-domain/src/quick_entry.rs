@@ -62,7 +62,7 @@ pub fn parse_quick_entry(input: &str, today: NaiveDate) -> QuickEntry {
 }
 
 /// Minúsculas sem acento nem pontuação final.
-fn normalize(word: &str) -> String {
+pub(crate) fn normalize(word: &str) -> String {
     word.to_lowercase()
         .trim_end_matches([',', '.', ';', '!'])
         .chars()

@@ -34,6 +34,9 @@ fn studying_a_subject_adds_the_block_to_its_cycle_once() {
     app.update(AppMessage::Studies(StudiesMessage::StartSubjectFocus(
         subject.id,
     )));
+    app.update(AppMessage::Studies(StudiesMessage::ConfirmSubjectFocus(
+        PomodoroPreset::Classic25_5,
+    )));
     finish_block(&mut app);
 
     let after = &app.studies_state.subjects[1];

@@ -3,7 +3,7 @@
 use chrono::{DateTime, Duration, NaiveDate, SecondsFormat, Utc};
 use estudy_domain::{
     EntityId, ErrorNote, Flashcard, RecallRating, ReviewAlgorithm, SpacedReview, StudyModality,
-    StudySessionRecord, StudySubject,
+    StudySessionRecord, StudySubject, StudyTopic,
 };
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -11,11 +11,47 @@ use serde::{Deserialize, Serialize};
 use crate::error::StorageError;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
+struct TopicExtra {
+    #[serde(default)]
+    part: String,
+    #[serde(default)]
+    note: String,
+    #[serde(default)]
+    position: u32,
+    #[serde(default)]
+    recalled: u32,
+    #[serde(default)]
+    forgot: u32,
+    #[serde(default)]
+    card_ids: Vec<String>,
+    #[serde(default)]
+    error_ids: Vec<String>,
+    #[serde(default)]
+    note_ids: Vec<String>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
 struct SubjectExtra {
     #[serde(default)]
     color_index: usize,
     #[serde(default)]
     completed_minutes: u16,
+    #[serde(default)]
+    exam_date: Option<NaiveDate>,
+    #[serde(default)]
+    book_ids: Vec<String>,
+    #[serde(default)]
+    task_ids: Vec<String>,
+}
+
+fn id_strings(ids: &[EntityId]) -> Vec<String> {
+    ids.iter().map(ToString::to_string).collect()
+}
+
+fn parse_ids(raw: &[String]) -> Vec<EntityId> {
+    raw.iter()
+        .filter_map(|id| EntityId::parse(id).ok())
+        .collect()
 }
 
 /// Fotografia em lote de todos os dados ativos do módulo de Estudos no `SQLite`.
@@ -31,13 +67,15 @@ pub struct StudiesSnapshot {
     pub error_notes: Vec<ErrorNote>,
     /// Sessões de estudo registradas para gráficos e estatísticas.
     pub sessions: Vec<StudySessionRecord>,
+    /// Assuntos do sumário das matérias.
+    pub topics: Vec<StudyTopic>,
 }
 
 /// Operações de persistência do módulo de Estudos em `SQLite`.
 pub struct SqliteStudiesRepository;
 
 impl SqliteStudiesRepository {
-    /// Carrega matérias, revisões, flashcards, erros e sessões em 5 consultas (sem N+1).
+    /// Carrega matérias, revisões, flashcards, erros, sessões e assuntos em 6 consultas (sem N+1).
     pub fn load_all(conn: &Connection) -> Result<StudiesSnapshot, StorageError> {
         Ok(StudiesSnapshot {
             subjects: load_subjects(conn)?,
@@ -45,7 +83,75 @@ impl SqliteStudiesRepository {
             flashcards: load_flashcards(conn)?,
             error_notes: load_error_notes(conn)?,
             sessions: load_study_sessions(conn)?,
+            topics: load_topics(conn)?,
         })
+    }
+
+    /// Salva (upsert) um assunto do sumário em `study_topics`.
+    ///
+    /// Recriar um assunto apagado reaproveita a linha antiga, por causa do nome único na matéria.
+    pub fn save_topic(
+        conn: &Connection,
+        topic: &StudyTopic,
+        now: DateTime<Utc>,
+    ) -> Result<(), StorageError> {
+        let now_iso = now.to_rfc3339_opts(SecondsFormat::Secs, true);
+        let extra = TopicExtra {
+            part: topic.part.clone(),
+            note: topic.note.clone(),
+            position: topic.position,
+            recalled: topic.recalled,
+            forgot: topic.forgot,
+            card_ids: id_strings(&topic.card_ids),
+            error_ids: id_strings(&topic.error_ids),
+            note_ids: id_strings(&topic.note_ids),
+        };
+        let extra_json = serde_json::to_string(&extra).unwrap_or_else(|_| "{}".to_string());
+        // Um assunto apagado não pode impedir outro de assumir o nome.
+        conn.execute(
+            "DELETE FROM study_topics
+             WHERE subject_id = ?1 AND title = ?2 AND id <> ?3 AND deleted_at IS NOT NULL",
+            params![
+                topic.subject_id.to_string(),
+                topic.title,
+                topic.id.to_string()
+            ],
+        )?;
+        conn.execute(
+            "INSERT INTO study_topics (id, subject_id, title, extra_json, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+             ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                extra_json = excluded.extra_json,
+                updated_at = excluded.updated_at,
+                deleted_at = NULL
+             ON CONFLICT(subject_id, title) DO UPDATE SET
+                extra_json = excluded.extra_json,
+                updated_at = excluded.updated_at,
+                deleted_at = NULL",
+            params![
+                topic.id.to_string(),
+                topic.subject_id.to_string(),
+                topic.title,
+                extra_json,
+                now_iso,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Marca um assunto como excluído (*soft delete*).
+    pub fn delete_topic(
+        conn: &Connection,
+        topic_id: &EntityId,
+        now: DateTime<Utc>,
+    ) -> Result<(), StorageError> {
+        let now_iso = now.to_rfc3339_opts(SecondsFormat::Secs, true);
+        conn.execute(
+            "UPDATE study_topics SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2",
+            params![now_iso, topic_id.to_string()],
+        )?;
+        Ok(())
     }
 
     /// Salva (upsert) uma disciplina do ciclo contínuo em `study_subjects`.
@@ -58,6 +164,9 @@ impl SqliteStudiesRepository {
         let extra = SubjectExtra {
             color_index: subject.color_index,
             completed_minutes: subject.completed_minutes,
+            exam_date: subject.exam_date,
+            book_ids: id_strings(&subject.book_ids),
+            task_ids: id_strings(&subject.task_ids),
         };
         let extra_json = serde_json::to_string(&extra).unwrap_or_else(|_| "{}".to_string());
         let id_str = subject.id.to_string();
@@ -268,6 +377,20 @@ impl SqliteStudiesRepository {
         Ok(())
     }
 
+    /// Marca um registro de estudo como excluído (*soft delete*).
+    pub fn delete_study_session(
+        conn: &Connection,
+        session_id: &EntityId,
+        now: DateTime<Utc>,
+    ) -> Result<(), StorageError> {
+        let now_iso = now.to_rfc3339_opts(SecondsFormat::Secs, true);
+        conn.execute(
+            "UPDATE study_sessions SET deleted_at = ?1 WHERE id = ?2",
+            params![now_iso, session_id.to_string()],
+        )?;
+        Ok(())
+    }
+
     /// Grava um registro de sessão de estudo (minutos e questões) para estatísticas.
     pub fn insert_study_session(
         conn: &Connection,
@@ -295,8 +418,9 @@ impl SqliteStudiesRepository {
         conn.execute(
             "INSERT OR IGNORE INTO study_sessions (
                 id, subject_id, modality, duration_minutes, questions_total,
-                questions_right, session_date, started_at, ended_at, created_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                questions_right, session_date, started_at, ended_at, created_at, topic_id
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+                (SELECT id FROM study_topics WHERE id = ?11))",
             params![
                 session.id.to_string(),
                 subject_fk,
@@ -308,6 +432,7 @@ impl SqliteStudiesRepository {
                 started_iso,
                 ended_iso,
                 ended_iso,
+                session.topic_id.map(|id| id.to_string()),
             ],
         )?;
         Ok(())
@@ -344,6 +469,45 @@ fn load_subjects(conn: &Connection) -> Result<Vec<StudySubject>, StorageError> {
             target_minutes: u16::try_from(target_mins.max(1)).unwrap_or(60),
             completed_minutes: extra.completed_minutes,
             active_in_cycle: active != 0,
+            exam_date: extra.exam_date,
+            book_ids: parse_ids(&extra.book_ids),
+            task_ids: parse_ids(&extra.task_ids),
+        });
+    }
+    Ok(out)
+}
+
+fn load_topics(conn: &Connection) -> Result<Vec<StudyTopic>, StorageError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, subject_id, title, extra_json FROM study_topics
+         WHERE deleted_at IS NULL
+         ORDER BY created_at ASC, id ASC",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+        ))
+    })?;
+
+    let mut out = Vec::new();
+    for row in rows {
+        let (raw_id, raw_sub, title, extra_raw) = row?;
+        let extra: TopicExtra = serde_json::from_str(&extra_raw).unwrap_or_default();
+        out.push(StudyTopic {
+            id: EntityId::parse(&raw_id)?,
+            subject_id: EntityId::parse(&raw_sub)?,
+            title,
+            part: extra.part,
+            note: extra.note,
+            position: extra.position,
+            recalled: extra.recalled,
+            forgot: extra.forgot,
+            card_ids: parse_ids(&extra.card_ids),
+            error_ids: parse_ids(&extra.error_ids),
+            note_ids: parse_ids(&extra.note_ids),
         });
     }
     Ok(out)
@@ -484,11 +648,11 @@ fn load_error_notes(conn: &Connection) -> Result<Vec<ErrorNote>, StorageError> {
 fn load_study_sessions(conn: &Connection) -> Result<Vec<StudySessionRecord>, StorageError> {
     let mut stmt = conn.prepare(
         "SELECT id, subject_id, modality, duration_minutes, questions_total,
-                questions_right, session_date
+                questions_right, session_date, topic_id
          FROM study_sessions
          WHERE deleted_at IS NULL AND subject_id IS NOT NULL
          ORDER BY session_date DESC, ended_at DESC
-         LIMIT 200",
+         LIMIT 2000",
     )?;
     let rows = stmt.query_map([], |row| {
         Ok((
@@ -499,12 +663,13 @@ fn load_study_sessions(conn: &Connection) -> Result<Vec<StudySessionRecord>, Sto
             row.get::<_, i64>(4)?,
             row.get::<_, i64>(5)?,
             row.get::<_, String>(6)?,
+            row.get::<_, Option<String>>(7)?,
         ))
     })?;
 
     let mut out = Vec::new();
     for row in rows {
-        let (raw_id, raw_sub, mod_raw, mins, q_total, q_right, date_raw) = row?;
+        let (raw_id, raw_sub, mod_raw, mins, q_total, q_right, date_raw, topic_raw) = row?;
         let session_date = NaiveDate::parse_from_str(&date_raw, "%Y-%m-%d")
             .unwrap_or_else(|_| Utc::now().date_naive());
         out.push(StudySessionRecord {
@@ -515,6 +680,7 @@ fn load_study_sessions(conn: &Connection) -> Result<Vec<StudySessionRecord>, Sto
             questions_total: u16::try_from(q_total.max(0)).unwrap_or(0),
             questions_right: u16::try_from(q_right.max(0)).unwrap_or(0),
             session_date,
+            topic_id: topic_raw.and_then(|id| EntityId::parse(&id).ok()),
         });
     }
     Ok(out)

@@ -73,6 +73,8 @@ pub enum PaletteAction {
     OpenTask(EntityId),
     /// Abre diretamente uma nota do Segundo Cérebro.
     OpenNote(EntityId),
+    /// Abre um assunto no sumário da matéria.
+    OpenTopic(EntityId, String),
     /// Inicia um bloco de foco Pomodoro com duração em minutos.
     StartFocus(u16),
     /// Cria uma tarefa diretamente (ou abre Projetos se título vazio).

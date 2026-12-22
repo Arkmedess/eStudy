@@ -2,14 +2,21 @@
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use estudy_domain::{
-    EntityId, ErrorNote, Flashcard, FocusSessionDraft, RecallRating, ReviewAlgorithm, SpacedReview,
-    StudyModality, StudySessionRecord, StudySubject, advance_subject_turn, current_cycle_subject,
-    record_cycle_minutes,
+    EntityId, ErrorNote, Flashcard, FocusSessionDraft, PomodoroPreset, RecallRating,
+    ReviewAlgorithm, SpacedReview, StudyModality, StudySessionRecord, StudySubject, StudyTopic,
+    advance_subject_turn, current_cycle_subject, join_error_cause, record_cycle_minutes,
+    same_topic, split_error_cause,
 };
 use estudy_ui_kit::Icon;
+use iced::widget::text_editor;
 use std::collections::BTreeSet;
 
+use super::today::{ReviewSession, past_day, redo_title};
+use super::topics::{RenameDraft, TopicMessage};
 use crate::command_palette::{AppRoute, PaletteAction, PaletteCommand};
+
+/// Meta semanal de quem ainda não escolheu uma.
+const DEFAULT_WEEKLY_GOAL_HOURS: u8 = 10;
 
 /// Aba principal exibida na área de trabalho de Estudos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -38,10 +45,49 @@ impl StudiesTab {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::CycleAndReviews => "Ciclo & Revisões",
-            Self::Flashcards => "Flashcards",
-            Self::ErrorNotebook => "Caderno de Erros",
+            Self::CycleAndReviews => "Central",
+            Self::Flashcards => "Cartões",
+            Self::ErrorNotebook => "Erros",
             Self::Analytics => "Desempenho",
+        }
+    }
+}
+
+/// Janela de tempo do desempenho.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StatsRange {
+    /// Últimos 7 dias.
+    Week,
+    /// Últimos 30 dias.
+    #[default]
+    Month,
+    /// Últimos 90 dias.
+    Quarter,
+    /// Tudo o que está carregado.
+    All,
+}
+
+impl StatsRange {
+    /// Opções na ordem exibida.
+    pub const ALL: [Self; 4] = [Self::Week, Self::Month, Self::Quarter, Self::All];
+
+    /// Rótulo do seletor.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Week => "7 dias",
+            Self::Month => "30 dias",
+            Self::Quarter => "90 dias",
+            Self::All => "Tudo",
+        }
+    }
+
+    pub(super) const fn days(self) -> Option<u64> {
+        match self {
+            Self::Week => Some(7),
+            Self::Month => Some(30),
+            Self::Quarter => Some(90),
+            Self::All => None,
         }
     }
 }
@@ -67,6 +113,14 @@ pub struct StudiesDirtyBatch {
     pub deleted_error_ids: BTreeSet<EntityId>,
     /// Novas sessões de estudo acumuladas desde a última gravação.
     pub pending_sessions: Vec<StudySessionRecord>,
+    /// Registros de estudo apagados.
+    pub deleted_session_ids: BTreeSet<EntityId>,
+    /// Assuntos do sumário alterados ou criados.
+    pub dirty_topic_ids: BTreeSet<EntityId>,
+    /// Assuntos do sumário removidos.
+    pub deleted_topic_ids: BTreeSet<EntityId>,
+    /// Nova meta semanal em horas, quando alterada.
+    pub weekly_goal_hours: Option<u8>,
 }
 
 impl StudiesDirtyBatch {
@@ -82,11 +136,15 @@ impl StudiesDirtyBatch {
             && self.dirty_error_ids.is_empty()
             && self.deleted_error_ids.is_empty()
             && self.pending_sessions.is_empty()
+            && self.weekly_goal_hours.is_none()
+            && self.deleted_session_ids.is_empty()
+            && self.dirty_topic_ids.is_empty()
+            && self.deleted_topic_ids.is_empty()
     }
 }
 
 /// Mensagens de interação da fatia de Estudos.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum StudiesMessage {
     /// Alterna entre as abas da área de Estudos.
     SetTab(StudiesTab),
@@ -98,27 +156,98 @@ pub enum StudiesMessage {
     CreateSubject,
     /// Alterna a cor de categoria da matéria.
     CycleSubjectColor(EntityId),
-    /// Registra minutos rápidos no ciclo e grava uma sessão de estudo.
-    RecordCycleMinutes {
-        /// Identificador da matéria estudada.
-        subject_id: EntityId,
-        /// Minutos acumulados no bloco.
-        minutes: u16,
-    },
     /// Passa a vez da matéria atual do ciclo para o final da rotação.
     AdvanceCycleTurn,
-    /// Solicita iniciar o Pomodoro com foco na matéria informada.
+    /// Pede a duração do foco na matéria informada.
     StartSubjectFocus(EntityId),
+    /// Começa o foco da matéria com a duração escolhida.
+    ConfirmSubjectFocus(PomodoroPreset),
+    /// Fecha a escolha de duração sem começar nada.
+    CancelSubjectFocus,
+    /// Atualiza a linha de registro rápido.
+    QuickEntryChanged(String),
+    /// Registra o que foi digitado na linha rápida.
+    SubmitQuickEntry,
+    /// Mostra ou esconde o registro detalhado.
+    ToggleDetails,
+    /// Começa a fila de revisão de hoje.
+    StartReview,
+    /// Mostra a resposta do item em revisão.
+    RevealAnswer,
+    /// Avalia o item em revisão e passa ao próximo.
+    RateCurrent(RecallRating),
+    /// Tira o item atual das revisões.
+    DropCurrent,
+    /// Corrige a pergunta de um cartão.
+    EditCardFront(EntityId, String),
+    /// Corrige a resposta de um cartão.
+    EditCardBack(EntityId, String),
+    /// Digitação na lista de cartões em lote.
+    BulkCardsAction(text_editor::Action),
+    /// Cria um cartão por linha válida da lista.
+    CreateBulkCards,
+    /// Mostra os erros de uma matéria ou de todas.
+    SetErrorFilter(Option<EntityId>),
+    /// Causa do erro que está sendo anotado.
+    PickNewCause(&'static str),
+    /// Correção do erro que está sendo anotado.
+    NewErrorCorrectionChanged(String),
+    /// Causa do erro aberto.
+    PickCause(&'static str),
+    /// Cria um cartão a partir de um erro corrigido.
+    CardFromError(EntityId),
+    /// Período mostrado no desempenho.
+    SetStatsRange(StatsRange),
+    /// Apaga um registro de estudo.
+    RemoveSession(EntityId),
+    /// Data do registro detalhado, `dd/mm`; vazio é hoje.
+    SessionDateChanged(String),
+    /// Assunto do registro detalhado, que vira revisão.
+    SessionTopicChanged(String),
+    /// Sai da revisão sem avaliar o restante.
+    EndReview,
+    /// Abre ou fecha a edição de uma matéria.
+    EditSubject(Option<EntityId>),
+    /// Muda o nome da matéria em edição.
+    SubjectNameEdited(String),
+    /// Soma ou tira 15 minutos da meta por volta da matéria em edição.
+    AdjustSubjectTarget(i8),
+    /// Data da prova digitada como `dd/mm` ou `dd/mm/aaaa`.
+    SubjectExamEdited(String),
+    /// Liga ou desliga um livro à matéria em edição.
+    ToggleBookLink(EntityId),
+    /// Liga ou desliga uma tarefa à matéria em edição.
+    ToggleTaskLink(EntityId),
+    /// Atualiza o título da nova tarefa da matéria.
+    SubjectTaskTitleChanged(String),
+    /// Cria em Tarefas a tarefa digitada, já ligada à matéria.
+    CreateSubjectTask,
+    /// Soma ou tira uma hora da meta semanal.
+    AdjustWeeklyGoal(i8),
+    /// Marca um assunto no sumário, na matéria dona dele.
+    SelectTopic(EntityId, String),
+    /// Abre a caixa para colar a ementa.
+    OpenSyllabus,
+    /// Digitação na ementa.
+    SyllabusAction(text_editor::Action),
+    /// Fecha a ementa sem adicionar.
+    CancelSyllabus,
+    /// Transforma as linhas da ementa em assuntos.
+    SubmitSyllabus,
+    /// Muda a anotação de um assunto.
+    TopicNoteChanged(String, String),
+    /// Põe um assunto ainda não visto nas revisões.
+    MarkTopicSeen(String),
+    /// Revisa só este assunto.
+    ReviewTopic(EntityId),
+    /// Tira o assunto do sumário e das revisões.
+    RemoveTopic(String),
+    /// Busca, nome, ordem e ligações de um assunto.
+    Topic(TopicMessage),
     /// Remove uma matéria da lista (suporta `Desfazer`).
     RemoveSubject(EntityId),
     /// Restaura uma matéria recém-removida.
     RestoreSubject(Box<StudySubject>),
-    /// Atualiza o campo de novo tópico para revisão espaçada.
-    NewReviewTopicChanged(String),
-    /// Seleciona o algoritmo padrão de agendamento (`1/7/14/30d` ou `FSRS`).
-    NewReviewAlgorithmChanged(ReviewAlgorithm),
-    /// Cria uma nova revisão espaçada agendada para hoje.
-    CreateReview,
     /// Avalia uma revisão pendente e recalcula seu próximo intervalo.
     RateReview {
         /// Identificador da revisão avaliada.
@@ -193,10 +322,6 @@ pub struct StudiesState {
     pub selected_error_id: Option<EntityId>,
     /// Rascunho inline para criação de matéria.
     pub new_subject_name: String,
-    /// Rascunho inline para tópico de revisão espaçada.
-    pub new_review_topic: String,
-    /// Algoritmo padrão escolhido para novas revisões.
-    pub new_review_algorithm: ReviewAlgorithm,
     /// Rascunho de frente para novo flashcard.
     pub new_flashcard_front: String,
     /// Rascunho de verso para novo flashcard.
@@ -211,15 +336,63 @@ pub struct StudiesState {
     pub session_questions_total: String,
     /// Rascunho de questões corretas.
     pub session_questions_right: String,
-    dirty_subject_ids: BTreeSet<EntityId>,
+    /// Matéria esperando a escolha da duração do foco.
+    pub focus_request: Option<EntityId>,
+    /// Linha do registro rápido.
+    pub quick_entry: String,
+    /// Registro detalhado aberto.
+    pub details_open: bool,
+    /// Revisão em andamento.
+    pub review: Option<ReviewSession>,
+    /// Matéria em edição.
+    pub editing_subject_id: Option<EntityId>,
+    /// Data da prova em digitação.
+    pub exam_draft: String,
+    /// Título da nova tarefa da matéria em edição.
+    pub subject_task_draft: String,
+    /// Meta semanal em horas; `0` é estudar sem meta.
+    pub weekly_goal_hours: u8,
+    pub(super) weekly_goal_dirty: bool,
+    /// Lista colada para criar cartões em lote.
+    pub bulk_cards: text_editor::Content,
+    /// Matéria filtrada no caderno de erros.
+    pub error_filter: Option<EntityId>,
+    /// Causa do erro em anotação.
+    pub new_error_cause: Option<&'static str>,
+    /// Correção do erro em anotação.
+    pub new_error_correction: String,
+    /// Período do desempenho.
+    pub stats_range: StatsRange,
+    /// Data do registro detalhado em digitação.
+    pub session_date: String,
+    /// Assunto do registro detalhado.
+    pub session_topic: String,
+    /// Assuntos gravados dos sumários.
+    pub topics: Vec<StudyTopic>,
+    /// Assunto marcado no sumário.
+    pub selected_topic: Option<String>,
+    /// Ementa sendo colada; `None` é caixa fechada.
+    pub syllabus_draft: Option<text_editor::Content>,
+    /// Busca de assuntos em todas as matérias.
+    pub topic_search: String,
+    /// Assunto sendo renomeado.
+    pub rename: Option<RenameDraft>,
+    /// Cartão sendo escrito no marcador, `pergunta ; resposta`.
+    pub card_draft: String,
+    /// Assunto cuja escolha de cartões, erros e notas está aberta.
+    pub linking: Option<String>,
+    pub(super) dirty_topic_ids: BTreeSet<EntityId>,
+    pub(super) deleted_topic_ids: BTreeSet<EntityId>,
+    pub(super) deleted_session_ids: BTreeSet<EntityId>,
+    pub(super) dirty_subject_ids: BTreeSet<EntityId>,
     deleted_subject_ids: BTreeSet<EntityId>,
-    dirty_review_ids: BTreeSet<EntityId>,
+    pub(super) dirty_review_ids: BTreeSet<EntityId>,
     deleted_review_ids: BTreeSet<EntityId>,
-    dirty_flashcard_ids: BTreeSet<EntityId>,
+    pub(super) dirty_flashcard_ids: BTreeSet<EntityId>,
     deleted_flashcard_ids: BTreeSet<EntityId>,
-    dirty_error_ids: BTreeSet<EntityId>,
+    pub(super) dirty_error_ids: BTreeSet<EntityId>,
     deleted_error_ids: BTreeSet<EntityId>,
-    pending_sessions: Vec<StudySessionRecord>,
+    pub(super) pending_sessions: Vec<StudySessionRecord>,
 }
 
 impl StudiesState {
@@ -233,7 +406,31 @@ impl StudiesState {
         let fc_first = flashcards[0].id;
         let error_notes = sample_error_notes(&subjects, now_utc);
         let err_first = error_notes[0].id;
-        let sessions = sample_sessions(&subjects, today);
+        let mut sessions = sample_sessions(&subjects, today);
+        let mut topics = sample_topics(ed_id);
+        // O assunto em revisão chega com histórico, para o placar ter o que mostrar.
+        if let Some(topic) = topics
+            .iter_mut()
+            .find(|t| t.title.starts_with("Árvores B+"))
+        {
+            topic.recalled = 3;
+            topic.forgot = 1;
+            topic.card_ids.push(fc_first);
+            topic.error_ids.extend(
+                error_notes
+                    .iter()
+                    .find(|e| e.subject_id == ed_id)
+                    .map(|e| e.id),
+            );
+        }
+
+        let reviewed = topics.iter().find(|t| t.recalled > 0).map(|t| t.id);
+        if let Some(session) = sessions
+            .iter_mut()
+            .find(|s| s.subject_id == ed_id && s.questions_total > 0)
+        {
+            session.topic_id = reviewed;
+        }
 
         Self {
             subjects,
@@ -247,8 +444,6 @@ impl StudiesState {
             flashcard_revealed: false,
             selected_error_id: Some(err_first),
             new_subject_name: String::new(),
-            new_review_topic: String::new(),
-            new_review_algorithm: ReviewAlgorithm::Fsrs,
             new_flashcard_front: String::new(),
             new_flashcard_back: String::new(),
             quick_error_summary: String::new(),
@@ -256,6 +451,32 @@ impl StudiesState {
             session_minutes: 25,
             session_questions_total: String::new(),
             session_questions_right: String::new(),
+            focus_request: None,
+            quick_entry: String::new(),
+            details_open: false,
+            review: None,
+            editing_subject_id: None,
+            exam_draft: String::new(),
+            subject_task_draft: String::new(),
+            weekly_goal_hours: DEFAULT_WEEKLY_GOAL_HOURS,
+            weekly_goal_dirty: false,
+            bulk_cards: text_editor::Content::new(),
+            error_filter: None,
+            new_error_cause: None,
+            new_error_correction: String::new(),
+            stats_range: StatsRange::default(),
+            session_date: String::new(),
+            session_topic: String::new(),
+            topics,
+            selected_topic: None,
+            syllabus_draft: None,
+            topic_search: String::new(),
+            rename: None,
+            card_draft: String::new(),
+            linking: None,
+            dirty_topic_ids: BTreeSet::new(),
+            deleted_topic_ids: BTreeSet::new(),
+            deleted_session_ids: BTreeSet::new(),
             dirty_subject_ids: BTreeSet::new(),
             deleted_subject_ids: BTreeSet::new(),
             dirty_review_ids: BTreeSet::new(),
@@ -266,6 +487,11 @@ impl StudiesState {
             deleted_error_ids: BTreeSet::new(),
             pending_sessions: Vec::new(),
         }
+    }
+
+    /// Recebe os assuntos gravados no banco.
+    pub fn load_topics(&mut self, topics: Vec<StudyTopic>) {
+        self.topics = topics;
     }
 
     /// Substitui os dados em memória pelos registros carregados do banco local sem sujar flags de envio.
@@ -288,6 +514,11 @@ impl StudiesState {
         self.selected_flashcard_id = self.flashcards.first().map(|f| f.id);
         self.flashcard_revealed = false;
         self.selected_error_id = self.error_notes.first().map(|e| e.id);
+        self.review = None;
+        self.selected_topic = None;
+        self.syllabus_draft = None;
+        self.editing_subject_id = None;
+        self.error_filter = None;
         self.clear_dirty_flags();
     }
 
@@ -304,6 +535,11 @@ impl StudiesState {
             dirty_error_ids: std::mem::take(&mut self.dirty_error_ids),
             deleted_error_ids: std::mem::take(&mut self.deleted_error_ids),
             pending_sessions: std::mem::take(&mut self.pending_sessions),
+            deleted_session_ids: std::mem::take(&mut self.deleted_session_ids),
+            dirty_topic_ids: std::mem::take(&mut self.dirty_topic_ids),
+            deleted_topic_ids: std::mem::take(&mut self.deleted_topic_ids),
+            weekly_goal_hours: std::mem::take(&mut self.weekly_goal_dirty)
+                .then_some(self.weekly_goal_hours),
         }
     }
 
@@ -316,7 +552,10 @@ impl StudiesState {
         self.deleted_flashcard_ids.clear();
         self.dirty_error_ids.clear();
         self.deleted_error_ids.clear();
+        self.dirty_topic_ids.clear();
+        self.deleted_topic_ids.clear();
         self.pending_sessions.clear();
+        self.deleted_session_ids.clear();
     }
 
     /// Matéria atualmente priorizada pelo ciclo contínuo ou pela seleção do usuário.
@@ -341,17 +580,7 @@ impl StudiesState {
     /// Quantidade de revisões e cartões com vencimento até `today`.
     #[must_use]
     pub fn pending_due_count(&self, today: NaiveDate) -> usize {
-        let rev_due = self
-            .reviews
-            .iter()
-            .filter(|r| r.completed_at.is_none() && r.due_date <= today)
-            .count();
-        let fc_due = self
-            .flashcards
-            .iter()
-            .filter(|f| f.due_date <= today)
-            .count();
-        rev_due + fc_due
+        self.due_queue(today).len()
     }
 
     /// Flashcard ativo no palco de revisão (prioriza o selecionado ou o próximo vencido).
@@ -378,28 +607,58 @@ impl StudiesState {
         let today = now_utc.date_naive();
         match message {
             StudiesMessage::SetTab(tab) => self.active_tab = tab,
-            StudiesMessage::SelectSubject(id) | StudiesMessage::StartSubjectFocus(id) => {
+            StudiesMessage::SelectSubject(id) => self.select_subject(id),
+            StudiesMessage::StartSubjectFocus(id) => {
                 self.selected_subject_id = Some(id);
+                self.focus_request = Some(id);
+            }
+            StudiesMessage::ConfirmSubjectFocus(_) | StudiesMessage::CancelSubjectFocus => {
+                self.focus_request = None;
             }
             StudiesMessage::NewSubjectNameChanged(text) => self.new_subject_name = text,
             StudiesMessage::CreateSubject => self.create_subject(),
             StudiesMessage::CycleSubjectColor(id) => self.cycle_subject_color(&id),
-            StudiesMessage::RecordCycleMinutes {
-                subject_id,
-                minutes,
-            } => {
-                self.record_minutes_and_session(
-                    &subject_id,
-                    StudyModality::Theory,
-                    minutes,
-                    0,
-                    0,
-                    today,
-                );
-            }
             StudiesMessage::AdvanceCycleTurn => self.advance_turn(),
             StudiesMessage::RemoveSubject(id) => self.remove_subject(&id),
             StudiesMessage::RestoreSubject(subject) => self.restore_subject(*subject),
+            message @ (StudiesMessage::QuickEntryChanged(_)
+            | StudiesMessage::SubmitQuickEntry
+            | StudiesMessage::ToggleDetails
+            | StudiesMessage::StartReview
+            | StudiesMessage::RevealAnswer
+            | StudiesMessage::RateCurrent(_)
+            | StudiesMessage::DropCurrent
+            | StudiesMessage::EndReview) => self.update_today(message, today),
+            message @ (StudiesMessage::EditSubject(_)
+            | StudiesMessage::SubjectNameEdited(_)
+            | StudiesMessage::AdjustSubjectTarget(_)
+            | StudiesMessage::SubjectExamEdited(_)
+            | StudiesMessage::ToggleBookLink(_)
+            | StudiesMessage::ToggleTaskLink(_)
+            | StudiesMessage::SubjectTaskTitleChanged(_)
+            | StudiesMessage::CreateSubjectTask
+            | StudiesMessage::AdjustWeeklyGoal(_)) => self.update_subject(message, today),
+            message @ (StudiesMessage::EditCardFront(..)
+            | StudiesMessage::EditCardBack(..)
+            | StudiesMessage::BulkCardsAction(_)
+            | StudiesMessage::CreateBulkCards
+            | StudiesMessage::SetErrorFilter(_)
+            | StudiesMessage::PickNewCause(_)
+            | StudiesMessage::NewErrorCorrectionChanged(_)
+            | StudiesMessage::PickCause(_)
+            | StudiesMessage::CardFromError(_)
+            | StudiesMessage::SetStatsRange(_)
+            | StudiesMessage::RemoveSession(_)) => self.update_library(message, now_utc),
+            message @ (StudiesMessage::SelectTopic(..)
+            | StudiesMessage::OpenSyllabus
+            | StudiesMessage::SyllabusAction(_)
+            | StudiesMessage::CancelSyllabus
+            | StudiesMessage::SubmitSyllabus
+            | StudiesMessage::TopicNoteChanged(..)
+            | StudiesMessage::MarkTopicSeen(_)
+            | StudiesMessage::ReviewTopic(_)
+            | StudiesMessage::RemoveTopic(_)) => self.update_syllabus(message, today),
+            StudiesMessage::Topic(message) => self.update_topic(message, today),
             other => self.update_secondary(other, today, now_utc),
         }
     }
@@ -411,9 +670,6 @@ impl StudiesState {
         now_utc: DateTime<Utc>,
     ) {
         match message {
-            StudiesMessage::NewReviewTopicChanged(text) => self.new_review_topic = text,
-            StudiesMessage::NewReviewAlgorithmChanged(alg) => self.new_review_algorithm = alg,
-            StudiesMessage::CreateReview => self.create_review(today),
             StudiesMessage::RateReview { review_id, rating } => {
                 self.rate_review(&review_id, rating, today);
             }
@@ -433,24 +689,16 @@ impl StudiesState {
             StudiesMessage::SelectErrorNote(id) => self.selected_error_id = Some(id),
             StudiesMessage::QuickErrorSummaryChanged(text) => self.quick_error_summary = text,
             StudiesMessage::CreateErrorNote => self.create_error_note(now_utc),
-            StudiesMessage::ErrorQuestionChanged(val) => {
-                if let Some(id) = self.selected_error_id
-                    && let Some(err) = self.error_notes.iter_mut().find(|e| e.id == id)
-                {
-                    err.question_summary = val;
-                    self.dirty_error_ids.insert(id);
-                }
-            }
+            StudiesMessage::ErrorQuestionChanged(val) => self.rename_error(val),
             StudiesMessage::ErrorReasonChanged(val) => {
-                if let Some(id) = self.selected_error_id
-                    && let Some(err) = self.error_notes.iter_mut().find(|e| e.id == id)
-                {
-                    err.mistake_reason = val;
-                    self.dirty_error_ids.insert(id);
+                if let Some(note) = self.shown_error() {
+                    let cause = split_error_cause(&note.mistake_reason).0;
+                    let (id, reason) = (note.id, join_error_cause(cause, &val));
+                    self.set_reason(id, reason);
                 }
             }
             StudiesMessage::ErrorCorrectionChanged(val) => {
-                if let Some(id) = self.selected_error_id
+                if let Some(id) = self.shown_error().map(|e| e.id)
                     && let Some(err) = self.error_notes.iter_mut().find(|e| e.id == id)
                 {
                     err.correction_md = val;
@@ -462,17 +710,58 @@ impl StudiesState {
             StudiesMessage::QuickSessionDurationChanged(mins) => self.session_minutes = mins,
             StudiesMessage::QuickQuestionsTotalChanged(val) => self.session_questions_total = val,
             StudiesMessage::QuickQuestionsRightChanged(val) => self.session_questions_right = val,
+            StudiesMessage::SessionDateChanged(val) => self.session_date = val,
+            StudiesMessage::SessionTopicChanged(val) => self.session_topic = val,
             StudiesMessage::LogQuickSession => self.log_quick_session(today),
             StudiesMessage::SetTab(_)
             | StudiesMessage::SelectSubject(_)
             | StudiesMessage::NewSubjectNameChanged(_)
             | StudiesMessage::CreateSubject
             | StudiesMessage::CycleSubjectColor(_)
-            | StudiesMessage::RecordCycleMinutes { .. }
             | StudiesMessage::AdvanceCycleTurn
             | StudiesMessage::StartSubjectFocus(_)
+            | StudiesMessage::ConfirmSubjectFocus(_)
+            | StudiesMessage::CancelSubjectFocus
             | StudiesMessage::RemoveSubject(_)
-            | StudiesMessage::RestoreSubject(_) => {}
+            | StudiesMessage::RestoreSubject(_)
+            | StudiesMessage::QuickEntryChanged(_)
+            | StudiesMessage::SubmitQuickEntry
+            | StudiesMessage::ToggleDetails
+            | StudiesMessage::StartReview
+            | StudiesMessage::RevealAnswer
+            | StudiesMessage::RateCurrent(_)
+            | StudiesMessage::DropCurrent
+            | StudiesMessage::EndReview
+            | StudiesMessage::EditCardFront(..)
+            | StudiesMessage::EditCardBack(..)
+            | StudiesMessage::BulkCardsAction(_)
+            | StudiesMessage::CreateBulkCards
+            | StudiesMessage::SetErrorFilter(_)
+            | StudiesMessage::PickNewCause(_)
+            | StudiesMessage::NewErrorCorrectionChanged(_)
+            | StudiesMessage::PickCause(_)
+            | StudiesMessage::CardFromError(_)
+            | StudiesMessage::SetStatsRange(_)
+            | StudiesMessage::RemoveSession(_)
+            | StudiesMessage::EditSubject(_)
+            | StudiesMessage::SubjectNameEdited(_)
+            | StudiesMessage::AdjustSubjectTarget(_)
+            | StudiesMessage::SubjectExamEdited(_)
+            | StudiesMessage::ToggleBookLink(_)
+            | StudiesMessage::ToggleTaskLink(_)
+            | StudiesMessage::SubjectTaskTitleChanged(_)
+            | StudiesMessage::CreateSubjectTask
+            | StudiesMessage::AdjustWeeklyGoal(_)
+            | StudiesMessage::SelectTopic(..)
+            | StudiesMessage::OpenSyllabus
+            | StudiesMessage::SyllabusAction(_)
+            | StudiesMessage::CancelSyllabus
+            | StudiesMessage::SubmitSyllabus
+            | StudiesMessage::TopicNoteChanged(..)
+            | StudiesMessage::MarkTopicSeen(_)
+            | StudiesMessage::ReviewTopic(_)
+            | StudiesMessage::RemoveTopic(_)
+            | StudiesMessage::Topic(_) => {}
         }
     }
 
@@ -491,6 +780,9 @@ impl StudiesState {
             target_minutes: 90,
             completed_minutes: 0,
             active_in_cycle: true,
+            exam_date: None,
+            book_ids: Vec::new(),
+            task_ids: Vec::new(),
         };
         self.subjects.push(subject);
         self.selected_subject_id = Some(id);
@@ -559,10 +851,11 @@ impl StudiesState {
             questions_total: u16::try_from(block.questions_total).unwrap_or(u16::MAX),
             questions_right: u16::try_from(block.questions_right).unwrap_or(u16::MAX),
             session_date: block.ended_at.date_naive(),
+            topic_id: None,
         });
     }
 
-    fn record_minutes_and_session(
+    pub(super) fn record_minutes_and_session(
         &mut self,
         subject_id: &EntityId,
         modality: StudyModality,
@@ -571,7 +864,7 @@ impl StudiesState {
         questions_right: u16,
         today: NaiveDate,
     ) {
-        if minutes == 0 {
+        if minutes == 0 && questions_total == 0 {
             return;
         }
         if record_cycle_minutes(&mut self.subjects, subject_id, minutes) {
@@ -585,53 +878,90 @@ impl StudiesState {
             questions_total,
             questions_right: questions_right.min(questions_total),
             session_date: today,
+            topic_id: None,
         };
         self.sessions.push(session.clone());
         self.pending_sessions.push(session);
     }
 
-    fn create_review(&mut self, today: NaiveDate) {
-        let topic = self.new_review_topic.trim().to_string();
-        if topic.is_empty() {
+    pub(super) fn schedule_review(
+        &mut self,
+        subject_id: EntityId,
+        topic_title: String,
+        algorithm: ReviewAlgorithm,
+        due_date: NaiveDate,
+    ) {
+        // O mesmo assunto não entra duas vezes na fila: só antecipa a data.
+        let known = self
+            .reviews
+            .iter_mut()
+            .find(|r| r.subject_id == subject_id && same_topic(&r.topic_title, &topic_title));
+        if let Some(review) = known {
+            if due_date < review.due_date {
+                review.due_date = due_date;
+                self.dirty_review_ids.insert(review.id);
+            }
             return;
         }
-        let Some(subject_id) = self.active_subject().map(|s| s.id) else {
-            return;
-        };
         let id = EntityId::new_v7();
         self.reviews.insert(
             0,
             SpacedReview {
                 id,
                 subject_id,
-                topic_title: topic,
-                algorithm: self.new_review_algorithm,
+                topic_title,
+                algorithm,
                 interval_days: 1,
                 ease_factor: 2.5,
                 stability: 1.0,
                 difficulty: 5.0,
-                due_date: today,
+                due_date,
                 completed_at: None,
             },
         );
-        self.new_review_topic.clear();
         self.dirty_review_ids.insert(id);
         self.deleted_review_ids.remove(&id);
     }
 
-    fn rate_review(&mut self, review_id: &EntityId, rating: RecallRating, today: NaiveDate) {
-        let mut subject_id = None;
-        if let Some(review) = self.reviews.iter_mut().find(|r| &r.id == review_id) {
-            review.apply_review(rating, today);
-            subject_id = Some(review.subject_id);
-            self.dirty_review_ids.insert(*review_id);
-        }
-        if let Some(sub_id) = subject_id {
-            self.record_minutes_and_session(&sub_id, StudyModality::Review, 15, 0, 0, today);
+    /// Mantém a revisão "Refazer" com o mesmo enunciado do erro.
+    fn rename_error(&mut self, summary: String) {
+        let Some(id) = self.shown_error().map(|e| e.id) else {
+            return;
+        };
+        self.selected_error_id = Some(id);
+        let Some(err) = self.error_notes.iter_mut().find(|e| e.id == id) else {
+            return;
+        };
+        let old = redo_title(&err.question_summary);
+        err.question_summary = summary;
+        let (new, subject_id) = (redo_title(&err.question_summary), err.subject_id);
+        self.dirty_error_ids.insert(id);
+        let redo = self
+            .reviews
+            .iter_mut()
+            .find(|r| r.subject_id == subject_id && r.topic_title == old);
+        if let Some(review) = redo {
+            review.topic_title = new;
+            self.dirty_review_ids.insert(review.id);
         }
     }
 
-    fn remove_review(&mut self, review_id: &EntityId) {
+    /// Reagenda o tópico. Avaliar não registra tempo: só o que a pessoa estudou conta.
+    pub(super) fn rate_review(
+        &mut self,
+        review_id: &EntityId,
+        rating: RecallRating,
+        today: NaiveDate,
+    ) {
+        if let Some(review) = self.reviews.iter_mut().find(|r| &r.id == review_id) {
+            review.apply_review(rating, today);
+            self.dirty_review_ids.insert(*review_id);
+            let (subject_id, title) = (review.subject_id, review.topic_title.clone());
+            self.count_recall(subject_id, &title, rating);
+        }
+    }
+
+    pub(super) fn remove_review(&mut self, review_id: &EntityId) {
         let before = self.reviews.len();
         self.reviews.retain(|r| &r.id != review_id);
         if self.reviews.len() < before {
@@ -640,7 +970,7 @@ impl StudiesState {
         }
     }
 
-    fn create_flashcard(&mut self, today: NaiveDate) {
+    pub(super) fn create_flashcard(&mut self, today: NaiveDate) {
         let front = self.new_flashcard_front.trim().to_string();
         let back = self.new_flashcard_back.trim().to_string();
         if front.is_empty() || back.is_empty() {
@@ -693,7 +1023,7 @@ impl StudiesState {
         }
     }
 
-    fn remove_flashcard(&mut self, id: &EntityId) {
+    pub(super) fn remove_flashcard(&mut self, id: &EntityId) {
         let before = self.flashcards.len();
         self.flashcards.retain(|f| &f.id != id);
         if self.flashcards.len() < before {
@@ -721,15 +1051,21 @@ impl StudiesState {
                 id,
                 subject_id,
                 question_summary: summary,
-                mistake_reason: String::new(),
-                correction_md: String::new(),
+                mistake_reason: join_error_cause(self.new_error_cause.take(), ""),
+                correction_md: std::mem::take(&mut self.new_error_correction)
+                    .trim()
+                    .to_string(),
                 created_at: now_utc,
             },
         );
         self.selected_error_id = Some(id);
+        let redo = redo_title(&self.error_notes[0].question_summary);
         self.quick_error_summary.clear();
         self.dirty_error_ids.insert(id);
         self.deleted_error_ids.remove(&id);
+        if let Some(tomorrow) = now_utc.date_naive().succ_opt() {
+            self.schedule_review(subject_id, redo, ReviewAlgorithm::Fixed, tomorrow);
+        }
     }
 
     fn remove_error_note(&mut self, id: &EntityId) {
@@ -748,6 +1084,7 @@ impl StudiesState {
         let Some(subject_id) = self.active_subject().map(|s| s.id) else {
             return;
         };
+        let day = past_day(&self.session_date, today).unwrap_or(today);
         let total = if self.session_modality == StudyModality::Questions {
             self.session_questions_total
                 .trim()
@@ -771,8 +1108,17 @@ impl StudiesState {
             self.session_minutes,
             total,
             right,
-            today,
+            day,
         );
+        let topic = self.session_topic.trim().to_string();
+        if self.session_minutes > 0 || total > 0 {
+            self.tag_last_session(subject_id, &topic);
+        }
+        if let (false, Some(review_day)) = (topic.is_empty(), day.succ_opt()) {
+            self.schedule_review(subject_id, topic, ReviewAlgorithm::Fsrs, review_day);
+        }
+        self.session_topic.clear();
+        self.session_date.clear();
         self.session_questions_total.clear();
         self.session_questions_right.clear();
     }
@@ -800,6 +1146,17 @@ impl StudiesState {
                 icon: Icon::GraduationCap,
                 action: PaletteAction::Navigate(AppRoute::Studies),
             })
+            .chain(self.subjects.iter().flat_map(|subject| {
+                let entries = self.syllabus_of(subject.id).into_iter();
+                entries.map(move |entry| PaletteCommand {
+                    id: format!("topic:{}:{}", subject.id, entry.title),
+                    label: entry.title.clone(),
+                    hint: format!("Assunto · {}", subject.name),
+                    shortcut: None,
+                    icon: Icon::GraduationCap,
+                    action: PaletteAction::OpenTopic(subject.id, entry.title),
+                })
+            }))
             .collect()
     }
 }
@@ -831,6 +1188,21 @@ impl StudiesState {
     }
 }
 
+fn sample_topics(subject_id: EntityId) -> Vec<StudyTopic> {
+    [
+        ("Lineares", "Vetores e listas"),
+        ("Lineares", "Pilhas e filas"),
+        ("Árvores", "Heaps"),
+        ("Árvores", "Árvores B+ e balanceamento AVL"),
+        ("Grafos", "Busca em largura"),
+        ("Grafos", "Caminho mínimo"),
+    ]
+    .into_iter()
+    .zip(0_u32..)
+    .map(|((part, title), position)| StudyTopic::new(subject_id, title, part, position))
+    .collect()
+}
+
 fn sample_subjects() -> Vec<StudySubject> {
     vec![
         StudySubject {
@@ -841,6 +1213,9 @@ fn sample_subjects() -> Vec<StudySubject> {
             target_minutes: 90,
             completed_minutes: 50,
             active_in_cycle: true,
+            exam_date: None,
+            book_ids: Vec::new(),
+            task_ids: Vec::new(),
         },
         StudySubject {
             id: EntityId::new_v7(),
@@ -850,6 +1225,9 @@ fn sample_subjects() -> Vec<StudySubject> {
             target_minutes: 120,
             completed_minutes: 45,
             active_in_cycle: true,
+            exam_date: None,
+            book_ids: Vec::new(),
+            task_ids: Vec::new(),
         },
         StudySubject {
             id: EntityId::new_v7(),
@@ -859,6 +1237,9 @@ fn sample_subjects() -> Vec<StudySubject> {
             target_minutes: 60,
             completed_minutes: 60,
             active_in_cycle: true,
+            exam_date: None,
+            book_ids: Vec::new(),
+            task_ids: Vec::new(),
         },
         StudySubject {
             id: EntityId::new_v7(),
@@ -868,6 +1249,9 @@ fn sample_subjects() -> Vec<StudySubject> {
             target_minutes: 90,
             completed_minutes: 25,
             active_in_cycle: true,
+            exam_date: None,
+            book_ids: Vec::new(),
+            task_ids: Vec::new(),
         },
     ]
 }
@@ -973,7 +1357,7 @@ fn sample_error_notes(subjects: &[StudySubject], now_utc: DateTime<Utc>) -> Vec<
             id: EntityId::new_v7(),
             subject_id: subjects[1].id,
             question_summary: "Limites de integração ao converter coordenadas cartesianas para polares".to_string(),
-            mistake_reason: "Esqueci de multiplicar o integrando pelo fator radial r (r dr dθ).".to_string(),
+            mistake_reason: "Distração: esqueci de multiplicar o integrando pelo fator radial r (r dr dθ).".to_string(),
             correction_md: "Regra prática: dA = r · dr · dθ sempre que sair de (x, y) para (r, θ).".to_string(),
             created_at: now_utc - Duration::days(2),
         },
@@ -981,7 +1365,7 @@ fn sample_error_notes(subjects: &[StudySubject], now_utc: DateTime<Utc>) -> Vec<
             id: EntityId::new_v7(),
             subject_id: subjects[0].id,
             question_summary: "Remoção em Árvore Binária de Busca com dois filhos".to_string(),
-            mistake_reason: "Troquei o nó pelo sucessor in-order sem remover o sucessor da subárvore direita.".to_string(),
+            mistake_reason: "Teoria: troquei o nó pelo sucessor in-order sem remover o sucessor da subárvore direita.".to_string(),
             correction_md: "Copiar a chave do menor nó da direita e chamar remoção recursiva apenas nessa subárvore.".to_string(),
             created_at: now_utc - Duration::days(1),
         },
@@ -998,6 +1382,7 @@ fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySess
             questions_total: 0,
             questions_right: 0,
             session_date: today - Duration::days(6),
+            topic_id: None,
         },
         StudySessionRecord {
             id: EntityId::new_v7(),
@@ -1007,6 +1392,7 @@ fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySess
             questions_total: 12,
             questions_right: 9,
             session_date: today - Duration::days(4),
+            topic_id: None,
         },
         StudySessionRecord {
             id: EntityId::new_v7(),
@@ -1016,6 +1402,7 @@ fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySess
             questions_total: 10,
             questions_right: 9,
             session_date: today - Duration::days(2),
+            topic_id: None,
         },
         StudySessionRecord {
             id: EntityId::new_v7(),
@@ -1025,6 +1412,7 @@ fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySess
             questions_total: 0,
             questions_right: 0,
             session_date: today - Duration::days(1),
+            topic_id: None,
         },
         StudySessionRecord {
             id: EntityId::new_v7(),
@@ -1034,6 +1422,7 @@ fn sample_sessions(subjects: &[StudySubject], today: NaiveDate) -> Vec<StudySess
             questions_total: 15,
             questions_right: 13,
             session_date: today,
+            topic_id: None,
         },
     ]
 }

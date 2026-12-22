@@ -2,7 +2,10 @@
 
 use crate::features::projects::modals::view_drag_ghost;
 use chrono::Timelike;
-use estudy_domain::{ClockPort, EntityId, PomodoroPreset, TaskTurn, parse_quick_entry};
+use estudy_domain::{
+    BookStatus, ClockPort, EntityId, PomodoroPreset, RecallRating, TaskStatus, TaskTurn,
+    parse_quick_entry, parse_study_tag, wikilinks,
+};
 use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, FontScale, SIDEBAR_COMPACT_WIDTH, ThemePreset};
 use iced::keyboard::{self, Key, Modifiers};
 use iced::widget::{column, container, row, stack};
@@ -30,8 +33,21 @@ use crate::features::projects::{
 };
 use crate::features::second_brain::{SecondBrainMessage, SecondBrainState, view_second_brain};
 use crate::features::settings::{SettingsMessage, SettingsViewProps, view_settings};
-use crate::features::studies::{StudiesMessage, StudiesState, view_studies};
+use crate::features::studies::{
+    LinkItem, NoteLink, StudiesMessage, StudiesState, StudiesTab, StudyLinks, TopicMessage,
+    view_studies,
+};
+use crate::shared::focus_chooser::{ChooserText, view_focus_chooser};
 use crate::shell::{backdrop, overlays, sidebar, top_bar};
+
+/// Atalhos da revisão em andamento.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewKey {
+    /// `Espaço` mostra a resposta.
+    Reveal,
+    /// `1` a `4` avaliam.
+    Rate(RecallRating),
+}
 
 /// Popup rápido contextual sobre a tela ativa.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,6 +136,8 @@ pub enum AppMessage {
     ToggleThemeMode,
     /// Abre ou fecha a Gaveta "Hoje".
     ToggleTodayDrawer,
+    /// Tecla da revisão de Estudos.
+    ReviewKey(ReviewKey),
     /// Fecha o banner de status transitório.
     DismissBanner,
     /// Abre um popup de visualização rápida sobre a tela atual.
@@ -455,6 +473,7 @@ impl EstudyApp {
     /// Processa uma mensagem MVU retornando quais efeitos externos devem rodar no shell.
     pub fn update_with_effects(&mut self, message: AppMessage) -> AppEffects {
         let effects = Self::effects_for(&message);
+        let tasks_before = self.projects_state.tasks.len();
         match message {
             AppMessage::HomeLayout(message) => self.apply_home_layout(message),
             AppMessage::WeatherLoaded(result) => self.weather = Some(result),
@@ -525,9 +544,13 @@ impl EstudyApp {
             AppMessage::Habits(msg) => self.handle_habits_message(msg),
             AppMessage::SecondBrain(msg) => self.handle_second_brain_message(msg),
             AppMessage::Studies(msg) => self.handle_studies_message(msg),
+            AppMessage::ReviewKey(key) => self.handle_review_key(key),
             AppMessage::Bookshelf(msg) => self.handle_bookshelf_message(msg),
         }
         self.open_agenda_in_tasks();
+        if self.projects_state.tasks.len() > tasks_before {
+            self.link_tagged_tasks(tasks_before);
+        }
         effects
     }
 
@@ -564,6 +587,7 @@ impl EstudyApp {
             },
             now,
         );
+        self.focus_state.active_subject_id = self.studies_state.subject_of_task(task_id);
         self.focus_state.update(FocusMessage::Start, now);
         self.focus_state.fullscreen_active = false;
         self.undo_action = None;
@@ -606,6 +630,7 @@ impl EstudyApp {
             | AppMessage::ToggleThemeMode
             | AppMessage::ToggleTodayDrawer
             | AppMessage::DismissBanner
+            | AppMessage::ReviewKey(ReviewKey::Reveal)
             | AppMessage::OpenQuickPopup(_)
             | AppMessage::CloseQuickPopup
             | AppMessage::Palette(
@@ -626,7 +651,7 @@ impl EstudyApp {
             | AppMessage::Home(
                 HomeMessage::StartFocusWithMinutes(_) | HomeMessage::StartFocusForPin(_),
             )
-            | AppMessage::Studies(StudiesMessage::StartSubjectFocus(_))
+            | AppMessage::Studies(StudiesMessage::ConfirmSubjectFocus(_))
             | AppMessage::Projects(ProjectsMessage::ConfirmFocus(_))
             | AppMessage::Bookshelf(BookshelfMessage::StartReadingFocus(_))
             | AppMessage::UndoLastAction
@@ -891,28 +916,32 @@ impl EstudyApp {
         }
     }
 
+    /// Espaço vira a resposta e `1`–`4` avaliam, só durante uma revisão.
+    fn handle_review_key(&mut self, key: ReviewKey) {
+        let on_screen = self.route == AppRoute::Studies
+            && self.studies_state.active_tab == StudiesTab::CycleAndReviews;
+        if !on_screen || self.studies_state.review.is_none() || self.palette.is_open {
+            return;
+        }
+        let message = match key {
+            ReviewKey::Reveal => StudiesMessage::RevealAnswer,
+            ReviewKey::Rate(rating) => StudiesMessage::RateCurrent(rating),
+        };
+        self.studies_state.update(message, self.clock.now());
+    }
+
     fn handle_studies_message(&mut self, msg: StudiesMessage) {
         let now = self.clock.now();
         match &msg {
-            StudiesMessage::StartSubjectFocus(id) => {
-                let subject_name = self
-                    .studies_state
-                    .subjects
-                    .iter()
-                    .find(|s| &s.id == id)
-                    .map_or_else(|| "Sessão de estudo".to_string(), |s| s.name.clone());
-                self.focus_state.update(
-                    FocusMessage::OpenWithTarget {
-                        title: format!("Estudo · {subject_name}"),
-                        task_id: None,
-                        preset: PomodoroPreset::Classic25_5,
-                    },
-                    now,
-                );
-                self.focus_state.active_subject_id = Some(*id);
-                self.focus_state.update(FocusMessage::Start, now);
-                self.focus_state.fullscreen_active = false;
-                self.status_banner = Some(format!("Pomodoro iniciado para \"{subject_name}\"."));
+            StudiesMessage::ConfirmSubjectFocus(preset) => self.start_subject_focus(*preset),
+            StudiesMessage::CreateSubjectTask => self.create_subject_task(),
+            StudiesMessage::Topic(TopicMessage::CreateNote(title)) => {
+                self.create_topic_note(title);
+            }
+            StudiesMessage::Topic(TopicMessage::OpenNote(id)) => {
+                self.route = AppRoute::SecondBrain;
+                self.second_brain_state
+                    .update(SecondBrainMessage::SelectNote(*id), now);
             }
             StudiesMessage::RemoveSubject(id) => {
                 if let Some(subject) = self
@@ -929,6 +958,94 @@ impl EstudyApp {
             _ => {}
         }
         self.studies_state.update(msg, now);
+    }
+
+    /// Cria a nota com o nome do assunto e a liga a ele.
+    fn create_topic_note(&mut self, title: &str) {
+        let now = self.clock.now();
+        let before: Vec<EntityId> = self.second_brain_state.notes.iter().map(|n| n.id).collect();
+        self.second_brain_state
+            .update(SecondBrainMessage::QuickCaptureNote(title.to_string()), now);
+        let created = self.second_brain_state.notes.iter();
+        let created = created.map(|n| n.id).find(|id| !before.contains(id));
+        if let Some(id) = created {
+            self.studies_state.link_note(title, id);
+        }
+    }
+
+    /// Começa o foco da matéria que esperava a escolha da duração.
+    fn start_subject_focus(&mut self, preset: PomodoroPreset) {
+        let Some(id) = self.studies_state.focus_request else {
+            return;
+        };
+        let name = self.studies_state.subject_name(&id).to_string();
+        let now = self.clock.now();
+        self.focus_state.update(
+            FocusMessage::OpenWithTarget {
+                title: format!("Estudo · {name}"),
+                task_id: None,
+                preset,
+            },
+            now,
+        );
+        self.focus_state.active_subject_id = Some(id);
+        self.focus_state.update(FocusMessage::Start, now);
+        self.focus_state.fullscreen_active = false;
+    }
+
+    /// Cria em Tarefas o que foi digitado na matéria e liga os dois.
+    fn create_subject_task(&mut self) {
+        let Some(subject_id) = self.studies_state.editing_subject_id else {
+            return;
+        };
+        let title = self.studies_state.subject_task_draft.clone();
+        let now = self.clock.now();
+        if let Some(task_id) = self.projects_state.add_task_titled(&title, now) {
+            self.studies_state.link_task(subject_id, task_id);
+        }
+    }
+
+    /// `#matéria` numa tarefa recém-criada liga as duas e sai do título.
+    fn link_tagged_tasks(&mut self, first_new: usize) {
+        let now = self.clock.now();
+        let tagged: Vec<_> = self
+            .projects_state
+            .tasks
+            .iter()
+            .skip(first_new)
+            .filter_map(|task| {
+                let (subject, title) = parse_study_tag(&task.title, &self.studies_state.subjects)?;
+                Some((task.id, subject, title))
+            })
+            .collect();
+        for (task_id, subject_id, title) in tagged {
+            self.studies_state.link_task(subject_id, task_id);
+            self.projects_state.rename_task(task_id, title, now);
+        }
+    }
+
+    /// Livros e tarefas que a tela de Estudos pode ligar às matérias.
+    fn study_links(&self) -> StudyLinks {
+        let books = self.bookshelf_state.books.iter().map(|book| LinkItem {
+            id: book.id,
+            title: book.title.clone(),
+            done: book.status == BookStatus::Completed,
+        });
+        let tasks = self.projects_state.tasks.iter().map(|task| LinkItem {
+            id: task.id,
+            title: task.title.clone(),
+            done: task.status == TaskStatus::Done,
+        });
+        let notes = self.second_brain_state.notes.iter().map(|note| NoteLink {
+            id: note.id,
+            title: note.title.clone(),
+            cites: wikilinks(&note.body_md),
+        });
+        StudyLinks {
+            books: books.collect(),
+            tasks: tasks.collect(),
+            notes: notes.collect(),
+        }
     }
 
     fn handle_bookshelf_message(&mut self, msg: BookshelfMessage) {
@@ -951,6 +1068,7 @@ impl EstudyApp {
                     },
                     now,
                 );
+                self.focus_state.active_subject_id = self.studies_state.subject_of_book(*id);
                 self.focus_state.update(FocusMessage::Start, now);
                 self.focus_state.fullscreen_active = false;
                 self.status_banner =
@@ -1047,8 +1165,13 @@ impl EstudyApp {
             self.second_brain_state.note_modal_open = false;
         } else if self.second_brain_state.note_modal_open {
             self.second_brain_state.note_modal_open = false;
-        } else if self.projects_state.focus_request.is_some() {
+        } else if self.projects_state.focus_request.is_some()
+            || self.studies_state.focus_request.is_some()
+        {
             self.projects_state.focus_request = None;
+            self.studies_state.focus_request = None;
+        } else if self.route == AppRoute::Studies && self.studies_state.review.is_some() {
+            self.studies_state.review = None;
         } else if self.projects_state.routine_draft.is_some() {
             self.projects_state.routine_draft = None;
         } else if self.calendar_state.create_draft.open {
@@ -1195,16 +1318,7 @@ impl EstudyApp {
         self.push_active_overlay_layer(&mut layers, theme);
         self.push_home_popup(&mut layers, theme);
 
-        if let Some(task_id) = self.projects_state.focus_request {
-            let running = self.focus_state.timer.phase != estudy_domain::FocusPhase::Idle;
-            layers.push(view_focus_request(
-                &self.projects_state,
-                task_id,
-                running,
-                theme,
-                AppMessage::Projects,
-            ));
-        }
+        self.push_focus_choosers(&mut layers, theme);
 
         if self.palette.is_open {
             layers.push(self.palette.view(theme, AppMessage::Palette));
@@ -1216,6 +1330,37 @@ impl EstudyApp {
             .width(Length::Fill)
             .height(Length::Fill)
             .into()
+    }
+
+    /// Janelas de duração pedidas por uma tarefa ou uma matéria.
+    fn push_focus_choosers<'a>(
+        &'a self,
+        layers: &mut Vec<Element<'a, AppMessage>>,
+        theme: EstudyTheme,
+    ) {
+        if let Some(task_id) = self.projects_state.focus_request {
+            let running = self.focus_state.timer.phase != estudy_domain::FocusPhase::Idle;
+            layers.push(view_focus_request(
+                &self.projects_state,
+                task_id,
+                running,
+                theme,
+                AppMessage::Projects,
+            ));
+        }
+
+        if let Some(subject_id) = self.studies_state.focus_request {
+            layers.push(view_focus_chooser(
+                &ChooserText {
+                    eyebrow: "Focar nesta matéria",
+                    title: self.studies_state.subject_name(&subject_id),
+                    replaces: self.focus_state.timer.phase != estudy_domain::FocusPhase::Idle,
+                },
+                |preset| AppMessage::Studies(StudiesMessage::ConfirmSubjectFocus(preset)),
+                AppMessage::Studies(StudiesMessage::CancelSubjectFocus),
+                theme,
+            ));
+        }
     }
 
     fn push_active_overlay_layer<'a>(
@@ -1422,6 +1567,13 @@ impl EstudyApp {
                 self.route = AppRoute::SecondBrain;
                 self.second_brain_state
                     .update(SecondBrainMessage::SelectNote(note_id), now);
+            }
+            PaletteAction::OpenTopic(subject_id, title) => {
+                self.route = AppRoute::Studies;
+                self.studies_state
+                    .update(StudiesMessage::SetTab(StudiesTab::CycleAndReviews), now);
+                self.studies_state
+                    .update(StudiesMessage::SelectTopic(subject_id, title), now);
             }
             PaletteAction::CycleThemePreset => {
                 self.loadout.theme_preset = self.loadout.theme_preset.next();
@@ -1905,6 +2057,7 @@ impl EstudyApp {
             ),
             AppRoute::Studies => view_studies(
                 &self.studies_state,
+                self.study_links(),
                 today,
                 content_width,
                 theme,
@@ -2073,6 +2226,18 @@ fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
     }
     if matches!(key, Key::Named(keyboard::key::Named::Escape)) {
         return Some(AppMessage::CloseOverlays);
+    }
+    // Teclas soltas só chegam aqui quando nenhum campo de texto as usou.
+    if matches!(key, Key::Named(keyboard::key::Named::Space)) {
+        return Some(AppMessage::ReviewKey(ReviewKey::Reveal));
+    }
+    if modifiers.is_empty()
+        && let Key::Character(ch) = key
+        && let Ok(number @ 1..=4) = ch.parse::<usize>()
+    {
+        return Some(AppMessage::ReviewKey(ReviewKey::Rate(
+            RecallRating::ALL[number - 1],
+        )));
     }
     None
 }

@@ -6,8 +6,28 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Adicionado
+
+- Estudos: aba **Central** com o sumário de cada matéria (assuntos, partes, memória e próxima revisão), ementa colada em uma caixa, anotação por assunto e revisão de um assunto só.
+- Estudos: busca de assuntos (no painel e em `Ctrl+K`), renomear, mudar de parte e reordenar.
+- Estudos: cartões, erros e notas do Segundo Cérebro ligados a um assunto; nota que cita `[[assunto]]` aparece sozinha.
+- Estudos: acertos e erros de questões e de revisões por assunto, no marcador e em `Desempenho`.
+- Estudos: registro em uma linha (`40min cálculo`, `12/15 história` ou só o assunto, que volta para revisão no dia seguinte), com o registro detalhado atrás de `Mais detalhes`.
+- Estudos: revisão guiada, um item por vez, com `Espaço` para ver a resposta, `1`–`4` para avaliar e `Esc` para sair.
+- Estudos: edição de matéria (nome, meta por volta, data da prova) e meta semanal ajustável, inclusive sem meta.
+- Ligações: livros e tarefas pertencem a matérias; focar neles conta na matéria, e `#matéria` numa tarefa nova faz a ligação.
+- Um erro anotado vira a revisão `Refazer` do dia seguinte.
+- Cartões: baralho da matéria com situação de cada um, correção do cartão selecionado e cadastro em lote (`pergunta ; resposta`).
+- Erros: anotação com causa e correção de uma vez, filtro por matéria, gráficos por causa e matéria e botão para virar cartão.
+- Desempenho: período de 7, 30, 90 dias ou tudo, calendário de 16 semanas, detalhes por matéria, próximos 7 dias e registros recentes.
+- Registro detalhado com matéria, assunto e data passada; um registro feito por engano pode ser apagado.
+
 ### Alterado
 
+- Estudos abre na `Central`: matérias, `Para hoje` e a semana à esquerda, o sumário no meio e o marcador do assunto à direita. O banner e os quatro indicadores saíram.
+- Um assunto registrado de novo antecipa a revisão que já existia, em vez de criar outra igual.
+- O cabeçalho de Estudos segue o de Tarefas: ícone, título, visões, registro rápido e `Registrar`.
+- O foco de uma matéria pergunta a duração antes de começar, como nas tarefas.
 - A barra lateral aberta continua aberta ao trocar de módulo; fecha no `‹`, clicando fora, com `Esc` ou `Ctrl+B`.
 - A barra desliza ao abrir e a tela nova sobe alguns pixels; sem quadros extras em repouso.
 - Minimizar, maximizar e fechar ficam no mesmo canto em todas as telas, inclusive no foco em tela cheia.
@@ -15,6 +35,12 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 ### Corrigido
 
 - Abrir e fechar a barra pela marca `e` levava à `Início`.
+- A meta semanal somava o histórico inteiro, e não a semana.
+- Avaliar uma revisão registrava 15 minutos que ninguém estudou.
+- Uma revisão já avaliada nunca mais voltava a contar como pendente.
+- Uma revisão para daqui a 3 dias podia mostrar o intervalo, como `Em 14d`.
+- Quem não tinha matérias via dados de exemplo, que voltavam ao apagar tudo.
+- Não dava para mudar o nome nem a meta de uma matéria.
 
 ---
 

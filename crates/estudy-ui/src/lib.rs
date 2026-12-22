@@ -10,7 +10,9 @@ pub mod radial_launcher;
 pub(crate) mod shared;
 pub(crate) mod shell;
 
-pub use app::{ActiveOverlay, AppEffects, AppMessage, EstudyApp, QuickPopup, UndoAction};
+pub use app::{
+    ActiveOverlay, AppEffects, AppMessage, EstudyApp, QuickPopup, ReviewKey, UndoAction,
+};
 pub use command_palette::{
     AppRoute, CommandPaletteState, PaletteAction, PaletteCommand, PaletteMessage,
 };

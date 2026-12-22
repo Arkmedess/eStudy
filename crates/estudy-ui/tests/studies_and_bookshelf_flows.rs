@@ -3,9 +3,7 @@
 #![allow(clippy::expect_used)]
 
 use chrono::DateTime;
-use estudy_domain::{
-    BookStatus, FixedClock, RecallRating, ReviewAlgorithm, StudyModality, current_cycle_subject,
-};
+use estudy_domain::{BookStatus, FixedClock, RecallRating, StudyModality, current_cycle_subject};
 use estudy_ui::{
     AppMessage, AppRoute, BookshelfFilter, BookshelfMessage, EstudyApp, HomeDashboardData,
     HomeLoadState, PaletteMessage, StudiesMessage, StudiesTab,
@@ -47,10 +45,10 @@ fn should_rotate_study_cycle_and_start_pomodoro_on_active_subject() {
         .clone();
     let before_sessions = app.studies_state.sessions.len();
 
-    app.update(AppMessage::Studies(StudiesMessage::RecordCycleMinutes {
-        subject_id: first_id,
-        minutes: 25,
-    }));
+    app.update(AppMessage::Studies(StudiesMessage::QuickEntryChanged(
+        format!("25min {first_name}"),
+    )));
+    app.update(AppMessage::Studies(StudiesMessage::SubmitQuickEntry));
     assert_eq!(app.studies_state.sessions.len(), before_sessions + 1);
     assert!(
         app.studies_state
@@ -64,6 +62,10 @@ fn should_rotate_study_cycle_and_start_pomodoro_on_active_subject() {
 
     app.update(AppMessage::Studies(StudiesMessage::StartSubjectFocus(
         first_id,
+    )));
+    assert!(!app.is_focus_ticking(), "o play só pergunta a duração");
+    app.update(AppMessage::Studies(StudiesMessage::ConfirmSubjectFocus(
+        estudy_domain::PomodoroPreset::Classic25_5,
     )));
     assert!(app.is_focus_ticking());
     assert!(
@@ -83,25 +85,15 @@ fn should_rotate_study_cycle_and_start_pomodoro_on_active_subject() {
 }
 
 #[test]
-fn should_schedule_reviews_with_fixed_and_fsrs_and_log_quick_question_session() {
+fn should_schedule_a_review_and_log_a_detailed_question_session() {
     let mut app = make_app();
-    app.update(AppMessage::Studies(
-        StudiesMessage::NewReviewAlgorithmChanged(ReviewAlgorithm::Fixed),
-    ));
-    app.update(AppMessage::Studies(StudiesMessage::NewReviewTopicChanged(
+    app.update(AppMessage::Studies(StudiesMessage::QuickEntryChanged(
         "Derivadas parciais".to_string(),
     )));
-    app.update(AppMessage::Studies(StudiesMessage::CreateReview));
-
-    let created_id = app.studies_state.reviews[0].id;
-    assert_eq!(
-        app.studies_state.reviews[0].topic_title,
-        "Derivadas parciais"
-    );
-    assert_eq!(
-        app.studies_state.reviews[0].algorithm,
-        ReviewAlgorithm::Fixed
-    );
+    app.update(AppMessage::Studies(StudiesMessage::SubmitQuickEntry));
+    let created = &app.studies_state.reviews[0];
+    assert_eq!(created.topic_title, "Derivadas parciais");
+    let created_id = created.id;
 
     app.update(AppMessage::Studies(StudiesMessage::RateReview {
         review_id: created_id,
@@ -109,11 +101,9 @@ fn should_schedule_reviews_with_fixed_and_fsrs_and_log_quick_question_session() 
     }));
     let updated = app
         .studies_state
-        .reviews
-        .iter()
-        .find(|r| r.id == created_id)
+        .review_by_id(created_id)
         .expect("revisão avaliada");
-    assert_eq!(updated.interval_days, 7);
+    assert!(updated.interval_days > 1);
 
     app.update(AppMessage::Studies(
         StudiesMessage::QuickSessionModalityChanged(StudyModality::Questions),

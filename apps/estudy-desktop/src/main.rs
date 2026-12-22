@@ -3,6 +3,7 @@
 mod home_prefs;
 mod screenshot_cli;
 mod spotify;
+mod studies_prefs;
 mod weather;
 
 use chrono::{Datelike, SecondsFormat, Utc};
@@ -183,11 +184,56 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "month-event" => {
             app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
         }
+        name if name.starts_with("studies-") => seed_studies(app, name),
         "focus-request" | "focus-capsule" => seed_focus_request(app, subview),
         "radial" => {
             app.active_overlay = ActiveOverlay::RadialLauncher;
         }
         other => apply_home_subview(app, other),
+    }
+}
+
+/// Estados da tela de Estudos, já com um livro e uma tarefa ligados à matéria da vez.
+fn seed_studies(app: &mut EstudyApp, subview: &str) {
+    use estudy_ui::features::studies::StudiesMessage;
+
+    let Some(subject) = app.studies_state.subjects.first().map(|s| s.id) else {
+        return;
+    };
+    let send = |app: &mut EstudyApp, message| app.update(AppMessage::Studies(message));
+    send(app, StudiesMessage::EditSubject(Some(subject)));
+    send(
+        app,
+        StudiesMessage::SubjectExamEdited("20/01/2027".to_string()),
+    );
+    if let Some(book) = app.bookshelf_state.books.first().map(|b| b.id) {
+        send(app, StudiesMessage::ToggleBookLink(book));
+    }
+    if let Some(task) = app.projects_state.tasks.first().map(|t| t.id) {
+        send(app, StudiesMessage::ToggleTaskLink(task));
+    }
+    match subview {
+        "studies-edit" => {}
+        "studies-syllabus" => {
+            send(app, StudiesMessage::EditSubject(None));
+            send(app, StudiesMessage::OpenSyllabus);
+        }
+        "studies-review" => {
+            send(app, StudiesMessage::EditSubject(None));
+            send(app, StudiesMessage::StartReview);
+            send(app, StudiesMessage::RevealAnswer);
+        }
+        "studies-focus" => {
+            send(app, StudiesMessage::EditSubject(None));
+            send(app, StudiesMessage::StartSubjectFocus(subject));
+        }
+        _ => app.studies_state.load_from_parts(
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ),
     }
 }
 
@@ -415,9 +461,8 @@ impl DesktopShell {
         {
             app.second_brain_state.load_notes(notes);
         }
-        if let Ok(studies) = SqliteStudiesRepository::load_all(&conn)
-            && !studies.subjects.is_empty()
-        {
+        // Sem matérias, a tela abre vazia: dados de exemplo não se misturam aos da pessoa.
+        if let Ok(studies) = SqliteStudiesRepository::load_all(&conn) {
             app.studies_state.load_from_parts(
                 studies.subjects,
                 studies.reviews,
@@ -425,6 +470,7 @@ impl DesktopShell {
                 studies.error_notes,
                 studies.sessions,
             );
+            app.studies_state.load_topics(studies.topics);
         }
         if let Ok(shelf) = SqliteBookshelfRepository::load_all(&conn, today.year())
             && (!shelf.books.is_empty() || !shelf.shelves.is_empty())
@@ -438,6 +484,9 @@ impl DesktopShell {
         }
         app.focus_state.today_focused_minutes = today_focus;
         app.home_prefs = home_prefs::load_home_prefs(&app_paths);
+        if let Some(hours) = studies_prefs::load_weekly_goal(&app_paths) {
+            app.studies_state.weekly_goal_hours = hours;
+        }
         // A captura de tela não consulta a rede.
         if screenshot_opts.is_none() {
             app.pending_weather_city =
@@ -727,6 +776,25 @@ impl DesktopShell {
             }
         }
 
+        // Apagar antes de salvar: o mesmo nome pode ter sido recriado no mesmo lote.
+        for topic_id in &s_batch.deleted_topic_ids {
+            if SqliteStudiesRepository::delete_topic(conn, topic_id, now_utc).is_ok() {
+                persisted += 1;
+            }
+        }
+        for topic_id in &s_batch.dirty_topic_ids {
+            if let Some(topic) = studies.topics.iter().find(|t| t.id == *topic_id) {
+                ensure_subject(&topic.subject_id);
+                if SqliteStudiesRepository::save_topic(conn, topic, now_utc).is_ok() {
+                    persisted += 1;
+                }
+            }
+        }
+        for session_id in &s_batch.deleted_session_ids {
+            if SqliteStudiesRepository::delete_study_session(conn, session_id, now_utc).is_ok() {
+                persisted += 1;
+            }
+        }
         for session in &s_batch.pending_sessions {
             ensure_subject(&session.subject_id);
             if SqliteStudiesRepository::insert_study_session(conn, session, now_utc).is_ok() {
@@ -842,6 +910,11 @@ impl DesktopShell {
         );
         persisted +=
             Self::persist_studies_changes(conn, &self.app.studies_state, &studies_batch, now_del);
+        if let Some(hours) = studies_batch.weekly_goal_hours
+            && let Some(paths) = &self.app_paths
+        {
+            studies_prefs::save_weekly_goal(paths, hours);
+        }
         persisted += Self::persist_bookshelf_changes(
             conn,
             &self.app.bookshelf_state,

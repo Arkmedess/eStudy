@@ -4,7 +4,7 @@ use chrono::{Duration, NaiveDate, TimeZone, Utc};
 use estudy_domain::{
     Book, BookFormat, BookQuote, BookStatus, Bookshelf, EntityId, ErrorNote, Flashcard,
     ProgressUnit, RecallRating, ReviewAlgorithm, SpacedReview, StudyModality, StudySessionRecord,
-    StudySubject,
+    StudySubject, StudyTopic,
 };
 use estudy_storage::{
     SqliteBookshelfRepository, SqliteSearchRepository, SqliteStudiesRepository, StorageError,
@@ -33,6 +33,9 @@ fn should_persist_and_soft_delete_studies_entities_and_search_subjects() -> Resu
         target_minutes: 60,
         completed_minutes: 25,
         active_in_cycle: true,
+        exam_date: NaiveDate::from_ymd_opt(2027, 1, 20),
+        book_ids: vec![EntityId::new_v7()],
+        task_ids: vec![EntityId::new_v7()],
     };
     SqliteStudiesRepository::save_subject(&conn, &subject, now)?;
 
@@ -83,13 +86,12 @@ fn should_persist_and_soft_delete_studies_entities_and_search_subjects() -> Resu
         questions_total: 10,
         questions_right: 8,
         session_date: today,
+        topic_id: None,
     };
     SqliteStudiesRepository::insert_study_session(&conn, &session, now)?;
 
     let snap = SqliteStudiesRepository::load_all(&conn)?;
-    assert_eq!(snap.subjects.len(), 1);
-    assert_eq!(snap.subjects[0].completed_minutes, 25);
-    assert_eq!(snap.subjects[0].color_index, 3);
+    assert_eq!(snap.subjects, std::slice::from_ref(&subject));
     assert_eq!(snap.reviews.len(), 1);
     assert_eq!(snap.reviews[0].algorithm, ReviewAlgorithm::Fsrs);
     assert_eq!(snap.flashcards.len(), 1);
@@ -175,5 +177,51 @@ fn should_persist_books_shelves_quotes_goals_logs_and_search_books() -> Result<(
     SqliteBookshelfRepository::delete_book(&conn, &book.id, now)?;
     let after = SqliteBookshelfRepository::load_all(&conn, 2026)?;
     assert_eq!(after.books, []);
+    Ok(())
+}
+
+#[test]
+fn should_persist_topics_and_reuse_a_deleted_name() -> Result<(), StorageError> {
+    let now = fixed_now();
+    let mut conn = open_in_memory()?;
+    let _report = apply_migrations(&mut conn, None, now)?;
+    let subject = StudySubject {
+        id: EntityId::new_v7(),
+        name: "Estruturas".to_string(),
+        color_index: 0,
+        cycle_position: 0,
+        target_minutes: 60,
+        completed_minutes: 0,
+        active_in_cycle: true,
+        exam_date: None,
+        book_ids: Vec::new(),
+        task_ids: Vec::new(),
+    };
+    SqliteStudiesRepository::save_subject(&conn, &subject, now)?;
+    let mut topic = StudyTopic {
+        id: EntityId::new_v7(),
+        subject_id: subject.id,
+        title: "AVL".to_string(),
+        part: "Árvores".to_string(),
+        note: "Rever rotação dupla".to_string(),
+        position: 3,
+        recalled: 4,
+        forgot: 1,
+        card_ids: vec![EntityId::new_v7()],
+        error_ids: Vec::new(),
+        note_ids: vec![EntityId::new_v7()],
+    };
+    SqliteStudiesRepository::save_topic(&conn, &topic, now)?;
+    assert_eq!(
+        SqliteStudiesRepository::load_all(&conn)?.topics,
+        [topic.clone()]
+    );
+
+    SqliteStudiesRepository::delete_topic(&conn, &topic.id, now)?;
+    assert_eq!(SqliteStudiesRepository::load_all(&conn)?.topics, []);
+
+    topic.id = EntityId::new_v7();
+    SqliteStudiesRepository::save_topic(&conn, &topic, now)?;
+    assert_eq!(SqliteStudiesRepository::load_all(&conn)?.topics.len(), 1);
     Ok(())
 }

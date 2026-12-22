@@ -39,6 +39,9 @@ fn studies_summary_points_to_the_subject_on_turn() {
         target_minutes: 90,
         completed_minutes: 30,
         active_in_cycle: true,
+        exam_date: None,
+        book_ids: Vec::new(),
+        task_ids: Vec::new(),
     };
     SqliteStudiesRepository::save_subject(&conn, &subject, Utc::now()).unwrap();
 
