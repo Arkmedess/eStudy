@@ -8,6 +8,40 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
+## [0.8.0] - 2026-12-22
+
+### Adicionado
+
+- Componentes padrão de tela (`page_shell`, `section_card`, `action_button`, `list_row`, `empty_state`), usados em `Estudos`.
+- `Início` em três colunas: kanban de tarefas com arrastar, `Seu dia` com o que ficou para trás, relógio com jardim, `Leitura` e um bloco de `Finanças` ainda vazio.
+- Modo `Personalizar`: fundo do topo, blocos visíveis, ordem das colunas e cidade.
+- Clima na faixa superior (Open-Meteo, sem chave). Desligado até o usuário informar uma cidade; é a única consulta que envia esse dado para fora.
+- `estudy-app` (um serviço por módulo) e `estudy-mcp` (MCP somente leitura por stdio).
+- Regras do projeto verificadas na CI e em hooks de Git (`.githooks/`).
+
+### Alterado
+
+- `Início` redesenhada: saem o grafo de notas e o som de foco (continuam nos módulos).
+- Cartões sem borda; barra lateral estreita só com ícones.
+- Barra lateral aberta redesenhada: áreas em grupos (`Hoje`, `Estudar`, `Cuidar`), relógio sempre à vista e botão de recolher; sai o balão com a frase do mascote.
+- Ícones de traço na cor de cada área, sobre fundo pastel, na barra lateral (aberta e recolhida) e nos títulos dos blocos da `Início`.
+- Cabeçalho da `Início` com nuvens, árvores, lua e estrelas no modo escuro e hábitos em cápsula; jardim com cena própria e progresso por ciclo.
+- `Leitura` na `Início` com página atual, percentual e avanço rápido; colunas do kanban com ponto de cor, contagem e aviso quando vazias; `Finanças` mostra o que o módulo vai trazer. O link `Abrir Projetos` saiu do quadro.
+- `Seu dia` virou linha do tempo por hora, com compromissos em blocos proporcionais, marcador do horário atual (hora local) e clique no horário vazio para adicionar. A janela de detalhes cobre a tela inteira e fecha no `×`, no `Esc` ou clicando fora.
+- Paisagem do cabeçalho com duas serras, mata, lago com reflexo do sol, arvoredo em dois tons e pássaros.
+- O clique num horário vazio ou num compromisso do `Seu dia` abre uma janela para criar ou ver detalhes. Cartões do quadro e da agenda mostram um resumo quando o ponteiro fica parado.
+- Fundo com folhinhas e brilhos espalhados, céu azul, data em folhinha, barra do topo com o compromisso atual e botões agrupados.
+- O tema claro/escuro ficou em um único botão no topo; o ícone de `Ajustes` deixou de parecer um sol.
+
+### Corrigido
+
+- Saudação, datas e registros usam o horário local; antes usavam UTC e o dia virava às 21h em UTC-3.
+- O bloco de foco iniciado por `Estudar` credita os minutos na matéria; o iniciado por uma tarefa soma um pomodoro.
+- A porcentagem de hábitos passa a ser medida contra a meta semanal.
+- Bordas serrilhadas no `Canvas` (feature `web-colors` removida) e textos que ignoravam a escala de fonte.
+
+---
+
 ## [0.7.1] - 2026-12-18
 
 ### Adicionado
@@ -248,7 +282,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Arkmedess/eStudy/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/Arkmedess/eStudy/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Arkmedess/eStudy/compare/v0.6.4...v0.7.0
 [0.6.4]: https://github.com/Arkmedess/eStudy/compare/v0.6.3...v0.6.4

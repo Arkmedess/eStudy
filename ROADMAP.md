@@ -67,11 +67,14 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - Critério editorial compartilhado `book_cover` em proporção `2:3` (`Estante` + `Início`) com busca automática de capas para todos os livros, prévia `Jardim & Enfeites` em `Canvas` ligada aos ciclos de foco (`Semente` -> `Floresta Mágica` + Mochi e enfeites alternáveis), trilho recolhido limpo com marca `e` (`58px`), pílula discreta do timer nas rotas secundárias e colunas fluidas em `Tarefas`.
   - Arquitetura **ADR-0004**: backend único `wgpu` (remoção de `tiny-skia` e features `gpu`/`cpu`), `EntityId: Copy`, cache de `image::Handle` e `canvas::Cache`, extração de `shell/`, `shared/`, `settings/`, popups de `focus`/`habits`, `home/cards/` com `Element::map` e `AppEffects`, `ActiveOverlay`, `estudy-preview` conectado às telas reais e smoke tests `view_smoke.rs`.
 
-- **v0.8.0 — Servidor MCP Nativo (`apps/estudy-mcp`), Economia, Jardim Interativo, Pets e Loja Modular**
-  - Servidor `stdio` compartilhando os casos de uso de `estudy-domain`, trilha `mcp_audit_log`, atualização reativa da UI via `PRAGMA data_version` e modo Admin (`--admin`).
+- **v0.8.0 — Início Redesenhada, Serviços por Módulo e MCP Somente Leitura** *(Concluído)*
+  - `Início` em três colunas com paisagem, linha do tempo do dia e modo `Personalizar`; `estudy-app` e `estudy-mcp` (stdio, somente leitura); regras do projeto na CI e em hooks; horário local.
+
+- **v0.9.0 — Economia, Jardim Interativo, Pets, Loja Modular e Escrita pelo MCP**
+  - Trilha `mcp_audit_log`, atualização da UI via `PRAGMA data_version` e modo Admin (`--admin`).
   - Check-in diário, sequências, *Streak Freeze*, Jardim interativo em sprites WebP (< 1,5 MB RAM), Pets colecionáveis, conquistas e loja modular via `manifest.toml`.
 
-- **v0.9.0 — Backup Portátil na Nuvem, Migrador e Atualizador SHA-256**
+- **v0.10.0 — Backup Portátil na Nuvem, Migrador e Atualizador SHA-256**
   - Exportação/importação aberta (Markdown + YAML + JSON), verificação final do orçamento de memória (< 45 MB RAM) e empacotamento multiplataforma.
 
 - **v1.0.0 — Lançamento Estável**
