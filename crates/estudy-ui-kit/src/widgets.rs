@@ -966,7 +966,8 @@ pub fn floating_drawer<'a, Message: Clone + 'a>(
         container(drawer_box)
             .width(Length::Fill)
             .height(Length::Fill)
-            .padding(SPACE_4)
+            // O alto fica livre para os botões da janela.
+            .padding(iced::Padding::new(SPACE_4).top(44.0))
             .align_x(Alignment::End),
     ]
     .width(Length::Fill)

@@ -6,7 +6,7 @@ use estudy_domain::{ClockPort, EntityId, PomodoroPreset, TaskTurn, parse_quick_e
 use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, FontScale, SIDEBAR_COMPACT_WIDTH, ThemePreset};
 use iced::keyboard::{self, Key, Modifiers};
 use iced::widget::{column, container, row, stack};
-use iced::{Element, Event, Length, Subscription, mouse};
+use iced::{Element, Event, Length, Padding, Subscription, mouse};
 use std::sync::Arc;
 
 use crate::command_palette::{AppRoute, CommandPaletteState, PaletteAction, PaletteMessage};
@@ -17,7 +17,6 @@ use crate::features::calendar::{
 use crate::features::focus::{FocusMessage, FocusState, view_focus_mode};
 use crate::features::habits::{HabitsMessage, HabitsState, view_habits};
 use crate::features::home::day_plan::wall_minute;
-use crate::features::home::home_width;
 use crate::features::home::popup::{HomePopup, clock};
 use crate::features::home::state::home_fixed_schedule_slots;
 use crate::features::home::view_popup;
@@ -202,7 +201,10 @@ pub enum ActiveOverlay {
 }
 
 /// Altura reservada pela barra superior do shell.
-const TOP_BAR_HEIGHT: f32 = 44.0;
+/// Avanço por quadro de 16ms: cerca de sete quadros por animação.
+const ANIMATION_STEP: f32 = 0.16;
+/// Quanto a tela recém-aberta sobe até o lugar.
+const PAGE_RISE: f32 = 10.0;
 
 /// Estado completo da interface do eStudy (testável sem janela nem GPU).
 pub struct EstudyApp {
@@ -259,6 +261,10 @@ pub struct EstudyApp {
     pub weather: Option<Result<WeatherSnapshot, String>>,
     /// Progresso da transição suave do painel direito (`0.0..=1.0`, `0%` CPU quando em repouso).
     focus_drawer_progress: f32,
+    /// Quanto a barra lateral já abriu (`0..=1`).
+    sidebar_progress: f32,
+    /// Quanto a tela recém-aberta já subiu ao lugar (`0..=1`).
+    page_progress: f32,
 }
 
 impl EstudyApp {
@@ -328,6 +334,8 @@ impl EstudyApp {
             pending_weather_city: None,
             weather: None,
             focus_drawer_progress: 0.0,
+            sidebar_progress: 1.0,
+            page_progress: 1.0,
         }
     }
 
@@ -453,8 +461,11 @@ impl EstudyApp {
             AppMessage::Navigate(route) => {
                 self.projects_state.flush_deferred();
                 self.projects_state.context_menu = None;
+                if self.route != route {
+                    self.page_progress = 0.0;
+                }
+                // A barra continua como a pessoa deixou: ela fecha no `‹`, fora ou com `Esc`.
                 self.route = route;
-                self.nav_sidebar_open = false;
                 self.palette.close();
                 self.active_overlay = ActiveOverlay::None;
                 self.mascot_bubble = MascotBubbleState::Closed;
@@ -682,13 +693,7 @@ impl EstudyApp {
                     self.focus_drawer_progress = 0.08;
                 }
             }
-            AppMessage::AnimationTick => {
-                if matches!(self.active_overlay, ActiveOverlay::FocusDrawer)
-                    && self.focus_drawer_progress < 1.0
-                {
-                    self.focus_drawer_progress = (self.focus_drawer_progress + 0.14).min(1.0);
-                }
-            }
+            AppMessage::AnimationTick => self.advance_animations(),
             AppMessage::ToggleMascotBubble => {
                 self.mascot_bubble = self.mascot_bubble.toggle();
             }
@@ -702,19 +707,14 @@ impl EstudyApp {
                 }
                 self.second_brain_state.note_modal_open = false;
             }
-            AppMessage::ToggleNavSidebar => {
-                self.nav_sidebar_open = !self.nav_sidebar_open;
-            }
-            AppMessage::ToggleContextSidebar => match self.route {
-                AppRoute::Projects => {
-                    self.nav_sidebar_open = !self.nav_sidebar_open;
+            AppMessage::ToggleNavSidebar => self.toggle_nav_sidebar(),
+            AppMessage::ToggleContextSidebar => {
+                self.toggle_nav_sidebar();
+                if self.route == AppRoute::Projects {
                     self.projects_state
                         .update(ProjectsMessage::ToggleSidebar, self.clock.now());
                 }
-                _ => {
-                    self.nav_sidebar_open = !self.nav_sidebar_open;
-                }
-            },
+            }
             AppMessage::CycleThemePreset => {
                 self.loadout.theme_preset = self.loadout.theme_preset.next();
             }
@@ -981,11 +981,36 @@ impl EstudyApp {
         }
     }
 
-    /// Conclui imediatamente animações transitórias pendentes (útil para capturas estáticas).
+    /// Leva todas as animações ao fim; usado na captura de tela.
     pub fn snap_animations(&mut self) {
         if matches!(self.active_overlay, ActiveOverlay::FocusDrawer) {
             self.focus_drawer_progress = 1.0;
         }
+        self.sidebar_progress = 1.0;
+        self.page_progress = 1.0;
+    }
+
+    /// Há algo se mexendo? Fora disso não há quadros extras.
+    #[must_use]
+    pub fn is_animating(&self) -> bool {
+        let drawer = matches!(self.active_overlay, ActiveOverlay::FocusDrawer)
+            && self.focus_drawer_progress < 1.0;
+        drawer || self.sidebar_progress < 1.0 || self.page_progress < 1.0
+    }
+
+    fn advance_animations(&mut self) {
+        let step = |progress: f32| (progress + ANIMATION_STEP).min(1.0);
+        if matches!(self.active_overlay, ActiveOverlay::FocusDrawer) {
+            self.focus_drawer_progress = step(self.focus_drawer_progress);
+        }
+        self.sidebar_progress = step(self.sidebar_progress);
+        self.page_progress = step(self.page_progress);
+    }
+
+    fn toggle_nav_sidebar(&mut self) {
+        self.nav_sidebar_open = !self.nav_sidebar_open;
+        // Só a abertura desliza; fechar é imediato.
+        self.sidebar_progress = if self.nav_sidebar_open { 0.0 } else { 1.0 };
     }
 
     /// Fecha exatamente a camada superior ativa na pilha previsível de overlays (`Esc`).
@@ -1071,10 +1096,8 @@ impl EstudyApp {
         };
 
         let mut subs = vec![keys, pointer];
-        // Ticks de animação rodam exclusivamente durante a abertura da gaveta (~120ms), zero CPU em repouso.
-        if matches!(self.active_overlay, ActiveOverlay::FocusDrawer)
-            && self.focus_drawer_progress < 1.0
-        {
+        // Os quadros extras existem só enquanto algo se mexe (~110ms); em repouso, CPU zero.
+        if self.is_animating() {
             subs.push(
                 iced::time::every(std::time::Duration::from_millis(16))
                     .map(|_| AppMessage::AnimationTick),
@@ -1099,10 +1122,12 @@ impl EstudyApp {
                 theme,
                 AppMessage::Focus,
             );
+            let mut layers = vec![focus_screen];
             if self.palette.is_open {
-                return stack![focus_screen, self.palette.view(theme, AppMessage::Palette)].into();
+                layers.push(self.palette.view(theme, AppMessage::Palette));
             }
-            return focus_screen;
+            layers.push(top_bar::view_window_controls(theme));
+            return stack(layers).into();
         }
 
         let sidebar_props = self.sidebar_props();
@@ -1134,7 +1159,11 @@ impl EstudyApp {
         }
 
         if self.nav_sidebar_open {
-            layers.push(sidebar::view_sidebar_overlay(&sidebar_props, theme));
+            layers.push(sidebar::view_sidebar_overlay(
+                &sidebar_props,
+                ease_out(self.sidebar_progress),
+                theme,
+            ));
         }
 
         if self.mascot_bubble.is_open() && !self.nav_sidebar_open {
@@ -1180,6 +1209,8 @@ impl EstudyApp {
         if self.palette.is_open {
             layers.push(self.palette.view(theme, AppMessage::Palette));
         }
+        // Por último: minimizar, maximizar e fechar ficam no mesmo lugar em qualquer tela.
+        layers.push(top_bar::view_window_controls(theme));
 
         stack(layers)
             .width(Length::Fill)
@@ -1915,9 +1946,13 @@ impl EstudyApp {
             self.route,
             &self.focus_state,
             Some(self.next_commitment()),
-            (content_width - home_width(content_width)) / 2.0,
             theme,
         );
+        let rise = PAGE_RISE * (1.0 - ease_out(self.page_progress));
+        let route_body = container(route_body)
+            .padding(Padding::ZERO.top(rise))
+            .width(Length::Fill)
+            .height(Length::Fill);
         column![top_bar, route_body]
             .width(Length::Fill)
             .height(Length::Fill)
@@ -1937,7 +1972,7 @@ impl EstudyApp {
             now_utc: self.clock.now(),
             greeting: self.greeting(),
             content_width,
-            content_height: self.window_size.1 - TOP_BAR_HEIGHT,
+            content_height: self.window_size.1 - top_bar::BAR_HEIGHT,
             prefs: &self.home_prefs,
             weather: self.weather.as_ref(),
         }
@@ -1993,6 +2028,11 @@ impl EstudyApp {
             base_home
         }
     }
+}
+
+fn ease_out(progress: f32) -> f32 {
+    let rest = 1.0 - progress;
+    1.0 - rest * rest
 }
 
 fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {

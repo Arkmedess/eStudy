@@ -6,6 +6,16 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Alterado
+
+- A barra lateral aberta continua aberta ao trocar de módulo; fecha no `‹`, clicando fora, com `Esc` ou `Ctrl+B`.
+- A barra desliza ao abrir e a tela nova sobe alguns pixels; sem quadros extras em repouso.
+- Minimizar, maximizar e fechar ficam no mesmo canto em todas as telas, inclusive no foco em tela cheia.
+
+### Corrigido
+
+- Abrir e fechar a barra pela marca `e` levava à `Início`.
+
 ---
 
 ## [0.8.1] - 2026-12-22

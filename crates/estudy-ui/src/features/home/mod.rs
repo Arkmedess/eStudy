@@ -25,6 +25,5 @@ pub use state::{
     SpotifyTrackInfo, TodayItem, botanical_stage_for_cycles, home_desk_layout_plan,
     home_fixed_schedule_slots,
 };
-pub(crate) use view::home_width;
 pub use view::{HomeDeskEvent, HomeViewProps, view_home};
 pub use weather::WeatherSnapshot;

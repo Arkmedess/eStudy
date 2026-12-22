@@ -106,6 +106,7 @@ const fn route_icon(route: AppRoute) -> Icon {
 /// Renderiza a barra lateral expandida (`216px`) sobreposta com fechamento ao clicar fora.
 pub(crate) fn view_sidebar_overlay<'a>(
     props: &SidebarProps,
+    open: f32,
     theme: EstudyTheme,
 ) -> Element<'a, AppMessage> {
     let scrim = mouse_area(
@@ -113,13 +114,19 @@ pub(crate) fn view_sidebar_overlay<'a>(
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |_| container::Style {
-                background: Some(theme.scrim(0.16).into()),
+                background: Some(theme.scrim(0.08 * open).into()),
                 ..container::Style::default()
             }),
     )
     .on_press(AppMessage::ToggleNavSidebar);
 
-    let panel = opaque(view_sidebar_panel(props, true, theme));
+    // Só a largura visível muda; o painel é recortado enquanto desliza.
+    let width = SIDEBAR_COMPACT_WIDTH + (SIDEBAR_WIDTH - SIDEBAR_COMPACT_WIDTH) * open;
+    let panel = opaque(
+        container(view_sidebar_panel(props, true, theme))
+            .width(Length::Fixed(width))
+            .clip(true),
+    );
 
     stack![
         scrim,
@@ -318,7 +325,8 @@ fn view_sidebar_brand_header<'a>(
             .spacing(SPACE_2)
             .align_y(Alignment::Center),
         )
-        .on_press(AppMessage::Navigate(AppRoute::Home))
+        // A marca fica no mesmo lugar nas duas larguras: abre e fecha, sem trocar de tela.
+        .on_press(AppMessage::ToggleNavSidebar)
         .padding(0.0)
         .style(|_, _| button::Style::default());
 

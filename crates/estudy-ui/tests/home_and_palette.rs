@@ -210,7 +210,7 @@ fn should_toggle_nav_sidebar_navigate_new_modules_and_compute_mascot_message() {
 }
 
 #[test]
-fn should_overlay_sidebar_without_changing_content_width_and_close_on_esc_or_navigate() {
+fn should_overlay_sidebar_without_changing_content_width_and_close_on_esc() {
     let mut app = make_app(
         10,
         HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur"))),
@@ -233,8 +233,10 @@ fn should_overlay_sidebar_without_changing_content_width_and_close_on_esc_or_nav
     app.update(AppMessage::ToggleNavSidebar);
     assert!(app.nav_sidebar_open);
     app.update(AppMessage::Navigate(AppRoute::SecondBrain));
-    assert!(!app.nav_sidebar_open);
+    assert!(app.nav_sidebar_open, "navegar não recolhe a barra");
     assert_eq!(app.route, AppRoute::SecondBrain);
+    app.update(AppMessage::CloseOverlays);
+    assert!(!app.nav_sidebar_open);
 }
 
 #[test]

@@ -4,15 +4,19 @@ use estudy_domain::FocusPhase;
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
     EstudyTheme, FONT_MONO, FONT_SANS_MEDIUM, FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_PILL,
-    SPACE_1, SPACE_2, SPACE_3, SPACE_4,
+    SPACE_1, SPACE_2, SPACE_3,
 };
-use iced::widget::{Space, button, container, row, text};
+use iced::widget::{Row, Space, button, container, row};
 use iced::{Alignment, Color, Element, Length, Padding};
 
 use crate::app::AppMessage;
 use crate::command_palette::AppRoute;
 use crate::features::focus::{FocusMessage, FocusState, view_pomodoro_card};
 
+/// Altura da faixa do topo, igual em todas as telas.
+pub(crate) const BAR_HEIGHT: f32 = 44.0;
+/// Largura reservada aos botões da janela, desenhados por cima de tudo.
+const CONTROLS_SPACE: f32 = 104.0;
 /// Maior nome de tarefa mostrado na cápsula do cronômetro.
 const CAPSULE_TITLE: usize = 28;
 
@@ -21,52 +25,26 @@ pub(crate) fn view_top_shell_bar<'a>(
     route: AppRoute,
     focus_state: &'a FocusState,
     status: Option<String>,
-    inset: f32,
     theme: EstudyTheme,
 ) -> Element<'a, AppMessage> {
-    let win_controls = view_window_group(theme);
     if route == AppRoute::Home {
         let status: Element<'a, AppMessage> =
             status.map_or_else(|| Space::new().into(), |line| view_status(line, theme));
         // Laterais iguais deixam o compromisso no centro da tela.
-        return container(
-            row![
-                Space::new().width(Length::Fill),
-                status,
-                container(win_controls)
-                    .width(Length::Fill)
-                    .align_x(Alignment::End),
-            ]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center)
-            .width(Length::Fill),
-        )
-        // Respiro no alto; a direita se alinha à borda da Início.
-        .padding(Padding {
-            top: SPACE_3,
-            right: inset,
-            bottom: 0.0,
-            left: inset,
-        })
-        .width(Length::Fill)
-        .into();
+        return bar(row![
+            Space::new().width(Length::Fill),
+            status,
+            Space::new().width(Length::Fill),
+        ]);
     }
 
     // Só o fim do bloco (anotação) e o pedido de expandir abrem o cartão inteiro.
     if focus_state.timer.phase != FocusPhase::Completed && !focus_state.top_pomodoro_expanded {
-        return container(
-            row![
-                container(text("")).width(Length::Fill),
-                view_timer_capsule(focus_state, theme),
-                win_controls,
-            ]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center)
-            .width(Length::Fill),
-        )
-        .padding([SPACE_1, SPACE_4])
-        .width(Length::Fill)
-        .into();
+        return bar(row![
+            Space::new().width(Length::Fill),
+            view_timer_capsule(focus_state, theme),
+            Space::new().width(Length::Fixed(CONTROLS_SPACE)),
+        ]);
     }
 
     let pomodoro = view_pomodoro_card(
@@ -78,14 +56,33 @@ pub(crate) fn view_top_shell_bar<'a>(
     );
 
     container(
-        row![container(pomodoro).width(Length::Fill), win_controls,]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Start)
-            .width(Length::Fill),
+        row![
+            container(pomodoro).width(Length::Fill),
+            Space::new().width(Length::Fixed(CONTROLS_SPACE)),
+        ]
+        .spacing(SPACE_2),
     )
-    .padding([SPACE_2, SPACE_4])
+    .padding([SPACE_2, SPACE_3])
     .width(Length::Fill)
     .into()
+}
+
+/// Faixa de altura fixa com o conteúdo centrado na vertical.
+fn bar(content: Row<'_, AppMessage>) -> Element<'_, AppMessage> {
+    container(content.spacing(SPACE_2).align_y(Alignment::Center))
+        .padding([0.0, SPACE_3])
+        .width(Length::Fill)
+        .center_y(Length::Fixed(BAR_HEIGHT))
+        .into()
+}
+
+/// Minimizar, maximizar e fechar, sempre no canto superior direito.
+pub(crate) fn view_window_controls<'a>(theme: EstudyTheme) -> Element<'a, AppMessage> {
+    container(view_window_group(theme))
+        // Recuo inteiro no alto: centralizar cairia em meio pixel e apagaria o traço do minimizar.
+        .padding(Padding::ZERO.top(SPACE_2 + SPACE_1 / 2.0).right(SPACE_3))
+        .align_right(Length::Fill)
+        .into()
 }
 
 /// Iniciar ou pausar, o que está em foco e o tempo; o clique no tempo expande.

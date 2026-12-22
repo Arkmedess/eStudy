@@ -142,6 +142,8 @@ No topo das telas fora da `Início`, o cronômetro é uma cápsula única: inici
 
 ## 4.1 Padrão de interface
 
+**Janela e movimento.** Minimizar, maximizar e fechar são uma camada única no canto superior direito (faixa de 44px); nenhuma tela desenha os próprios, e painéis da direita começam abaixo dela. A barra lateral aberta só fecha a pedido. Animações duram cerca de 110ms (abrir a barra, trocar de tela) e só existem quadros extras enquanto algo se move.
+
 Vale para toda tela nova ou redesenhada.
 
 ### Estados de um item clicável

@@ -90,6 +90,8 @@ fn seed_routine(app: &mut EstudyApp) {
 
 fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
     app.update(AppMessage::Navigate(opts.route));
+    // A captura mostra a tela já parada.
+    app.snap_animations();
     app.loadout.theme_preset = opts.preset;
     app.loadout.theme_mode = opts.mode;
     app.loadout.font_scale = opts.font_scale;

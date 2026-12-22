@@ -11,7 +11,7 @@ use estudy_ui_kit::{
     RADIUS_PILL, SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{button, column, container, mouse_area, opaque, row, scrollable, stack, text};
-use iced::{Alignment, Border, Element, Length};
+use iced::{Alignment, Border, Element, Length, Padding};
 
 use crate::app::AppMessage;
 use crate::command_palette::AppRoute;
@@ -20,6 +20,7 @@ use crate::features::habits::HabitsState;
 use crate::features::projects::{ProjectsMessage, ProjectsState};
 use crate::features::second_brain::SecondBrainState;
 use crate::features::studies::{StudiesMessage, StudiesState};
+use crate::shell::top_bar::BAR_HEIGHT;
 
 const FOCUS_DRAWER_WIDTH: f32 = 324.0;
 
@@ -110,7 +111,13 @@ fn view_focus_drawer_panel<'a>(
     container(body)
         .width(Length::Fixed(FOCUS_DRAWER_WIDTH))
         .height(Length::Fill)
-        .padding([SPACE_4, SPACE_3])
+        // O alto fica livre para os botões da janela.
+        .padding(Padding {
+            top: BAR_HEIGHT,
+            right: SPACE_3,
+            bottom: SPACE_4,
+            left: SPACE_3,
+        })
         .style(move |_| container::Style {
             shadow: theme.floating_menu_style().shadow,
             ..theme.sidebar_style()
