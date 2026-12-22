@@ -11,12 +11,12 @@ use estudy_ui_kit::widgets::{
     soft_surface, status_badge,
 };
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SERIF, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_LG, FONT_SIZE_MD, FONT_SIZE_SM,
-    FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
-    SPACE_6, SparklineCanvas, SparklineData,
+    ActionKind, CategoryColor, Density, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM,
+    FONT_SANS_SEMIBOLD, FONT_SERIF, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_LG, FONT_SIZE_MD,
+    FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3,
+    SPACE_4, SparklineCanvas, SparklineData, action_button, page_shell,
 };
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, row, text, text_input};
 use iced::{Alignment, Border, Color, Element, Length};
 use std::cmp::Ordering;
 
@@ -89,21 +89,11 @@ pub fn view_studies<'a, Message: Clone + 'a>(
             .into()
     };
 
-    scrollable(
-        container(
-            column![header, banner, kpi_row, split_body]
-                .spacing(SPACE_4)
-                .width(Length::Fill),
-        )
-        .padding([SPACE_5, SPACE_6])
-        .width(Length::Fill),
-    )
-    .direction(scrollable::Direction::Vertical(
-        scrollable::Scrollbar::new().width(5).scroller_width(5),
-    ))
-    .style(move |_, status| theme.subtle_scrollbar_style(status))
-    .height(Length::Fill)
-    .into()
+    let density = Density::for_width(content_width);
+    let body = column![banner, kpi_row, split_body]
+        .spacing(density.gap())
+        .width(Length::Fill);
+    page_shell(header, body, density, theme)
 }
 
 fn view_cycle_column<'a, Message: Clone + 'a>(
@@ -150,7 +140,7 @@ fn view_cycle_spotlight_card<'a, Message: Clone + 'a>(
             row![
                 shaped_text(
                     "MATÉRIA DA VEZ",
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_SANS_SEMIBOLD,
                     theme.text_muted
                 ),
@@ -162,7 +152,7 @@ fn view_cycle_spotlight_card<'a, Message: Clone + 'a>(
             row![
                 color_dot(color),
                 text(&current.name)
-                    .size(FONT_SIZE_XL)
+                    .size(theme.fs(FONT_SIZE_XL))
                     .font(FONT_SERIF_MEDIUM)
                     .color(theme.text_primary)
                     .shaping(text::Shaping::Advanced),
@@ -175,7 +165,7 @@ fn view_cycle_spotlight_card<'a, Message: Clone + 'a>(
                     "{} de {} minutos neste giro do ciclo",
                     current.completed_minutes, current.target_minutes
                 ),
-                FONT_SIZE_SM,
+                theme.fs(FONT_SIZE_SM),
                 FONT_MONO,
                 theme.text_muted,
             ),
@@ -196,52 +186,30 @@ fn view_cycle_spotlight_actions<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let subject_id = current.id;
 
-    let focus_btn = button(
-        row![
-            icon_svg(Icon::Play, 14.0, theme.on_accent),
-            shaped_text(
-                "Focar agora",
-                FONT_SIZE_SM,
-                FONT_SANS_SEMIBOLD,
-                theme.on_accent
-            ),
-        ]
-        .spacing(6.0)
-        .align_y(Alignment::Center),
-    )
-    .on_press(map_msg(StudiesMessage::StartSubjectFocus(subject_id)))
-    .padding([7.0, 14.0])
-    .style(move |_, status| theme.primary_button_style(status));
-
-    let quick_25 = button(shaped_text(
+    let focus_btn = action_button(
+        "Focar agora",
+        Some(Icon::Play),
+        ActionKind::Primary,
+        map_msg(StudiesMessage::StartSubjectFocus(subject_id)),
+        theme,
+    );
+    let quick_25 = action_button(
         "+25m",
-        FONT_SIZE_SM,
-        FONT_MONO,
-        theme.text_primary,
-    ))
-    .on_press(map_msg(StudiesMessage::RecordCycleMinutes {
-        subject_id,
-        minutes: 25,
-    }))
-    .padding([7.0, 12.0])
-    .style(move |_, status| theme.ghost_button_style(status));
-
-    let turn_btn = button(
-        row![
-            icon_svg(Icon::RotateCcw, 13.0, theme.text_muted),
-            shaped_text(
-                "Passar vez",
-                FONT_SIZE_SM,
-                FONT_SANS_MEDIUM,
-                theme.text_muted
-            ),
-        ]
-        .spacing(5.0)
-        .align_y(Alignment::Center),
-    )
-    .on_press(map_msg(StudiesMessage::AdvanceCycleTurn))
-    .padding([7.0, 10.0])
-    .style(move |_, status| theme.subtle_button_style(status));
+        None,
+        ActionKind::Secondary,
+        map_msg(StudiesMessage::RecordCycleMinutes {
+            subject_id,
+            minutes: 25,
+        }),
+        theme,
+    );
+    let turn_btn = action_button(
+        "Passar vez",
+        Some(Icon::RotateCcw),
+        ActionKind::Quiet,
+        map_msg(StudiesMessage::AdvanceCycleTurn),
+        theme,
+    );
 
     row![focus_btn, quick_25, turn_btn]
         .spacing(SPACE_2)
@@ -272,7 +240,7 @@ fn view_cycle_list_card<'a, Message: Clone + 'a>(
         .on_input(move |v| on_input(StudiesMessage::NewSubjectNameChanged(v)))
         .on_submit(on_submit(StudiesMessage::CreateSubject))
         .padding([8.0, 12.0])
-        .size(FONT_SIZE_SM)
+        .size(theme.fs(FONT_SIZE_SM))
         .style(move |_, status| theme.soft_input_style(status))
         .width(Length::Fill);
 
@@ -317,7 +285,7 @@ fn view_subject_row<'a, Message: Clone + 'a>(
         column![
             shaped_text(
                 &subject.name,
-                FONT_SIZE_MD,
+                theme.fs(FONT_SIZE_MD),
                 if selected {
                     FONT_SANS_SEMIBOLD
                 } else {
@@ -327,7 +295,7 @@ fn view_subject_row<'a, Message: Clone + 'a>(
             ),
             shaped_text(
                 format!("{}/{}m", subject.completed_minutes, subject.target_minutes),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_MONO,
                 theme.text_muted,
             ),
@@ -340,13 +308,18 @@ fn view_subject_row<'a, Message: Clone + 'a>(
     .width(Length::Fill)
     .style(move |_, status| theme.subtle_button_style(status));
 
-    let add_15 = button(shaped_text("+15m", FONT_SIZE_XS, FONT_MONO, theme.accent))
-        .on_press(map_msg(StudiesMessage::RecordCycleMinutes {
-            subject_id: sub_id,
-            minutes: 15,
-        }))
-        .padding([5.0, 8.0])
-        .style(move |_, status| theme.ghost_button_style(status));
+    let add_15 = button(shaped_text(
+        "+15m",
+        theme.fs(FONT_SIZE_XS),
+        FONT_MONO,
+        theme.accent,
+    ))
+    .on_press(map_msg(StudiesMessage::RecordCycleMinutes {
+        subject_id: sub_id,
+        minutes: 15,
+    }))
+    .padding([5.0, 8.0])
+    .style(move |_, status| theme.ghost_button_style(status));
 
     let del_btn = button(icon_svg(Icon::Trash2, 13.0, theme.text_muted))
         .on_press(map_msg(StudiesMessage::RemoveSubject(sub_id)))
@@ -457,7 +430,7 @@ fn view_quick_session_card<'a, Message: Clone + 'a>(
                     .on_input(move |v| on_right(StudiesMessage::QuickQuestionsRightChanged(v)))
                     .padding([6.0, 10.0])
                     .width(Length::Fixed(78.0))
-                    .size(FONT_SIZE_SM)
+                    .size(theme.fs(FONT_SIZE_SM))
                     .style(move |_, status| theme.soft_input_style(status)),
             )
             .push(
@@ -465,20 +438,18 @@ fn view_quick_session_card<'a, Message: Clone + 'a>(
                     .on_input(move |v| on_tot(StudiesMessage::QuickQuestionsTotalChanged(v)))
                     .padding([6.0, 10.0])
                     .width(Length::Fixed(78.0))
-                    .size(FONT_SIZE_SM)
+                    .size(theme.fs(FONT_SIZE_SM))
                     .style(move |_, status| theme.soft_input_style(status)),
             );
     }
 
-    let save_btn = button(shaped_text(
+    let save_btn = action_button(
         "Registrar bloco",
-        FONT_SIZE_SM,
-        FONT_SANS_SEMIBOLD,
-        theme.on_accent,
-    ))
-    .on_press(map_msg(StudiesMessage::LogQuickSession))
-    .padding([7.0, 14.0])
-    .style(move |_, status| theme.primary_button_style(status));
+        None,
+        ActionKind::Primary,
+        map_msg(StudiesMessage::LogQuickSession),
+        theme,
+    );
 
     card(
         column![
@@ -528,7 +499,7 @@ fn view_spaced_reviews_card<'a, Message: Clone + 'a>(
     .on_input(move |v| on_topic_input(StudiesMessage::NewReviewTopicChanged(v)))
     .on_submit(on_topic_submit(StudiesMessage::CreateReview))
     .padding([8.0, 12.0])
-    .size(FONT_SIZE_SM)
+    .size(theme.fs(FONT_SIZE_SM))
     .style(move |_, status| theme.soft_input_style(status))
     .width(Length::Fill);
 
@@ -607,7 +578,7 @@ fn view_review_item<'a, Message: Clone + 'a>(
         ratings = ratings.push(
             button(shaped_text(
                 rating.label(),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.text_primary,
             ))
@@ -632,13 +603,13 @@ fn view_review_item<'a, Message: Clone + 'a>(
                 column![
                     shaped_text(
                         &review.topic_title,
-                        FONT_SIZE_MD,
+                        theme.fs(FONT_SIZE_MD),
                         FONT_SANS_SEMIBOLD,
                         theme.text_primary,
                     ),
                     shaped_text(
                         format!("{subject_name} · {}", review.algorithm.label()),
-                        FONT_SIZE_XS,
+                        theme.fs(FONT_SIZE_XS),
                         FONT_SANS,
                         theme.text_muted,
                     ),
@@ -674,6 +645,42 @@ fn view_flashcards_tab<'a, Message: Clone + 'a>(
         .into()
 }
 
+/// Resposta revelada e os botões de avaliação; acertos usam o peso principal.
+fn view_flashcard_answer<'a, Message: Clone + 'a>(
+    back: &'a str,
+    theme: EstudyTheme,
+    map_msg: impl Fn(StudiesMessage) -> Message + 'a,
+) -> Element<'a, Message> {
+    let mut rate_row = row![].spacing(SPACE_2).align_y(Alignment::Center);
+    for rating in RecallRating::ALL {
+        let kind = if matches!(rating, RecallRating::Good | RecallRating::Easy) {
+            ActionKind::Primary
+        } else {
+            ActionKind::Secondary
+        };
+        rate_row = rate_row.push(action_button(
+            rating.label(),
+            None,
+            kind,
+            map_msg(StudiesMessage::RateActiveFlashcard(rating)),
+            theme,
+        ));
+    }
+    column![
+        hairline_divider(theme),
+        shaped_text(
+            "RESPOSTA",
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS_SEMIBOLD,
+            theme.accent
+        ),
+        shaped_text(back, theme.fs(FONT_SIZE_LG), FONT_SANS, theme.text_primary),
+        rate_row.wrap(),
+    ]
+    .spacing(SPACE_3)
+    .into()
+}
+
 fn view_flashcard_stage<'a, Message: Clone + 'a>(
     state: &'a StudiesState,
     today: NaiveDate,
@@ -702,51 +709,16 @@ fn view_flashcard_stage<'a, Message: Clone + 'a>(
         .filter(|f| f.due_date <= today)
         .count();
 
-    let body_section: Element<'a, Message> = if state.flashcard_revealed {
-        let mut rate_row = row![].spacing(SPACE_2).align_y(Alignment::Center);
-        for rating in RecallRating::ALL {
-            let is_good = matches!(rating, RecallRating::Good | RecallRating::Easy);
-            rate_row = rate_row.push(
-                button(shaped_text(
-                    rating.label(),
-                    FONT_SIZE_SM,
-                    FONT_SANS_SEMIBOLD,
-                    if is_good {
-                        theme.on_accent
-                    } else {
-                        theme.text_primary
-                    },
-                ))
-                .on_press(map_msg(StudiesMessage::RateActiveFlashcard(rating)))
-                .padding([8.0, 14.0])
-                .style(move |_, status| {
-                    if is_good {
-                        theme.primary_button_style(status)
-                    } else {
-                        theme.ghost_button_style(status)
-                    }
-                }),
-            );
-        }
-        column![
-            hairline_divider(theme),
-            shaped_text("RESPOSTA", FONT_SIZE_XS, FONT_SANS_SEMIBOLD, theme.accent),
-            shaped_text(&active.back_md, FONT_SIZE_LG, FONT_SANS, theme.text_primary),
-            rate_row.wrap(),
-        ]
-        .spacing(SPACE_3)
-        .into()
+    let body_section = if state.flashcard_revealed {
+        view_flashcard_answer(&active.back_md, theme, map_msg)
     } else {
-        button(shaped_text(
+        action_button(
             "Virar carta e conferir resposta",
-            FONT_SIZE_SM,
-            FONT_SANS_SEMIBOLD,
-            theme.on_accent,
-        ))
-        .on_press(map_msg(StudiesMessage::FlipFlashcard))
-        .padding([9.0, 18.0])
-        .style(move |_, status| theme.primary_button_style(status))
-        .into()
+            None,
+            ActionKind::Primary,
+            map_msg(StudiesMessage::FlipFlashcard),
+            theme,
+        )
     };
 
     card(
@@ -762,7 +734,7 @@ fn view_flashcard_stage<'a, Message: Clone + 'a>(
                         "intervalo atual: {}d · {} acertos",
                         active.interval_days, active.reps
                     ),
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_MONO,
                     theme.text_muted,
                 ))
@@ -771,7 +743,7 @@ fn view_flashcard_stage<'a, Message: Clone + 'a>(
             ]
             .align_y(Alignment::Center),
             text(&active.front_md)
-                .size(FONT_SIZE_2XL)
+                .size(theme.fs(FONT_SIZE_2XL))
                 .font(FONT_SERIF)
                 .color(theme.text_primary)
                 .shaping(text::Shaping::Advanced),
@@ -799,19 +771,19 @@ fn view_new_flashcard_card<'a, Message: Clone + 'a>(
                 text_input("Frente (pergunta)...", &state.new_flashcard_front)
                     .on_input(move |v| on_front(StudiesMessage::NewFlashcardFrontChanged(v)))
                     .padding([8.0, 12.0])
-                    .size(FONT_SIZE_SM)
+                    .size(theme.fs(FONT_SIZE_SM))
                     .style(move |_, status| theme.soft_input_style(status))
                     .width(Length::Fill),
                 text_input("Verso (resposta)...", &state.new_flashcard_back)
                     .on_input(move |v| on_back(StudiesMessage::NewFlashcardBackChanged(v)))
                     .on_submit(map_msg(StudiesMessage::CreateFlashcard))
                     .padding([8.0, 12.0])
-                    .size(FONT_SIZE_SM)
+                    .size(theme.fs(FONT_SIZE_SM))
                     .style(move |_, status| theme.soft_input_style(status))
                     .width(Length::Fill),
                 button(shaped_text(
                     "Adicionar",
-                    FONT_SIZE_SM,
+                    theme.fs(FONT_SIZE_SM),
                     FONT_SANS_SEMIBOLD,
                     theme.on_accent,
                 ))
@@ -847,7 +819,7 @@ fn view_error_notebook_tab<'a, Message: Clone + 'a>(
                     .on_input(move |v| on_quick(StudiesMessage::QuickErrorSummaryChanged(v)))
                     .on_submit(on_submit(StudiesMessage::CreateErrorNote))
                     .padding([8.0, 12.0])
-                    .size(FONT_SIZE_SM)
+                    .size(theme.fs(FONT_SIZE_SM))
                     .style(move |_, status| theme.soft_input_style(status))
                     .width(Length::Fill),
                 button(icon_svg(Icon::Plus, 15.0, theme.on_accent))
@@ -909,7 +881,7 @@ fn view_error_list<'a, Message: Clone + 'a>(
                 column![
                     shaped_text(
                         &err.question_summary,
-                        FONT_SIZE_SM,
+                        theme.fs(FONT_SIZE_SM),
                         if selected {
                             FONT_SANS_SEMIBOLD
                         } else {
@@ -919,7 +891,7 @@ fn view_error_list<'a, Message: Clone + 'a>(
                     ),
                     shaped_text(
                         format!("{sub_name} · {}", err.created_at.format("%d/%m")),
-                        FONT_SIZE_XS,
+                        theme.fs(FONT_SIZE_XS),
                         FONT_MONO,
                         theme.text_muted,
                     ),
@@ -981,7 +953,7 @@ fn view_error_detail_card<'a, Message: Clone + 'a>(
             row![
                 shaped_text(
                     state.subject_name(&err.subject_id),
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_SANS_SEMIBOLD,
                     theme.accent,
                 ),
@@ -997,38 +969,38 @@ fn view_error_detail_card<'a, Message: Clone + 'a>(
             .align_y(Alignment::Center),
             shaped_text(
                 "Questão ou contexto",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.text_muted
             ),
             text_input("Resumo da questão...", &err.question_summary)
                 .on_input(move |v| on_q(StudiesMessage::ErrorQuestionChanged(v)))
                 .padding([8.0, 12.0])
-                .size(FONT_SIZE_SM)
+                .size(theme.fs(FONT_SIZE_SM))
                 .style(move |_, status| theme.soft_input_style(status))
                 .width(Length::Fill),
             shaped_text(
                 "Por que errei?",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.text_muted
             ),
             text_input("Causa da falha...", &err.mistake_reason)
                 .on_input(move |v| on_r(StudiesMessage::ErrorReasonChanged(v)))
                 .padding([8.0, 12.0])
-                .size(FONT_SIZE_SM)
+                .size(theme.fs(FONT_SIZE_SM))
                 .style(move |_, status| theme.soft_input_style(status))
                 .width(Length::Fill),
             shaped_text(
                 "Regra / Correção",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.text_muted
             ),
             text_input("Como resolver da próxima vez...", &err.correction_md)
                 .on_input(move |v| on_c(StudiesMessage::ErrorCorrectionChanged(v)))
                 .padding([8.0, 12.0])
-                .size(FONT_SIZE_SM)
+                .size(theme.fs(FONT_SIZE_SM))
                 .style(move |_, status| theme.soft_input_style(status))
                 .width(Length::Fill),
         ]
@@ -1231,11 +1203,16 @@ fn view_framework_banner<'a, Message: Clone + 'a>(
                 column![
                     shaped_text(
                         "Ciclo Contínuo Ativo",
-                        FONT_SIZE_LG,
+                        theme.fs(FONT_SIZE_LG),
                         FONT_SANS_SEMIBOLD,
                         theme.text_primary,
                     ),
-                    shaped_text(subtitle, FONT_SIZE_SM, FONT_SANS, theme.text_muted),
+                    shaped_text(
+                        subtitle,
+                        theme.fs(FONT_SIZE_SM),
+                        FONT_SANS,
+                        theme.text_muted
+                    ),
                 ]
                 .spacing(2.0),
             ]
@@ -1276,49 +1253,30 @@ fn view_framework_banner_actions<'a, Message: Clone + 'a>(
     };
     let sid = subj.id;
     actions_row = actions_row
-        .push(
-            button(shaped_text(
-                "+25m",
-                FONT_SIZE_SM,
-                FONT_MONO,
-                theme.text_primary,
-            ))
-            .on_press(map_msg(StudiesMessage::RecordCycleMinutes {
+        .push(action_button(
+            "+25m",
+            None,
+            ActionKind::Quiet,
+            map_msg(StudiesMessage::RecordCycleMinutes {
                 subject_id: sid,
                 minutes: 25,
-            }))
-            .padding([6.0, 10.0])
-            .style(move |_, status| theme.subtle_button_style(status)),
-        )
-        .push(
-            button(shaped_text(
-                "Avançar",
-                FONT_SIZE_SM,
-                FONT_SANS_MEDIUM,
-                theme.text_primary,
-            ))
-            .on_press(map_msg(StudiesMessage::AdvanceCycleTurn))
-            .padding([6.0, 10.0])
-            .style(move |_, status| theme.subtle_button_style(status)),
-        )
-        .push(
-            button(
-                row![
-                    icon_svg(Icon::Play, 14.0, theme.on_accent),
-                    shaped_text(
-                        "Iniciar Foco",
-                        FONT_SIZE_SM,
-                        FONT_SANS_SEMIBOLD,
-                        theme.on_accent,
-                    ),
-                ]
-                .spacing(6.0)
-                .align_y(Alignment::Center),
-            )
-            .on_press(map_msg(StudiesMessage::StartSubjectFocus(sid)))
-            .padding([6.0, 12.0])
-            .style(move |_, status| theme.primary_button_style(status)),
-        );
+            }),
+            theme,
+        ))
+        .push(action_button(
+            "Avançar",
+            None,
+            ActionKind::Secondary,
+            map_msg(StudiesMessage::AdvanceCycleTurn),
+            theme,
+        ))
+        .push(action_button(
+            "Iniciar Foco",
+            Some(Icon::Play),
+            ActionKind::Primary,
+            map_msg(StudiesMessage::StartSubjectFocus(sid)),
+            theme,
+        ));
     actions_row.into()
 }
 
@@ -1432,13 +1390,18 @@ fn view_kpi_card<'a, Message: 'a>(
         column![
             row![
                 icon_svg(icon, 14.0, accent_color),
-                shaped_text(label, FONT_SIZE_XS, FONT_SANS_SEMIBOLD, theme.text_muted),
+                shaped_text(
+                    label,
+                    theme.fs(FONT_SIZE_XS),
+                    FONT_SANS_SEMIBOLD,
+                    theme.text_muted
+                ),
             ]
             .spacing(6.0)
             .align_y(Alignment::Center),
-            shaped_text(value, FONT_SIZE_XL, FONT_MONO, theme.text_primary),
+            shaped_text(value, theme.fs(FONT_SIZE_XL), FONT_MONO, theme.text_primary),
             progress_track(progress, accent_color, theme),
-            shaped_text(caption, FONT_SIZE_XS, FONT_SANS, theme.text_muted),
+            shaped_text(caption, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
         ]
         .spacing(SPACE_1)
         .width(Length::Fill),

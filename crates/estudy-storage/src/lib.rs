@@ -21,7 +21,7 @@ pub mod wallet_repo;
 
 pub use bookshelf_repo::{BookshelfSnapshot, SqliteBookshelfRepository};
 pub use calendar_repo::SqliteCalendarRepository;
-pub use connection::{open_connection, open_in_memory};
+pub use connection::{open_connection, open_in_memory, open_read_only};
 pub use error::StorageError;
 pub use focus_repo::{RecordedFocusOutcome, SqliteFocusRepository, StoredFocusSession};
 pub use habits_repo::SqliteHabitsRepository;

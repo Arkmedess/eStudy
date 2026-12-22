@@ -2,8 +2,8 @@
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use estudy_domain::{
-    EntityId, ErrorNote, Flashcard, RecallRating, ReviewAlgorithm, SpacedReview, StudyModality,
-    StudySessionRecord, StudySubject, advance_subject_turn, current_cycle_subject,
+    EntityId, ErrorNote, Flashcard, FocusSessionDraft, RecallRating, ReviewAlgorithm, SpacedReview,
+    StudyModality, StudySessionRecord, StudySubject, advance_subject_turn, current_cycle_subject,
     record_cycle_minutes,
 };
 use estudy_ui_kit::Icon;
@@ -539,6 +539,27 @@ impl StudiesState {
             self.subjects.sort_by_key(|s| s.cycle_position);
         }
         self.selected_subject_id = Some(id);
+    }
+
+    /// Credita no ciclo um bloco vindo do Foco. A linha do banco é gravada pelo Foco,
+    /// por isso a sessão entra só na memória.
+    pub(crate) fn credit_focus_block(&mut self, block: &FocusSessionDraft) {
+        let Some(subject_id) = block.subject_id else {
+            return;
+        };
+        let minutes = u16::try_from(block.duration_minutes).unwrap_or(u16::MAX);
+        if record_cycle_minutes(&mut self.subjects, &subject_id, minutes) {
+            self.dirty_subject_ids.insert(subject_id);
+        }
+        self.sessions.push(StudySessionRecord {
+            id: block.id,
+            subject_id,
+            modality: StudyModality::from_db_str(block.modality.as_str()),
+            duration_minutes: minutes,
+            questions_total: u16::try_from(block.questions_total).unwrap_or(u16::MAX),
+            questions_right: u16::try_from(block.questions_right).unwrap_or(u16::MAX),
+            session_date: block.ended_at.date_naive(),
+        });
     }
 
     fn record_minutes_and_session(

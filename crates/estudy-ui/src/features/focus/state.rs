@@ -152,6 +152,8 @@ pub struct FocusState {
     pub active_target_title: Option<String>,
     /// ID da tarefa vinculada (quando houver).
     pub active_task_id: Option<EntityId>,
+    /// Matéria do ciclo que recebe os minutos do bloco.
+    pub active_subject_id: Option<EntityId>,
     /// Paisagem sonora DSP selecionada.
     pub dsp_track: DspTrack,
     /// Volume em porcentagem (`0..=100`).
@@ -185,6 +187,7 @@ impl Default for FocusState {
             active_started_at: None,
             active_target_title: None,
             active_task_id: None,
+            active_subject_id: None,
             dsp_track: DspTrack::BrownRain,
             volume_percent: 70,
             muted: false,
@@ -345,6 +348,7 @@ impl FocusState {
         self.fullscreen_active = true;
         self.active_target_title = Some(title);
         self.active_task_id = task_id;
+        self.active_subject_id = None;
         if self.timer.phase == FocusPhase::Idle {
             self.timer.apply_preset(preset);
         }
@@ -448,6 +452,7 @@ impl FocusState {
             questions_right,
             note_capture: Some(self.capture.note_capture.clone()),
             task_id: self.active_task_id,
+            subject_id: self.active_subject_id,
             started_at,
             ended_at: now_utc,
         };

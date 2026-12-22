@@ -1,5 +1,6 @@
 //! Estado e regras de interação da fatia Home Pessoal Viva.
 
+use super::popup::HomePopup;
 use chrono::{DateTime, NaiveDate, Utc};
 use estudy_domain::{CalendarEvent, Task, TimelineSlot, build_today_timeline};
 use estudy_ui_kit::{BoardFrameStyle, HeatmapData, Icon};
@@ -495,6 +496,8 @@ pub struct HomeDashboardData {
     pub capture_kind: QuickCaptureKind,
     /// Texto digitado na barra de captura rápida inline.
     pub capture_input: String,
+    /// Janela de detalhes aberta.
+    pub popup: Option<HomePopup>,
     /// Estado do card da última música do Spotify.
     pub spotify: SpotifyCardState,
     /// Aba ativa do controle unificado de som (`Som de Foco` vs `Música`).
@@ -506,6 +509,10 @@ pub struct HomeDashboardData {
 /// Mensagens da fatia Home.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HomeMessage {
+    /// Abre ou atualiza a janela de detalhes da Início.
+    OpenPopup(HomePopup),
+    /// Fecha a janela de detalhes.
+    ClosePopup,
     /// Seleciona o tipo da barra de captura rápida (`Tarefa | Nota | Compromisso`).
     SetCaptureKind(QuickCaptureKind),
     /// Atualiza o texto digitado na barra de captura rápida da Home.
@@ -600,6 +607,7 @@ impl HomeDashboardData {
             },
             capture_kind: QuickCaptureKind::Task,
             capture_input: String::new(),
+            popup: None,
             spotify: SpotifyCardState::default(),
             audio_tab: HomeAudioTab::FocusDsp,
             garden: GardenPreviewState::default(),
@@ -639,6 +647,7 @@ impl HomeDashboardData {
             },
             capture_kind: QuickCaptureKind::Task,
             capture_input: String::new(),
+            popup: None,
             spotify: SpotifyCardState::default(),
             audio_tab: HomeAudioTab::FocusDsp,
             garden: GardenPreviewState::default(),

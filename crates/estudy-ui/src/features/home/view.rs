@@ -1,31 +1,27 @@
-//! Renderização editorial e direcional da tela `Início` ("Mesa do Dia" v0.7.1)
-//! compondo cartões modulares que consomem as APIs internas das fatias donas.
+//! Tela `Início`: faixa superior e uma grade de três colunas personalizável, compondo blocos
+//! que consomem as APIs internas das fatias donas.
 
-use chrono::{DateTime, Datelike, Utc};
-use estudy_ui_kit::widgets::{card, icon_svg, segmented_switch, shaped_text};
+use chrono::{DateTime, Utc};
+use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
 use estudy_ui_kit::{
-    EstudyTheme, FONT_MONO, FONT_MONO_MEDIUM, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_LG,
-    FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_CHIP, RADIUS_PANEL, SPACE_2, SPACE_3,
-    SPACE_4, SPACE_5,
+    ActionKind, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
+    FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_MD, Icon, SPACE_2, SPACE_3, SPACE_4, action_button,
 };
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
-use iced::{Alignment, Border, Color, Element, Length};
+use iced::widget::{Column, Row, button, column, container, mouse_area, row, scrollable, text};
+use iced::{Alignment, Element, Length};
 
 pub use super::cards::HomeDeskEvent;
-use super::cards::{brain_reading_garden, daily_plan, focus_audio, top_strip};
-use super::state::{
-    HomeDashboardData, HomeDeskCard, HomeLoadState, HomeMessage, QuickCaptureKind,
-    home_desk_layout_plan,
-};
+use super::cards::{banner, day, kanban, reading, side};
+use super::layout::{HomeBlock, HomeColumn, HomePrefs, LayoutMessage};
+use super::state::{HomeDashboardData, HomeLoadState, HomeMessage};
+use super::weather::WeatherSnapshot;
 use crate::features::bookshelf::BookshelfState;
 use crate::features::calendar::CalendarState;
 use crate::features::focus::FocusState;
 use crate::features::habits::HabitsState;
-use crate::features::projects::ProjectsState;
+use crate::features::projects::{ProjectsMessage, ProjectsState};
 use crate::features::second_brain::SecondBrainState;
 use crate::features::studies::StudiesState;
-use crate::shared::month_name_pt;
 
 /// Dados somente leitura necessários para renderizar a tela `Início`.
 pub struct HomeViewProps<'a> {
@@ -51,8 +47,12 @@ pub struct HomeViewProps<'a> {
     pub greeting: &'a str,
     /// Largura útil do palco principal.
     pub content_width: f32,
-    /// Altura útil disponível no palco principal para aproveitar 100% da altura da janela.
+    /// Altura útil do palco principal.
     pub content_height: f32,
+    /// Preferências de personalização.
+    pub prefs: &'a HomePrefs,
+    /// Último clima buscado; `None` enquanto não há resposta.
+    pub weather: Option<&'a Result<WeatherSnapshot, String>>,
 }
 
 /// Renderiza a Home cobrindo Loading, Error, Empty e Populated ocupando 100% da largura útil.
@@ -189,340 +189,191 @@ fn view_empty_state<'a>(
         .into()
 }
 
+/// Abaixo disto os blocos ficam em uma única coluna.
+const COLUMNS_FROM: f32 = 1040.0;
+/// Altura mínima da grade; telas mais baixas rolam.
+const MIN_GRID: f32 = 724.0;
+/// Altura da fileira de leitura e finanças sob o kanban.
+const FOOT: f32 = 224.0;
+
+/// Largura do conteúdo: quase toda a tela, sem esticar em monitores muito largos.
+pub(super) fn home_width(content_width: f32) -> f32 {
+    (content_width - 48.0).clamp(0.0, 1800.0)
+}
+
+/// Altura da grade depois de descontar faixa superior e respiros.
+fn grid_height(content_height: f32) -> f32 {
+    (content_height - banner::BANNER - SPACE_4 * 3.0).max(MIN_GRID)
+}
+
+fn column_portion(column: HomeColumn) -> u16 {
+    match column {
+        HomeColumn::Tasks => 200,
+        HomeColumn::Day => 112,
+        HomeColumn::Side => 104,
+    }
+}
+
+/// Blocos de uma coluna, já sem os ocultos. `fill` indica grade de altura fixa.
+fn column_blocks<'a>(
+    props: &HomeViewProps<'a>,
+    column: HomeColumn,
+    fill: bool,
+    theme: EstudyTheme,
+) -> Vec<Element<'a, HomeDeskEvent>> {
+    let grow = if fill { Length::Fill } else { Length::Shrink };
+    let shows = |block| props.prefs.shows(block);
+    let mut blocks = Vec::new();
+    match column {
+        HomeColumn::Tasks => {
+            if shows(HomeBlock::Tasks) {
+                blocks.push(kanban::view_kanban(props, grow, theme));
+            }
+            let foot_height = if !fill {
+                Length::Shrink
+            } else if shows(HomeBlock::Tasks) {
+                Length::Fixed(FOOT)
+            } else {
+                Length::Fill
+            };
+            let mut foot = Vec::new();
+            if shows(HomeBlock::Book) {
+                foot.push(reading::view_book(props, foot_height, theme));
+            }
+            if shows(HomeBlock::Finance) {
+                foot.push(side::view_finance(props, foot_height, theme));
+            }
+            if !foot.is_empty() {
+                blocks.push(if fill {
+                    Row::with_children(foot).spacing(SPACE_4).into()
+                } else {
+                    Column::with_children(foot).spacing(SPACE_4).into()
+                });
+            }
+        }
+        HomeColumn::Day => {
+            if shows(HomeBlock::Day) {
+                blocks.push(day::view_day(props, grow, theme));
+            }
+        }
+        HomeColumn::Side => {
+            if shows(HomeBlock::Clock) {
+                blocks.push(side::view_clock(props, theme));
+            }
+            if shows(HomeBlock::Garden) {
+                blocks.push(side::view_garden(props, grow, theme));
+            }
+        }
+    }
+    blocks
+}
+
+/// Setas para mudar a coluna de lugar.
+fn view_arrows<'a>(column: HomeColumn, theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
+    let arrow = |label: &'static str, step: i8| {
+        action_button(
+            label,
+            None,
+            ActionKind::Quiet,
+            HomeDeskEvent::Layout(LayoutMessage::MoveColumn(column, step)),
+            theme,
+        )
+    };
+    container(row![arrow("← Mover", -1), arrow("Mover →", 1)].spacing(SPACE_2))
+        .center_x(Length::Fill)
+        .into()
+}
+
+fn view_grid<'a>(
+    props: &HomeViewProps<'a>,
+    width: f32,
+    theme: EstudyTheme,
+) -> Element<'a, HomeDeskEvent> {
+    let wide = width >= COLUMNS_FROM;
+    let mut columns: Vec<(HomeColumn, Vec<Element<'a, HomeDeskEvent>>)> = props
+        .prefs
+        .columns
+        .iter()
+        .map(|c| (*c, column_blocks(props, *c, wide, theme)))
+        .collect();
+    columns.retain(|(_, blocks)| !blocks.is_empty());
+
+    if !wide {
+        let all = columns.into_iter().flat_map(|(_, blocks)| blocks);
+        return Column::with_children(all).spacing(SPACE_4).into();
+    }
+    let mut grid = Row::new()
+        .spacing(SPACE_4)
+        .height(Length::Fixed(grid_height(props.content_height)));
+    for (kind, blocks) in columns {
+        let mut stack = Column::new().spacing(SPACE_4);
+        if props.prefs.editing {
+            stack = stack.push(view_arrows(kind, theme));
+        }
+        grid = grid.push(
+            stack
+                .extend(blocks)
+                .width(Length::FillPortion(column_portion(kind))),
+        );
+    }
+    grid.into()
+}
+
 fn view_desk_home<'a>(
     data: &'a HomeDashboardData,
     props: &HomeViewProps<'a>,
     theme: EstudyTheme,
 ) -> Element<'a, HomeDeskEvent> {
-    let top_header = view_open_header(data, props, theme);
-    let _plan = home_desk_layout_plan();
-    let body_content = view_desk_home_grid(data, props, theme);
-    let compact_vertical = props.content_width < 1500.0;
-    let v_gap = if compact_vertical { SPACE_3 } else { SPACE_4 };
+    let width = home_width(props.content_width);
+    let mut page = column![banner::view_banner(
+        data,
+        props,
+        width < COLUMNS_FROM,
+        theme
+    )]
+    .spacing(SPACE_4)
+    .width(Length::Fixed(width));
+    if props.prefs.editing {
+        page = page.push(banner::view_customize(props, theme));
+    }
+    page = page.push(view_grid(props, width, theme));
 
-    scrollable(
-        container(
-            column![top_header, body_content]
-                .spacing(v_gap)
-                .width(Length::Fill),
-        )
-        .padding(iced::Padding {
-            top: 0.0,
-            right: SPACE_5,
-            bottom: if compact_vertical { SPACE_3 } else { SPACE_4 },
-            left: SPACE_5,
-        })
-        .width(Length::Fill),
+    let content = scrollable(
+        container(page)
+            .width(Length::Fill)
+            .center_x(Length::Fill)
+            .padding([SPACE_4, 0.0]),
     )
     .direction(scrollable::Direction::Vertical(
         scrollable::Scrollbar::new().width(5).scroller_width(5),
     ))
     .style(move |_, status| theme.subtle_scrollbar_style(status))
-    .height(Length::Fill)
-    .into()
-}
+    .height(Length::Fill);
 
-struct HomeGridMetrics {
-    compact_vertical: bool,
-    is_two_wings: bool,
-    v_gap: f32,
-    brain_target_h: f32,
-    bottom_target_h: f32,
-    plan_target_h: Option<f32>,
-}
-
-fn compute_home_grid_metrics(content_width: f32, content_height: f32) -> HomeGridMetrics {
-    let compact_vertical = content_width < 1500.0;
-    let is_two_wings = content_width >= 1140.0;
-    let v_gap = if compact_vertical { SPACE_3 } else { SPACE_4 };
-    let reserve = if compact_vertical { 262.0 } else { 252.0 };
-    let wings_h = (content_height - reserve).max(520.0);
-    let brain_target_h = if is_two_wings {
-        ((wings_h - v_gap) * 0.56).round().max(288.0)
-    } else {
-        296.0
-    };
-    let bottom_target_h = if is_two_wings {
-        (wings_h - v_gap - brain_target_h).max(216.0)
-    } else {
-        236.0
-    };
-    let plan_target_h = if is_two_wings {
-        Some((wings_h - 214.0 - v_gap).max(310.0))
-    } else {
-        None
-    };
-
-    HomeGridMetrics {
-        compact_vertical,
-        is_two_wings,
-        v_gap,
-        brain_target_h,
-        bottom_target_h,
-        plan_target_h,
+    if props.projects.dragging_task_id.is_none() {
+        return content.into();
     }
+    // Soltar fora das colunas cancela o arraste.
+    mouse_area(content)
+        .on_release(HomeDeskEvent::Projects(ProjectsMessage::DropTask))
+        .into()
 }
 
-fn view_desk_home_grid<'a>(
-    data: &'a HomeDashboardData,
-    props: &HomeViewProps<'a>,
-    theme: EstudyTheme,
-) -> Element<'a, HomeDeskEvent> {
-    let m = compute_home_grid_metrics(props.content_width, props.content_height);
-    let compact_vertical = m.compact_vertical;
-    let is_two_wings = m.is_two_wings;
-    let v_gap = m.v_gap;
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
 
-    let top_strip = top_strip::view_home_top_strip_card(props, theme);
-
-    let render_slot = |slot: HomeDeskCard| -> Element<'a, HomeDeskEvent> {
-        match slot {
-            HomeDeskCard::DayTimeline | HomeDeskCard::Habits => {
-                top_strip::view_home_top_strip_card(props, theme)
-            }
-            HomeDeskCard::Pomodoro => focus_audio::view_home_focus_with_audio(data, props, theme),
-            HomeDeskCard::DailyPlan => {
-                daily_plan::view_home_daily_plan_card(props, m.plan_target_h, theme)
-            }
-            HomeDeskCard::SecondBrain => brain_reading_garden::view_home_brain_card(
-                props.brain,
-                props.content_width,
-                m.brain_target_h,
-                theme,
-            ),
-            HomeDeskCard::LastBook => brain_reading_garden::view_home_last_book_card(
-                props,
-                compact_vertical,
-                is_two_wings.then_some(m.bottom_target_h),
-                theme,
-            ),
-            HomeDeskCard::GardenPreview => brain_reading_garden::view_home_garden_card(
-                data,
-                props.focus,
-                compact_vertical,
-                is_two_wings.then_some(m.bottom_target_h),
-                theme,
-            ),
+    #[test]
+    fn content_width_grows_with_the_screen_and_never_overflows() {
+        for width in [700.0, 902.0, 1308.0, 1862.0, 2502.0] {
+            assert!(home_width(width) < width, "estoura em {width}px");
         }
-    };
-
-    let right_bottom: Element<'a, HomeDeskEvent> = if props.content_width >= 820.0 {
-        row![
-            container(render_slot(HomeDeskCard::LastBook)).width(Length::FillPortion(6)),
-            container(render_slot(HomeDeskCard::GardenPreview)).width(Length::FillPortion(4)),
-        ]
-        .spacing(if compact_vertical { SPACE_3 } else { SPACE_4 })
-        .align_y(Alignment::Start)
-        .width(Length::Fill)
-        .into()
-    } else {
-        column![
-            render_slot(HomeDeskCard::LastBook),
-            render_slot(HomeDeskCard::GardenPreview),
-        ]
-        .spacing(SPACE_3)
-        .width(Length::Fill)
-        .into()
-    };
-
-    if is_two_wings {
-        let left_wing = column![
-            render_slot(HomeDeskCard::Pomodoro),
-            render_slot(HomeDeskCard::DailyPlan),
-        ]
-        .spacing(v_gap)
-        .width(Length::FillPortion(5));
-
-        let right_wing = column![render_slot(HomeDeskCard::SecondBrain), right_bottom]
-            .spacing(v_gap)
-            .width(Length::FillPortion(7));
-
-        let wings = row![left_wing, right_wing]
-            .spacing(if compact_vertical { SPACE_3 } else { SPACE_4 })
-            .align_y(Alignment::Start)
-            .width(Length::Fill);
-
-        return column![top_strip, wings]
-            .spacing(v_gap)
-            .width(Length::Fill)
-            .into();
+        assert!((home_width(2502.0) - 1800.0).abs() < f32::EPSILON);
     }
 
-    column![
-        top_strip,
-        render_slot(HomeDeskCard::Pomodoro),
-        render_slot(HomeDeskCard::DailyPlan),
-        render_slot(HomeDeskCard::SecondBrain),
-        right_bottom,
-    ]
-    .spacing(SPACE_4)
-    .width(Length::Fill)
-    .into()
-}
-
-fn view_open_header<'a>(
-    data: &'a HomeDashboardData,
-    props: &HomeViewProps<'a>,
-    theme: EstudyTheme,
-) -> Element<'a, HomeDeskEvent> {
-    let today = props.now_utc.date_naive();
-    let date_label = format!(
-        "{}, {} DE {}",
-        weekday_upper_pt(today.weekday()),
-        today.day(),
-        month_name_pt(today.month()).to_uppercase()
-    );
-
-    let greeting = column![
-        shaped_text(
-            date_label,
-            theme.fs(FONT_SIZE_XS),
-            FONT_MONO_MEDIUM,
-            theme.text_muted,
-        ),
-        row![
-            text(format!("{}, ", props.greeting))
-                .size(theme.fs(26.0))
-                .font(FONT_SANS_SEMIBOLD)
-                .color(theme.text_primary)
-                .shaping(text::Shaping::Advanced),
-            text(data.profile.display_name.as_str())
-                .size(theme.fs(29.0))
-                .font(FONT_SERIF_ITALIC)
-                .color(theme.accent)
-                .shaping(text::Shaping::Advanced),
-        ]
-        .align_y(Alignment::End),
-    ]
-    .spacing(1.0);
-
-    let palette_btn = button(
-        row![
-            icon_svg(Icon::Search, 14.0, theme.text_muted),
-            shaped_text(
-                "Ctrl+K",
-                theme.fs(FONT_SIZE_XS),
-                FONT_MONO,
-                theme.text_muted
-            ),
-        ]
-        .spacing(5.0)
-        .align_y(Alignment::Center),
-    )
-    .on_press(HomeDeskEvent::OpenPalette)
-    .padding([8.0, 10.0])
-    .style(move |_, status| theme.ghost_button_style(status));
-
-    let modules_btn = button(icon_svg(Icon::LayoutGrid, 15.0, theme.text_muted))
-        .on_press(HomeDeskEvent::OpenModules)
-        .padding([8.0, 9.0])
-        .style(move |_, status| theme.ghost_button_style(status));
-
-    let capture_bar = view_unified_capture_bar(data, theme);
-    let right_tools = row![
-        palette_btn,
-        modules_btn,
-        container(capture_bar).max_width(560.0).width(Length::Fill),
-    ]
-    .spacing(SPACE_2)
-    .align_y(Alignment::Center)
-    .width(Length::Fill);
-
-    if props.content_width >= 960.0 {
-        row![
-            container(greeting).width(Length::Shrink),
-            container(right_tools)
-                .align_x(Alignment::End)
-                .width(Length::Fill),
-        ]
-        .spacing(SPACE_4)
-        .align_y(Alignment::End)
-        .width(Length::Fill)
-        .into()
-    } else {
-        column![greeting, right_tools]
-            .spacing(SPACE_3)
-            .width(Length::Fill)
-            .into()
-    }
-}
-
-fn view_unified_capture_bar(
-    data: &HomeDashboardData,
-    theme: EstudyTheme,
-) -> Element<'_, HomeDeskEvent> {
-    let kind_switch = segmented_switch(
-        &QuickCaptureKind::ALL,
-        data.capture_kind,
-        |kind| HomeDeskEvent::Home(HomeMessage::SetCaptureKind(kind)),
-        theme,
-    );
-
-    let placeholder = match data.capture_kind {
-        QuickCaptureKind::Task => "Adicionar passo rápido para hoje (Enter)...",
-        QuickCaptureKind::Note => "Nova nota rápida conectada (Enter)...",
-        QuickCaptureKind::Event => "Novo compromisso de horário (Enter)...",
-    };
-
-    let input = text_input(placeholder, &data.capture_input)
-        .on_input(|val| HomeDeskEvent::Home(HomeMessage::CaptureInputChanged(val)))
-        .on_submit(HomeDeskEvent::Home(HomeMessage::SubmitQuickCapture))
-        .padding([6.0, 8.0])
-        .size(theme.fs(FONT_SIZE_SM))
-        .width(Length::Fill)
-        .style(move |_, status| text_input::Style {
-            background: Color::TRANSPARENT.into(),
-            border: Border {
-                color: match status {
-                    text_input::Status::Focused { .. } => theme.accent,
-                    _ => Color::TRANSPARENT,
-                },
-                width: 1.0,
-                radius: RADIUS_CHIP.into(),
-            },
-            icon: theme.text_muted,
-            placeholder: theme.text_muted,
-            value: theme.text_primary,
-            selection: theme.accent_subtle,
-        });
-
-    let add_btn = button(
-        container(shaped_text("+", 18.0, FONT_SANS_SEMIBOLD, theme.on_accent))
-            .width(Length::Fixed(32.0))
-            .height(Length::Fixed(32.0))
-            .center_x(Length::Fixed(32.0))
-            .center_y(Length::Fixed(32.0)),
-    )
-    .on_press(HomeDeskEvent::Home(HomeMessage::SubmitQuickCapture))
-    .padding(0.0)
-    .style(move |_, status| theme.primary_button_style(status));
-
-    container(
-        row![kind_switch, input, add_btn]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center)
-            .width(Length::Fill),
-    )
-    .padding(5.0)
-    .width(Length::Fill)
-    .style(move |_| container::Style {
-        border: Border {
-            radius: RADIUS_PANEL.into(),
-            ..theme.card_style().border
-        },
-        ..theme.card_style()
-    })
-    .into()
-}
-
-const fn weekday_upper_pt(weekday: chrono::Weekday) -> &'static str {
-    match weekday {
-        chrono::Weekday::Mon => "SEGUNDA-FEIRA",
-        chrono::Weekday::Tue => "TERÇA-FEIRA",
-        chrono::Weekday::Wed => "QUARTA-FEIRA",
-        chrono::Weekday::Thu => "QUINTA-FEIRA",
-        chrono::Weekday::Fri => "SEXTA-FEIRA",
-        chrono::Weekday::Sat => "SÁBADO",
-        chrono::Weekday::Sun => "DOMINGO",
+    #[test]
+    fn grid_never_gets_shorter_than_the_minimum() {
+        assert!((grid_height(500.0) - MIN_GRID).abs() < f32::EPSILON);
+        assert!(grid_height(1040.0) > MIN_GRID);
     }
 }

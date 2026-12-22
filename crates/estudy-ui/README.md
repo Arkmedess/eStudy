@@ -4,10 +4,10 @@
 Implementa a interface MVU do **eStudy** desacoplada de janela (`EstudyApp`), com moldura limpa sem Topbar global nem segunda sidebar, barra lateral esquerda (`58px` fixo $\leftrightarrow$ `216px` em overlay sem reflow), Barra de Comando (`Ctrl+K`) e módulos fluidos com manipulação direta.
 
 ## Contrato Público
-- `EstudyApp`, `AppMessage`, `AppEffects`, `ActiveOverlay`, `AppRoute`: shell raiz testável sem abrir janela gráfica, com `ClockPort` injetado (`effective_content_width`, `effective_content_height`), `update_with_effects` declarativo para evitar I/O em eventos de cursor, overlays exclusivos via `ActiveOverlay` e pilha previsível da tecla `Esc`.
+- `EstudyApp`, `AppMessage`, `AppEffects`, `ActiveOverlay`, `AppRoute`: shell raiz testável sem abrir janela gráfica, com `ClockPort` injetado (`effective_content_width`), `update_with_effects` declarativo para evitar I/O em eventos de cursor, overlays exclusivos via `ActiveOverlay` e pilha previsível da tecla `Esc`.
 - `shell/` (`sidebar.rs`, `top_bar.rs`, `overlays.rs`) & `shared/`: trilho compacto (`58px` com marca `e`) $\leftrightarrow$ barra sobreposta (`216px`) com badges fornecidos pelas fatias donas (`nav_badge`), pílula discreta do Pomodoro em rotas secundárias e utilitários transversais compartilhados sem imports cruzados entre fatias.
-- `features::home` (`view.rs` + `cards/{top_strip,focus_audio,daily_plan,brain_reading_garden}.rs`): cabeçalho com captura unificada e composição dos cartões via `HomeDeskEvent` + `Element::map`, consumindo APIs internas dos módulos donos e cache de geometria no `GardenBedProgram`.
-- `features::projects` (`Tarefas`), `features::habits` (incl. `popup.rs`), `features::second_brain` (`NotesGraphProgram` com `canvas::Cache` e layout em cache), `features::calendar`, `features::studies`, `features::bookshelf` (dona do cache de `image::Handle` de capas `2:3`), `features::focus` (`popup.rs` + `FocusRingProgram` com cache de ticks) e `features::settings`.
+- `features::home` (`view.rs`, `layout.rs`, `dial.rs`, `wallpaper.rs` + `cards/{banner,kanban,day,side}.rs`): faixa superior e três colunas, compostas via `HomeDeskEvent` + `Element::map`. As preferências (`HomePrefs`) e o clima (`WeatherSnapshot`) são só dados aqui; ler o arquivo e consultar a rede fica no desktop.
+- `features::projects` (`Tarefas`), `features::habits` (incl. `popup.rs`), `features::second_brain` (`NotesGraphProgram` com `canvas::Cache` e layout em cache), `features::calendar`, `features::studies`, `features::bookshelf` (dona do cache de `image::Handle` de capas `2:3`), `features::focus` (`popup.rs` + `dial.rs` com o relógio `PomodoroDial`) e `features::settings`.
 
 ## Testes
 ```bash

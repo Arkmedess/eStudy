@@ -70,7 +70,7 @@ pub fn view_second_brain<'a, Message: Clone + 'a>(
         .into()
 }
 
-fn note_kind_color(kind: NoteKind) -> CategoryColor {
+pub(crate) fn note_kind_color(kind: NoteKind) -> CategoryColor {
     match kind {
         NoteKind::Note => CategoryColor::Slate,
         NoteKind::Idea => CategoryColor::Ochre,
@@ -87,7 +87,7 @@ fn view_notes_list_pane<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let pane_header = row![
         text("Segundo cérebro")
-            .size(24.0)
+            .size(theme.fs(24.0))
             .font(FONT_SERIF_MEDIUM)
             .color(theme.text_primary)
             .shaping(text::Shaping::Advanced)
@@ -95,7 +95,12 @@ fn view_notes_list_pane<'a, Message: Clone + 'a>(
         button(
             row![
                 icon_svg(Icon::Plus, 14.0, theme.on_accent),
-                shaped_text("Nova", FONT_SIZE_SM, FONT_SANS_SEMIBOLD, theme.on_accent),
+                shaped_text(
+                    "Nova",
+                    theme.fs(FONT_SIZE_SM),
+                    FONT_SANS_SEMIBOLD,
+                    theme.on_accent
+                ),
             ]
             .spacing(4.0)
             .align_y(Alignment::Center),
@@ -111,7 +116,7 @@ fn view_notes_list_pane<'a, Message: Clone + 'a>(
     let search_input = text_input("Buscar notas ou #tags...", &state.search_query)
         .on_input(move |q| on_search(SecondBrainMessage::SearchChanged(q)))
         .padding([7.0, 10.0])
-        .size(FONT_SIZE_SM)
+        .size(theme.fs(FONT_SIZE_SM))
         .width(Length::Fill)
         .style(move |_, status| theme.soft_input_style(status));
 
@@ -131,7 +136,7 @@ fn view_notes_list_pane<'a, Message: Clone + 'a>(
     let list_body: Element<'a, Message> = if filtered.is_empty() {
         container(shaped_text(
             "Nenhuma nota encontrada.",
-            FONT_SIZE_SM,
+            theme.fs(FONT_SIZE_SM),
             FONT_SANS,
             theme.text_muted,
         ))
@@ -189,7 +194,7 @@ fn view_compact_filters<'a, Message: Clone + 'a>(
         kind_row = kind_row.push(
             button(shaped_text(
                 label,
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 if active {
                     FONT_SANS_SEMIBOLD
                 } else {
@@ -225,7 +230,7 @@ fn view_compact_filters<'a, Message: Clone + 'a>(
             tags_row = tags_row.push(
                 button(shaped_text(
                     format!("#{tag}"),
-                    11.0,
+                    theme.fs(11.0),
                     FONT_MONO,
                     if active {
                         theme.on_accent
@@ -273,7 +278,7 @@ fn view_note_list_item<'a, Message: Clone + 'a>(
         color_dot(cat.solid(theme)),
         shaped_text(
             note.kind.label(),
-            11.0,
+            theme.fs(11.0),
             FONT_SANS_SEMIBOLD,
             cat.solid(theme),
         ),
@@ -286,7 +291,7 @@ fn view_note_list_item<'a, Message: Clone + 'a>(
     top = top.push(
         container(shaped_text(
             note.updated_at.format("%d/%m").to_string(),
-            11.0,
+            theme.fs(11.0),
             FONT_MONO,
             theme.text_muted,
         ))
@@ -319,11 +324,11 @@ fn view_note_list_item<'a, Message: Clone + 'a>(
                 top,
                 shaped_text(
                     note.title.as_str(),
-                    FONT_SIZE_SM,
+                    theme.fs(FONT_SIZE_SM),
                     FONT_SANS_SEMIBOLD,
                     theme.text_primary,
                 ),
-                shaped_text(excerpt, FONT_SIZE_XS, FONT_SANS, theme.text_muted),
+                shaped_text(excerpt, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
             ]
             .spacing(2.0)
             .width(Length::Fill),
@@ -362,7 +367,7 @@ fn view_note_workspace_stage<'a, Message: Clone + 'a>(
     let Some(note) = state.selected_note() else {
         let create_btn = button(shaped_text(
             "Criar primeira nota",
-            FONT_SIZE_BASE,
+            theme.fs(FONT_SIZE_BASE),
             FONT_SANS_SEMIBOLD,
             theme.on_accent,
         ))
@@ -400,7 +405,7 @@ fn view_note_workspace_stage<'a, Message: Clone + 'a>(
                 .on_action(move |action| on_editor(SecondBrainMessage::BodyEditorAction(action)))
                 .height(Length::Fill)
                 .padding([SPACE_2, SPACE_1])
-                .size(FONT_SIZE_MD)
+                .size(theme.fs(FONT_SIZE_MD))
                 .font(FONT_SANS)
                 .style(move |_, status| editorial_body_style(theme, status));
 
@@ -519,7 +524,7 @@ fn view_connected_notes_strip<'a, Message: Clone + 'a>(
                 "conexões"
             },
         ),
-        FONT_SIZE_XS,
+        theme.fs(FONT_SIZE_XS),
         FONT_MONO,
         theme.text_muted,
     );
@@ -529,7 +534,7 @@ fn view_connected_notes_strip<'a, Message: Clone + 'a>(
             stats,
             container(shaped_text(
                 "Dica: use [[Título]] ou #tags para ligar esta nota ao grafo.",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS,
                 theme.text_muted,
             ))
@@ -555,11 +560,11 @@ fn view_connected_notes_strip<'a, Message: Clone + 'a>(
                     color_dot(dot),
                     shaped_text(
                         link.title.clone(),
-                        FONT_SIZE_XS,
+                        theme.fs(FONT_SIZE_XS),
                         FONT_SANS_MEDIUM,
                         theme.text_primary,
                     ),
-                    shaped_text(badge_tag, 10.5, FONT_MONO, theme.text_muted),
+                    shaped_text(badge_tag, theme.fs(10.5), FONT_MONO, theme.text_muted),
                 ]
                 .spacing(5.0)
                 .align_y(Alignment::Center),
@@ -663,7 +668,7 @@ fn view_workspace_header_fields<'a, Message: Clone + 'a>(
     let title_input = text_input("Título da nota...", &note.title)
         .on_input(move |v| on_title(SecondBrainMessage::TitleChanged(v)))
         .padding([4.0, SPACE_1])
-        .size(26.0)
+        .size(theme.fs(26.0))
         .font(FONT_SERIF_MEDIUM)
         .width(Length::Fill)
         .style(move |_, status| editorial_title_input_style(theme, status));
@@ -679,7 +684,7 @@ fn view_workspace_header_fields<'a, Message: Clone + 'a>(
             )
             .on_input(move |v| on_url(SecondBrainMessage::SourceUrlChanged(v)))
             .padding([6.0, 10.0])
-            .size(FONT_SIZE_SM)
+            .size(theme.fs(FONT_SIZE_SM))
             .font(FONT_MONO)
             .style(move |_, status| theme.soft_input_style(status)),
         );
@@ -694,7 +699,7 @@ fn view_workspace_header_fields<'a, Message: Clone + 'a>(
         tags_line = tags_line.push(
             button(
                 row![
-                    shaped_text(format!("#{tag}"), FONT_SIZE_XS, FONT_MONO, fg),
+                    shaped_text(format!("#{tag}"), theme.fs(FONT_SIZE_XS), FONT_MONO, fg),
                     icon_svg(Icon::X, 11.0, fg),
                 ]
                 .spacing(4.0)
@@ -721,7 +726,7 @@ fn view_workspace_header_fields<'a, Message: Clone + 'a>(
             .on_input(move |v| tag_mapper(SecondBrainMessage::NewTagInputChanged(v)))
             .on_submit(map_msg(SecondBrainMessage::AddTag))
             .padding([4.0, 10.0])
-            .size(FONT_SIZE_XS)
+            .size(theme.fs(FONT_SIZE_XS))
             .width(Length::Fixed(140.0))
             .style(move |_, status| theme.soft_input_style(status)),
     );
@@ -764,12 +769,12 @@ pub fn view_note_editor_modal<'a, Message: Clone + 'a>(
             .on_input(move |v| tag_mapper(SecondBrainMessage::NewTagInputChanged(v)))
             .on_submit(map_msg(SecondBrainMessage::AddTag))
             .padding([7.0, 12.0])
-            .size(FONT_SIZE_BASE)
+            .size(theme.fs(FONT_SIZE_BASE))
             .width(Length::Fixed(210.0))
             .style(move |_, status| theme.soft_input_style(status)),
         button(shaped_text(
             "Adicionar tag",
-            FONT_SIZE_BASE,
+            theme.fs(FONT_SIZE_BASE),
             FONT_SANS_MEDIUM,
             theme.text_primary
         ))
@@ -779,7 +784,7 @@ pub fn view_note_editor_modal<'a, Message: Clone + 'a>(
         container(
             button(shaped_text(
                 "Concluir",
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,
             ))
@@ -831,7 +836,7 @@ fn view_note_removable_tags<'a, Message: Clone + 'a>(
         tags_row = tags_row.push(
             button(
                 row![
-                    shaped_text(format!("#{tag}"), FONT_SIZE_XS, FONT_MONO, fg),
+                    shaped_text(format!("#{tag}"), theme.fs(FONT_SIZE_XS), FONT_MONO, fg),
                     icon_svg(Icon::X, 12.0, fg),
                 ]
                 .spacing(4.0)
@@ -922,7 +927,7 @@ fn view_note_modal_body<'a, Message: Clone + 'a>(
                 text_input("Título da nota...", &note.title)
                     .on_input(move |v| on_title(SecondBrainMessage::TitleChanged(v)))
                     .padding([SPACE_2, SPACE_3])
-                    .size(FONT_SIZE_XL)
+                    .size(theme.fs(FONT_SIZE_XL))
                     .font(FONT_SERIF_MEDIUM)
                     .style(move |_, status| theme.soft_input_style(status)),
             ]
@@ -936,7 +941,7 @@ fn view_note_modal_body<'a, Message: Clone + 'a>(
                     )
                     .on_input(move |v| on_url(SecondBrainMessage::SourceUrlChanged(v)))
                     .padding([7.0, 12.0])
-                    .size(FONT_SIZE_SM)
+                    .size(theme.fs(FONT_SIZE_SM))
                     .font(FONT_MONO)
                     .style(move |_, status| theme.soft_input_style(status)),
                 );
@@ -950,7 +955,7 @@ fn view_note_modal_body<'a, Message: Clone + 'a>(
                     })
                     .height(Length::Fixed(230.0))
                     .padding(SPACE_3)
-                    .size(FONT_SIZE_MD)
+                    .size(theme.fs(FONT_SIZE_MD))
                     .font(FONT_SANS)
                     .style(move |_, status| editor_soft_style(theme, status)),
             );
@@ -972,7 +977,7 @@ fn view_note_markdown_blocks<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let mut blocks = column![
         text(&note.title)
-            .size(FONT_SIZE_2XL)
+            .size(theme.fs(FONT_SIZE_2XL))
             .font(FONT_SERIF)
             .color(theme.text_primary)
             .shaping(text::Shaping::Advanced),
@@ -982,7 +987,7 @@ fn view_note_markdown_blocks<'a, Message: 'a>(
     if let Some(url) = note.source_url.as_deref().filter(|u| !u.trim().is_empty()) {
         blocks = blocks.push(shaped_text(
             url,
-            FONT_SIZE_SM,
+            theme.fs(FONT_SIZE_SM),
             FONT_MONO,
             CategoryColor::Sage.solid(theme),
         ));
@@ -991,7 +996,7 @@ fn view_note_markdown_blocks<'a, Message: 'a>(
     if note.body_md.trim().is_empty() {
         blocks = blocks.push(shaped_text(
             "Nota em branco. Alterne para Escrever para capturar ideias.",
-            FONT_SIZE_MD,
+            theme.fs(FONT_SIZE_MD),
             FONT_SANS,
             theme.text_muted,
         ));
@@ -1003,7 +1008,7 @@ fn view_note_markdown_blocks<'a, Message: 'a>(
             } else if let Some(h1) = trimmed.strip_prefix("# ") {
                 blocks = blocks.push(
                     text(h1)
-                        .size(FONT_SIZE_XL)
+                        .size(theme.fs(FONT_SIZE_XL))
                         .font(FONT_SERIF_MEDIUM)
                         .color(theme.text_primary)
                         .shaping(text::Shaping::Advanced),
@@ -1011,7 +1016,7 @@ fn view_note_markdown_blocks<'a, Message: 'a>(
             } else if let Some(h2) = trimmed.strip_prefix("## ") {
                 blocks = blocks.push(shaped_text(
                     h2,
-                    FONT_SIZE_LG,
+                    theme.fs(FONT_SIZE_LG),
                     FONT_SANS_SEMIBOLD,
                     theme.text_primary,
                 ));
@@ -1022,7 +1027,12 @@ fn view_note_markdown_blocks<'a, Message: 'a>(
                 blocks = blocks.push(
                     row![
                         color_dot(theme.accent),
-                        shaped_text(bullet, FONT_SIZE_MD, FONT_SANS, theme.text_primary),
+                        shaped_text(
+                            bullet,
+                            theme.fs(FONT_SIZE_MD),
+                            FONT_SANS,
+                            theme.text_primary
+                        ),
                     ]
                     .spacing(SPACE_2)
                     .align_y(Alignment::Center),
@@ -1030,7 +1040,7 @@ fn view_note_markdown_blocks<'a, Message: 'a>(
             } else {
                 blocks = blocks.push(shaped_text(
                     trimmed,
-                    FONT_SIZE_MD,
+                    theme.fs(FONT_SIZE_MD),
                     FONT_SANS,
                     theme.text_primary,
                 ));
@@ -1075,7 +1085,7 @@ pub fn view_notes_graph_workspace<'a, Message: Clone + 'a>(
                 color_dot(note_kind_color(kind).solid(theme)),
                 shaped_text(
                     kind.label(),
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_SANS_MEDIUM,
                     theme.text_muted
                 ),
@@ -1097,7 +1107,7 @@ pub fn view_notes_graph_workspace<'a, Message: Clone + 'a>(
                     "conexões"
                 },
             ),
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_MONO,
             theme.text_muted,
         ),
@@ -1111,7 +1121,7 @@ pub fn view_notes_graph_workspace<'a, Message: Clone + 'a>(
 
     let hud_bottom = shaped_text(
         "Arraste para mover o mapa · Scroll para zoom · Passe o mouse nos nós para ver conexões",
-        FONT_SIZE_XS,
+        theme.fs(FONT_SIZE_XS),
         FONT_SANS,
         theme.text_muted,
     );
@@ -1170,7 +1180,7 @@ fn view_notes_graph_inner<'a, Message: Clone + 'a>(
                 .count();
             GraphNodeMeta {
                 id: note.id,
-                label: truncate_graph_label(&note.title, 22),
+                label: truncate_graph_label(&note.title, 28),
                 color: note_kind_color(note.kind).solid(theme),
                 selected: selected_note_id == Some(&note.id),
                 degree,
@@ -1608,7 +1618,7 @@ fn draw_graph_edges(
                 ..theme.border_subtle
             }
         };
-        let mid = Point::new((pa.x + pb.x) * 0.5, (pa.y + pb.y) * 0.5);
+        let mid = Point::new(f32::midpoint(pa.x, pb.x), f32::midpoint(pa.y, pb.y));
         let dx = pb.x - pa.x;
         let dy = pb.y - pa.y;
         let ctrl = Point::new(mid.x - dy * 0.10, mid.y + dx * 0.10);
@@ -1664,7 +1674,7 @@ fn draw_graph_nodes(
     theme: EstudyTheme,
 ) {
     let compact_canvas = bounds_size.width < 340.0;
-    let max_label_chars = if compact_canvas { 14 } else { 22 };
+    let max_label_chars = if compact_canvas { 18 } else { 28 };
     for (idx, (node, &pos)) in nodes.iter().zip(positions.iter()).enumerate() {
         let is_hovered = hover_idx == Some(idx);
         let is_focused = if hover_idx.is_some() {
@@ -1780,7 +1790,7 @@ fn layout_graph_positions(count: usize, edges: &[(usize, usize)], size: Size) ->
 
     let margin_x = (w * 0.18).clamp(48.0, 92.0).min(w * 0.42);
     let margin_top = (h * 0.15).clamp(24.0, 40.0).min(h * 0.35);
-    let margin_bottom = (h * 0.16).clamp(28.0, 44.0).min(h * 0.36);
+    let margin_bottom = (h * 0.19).clamp(36.0, 52.0).min(h * 0.36);
     let rx = (w * 0.32).max(28.0);
     let ry = (h * 0.28).max(24.0);
 

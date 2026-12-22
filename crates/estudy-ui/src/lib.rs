@@ -20,9 +20,10 @@ pub use features::bookshelf::{
 pub use features::calendar::{CalendarMessage, CalendarState};
 pub use features::habits::{HabitsMessage, HabitsState};
 pub use features::home::{
-    FocusPinItem, HomeDashboardData, HomeLoadState, HomeMessage, MAX_FOCUS_PINS, MAX_PINNED_MEDALS,
-    MedalBadge, MoodDayEntry, MoodLevel, MoodViewMode, PinboardState, ProfileSummary,
-    ProjectCardSummary, QuickCaptureKind, SpotifyCardState, SpotifyTrackInfo, TodayItem,
+    FocusPinItem, HomeBlock, HomeColumn, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
+    HomePrefs, LayoutMessage, MAX_FOCUS_PINS, MAX_PINNED_MEDALS, MedalBadge, MoodDayEntry,
+    MoodLevel, MoodViewMode, PinboardState, ProfileSummary, ProjectCardSummary, QuickCaptureKind,
+    SpotifyCardState, SpotifyTrackInfo, TodayItem, Wallpaper, WeatherSnapshot,
 };
 pub use features::projects::{
     CONTEXT_SIDEBAR_WIDTH, ContextSubmenu, DescriptionTab, DragTarget, ProjectsMessage,

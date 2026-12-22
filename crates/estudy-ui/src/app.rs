@@ -1,5 +1,6 @@
 //! Shell principal do aplicativo **eStudy** (MVU puro, sem Topbar global nem segunda sidebar).
 
+use crate::features::projects::modals::view_drag_ghost;
 use chrono::Timelike;
 use estudy_domain::{CalendarViewMode, ClockPort, EntityId, PomodoroPreset, TaskTurn};
 use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, FontScale, SIDEBAR_COMPACT_WIDTH, ThemePreset};
@@ -13,15 +14,19 @@ use crate::features::bookshelf::{BookshelfMessage, BookshelfState, view_bookshel
 use crate::features::calendar::{CalendarMessage, CalendarState, view_calendar, view_today_drawer};
 use crate::features::focus::{FocusMessage, FocusState, view_focus_mode};
 use crate::features::habits::{HabitsMessage, HabitsState, view_habits};
+use crate::features::home::day_plan::wall_minute;
+use crate::features::home::popup::{HomePopup, clock};
+use crate::features::home::state::home_fixed_schedule_slots;
+use crate::features::home::view_popup;
 use crate::features::home::{
-    HomeDashboardData, HomeDeskEvent, HomeLoadState, HomeMessage, HomeViewProps, MoodViewMode,
-    SpotifyTrackInfo, view_home,
+    HomeDashboardData, HomeDeskEvent, HomeLoadState, HomeMessage, HomePrefs, HomeViewProps,
+    LayoutMessage, MoodViewMode, SpotifyTrackInfo, WeatherSnapshot, view_home,
 };
 use crate::features::projects::{ProjectsMessage, ProjectsState, view_projects};
 use crate::features::second_brain::{SecondBrainMessage, SecondBrainState, view_second_brain};
 use crate::features::settings::{SettingsMessage, SettingsViewProps, view_settings};
 use crate::features::studies::{StudiesMessage, StudiesState, view_studies};
-use crate::shell::{overlays, sidebar, top_bar};
+use crate::shell::{backdrop, overlays, sidebar, top_bar};
 
 /// Popup rápido contextual sobre a tela ativa.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +63,10 @@ pub enum UndoAction {
 /// Mensagens raiz do shell MVU do eStudy.
 #[derive(Debug, Clone)]
 pub enum AppMessage {
+    /// Personalização da `Início`.
+    HomeLayout(LayoutMessage),
+    /// Resposta da busca de clima feita pelo shell.
+    WeatherLoaded(Result<WeatherSnapshot, String>),
     /// Navega para uma rota principal.
     Navigate(AppRoute),
     /// Atualiza as dimensões atuais da janela para layout responsivo real.
@@ -84,6 +93,10 @@ pub enum AppMessage {
     ToggleModulesMenu,
     /// Abre ou fecha o seletor radial em arco de módulos (`Ctrl+M`).
     ToggleRadialLauncher,
+    /// Abre ou fecha o painel lateral direito retrátil de foco (`Ctrl+J`).
+    ToggleFocusDrawer,
+    /// Avança animações transitórias leves (apenas enquanto houver transição em andamento).
+    AnimationTick,
     /// Abre ou fecha o balão contextual do mascote Mochi.
     ToggleMascotBubble,
     /// Fecha menus e overlays abertos uma camada por vez (`Escape`).
@@ -176,9 +189,14 @@ pub enum ActiveOverlay {
     ModulesMenu,
     /// Seletor radial em arco (`Ctrl+M`).
     RadialLauncher,
+    /// Painel lateral direito retrátil de foco (`Ctrl+J`).
+    FocusDrawer,
     /// Popup rápido contextual sobre a tela ativa.
     QuickPopup(QuickPopup),
 }
+
+/// Altura reservada pela barra superior do shell.
+const TOP_BAR_HEIGHT: f32 = 44.0;
 
 /// Estado completo da interface do eStudy (testável sem janela nem GPU).
 pub struct EstudyApp {
@@ -225,6 +243,16 @@ pub struct EstudyApp {
     pub pending_spotify_oembed_url: Option<String>,
     /// Faixa do Spotify recém-atualizada aguardando persistência local pelo shell desktop.
     pub pending_spotify_persist: Option<SpotifyTrackInfo>,
+    /// Personalização da tela `Início`.
+    pub home_prefs: HomePrefs,
+    /// Preferências alteradas aguardando gravação pelo shell desktop.
+    pub pending_prefs_persist: bool,
+    /// Cidade cujo clima o shell desktop deve buscar.
+    pub pending_weather_city: Option<String>,
+    /// Último resultado da busca de clima.
+    pub weather: Option<Result<WeatherSnapshot, String>>,
+    /// Progresso da transição suave do painel direito (`0.0..=1.0`, `0%` CPU quando em repouso).
+    focus_drawer_progress: f32,
 }
 
 impl EstudyApp {
@@ -289,6 +317,11 @@ impl EstudyApp {
             pending_spotify_sync: false,
             pending_spotify_oembed_url: None,
             pending_spotify_persist: None,
+            home_prefs: HomePrefs::default(),
+            pending_prefs_persist: false,
+            pending_weather_city: None,
+            weather: None,
+            focus_drawer_progress: 0.0,
         }
     }
 
@@ -401,12 +434,6 @@ impl EstudyApp {
         (self.window_size.0 - SIDEBAR_COMPACT_WIDTH).max(320.0)
     }
 
-    /// Retorna a altura útil disponível para o palco principal descontando a barra de janela.
-    #[must_use]
-    pub fn effective_content_height(&self) -> f32 {
-        (self.window_size.1 - 24.0).max(480.0)
-    }
-
     /// Processa uma mensagem MVU atualizando o estado puro do aplicativo.
     pub fn update(&mut self, message: AppMessage) {
         let _ = self.update_with_effects(message);
@@ -416,6 +443,8 @@ impl EstudyApp {
     pub fn update_with_effects(&mut self, message: AppMessage) -> AppEffects {
         let effects = Self::effects_for(&message);
         match message {
+            AppMessage::HomeLayout(message) => self.apply_home_layout(message),
+            AppMessage::WeatherLoaded(result) => self.weather = Some(result),
             AppMessage::Navigate(route) => {
                 self.projects_state.flush_deferred();
                 self.projects_state.context_menu = None;
@@ -458,6 +487,8 @@ impl EstudyApp {
             AppMessage::ToggleNotifications
             | AppMessage::ToggleModulesMenu
             | AppMessage::ToggleRadialLauncher
+            | AppMessage::ToggleFocusDrawer
+            | AppMessage::AnimationTick
             | AppMessage::ToggleMascotBubble
             | AppMessage::CloseOverlays
             | AppMessage::OpenQuickPopup(_)
@@ -474,16 +505,25 @@ impl EstudyApp {
             AppMessage::Home(msg) => self.handle_home_message(msg),
             AppMessage::Projects(msg) => self.handle_projects_message(msg),
             AppMessage::Calendar(msg) => self.handle_calendar_message(msg),
-            AppMessage::Focus(msg) => {
-                let now = self.clock.now_utc();
-                self.focus_state.update(msg, now);
-            }
+            AppMessage::Focus(msg) => self.handle_focus_message(msg),
             AppMessage::Habits(msg) => self.handle_habits_message(msg),
             AppMessage::SecondBrain(msg) => self.handle_second_brain_message(msg),
             AppMessage::Studies(msg) => self.handle_studies_message(msg),
             AppMessage::Bookshelf(msg) => self.handle_bookshelf_message(msg),
         }
         effects
+    }
+
+    fn apply_home_layout(&mut self, message: LayoutMessage) {
+        let asked_city = message == LayoutMessage::SubmitCity;
+        let changed = self.home_prefs.apply(message);
+        self.pending_prefs_persist |= changed;
+        // Salvar a mesma cidade depois de um erro serve como "tentar de novo".
+        if asked_city && (changed || matches!(self.weather, Some(Err(_)))) {
+            self.weather = None;
+            self.pending_weather_city =
+                Some(self.home_prefs.city.clone()).filter(|city| !city.is_empty());
+        }
     }
 
     fn effects_for(message: &AppMessage) -> AppEffects {
@@ -500,6 +540,8 @@ impl EstudyApp {
             | AppMessage::ToggleNotifications
             | AppMessage::ToggleModulesMenu
             | AppMessage::ToggleRadialLauncher
+            | AppMessage::ToggleFocusDrawer
+            | AppMessage::AnimationTick
             | AppMessage::ToggleMascotBubble
             | AppMessage::ToggleNavSidebar
             | AppMessage::ToggleContextSidebar
@@ -540,7 +582,9 @@ impl EstudyApp {
                 sync_audio: true,
                 drain_background: false,
             },
-            AppMessage::Home(
+            AppMessage::HomeLayout(_)
+            | AppMessage::WeatherLoaded(_)
+            | AppMessage::Home(
                 HomeMessage::RequestSpotifySync
                 | HomeMessage::SubmitSpotifyManualOrLink
                 | HomeMessage::SpotifyTrackSynced(_),
@@ -584,6 +628,22 @@ impl EstudyApp {
                 } else {
                     ActiveOverlay::RadialLauncher
                 };
+            }
+            AppMessage::ToggleFocusDrawer => {
+                if matches!(self.active_overlay, ActiveOverlay::FocusDrawer) {
+                    self.active_overlay = ActiveOverlay::None;
+                    self.focus_drawer_progress = 0.0;
+                } else {
+                    self.active_overlay = ActiveOverlay::FocusDrawer;
+                    self.focus_drawer_progress = 0.08;
+                }
+            }
+            AppMessage::AnimationTick => {
+                if matches!(self.active_overlay, ActiveOverlay::FocusDrawer)
+                    && self.focus_drawer_progress < 1.0
+                {
+                    self.focus_drawer_progress = (self.focus_drawer_progress + 0.14).min(1.0);
+                }
             }
             AppMessage::ToggleMascotBubble => {
                 self.mascot_bubble = self.mascot_bubble.toggle();
@@ -680,7 +740,39 @@ impl EstudyApp {
         self.status_banner = Some("Ação desfeita.".to_string());
     }
 
+    /// Linha curta da barra do topo: o compromisso em curso ou o próximo de hoje.
+    fn next_commitment(&self) -> String {
+        let now = self.clock.now_utc();
+        let minute = wall_minute(now);
+        let next =
+            home_fixed_schedule_slots(&self.calendar_state.events, &self.projects_state.tasks, now)
+                .into_iter()
+                .filter(|slot| slot.end_minute > minute)
+                .min_by_key(|slot| slot.start_minute);
+        let Some(slot) = next else {
+            return "Agenda livre pelo resto do dia".to_string();
+        };
+        let (lead, at) = if slot.start_minute <= minute {
+            ("Agora", format!("até {}", clock(slot.end_minute)))
+        } else {
+            ("A seguir", format!("às {}", clock(slot.start_minute)))
+        };
+        format!("{lead}: {} · {at}", slot.title)
+    }
+
+    fn set_home_popup(&mut self, popup: Option<HomePopup>) {
+        if let HomeLoadState::Ready(data) = &mut self.home_state {
+            data.popup = popup;
+        }
+    }
+
     fn handle_calendar_message(&mut self, msg: CalendarMessage) {
+        if matches!(
+            msg,
+            CalendarMessage::AddEventAt { .. } | CalendarMessage::EditEvent(_)
+        ) {
+            self.set_home_popup(None);
+        }
         if let CalendarMessage::DeleteEvent(ref id) = msg
             && let Some(ev) = self
                 .calendar_state
@@ -748,6 +840,18 @@ impl EstudyApp {
         self.second_brain_state.update(msg, now);
     }
 
+    /// Aplica a mensagem de Foco e repassa cada bloco salvo aos módulos de origem.
+    fn handle_focus_message(&mut self, msg: FocusMessage) {
+        let saved_before = self.focus_state.pending_sessions.len();
+        self.focus_state.update(msg, self.clock.now_utc());
+        for block in self.focus_state.pending_sessions.iter().skip(saved_before) {
+            self.studies_state.credit_focus_block(block);
+            if let Some(task_id) = block.task_id {
+                self.projects_state.count_pomodoro(task_id);
+            }
+        }
+    }
+
     fn handle_studies_message(&mut self, msg: StudiesMessage) {
         let now = self.clock.now_utc();
         match &msg {
@@ -766,6 +870,7 @@ impl EstudyApp {
                     },
                     now,
                 );
+                self.focus_state.active_subject_id = Some(*id);
                 self.focus_state.update(FocusMessage::Start, now);
                 self.focus_state.fullscreen_active = false;
                 self.status_banner = Some(format!("Pomodoro iniciado para \"{subject_name}\"."));
@@ -837,8 +942,19 @@ impl EstudyApp {
         }
     }
 
+    /// Conclui imediatamente animações transitórias pendentes (útil para capturas estáticas).
+    pub fn snap_animations(&mut self) {
+        if matches!(self.active_overlay, ActiveOverlay::FocusDrawer) {
+            self.focus_drawer_progress = 1.0;
+        }
+    }
+
     /// Fecha exatamente a camada superior ativa na pilha previsível de overlays (`Esc`).
     fn close_top_overlay(&mut self) {
+        if matches!(&self.home_state, HomeLoadState::Ready(data) if data.popup.is_some()) {
+            self.set_home_popup(None);
+            return;
+        }
         if self.palette.is_open {
             self.palette.close();
         } else if self.is_radial_launcher_open() {
@@ -892,7 +1008,7 @@ impl EstudyApp {
             _ => None,
         });
 
-        let pointer = if self.route == AppRoute::Projects {
+        let pointer = if matches!(self.route, AppRoute::Projects | AppRoute::Home) {
             iced::event::listen_with(|event, _status, _id| match event {
                 Event::Mouse(mouse::Event::CursorMoved { position }) => Some(AppMessage::Projects(
                     ProjectsMessage::CursorMoved(position.x, position.y),
@@ -911,7 +1027,17 @@ impl EstudyApp {
             })
         };
 
-        Subscription::batch([keys, pointer])
+        let mut subs = vec![keys, pointer];
+        // Ticks de animação rodam exclusivamente durante a abertura da gaveta (~120ms), zero CPU em repouso.
+        if matches!(self.active_overlay, ActiveOverlay::FocusDrawer)
+            && self.focus_drawer_progress < 1.0
+        {
+            subs.push(
+                iced::time::every(std::time::Duration::from_millis(16))
+                    .map(|_| AppMessage::AnimationTick),
+            );
+        }
+        Subscription::batch(subs)
     }
 
     /// Renderiza o shell limpo (Sidebar esquerda `216px <-> 58px` + Palco amplo + Pílula flutuante de Foco ativo).
@@ -923,8 +1049,13 @@ impl EstudyApp {
                 HomeLoadState::Ready(data) => data.pet_badge_label.as_str(),
                 _ => "Mochi",
             };
-            let focus_screen =
-                view_focus_mode(&self.focus_state, pet_label, theme, AppMessage::Focus);
+            let focus_screen = view_focus_mode(
+                &self.focus_state,
+                pet_label,
+                self.window_size.1,
+                theme,
+                AppMessage::Focus,
+            );
             if self.palette.is_open {
                 return stack![focus_screen, self.palette.view(theme, AppMessage::Palette)].into();
             }
@@ -944,12 +1075,12 @@ impl EstudyApp {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |_| container::Style {
-                background: Some(theme.bg.into()),
                 text_color: Some(theme.text_primary),
                 ..container::Style::default()
             });
 
-        let mut layers: Vec<Element<'_, AppMessage>> = vec![base_shell.into()];
+        let textured = stack![backdrop::view_backdrop(theme), base_shell];
+        let mut layers: Vec<Element<'_, AppMessage>> = vec![textured.into()];
 
         if let Some(banner) = &self.status_banner {
             layers.push(overlays::view_status_toast(
@@ -980,6 +1111,24 @@ impl EstudyApp {
             ));
         }
 
+        self.push_active_overlay_layer(&mut layers, theme);
+        self.push_home_popup(&mut layers, theme);
+
+        if self.palette.is_open {
+            layers.push(self.palette.view(theme, AppMessage::Palette));
+        }
+
+        stack(layers)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
+    fn push_active_overlay_layer<'a>(
+        &'a self,
+        layers: &mut Vec<Element<'a, AppMessage>>,
+        theme: EstudyTheme,
+    ) {
         match &self.active_overlay {
             ActiveOverlay::None | ActiveOverlay::ModulesMenu => {}
             ActiveOverlay::QuickPopup(popup) => {
@@ -1004,16 +1153,22 @@ impl EstudyApp {
                     AppMessage::ToggleRadialLauncher,
                 ));
             }
+            ActiveOverlay::FocusDrawer => {
+                let drawer_props = crate::shell::focus_drawer::FocusDrawerProps {
+                    today: self.clock.now_utc().date_naive(),
+                    focus: &self.focus_state,
+                    projects: &self.projects_state,
+                    studies: &self.studies_state,
+                    habits: &self.habits_state,
+                    brain: &self.second_brain_state,
+                };
+                layers.push(crate::shell::focus_drawer::view_focus_drawer_overlay(
+                    &drawer_props,
+                    self.focus_drawer_progress,
+                    theme,
+                ));
+            }
         }
-
-        if self.palette.is_open {
-            layers.push(self.palette.view(theme, AppMessage::Palette));
-        }
-
-        stack(layers)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into()
     }
 
     fn sidebar_props(&self) -> sidebar::SidebarProps {
@@ -1021,13 +1176,16 @@ impl EstudyApp {
         sidebar::SidebarProps {
             active_route: self.route,
             routes: Self::primary_nav_routes(),
-            theme_mode: self.loadout.theme_mode,
-            mascot_message: self.mascot_contextual_message(),
             badges: sidebar::SidebarBadges {
                 tasks: self.projects_state.nav_badge(),
                 habits: self.habits_state.nav_badge(today),
                 studies: self.studies_state.nav_badge(today),
                 bookshelf: self.bookshelf_state.nav_badge(),
+            },
+            focus_active: self.focus_state.timer.phase == estudy_domain::FocusPhase::Focusing,
+            focus: sidebar::SidebarFocus {
+                remaining_seconds: self.focus_state.timer.remaining_seconds(),
+                phase: self.focus_state.timer.phase,
             },
         }
     }
@@ -1227,6 +1385,8 @@ impl EstudyApp {
     fn handle_home_message(&mut self, message: HomeMessage) {
         let now = self.clock.now_utc();
         match message {
+            HomeMessage::OpenPopup(popup) => self.set_home_popup(Some(popup)),
+            HomeMessage::ClosePopup => self.set_home_popup(None),
             HomeMessage::SetCaptureKind(kind) => {
                 if let HomeLoadState::Ready(data) = &mut self.home_state {
                     data.capture_kind = kind;
@@ -1573,7 +1733,13 @@ impl EstudyApp {
                 HomeLoadState::Ready(data) => data.pet_badge_label.as_str(),
                 _ => "Mochi",
             };
-            return view_focus_mode(&self.focus_state, pet_label, theme, AppMessage::Focus);
+            return view_focus_mode(
+                &self.focus_state,
+                pet_label,
+                self.window_size.1,
+                theme,
+                AppMessage::Focus,
+            );
         }
 
         let route_body: Element<'_, AppMessage> = match self.route {
@@ -1646,20 +1812,20 @@ impl EstudyApp {
             ),
         };
 
-        let top_bar = top_bar::view_top_shell_bar(self.route, &self.focus_state, theme);
+        let top_bar = top_bar::view_top_shell_bar(
+            self.route,
+            &self.focus_state,
+            Some(self.next_commitment()),
+            theme,
+        );
         column![top_bar, route_body]
             .width(Length::Fill)
             .height(Length::Fill)
             .into()
     }
 
-    fn view_home_route(
-        &self,
-        today: chrono::NaiveDate,
-        content_width: f32,
-        theme: EstudyTheme,
-    ) -> Element<'_, AppMessage> {
-        let props = HomeViewProps {
+    fn home_props(&self, content_width: f32) -> HomeViewProps<'_> {
+        HomeViewProps {
             state: &self.home_state,
             projects: &self.projects_state,
             habits: &self.habits_state,
@@ -1671,22 +1837,40 @@ impl EstudyApp {
             now_utc: self.clock.now_utc(),
             greeting: self.greeting(),
             content_width,
-            content_height: self.effective_content_height(),
+            content_height: self.window_size.1 - TOP_BAR_HEIGHT,
+            prefs: &self.home_prefs,
+            weather: self.weather.as_ref(),
+        }
+    }
+
+    /// Janela de detalhes da `Início`, por cima de tudo (barra lateral e topo incluídos).
+    fn push_home_popup<'a>(
+        &'a self,
+        layers: &mut Vec<Element<'a, AppMessage>>,
+        theme: EstudyTheme,
+    ) {
+        let HomeLoadState::Ready(data) = &self.home_state else {
+            return;
         };
-        let base_home = view_home(&props, theme).map(|ev| match ev {
-            HomeDeskEvent::Home(m) => AppMessage::Home(m),
-            HomeDeskEvent::Projects(m) => AppMessage::Projects(m),
-            HomeDeskEvent::Habits(m) => AppMessage::Habits(m),
-            HomeDeskEvent::SecondBrain(m) => AppMessage::SecondBrain(m),
-            HomeDeskEvent::Focus(m) => AppMessage::Focus(m),
-            HomeDeskEvent::Studies(m) => AppMessage::Studies(m),
-            HomeDeskEvent::Bookshelf(m) => AppMessage::Bookshelf(m),
-            HomeDeskEvent::Navigate(r) => AppMessage::Navigate(r),
-            HomeDeskEvent::OpenFocusPopup => AppMessage::OpenQuickPopup(QuickPopup::FocusQuick),
-            HomeDeskEvent::OpenFocusFullscreen => AppMessage::QuickFocusShortcut,
-            HomeDeskEvent::OpenPalette => AppMessage::Palette(PaletteMessage::Toggle),
-            HomeDeskEvent::OpenModules => AppMessage::ToggleRadialLauncher,
-        });
+        if let Some(popup) = data.popup.as_ref().filter(|_| self.route == AppRoute::Home) {
+            let props = self.home_props(self.window_size.0);
+            layers.push(view_popup(popup, &props, theme).map(home_event));
+        }
+    }
+
+    fn view_home_route(
+        &self,
+        today: chrono::NaiveDate,
+        content_width: f32,
+        theme: EstudyTheme,
+    ) -> Element<'_, AppMessage> {
+        let props = self.home_props(content_width);
+        let base_home = view_home(&props, theme).map(home_event);
+        let base_home: Element<'_, AppMessage> =
+            match view_drag_ghost(&self.projects_state, self.window_size, theme) {
+                Some(ghost) => stack![base_home, ghost].into(),
+                None => base_home,
+            };
         if let Some(modal) = &self.projects_state.task_modal {
             stack![
                 base_home,
@@ -1737,6 +1921,9 @@ fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
         if ch.eq_ignore_ascii_case("m") {
             return Some(AppMessage::ToggleRadialLauncher);
         }
+        if ch.eq_ignore_ascii_case("j") {
+            return Some(AppMessage::ToggleFocusDrawer);
+        }
         match ch.as_str() {
             "1" => return Some(AppMessage::Navigate(AppRoute::Home)),
             "2" => return Some(AppMessage::Navigate(AppRoute::Projects)),
@@ -1758,4 +1945,24 @@ fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
 #[must_use]
 pub const fn default_preset() -> ThemePreset {
     ThemePreset::OlivaOrganico
+}
+
+/// Converte os eventos da fatia `Início` nas mensagens do shell.
+fn home_event(event: HomeDeskEvent) -> AppMessage {
+    match event {
+        HomeDeskEvent::Layout(m) => AppMessage::HomeLayout(m),
+        HomeDeskEvent::Home(m) => AppMessage::Home(m),
+        HomeDeskEvent::Projects(m) => AppMessage::Projects(m),
+        HomeDeskEvent::Habits(m) => AppMessage::Habits(m),
+        HomeDeskEvent::SecondBrain(m) => AppMessage::SecondBrain(m),
+        HomeDeskEvent::Focus(m) => AppMessage::Focus(m),
+        HomeDeskEvent::Studies(m) => AppMessage::Studies(m),
+        HomeDeskEvent::Bookshelf(m) => AppMessage::Bookshelf(m),
+        HomeDeskEvent::Navigate(r) => AppMessage::Navigate(r),
+        HomeDeskEvent::OpenFocusPopup => AppMessage::OpenQuickPopup(QuickPopup::FocusQuick),
+        HomeDeskEvent::OpenFocusFullscreen => AppMessage::QuickFocusShortcut,
+        HomeDeskEvent::OpenPalette => AppMessage::Palette(PaletteMessage::Toggle),
+        HomeDeskEvent::OpenModules => AppMessage::ToggleRadialLauncher,
+        HomeDeskEvent::Calendar(m) => AppMessage::Calendar(m),
+    }
 }

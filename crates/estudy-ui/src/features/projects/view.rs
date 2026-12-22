@@ -48,7 +48,7 @@ pub fn view_projects<'a, Message: Clone + 'a>(
             turn: TaskTurn::Anytime,
         }))
         .padding([8.0, 12.0])
-        .size(FONT_SIZE_BASE)
+        .size(theme.fs(FONT_SIZE_BASE))
         .width(Length::Fixed(quick_w))
         .style(move |_, status| theme.soft_input_style(status));
 
@@ -57,7 +57,7 @@ pub fn view_projects<'a, Message: Clone + 'a>(
             icon_svg(Icon::Plus, 15.0, theme.on_accent),
             shaped_text(
                 "Detalhada",
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,
             ),
@@ -195,7 +195,12 @@ fn view_controls_bar<'a, Message: Clone + 'a>(
         button(
             row![
                 icon_svg(Icon::Plus, 13.0, theme.text_muted),
-                shaped_text("Projeto", FONT_SIZE_XS, FONT_SANS_MEDIUM, theme.text_muted),
+                shaped_text(
+                    "Projeto",
+                    theme.fs(FONT_SIZE_XS),
+                    FONT_SANS_MEDIUM,
+                    theme.text_muted
+                ),
             ]
             .spacing(4.0)
             .align_y(Alignment::Center),
@@ -253,7 +258,12 @@ fn view_period_navigation<'a, Message: Clone + 'a>(
                     map_msg(ProjectsMessage::ShiftWeek(-1)),
                     theme,
                 ),
-                shaped_text(label, FONT_SIZE_MD, FONT_SANS_MEDIUM, theme.text_primary),
+                shaped_text(
+                    label,
+                    theme.fs(FONT_SIZE_MD),
+                    FONT_SANS_MEDIUM,
+                    theme.text_primary
+                ),
                 nav_arrow_btn(
                     Icon::ChevronRight,
                     map_msg(ProjectsMessage::ShiftWeek(1)),
@@ -267,7 +277,7 @@ fn view_period_navigation<'a, Message: Clone + 'a>(
                 items = items.push(
                     button(shaped_text(
                         "Esta semana",
-                        FONT_SIZE_XS,
+                        theme.fs(FONT_SIZE_XS),
                         FONT_SANS_SEMIBOLD,
                         theme.accent,
                     ))
@@ -294,7 +304,12 @@ fn view_period_navigation<'a, Message: Clone + 'a>(
                     map_msg(ProjectsMessage::ShiftCalendarMonth(-1)),
                     theme,
                 ),
-                shaped_text(label, FONT_SIZE_MD, FONT_SANS_MEDIUM, theme.text_primary),
+                shaped_text(
+                    label,
+                    theme.fs(FONT_SIZE_MD),
+                    FONT_SANS_MEDIUM,
+                    theme.text_primary
+                ),
                 nav_arrow_btn(
                     Icon::ChevronRight,
                     map_msg(ProjectsMessage::ShiftCalendarMonth(1)),
@@ -308,7 +323,7 @@ fn view_period_navigation<'a, Message: Clone + 'a>(
                 items = items.push(
                     button(shaped_text(
                         "Hoje",
-                        FONT_SIZE_XS,
+                        theme.fs(FONT_SIZE_XS),
                         FONT_SANS_SEMIBOLD,
                         theme.accent,
                     ))
@@ -321,7 +336,7 @@ fn view_period_navigation<'a, Message: Clone + 'a>(
         }
         TasksViewMode::Kanban => shaped_text(
             "Quadro por etapa",
-            FONT_SIZE_BASE,
+            theme.fs(FONT_SIZE_BASE),
             FONT_SANS_MEDIUM,
             theme.text_muted,
         )
@@ -413,7 +428,7 @@ fn view_unscheduled_tray<'a, Message: Clone + 'a>(
         row![
             shaped_text(
                 format!("SEM DIA ({})", unscheduled.len()),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.text_muted,
             ),
@@ -497,7 +512,7 @@ fn view_unscheduled_compact_row<'a, Message: Clone + 'a>(
     if unscheduled.is_empty() {
         return shaped_text(
             "Nenhuma tarefa sem data fixa",
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_SANS,
             theme.text_muted,
         )
@@ -518,7 +533,7 @@ fn view_unscheduled_compact_row<'a, Message: Clone + 'a>(
                 ),
                 button(shaped_text(
                     truncate_str(&task.title, 28),
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_SANS_MEDIUM,
                     if done {
                         theme.text_muted
@@ -556,7 +571,7 @@ fn view_unscheduled_compact_row<'a, Message: Clone + 'a>(
         strip = strip.push(
             button(shaped_text(
                 format!("+{} mais", unscheduled.len() - 2),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_MONO,
                 theme.accent,
             ))
@@ -586,7 +601,7 @@ fn view_unscheduled_expanded_body<'a, Message: Clone + 'a>(
         return dashed_frame(
             container(shaped_text(
                 hint,
-                FONT_SIZE_SM,
+                theme.fs(FONT_SIZE_SM),
                 FONT_SANS,
                 if is_drop_hovered {
                     theme.accent
@@ -710,7 +725,7 @@ fn view_inline_day_draft_box<'a, Message: Clone + 'a>(
         .on_input(move |v| on_input(ProjectsMessage::InlineDayDraftChanged(v)))
         .on_submit(map_msg(ProjectsMessage::SubmitInlineDayDraft))
         .padding([6.0, 9.0])
-        .size(FONT_SIZE_SM)
+        .size(theme.fs(FONT_SIZE_SM))
         .width(Length::Fill)
         .style(move |_, status| theme.soft_input_style(status));
 
@@ -726,7 +741,7 @@ fn view_inline_day_draft_box<'a, Message: Clone + 'a>(
         .align_y(Alignment::Center),
         button(shaped_text(
             "Mais opções…",
-            11.0,
+            theme.fs(11.0),
             FONT_SANS_MEDIUM,
             theme.accent,
         ))
@@ -763,7 +778,7 @@ fn view_resting_day_tasks<'a, Message: Clone + 'a>(
                 icon_svg(Icon::Plus, 14.0, theme.text_muted),
                 shaped_text(
                     "Adicionar",
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_SANS_MEDIUM,
                     theme.text_muted
                 ),
@@ -798,7 +813,7 @@ fn view_resting_day_tasks<'a, Message: Clone + 'a>(
                     illustrated_svg_themed(turn_illustrated_icon(turn), 14.0, theme),
                     shaped_text(
                         turn.label(),
-                        FONT_SIZE_XS,
+                        theme.fs(FONT_SIZE_XS),
                         FONT_SANS_SEMIBOLD,
                         turn_label_color(turn, theme),
                     ),
@@ -831,13 +846,13 @@ fn view_day_column_header<'a, Message: Clone + 'a>(
     let mut header_left = row![
         shaped_text(
             weekday_full_pt(day.weekday()),
-            FONT_SIZE_MD,
+            theme.fs(FONT_SIZE_MD),
             FONT_SANS_SEMIBOLD,
             title_color,
         ),
         shaped_text(
             format!("{:02}/{:02}", day.day(), day.month()),
-            FONT_SIZE_SM,
+            theme.fs(FONT_SIZE_SM),
             FONT_MONO,
             theme.text_muted,
         ),
@@ -849,7 +864,7 @@ fn view_day_column_header<'a, Message: Clone + 'a>(
         header_left = header_left.push(
             container(shaped_text(
                 format!("{open_count}"),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_MONO,
                 theme.text_muted,
             ))
@@ -905,7 +920,7 @@ fn view_period_drop_slot<'a, Message: Clone + 'a>(
         illustrated_svg_themed(turn_illustrated_icon(turn), 16.0, theme),
         shaped_text(
             turn.label(),
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_SANS_SEMIBOLD,
             turn_label_color(turn, theme),
         ),
@@ -930,7 +945,7 @@ fn view_period_drop_slot<'a, Message: Clone + 'a>(
         let empty_zone = dashed_frame(
             container(shaped_text(
                 "Arraste para cá",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS,
                 Color {
                     a: if is_hovered { 0.98 } else { 0.65 },
@@ -1007,14 +1022,14 @@ pub fn view_task_card<'a, Message: Clone + 'a>(
     let title_el: Element<'a, Message> = if is_done {
         strikethrough_text(
             task.title.as_str(),
-            FONT_SIZE_BASE,
+            theme.fs(FONT_SIZE_BASE),
             FONT_SANS_SEMIBOLD,
             theme.text_muted,
         )
     } else {
         shaped_text(
             task.title.as_str(),
-            FONT_SIZE_BASE,
+            theme.fs(FONT_SIZE_BASE),
             FONT_SANS_SEMIBOLD,
             theme.text_primary,
         )
@@ -1131,7 +1146,7 @@ fn view_task_card_footer<'a, Message: 'a>(
                 icon_svg(Icon::CheckSquare, 12.0, theme.text_muted),
                 shaped_text(
                     format!("{done_chk}/{total_chk}"),
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_MONO,
                     theme.text_muted,
                 ),
@@ -1160,7 +1175,7 @@ fn overdue_pill<'a, Message: 'a>(label: &'static str, theme: EstudyTheme) -> Ele
     container(
         row![
             icon_svg(Icon::Clock, 11.0, tint),
-            shaped_text(label, 10.5, FONT_SANS_SEMIBOLD, tint),
+            shaped_text(label, theme.fs(10.5), FONT_SANS_SEMIBOLD, tint),
         ]
         .spacing(4.0)
         .align_y(Alignment::Center),
@@ -1187,7 +1202,12 @@ fn task_status_pill<'a, Message: Clone + 'a>(
     button(
         row![
             color_dot(status_tint),
-            shaped_text(status_label, 11.0, FONT_SANS_SEMIBOLD, status_tint),
+            shaped_text(
+                status_label,
+                theme.fs(11.0),
+                FONT_SANS_SEMIBOLD,
+                status_tint
+            ),
         ]
         .spacing(5.0)
         .align_y(Alignment::Center),
@@ -1241,7 +1261,7 @@ fn view_tasks_calendar_grid<'a, Message: Clone + 'a>(
         header = header.push(
             container(shaped_text(
                 w,
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.text_muted,
             ))
@@ -1300,7 +1320,7 @@ fn view_calendar_task_cell<'a, Message: Clone + 'a>(
                 color_dot(tint),
                 shaped_text(
                     truncate_str(&t.title, 20),
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_SANS_MEDIUM,
                     if t.status == TaskStatus::Done {
                         theme.text_muted
@@ -1374,7 +1394,7 @@ fn calendar_cell_top_bar<'a, Message: 'a>(
     let day_num: Element<'a, Message> = if is_today {
         container(shaped_text(
             format!("{}", date.day()),
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_MONO,
             theme.on_accent,
         ))
@@ -1391,7 +1411,7 @@ fn calendar_cell_top_bar<'a, Message: 'a>(
     } else {
         shaped_text(
             format!("{}", date.day()),
-            FONT_SIZE_SM,
+            theme.fs(FONT_SIZE_SM),
             FONT_MONO,
             theme.text_primary,
         )
@@ -1404,7 +1424,7 @@ fn calendar_cell_top_bar<'a, Message: 'a>(
             container(
                 container(shaped_text(
                     format!("{count}"),
-                    11.0,
+                    theme.fs(11.0),
                     FONT_MONO,
                     theme.on_accent,
                 ))
@@ -1467,13 +1487,13 @@ fn view_kanban_board<'a, Message: Clone + 'a>(
                     color_dot(status_tint),
                     shaped_text(
                         status.label(),
-                        FONT_SIZE_MD,
+                        theme.fs(FONT_SIZE_MD),
                         FONT_SANS_SEMIBOLD,
                         theme.text_primary,
                     ),
                     container(shaped_text(
                         format!("{}", col_tasks.len()),
-                        FONT_SIZE_XS,
+                        theme.fs(FONT_SIZE_XS),
                         FONT_MONO,
                         theme.text_muted,
                     ))
@@ -1552,7 +1572,7 @@ fn view_kanban_inline_footer<'a, Message: Clone + 'a>(
                 .on_input(move |v| on_input(ProjectsMessage::InlineKanbanDraftChanged(v)))
                 .on_submit(map_msg(ProjectsMessage::SubmitInlineKanbanDraft))
                 .padding([6.0, 9.0])
-                .size(FONT_SIZE_SM)
+                .size(theme.fs(FONT_SIZE_SM))
                 .width(Length::Fill)
                 .style(move |_, s| theme.soft_input_style(s)),
             button(icon_svg(Icon::X, 13.0, theme.text_muted))
@@ -1570,7 +1590,7 @@ fn view_kanban_inline_footer<'a, Message: Clone + 'a>(
             icon_svg(Icon::Plus, 14.0, theme.text_muted),
             shaped_text(
                 "Adicionar tarefa",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_MEDIUM,
                 theme.text_muted,
             ),

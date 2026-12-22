@@ -1,6 +1,6 @@
 //! Abertura e configuração de conexões `SQLite` em modo WAL com teto de memória.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 
 use crate::error::StorageError;
@@ -24,6 +24,14 @@ pub fn open_connection(db_path: &Path) -> Result<Connection, StorageError> {
 
     let conn = Connection::open(db_path)?;
     conn.execute_batch("PRAGMA journal_mode = WAL;")?;
+    conn.execute_batch(COMMON_PRAGMAS)?;
+    Ok(conn)
+}
+
+/// Abre um banco existente somente para leitura, sem criar arquivo nem migrar.
+pub fn open_read_only(db_path: &Path) -> Result<Connection, StorageError> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(db_path, flags)?;
     conn.execute_batch(COMMON_PRAGMAS)?;
     Ok(conn)
 }

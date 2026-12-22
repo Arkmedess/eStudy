@@ -390,6 +390,8 @@ pub struct FocusSessionDraft {
     pub note_capture: Option<String>,
     /// Tarefa vinculada (quando o foco partiu de uma tarefa/Em foco).
     pub task_id: Option<EntityId>,
+    /// Matéria do ciclo, quando o foco partiu de Estudos.
+    pub subject_id: Option<EntityId>,
     /// Início real do bloco em UTC.
     pub started_at: DateTime<Utc>,
     /// Término real do bloco em UTC.

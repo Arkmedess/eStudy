@@ -31,7 +31,7 @@ pub fn view_habits<'a, Message: Clone + 'a>(
             icon_svg(Icon::Plus, 15.0, theme.on_accent),
             shaped_text(
                 "Novo hábito",
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,
             ),
@@ -102,13 +102,13 @@ fn view_weekly_grid_card<'a, Message: Clone + 'a>(
     let header = row![
         row![
             text("Semana")
-                .size(FONT_SIZE_2XL)
+                .size(theme.fs(FONT_SIZE_2XL))
                 .font(FONT_SERIF)
                 .color(theme.text_primary)
                 .shaping(text::Shaping::Advanced),
             shaped_text(
                 format!("{done_today} de {total_habits} feitos hoje"),
-                FONT_SIZE_SM,
+                theme.fs(FONT_SIZE_SM),
                 FONT_SANS_MEDIUM,
                 theme.text_muted,
             ),
@@ -123,7 +123,7 @@ fn view_weekly_grid_card<'a, Message: Clone + 'a>(
                     .style(move |_, status| theme.subtle_button_style(status)),
                 shaped_text(
                     range_label,
-                    FONT_SIZE_BASE,
+                    theme.fs(FONT_SIZE_BASE),
                     FONT_SANS_MEDIUM,
                     theme.text_muted
                 ),
@@ -193,10 +193,10 @@ fn view_weekly_days_header<'a, Message: 'a>(
         };
         days_header = days_header.push(
             column![
-                shaped_text(*short, 11.0, FONT_SANS_SEMIBOLD, col_color),
+                shaped_text(*short, theme.fs(11.0), FONT_SANS_SEMIBOLD, col_color),
                 shaped_text(
                     format!("{:02}", d.day()),
-                    FONT_SIZE_SM,
+                    theme.fs(FONT_SIZE_SM),
                     FONT_MONO,
                     if is_today {
                         col_color
@@ -226,7 +226,7 @@ fn view_inline_create_form<'a, Message: Clone + 'a>(
         .on_input(move |val| on_title(HabitsMessage::NewTitleChanged(val)))
         .on_submit(map_msg(HabitsMessage::CreateHabit))
         .padding([8.0, 12.0])
-        .size(FONT_SIZE_BASE)
+        .size(theme.fs(FONT_SIZE_BASE))
         .width(Length::FillPortion(3))
         .style(move |_, status| theme.soft_input_style(status));
 
@@ -235,7 +235,7 @@ fn view_inline_create_form<'a, Message: Clone + 'a>(
         .on_input(move |val| on_sub(HabitsMessage::NewSubtitleChanged(val)))
         .on_submit(map_msg(HabitsMessage::CreateHabit))
         .padding([8.0, 12.0])
-        .size(FONT_SIZE_BASE)
+        .size(theme.fs(FONT_SIZE_BASE))
         .width(Length::FillPortion(2))
         .style(move |_, status| theme.soft_input_style(status));
 
@@ -243,7 +243,7 @@ fn view_inline_create_form<'a, Message: Clone + 'a>(
 
     let cancel_btn = button(shaped_text(
         "Cancelar",
-        FONT_SIZE_SM,
+        theme.fs(FONT_SIZE_SM),
         FONT_SANS_MEDIUM,
         theme.text_muted,
     ))
@@ -253,7 +253,7 @@ fn view_inline_create_form<'a, Message: Clone + 'a>(
 
     let add_btn = button(shaped_text(
         "Adicionar",
-        FONT_SIZE_SM,
+        theme.fs(FONT_SIZE_SM),
         FONT_SANS_SEMIBOLD,
         theme.on_accent,
     ))
@@ -338,13 +338,13 @@ fn view_weekly_habit_row<'a, Message: Clone + 'a>(
         column![
             shaped_text(
                 habit.title.as_str(),
-                FONT_SIZE_MD,
+                theme.fs(FONT_SIZE_MD),
                 FONT_SANS_SEMIBOLD,
                 theme.text_primary,
             ),
             shaped_text(
                 format!("{} · {}d seguidos", habit.subtitle, streak),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS,
                 theme.text_muted,
             ),
@@ -409,7 +409,7 @@ fn view_monthly_bars_card<'a, Message: 'a>(
                         color_dot(cat.solid(theme)),
                         shaped_text(
                             habit.title.as_str(),
-                            FONT_SIZE_MD,
+                            theme.fs(FONT_SIZE_MD),
                             FONT_SANS_SEMIBOLD,
                             theme.text_primary,
                         ),
@@ -418,7 +418,7 @@ fn view_monthly_bars_card<'a, Message: 'a>(
                     .align_y(Alignment::Center),
                     container(shaped_text(
                         format!("{pct}%"),
-                        FONT_SIZE_BASE,
+                        theme.fs(FONT_SIZE_BASE),
                         FONT_MONO_MEDIUM,
                         cat.solid(theme),
                     ))
@@ -429,7 +429,7 @@ fn view_monthly_bars_card<'a, Message: 'a>(
                 progress_track(ratio, cat.solid(theme), theme),
                 shaped_text(
                     format!("{done_count} dias concluídos no mês"),
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_SANS,
                     theme.text_muted,
                 ),
@@ -442,13 +442,13 @@ fn view_monthly_bars_card<'a, Message: 'a>(
         column![
             row![
                 text("O mês")
-                    .size(FONT_SIZE_2XL)
+                    .size(theme.fs(FONT_SIZE_2XL))
                     .font(FONT_SERIF)
                     .color(theme.text_primary)
                     .shaping(text::Shaping::Advanced),
                 container(
                     text(format!("{overall}%"))
-                        .size(30.0)
+                        .size(theme.fs(30.0))
                         .font(FONT_SERIF)
                         .color(theme.text_primary)
                         .shaping(text::Shaping::Advanced),
@@ -490,7 +490,7 @@ fn view_monthly_calendar_card<'a, Message: Clone + 'a>(
             .padding(4.0)
             .style(move |_, status| theme.subtle_button_style(status)),
         text(format!("{cap_m} de {}", state.view_year))
-            .size(FONT_SIZE_2XL)
+            .size(theme.fs(FONT_SIZE_2XL))
             .font(FONT_SERIF)
             .color(theme.text_primary)
             .shaping(text::Shaping::Advanced),
@@ -506,9 +506,14 @@ fn view_monthly_calendar_card<'a, Message: Clone + 'a>(
     let mut weekday_header = row![].spacing(SPACE_1).width(Length::Fill);
     for w in weekdays {
         weekday_header = weekday_header.push(
-            container(shaped_text(w, 11.0, FONT_SANS_SEMIBOLD, theme.text_muted))
-                .center_x(Length::Fill)
-                .width(Length::FillPortion(1)),
+            container(shaped_text(
+                w,
+                theme.fs(11.0),
+                FONT_SANS_SEMIBOLD,
+                theme.text_muted,
+            ))
+            .center_x(Length::Fill)
+            .width(Length::FillPortion(1)),
         );
     }
 
@@ -576,7 +581,7 @@ fn view_month_day_cell<'a, Message: 'a>(
         column![
             shaped_text(
                 format!("{}", date.day()),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_MONO,
                 if is_today {
                     CategoryColor::Terracotta.solid(theme)

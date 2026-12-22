@@ -1,6 +1,6 @@
 # Design System — eStudy
 
-Documento oficial de arquitetura visual, tokens, tipografia estática, iconografia, catálogo de grafos/visualizações, planejamento da tela inicial e auditoria de usabilidade do **eStudy** (`Iced 0.14` com renderização `wgpu` sRGB por padrão e fallback `cpu`).
+Documento oficial de arquitetura visual, tokens, tipografia estática, iconografia, catálogo de grafos/visualizações, planejamento da tela inicial e auditoria de usabilidade do **eStudy** (`Iced 0.14` com renderização `wgpu` sRGB).
 
 ---
 
@@ -35,7 +35,7 @@ Estas seis regras governam todas as telas atuais e os próximos módulos (`Jardi
 - **9 fontes TrueType estáticas** embarcadas no binário, sempre modeladas com `Shaping::Advanced` via `shaped_text`:
   - **`Newsreader 16pt`** (`Regular`, `Medium`, `Italic` real): títulos editoriais (`FONT_SIZE_XL` `20px` em cabeçalhos de cartão, `FONT_SIZE_2XL` `26px`, `FONT_SIZE_DISPLAY` `36px`) e subtítulos em itálico na mesma linha de base.
   - **`DM Sans`** (`Regular`, `Medium`, `SemiBold`, `Bold`): interface, botões, formulários e leitura (`FONT_SIZE_XS` `12.5px` — piso mínimo legível para metadados e badges, `FONT_SIZE_SM` `13.5px`, `FONT_SIZE_BASE` `14.5px`, `FONT_SIZE_MD` `15.5px`, `FONT_SIZE_LG` `17px`).
-  - **`JetBrains Mono`** (`Regular`, `Medium`): cronômetros (`36px` no card `Foco` da Home, `FONT_SIZE_TIMER` `44px` em popups, `FONT_SIZE_HERO_TIMER` `54px` em tela cheia), contadores, datas, porcentagens e `#tags`.
+  - **`JetBrains Mono`** (`Regular`, `Medium`): cronômetros (`FONT_SIZE_DISPLAY` no `Relógio` da Início, `FONT_SIZE_TIMER` `44px` em popups, `FONT_SIZE_HERO_TIMER` `54px` em tela cheia), contadores, datas, porcentagens e `#tags`.
 - **Escala de Fonte Configurável pelo Usuário (`FontScale` em `Ajustes`):** além da base ampliada (`1.0x`), o usuário pode escolher entre `Compacta` (`92%`), `Confortável` (`100%`, padrão), `Grande` (`112%`) e `Ampliada` (`124%`), aplicada via `EstudyTheme::fs(base_px)` em toda a interface.
 
 ### 2.3 Iconografia em 2 Camadas (`crates/estudy-ui-kit/src/icons.rs`)
@@ -64,59 +64,52 @@ Todas as combinações preservam contraste mínimo `>= 4.5:1` verificado por `cr
 
 ---
 
+### 2.5 Componentes de Tela (`crates/estudy-ui-kit/src/layout.rs`)
+
+`page_shell`, `section_card`, `action_button` (`Primary`, `Secondary`, `Quiet`), `list_row` e `empty_state`, com a densidade escolhida pela largura (`Density::for_width`). Cartões têm a altura do conteúdo, sem borda e com sombra suave. Na barra lateral estreita há só ícones (o nome aparece na dica) e o fundo é o da janela.
+
+---
+
 ## 3. Catálogo Oficial de Grafos e Visualizações de Dados (`Canvas`)
 
 Toda visualização de dados no eStudy é desenhada em `iced::widget::canvas` com cores derivadas exclusivamente do `EstudyTheme` ativo (`accent`, `surface_soft`, `border_subtle`, `card`, `CategoryColor`).
 
 | Visualização | Struct / Local | Uso | Regras Visuais & Interação |
 | :--- | :--- | :--- | :--- |
-| **Grafo de Conhecimento** | `NotesGraphProgram` (`second_brain/view.rs`) | Segundo Cérebro (`Grafo`) e card direto na `Início` | Layout `layout_graph_nodes_for` por atração ao longo de arestas (`[[wikilink]]` e `#tags`) + repulsão entre nós e gravidade central proporcional ao grau. Suporta **pan natural arrastando com o mouse**, **zoom no scroll** e clique direito/meio para centralizar; no hover em um nó específico, destaca exclusivamente o nó e suas conexões, esmaecendo os demais (`0.18`) e ocultando rótulos não conectados ao estilo Obsidian. |
-| **Sparkline de Constância** | `SparklineCanvas` (`estudy-ui-kit/src/sparkline.rs`) | `Início` (`Constância · 14 dias`) e `Estudos` (`Ritmo`) | Curva Bézier cúbica suave com preenchimento em gradiente vertical (`0.14` de opacidade), guias horizontais tracejadas (`0.25 / 0.5 / 0.75`), ponto final destacado e cache de geometria invalidado por hash de valores, cor e dimensões. |
-| **Anel de Foco / Pomodoro** | `FocusRingProgram` (`focus/view.rs`) | Card `Bloco de Foco & Som` (`94px`) e `Modo Foco` (`276px`) | Trilha circular em `surface_soft`, anel contínuo sutil em `Idle` (`is_idle`), arco proporcional em execução e marcações horárias exibidas quando `dim > 116px`. |
+| **Grafo de Conhecimento** | `NotesGraphProgram` (`second_brain/view.rs`) | Segundo Cérebro (`Grafo`) | Layout `layout_graph_nodes_for` por atração ao longo de arestas (`[[wikilink]]` e `#tags`) + repulsão entre nós e gravidade central proporcional ao grau. Suporta **pan natural arrastando com o mouse**, **zoom no scroll** e clique direito/meio para centralizar; no hover em um nó específico, destaca exclusivamente o nó e suas conexões, esmaecendo os demais (`0.18`) e ocultando rótulos não conectados ao estilo Obsidian. |
+| **Sparkline de Constância** | `SparklineCanvas` (`estudy-ui-kit/src/sparkline.rs`) | `Estudos` (`Ritmo`) | Curva Bézier cúbica suave com preenchimento em gradiente vertical (`0.14` de opacidade), guias horizontais tracejadas (`0.25 / 0.5 / 0.75`), ponto final destacado e cache de geometria invalidado por hash de valores, cor e dimensões. |
+| **Anel de Foco / Pomodoro** | `PomodoroDial` (`focus/dial.rs`) | Mini anel (`78px`) e `Modo Foco` (`34%` da altura da janela, entre `260px` e `420px`) | Anel contínuo com trilha em `text_muted` translúcido; ponteiro visível mesmo em 0%. Foco enche em `accent`, pausado congela em `warning`, pausa curta esvazia em `success`. Uma marca por minuto do bloco (maior a cada 5) quando o diâmetro passa de `240px`. |
 | **Onda Sonora DSP** | `DspWaveformProgram` (`focus/view.rs`) | Card `Foco` em rotas secundárias / popup (`22px` altura) | Forma de onda acústica minimalista refletindo a trilha DSP selecionada (`Silêncio`, `Chuva Marrom`, `Vento Rosa`, `Drone Quente`, `Alfa 10 Hz`), em `accent` quando tocando e neutra em repouso. |
-| **Terrário Botânico** | `GardenBedProgram` (`home/garden_canvas.rs`) | `Início` -> `Jardim & Enfeites` (`88..106px` altura) | Canteiro estilo Forest com halo atmosférico, grama em camadas, 5 estágios visuais ligados aos ciclos focados (`Semente Plantada` a `Floresta Mágica`) e enfeites alternáveis (`Mochi` ilustrado, `Pedra Zen`, `Lanterna`, `Cogumelos`). |
+| **Relógio da Início** | `home/dial.rs` | `Início` → `Relógio` (`260px` a `324px`) | Mostrador com 60 marcas, arco de progresso com ponta arredondada e halo enquanto o foco corre. O vaso, o tempo e o alvo ficam no miolo. |
+| **Vasos do Jardim** | `home/plant_pot_canvas.rs` | `Relógio` e `Jardim` (`72px`) | Um vaso por ciclo da meta diária (até 6); cresce quando o ciclo é concluído. |
+| **Papel de parede** | `home/wallpaper.rs` | Faixa superior da `Início` | `Colinas` (`home/hills.rs`) com sol (lua, estrelas e vaga-lumes no escuro), nuvens, pássaros, duas serras, mata, lago, arvoredo e flores, ou `Papel` pautado, só com cores do tema. |
 | **Seletor Radial de Módulos** | `RadialArcProgram` (`radial_launcher.rs`) | Overlay global (`Ctrl+M` ou trilho lateral) | Anel circular em 7 setores anulares (`76px..194px`) com `IllustratedIcon`s ao redor de um núcleo central informativo e atalhos `Ctrl+1..7`. |
 | **Heatmap Anual (365d)** | `HeatmapGrid` (`estudy-ui-kit/src/heatmap.rs`) | Resumo anual de atividade (`53 × 7`) | Grade vetorial em lote com 5 níveis de intensidade (`0..=4`), cantos suaves e `canvas::Cache` por hash de dias, preset, modo e tamanho para manter renderização em 60–144 FPS. |
 | **Barras por Matéria** | `SubjectStudyBarsCanvas` (`studies/analytics_canvas.rs`) | `Estudos -> Desempenho` | Barras horizontais proporcionais com trilho `surface_soft`, preenchimento por `CategoryColor` da matéria e rótulos tabulares em `JetBrains Mono`. |
 
 ---
 
-## 4. Planejamento de Organização da Tela Inicial (`Início` — "Fluxo Guiado")
+## 4. Organização da Tela Inicial (`Início`)
 
-### 4.1 Grade Responsiva em Largura Total (`top_strip` + Duas Alas `5fr / 7fr`)
+Faixa superior e três colunas, até `1800px` de largura:
 
-Em larguras desktop (`>= 1180px`), a tela `Início` ocupa **100% da largura disponível** (sem teto fixo de `1420px`) para equilibrar captura rápida, execução de foco e conhecimento:
+1. **Faixa (`192px`):** saudação, folhinha da data e hábitos (o nome aparece ao passar o mouse), captura em uma linha e clima. Fundo `Colinas`, `Papel` ou `Sem fundo`. O clima só é buscado depois que o usuário informa uma cidade.
+2. **Colunas (proporção `200/112/104`):**
+   - `Tarefas`: kanban `A fazer`, `Fazendo` e `Feito`, com cartões que se arrastam (mão aberta/fechada, cartão erguido e espaço `Solte aqui`). Abaixo, `Leitura` e `Finanças` lado a lado.
+   - `Seu dia`: `Ficou para trás` (tarefas vencidas e compromissos de ontem por confirmar) e a agenda de hoje.
+   - `Relógio` com o vaso no centro e `Jardim` com um vaso por ciclo da meta.
+3. **Personalizar:** fundo, blocos visíveis, ordem das colunas e cidade do clima. Gravado em `home_prefs.txt`, ao lado do banco.
 
-```text
-+---------------------------------------------------------------------------------------+
-| [58px] | SÁBADO, 12 DE DEZEMBRO        [Ctrl+K] [Mód] [Tarefa|Nota|Comp] [_____] [+] |
-| [ e ]  | Boa noite, Estudante                                                         |
-|        |------------------------------------------------------------------------------|
-| Início | (1) Seu dia no tempo [08:00..20:00]       | HÁBITOS DE HOJE (4/4)            |
-| Estud. | [Livre 1h][09:00][Livre 4h][14:00...][L.] | [✓ Leitura · 5d] [✓ Acad. · 1d]  |
-| Taref. |-------------------------------------------+----------------------------------|
-| Agend. | [5fr] (2) Bloco de Foco & Som             | [7fr] (3) Segundo Cérebro        |
-| Céreb. |  ╭────╮ Em foco: ...                      | [Grafo 226..268px] | [Nota + Ed.]|
-| Estan. |  │25:00│ [25/5 | 50/10 | 15/3]     Pausa   |                    |            |
-| Hábit. |  ╰────╯ [     ▶ Iniciar agora     ] [↻]   |--------------------+-------------|
-|        |  [Som de Foco | Música]        -16 LUFS   | LEITURA (6fr)      | JARDIM (4fr) |
-|        |  [Silêncio][Chuva][Vento][Drone][Alfa]    | +----+ [LENDO]     | [Terrário]   |
-|        |-------------------------------------------| |2:3 | Título      | Nível Forest |
-|        | PLANO DE HOJE                             | |84-  | Autor  [▶] | [Mochi][Ped] |
-|        | [Matéria da vez · ▶ Estudar]              | |94px|            | [Lant.][Cog] |
-|        | COMPROMISSOS FIXOS / JANELA LIVRE         | +----+             |              |
-| Tema   | AÇÕES PARA FAZER (checklist + ▶ foco)     |                    |              |
-| Ajust. +-------------------------------------------+--------------------+--------------+
-```
+Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas a página rola.
 
-### 4.2 Diretrizes dos Cartões Principais (`Foco`, `Plano de Hoje`, `Leitura`, `Jardim` e Mesa)
-
-- **Faixa Superior (`DayTimeline` + `Habits`):** card horizontal único unindo a régua `1 Seu dia no tempo` (`08:00..20:00`, `FillPortion(16)`) sem bordas internas com divisor fino e as pílulas translúcidas de `Hábitos` (`FillPortion(10)`).
-- **Card Foco (`view_home_pomodoro_card_with_audio`):** layout horizontal enxuto e leve (`94×94` no anel contínuo em repouso, `22px` no relógio, ação `▶ Iniciar` na mesma linha de `25/5 | 50/10 | 15/3 | Pausa`) e controle `[Som de Foco | Música]` direto abaixo de um divisor fino, sem caixas aninhadas.
-- **Card Plano de Hoje (`view_home_daily_plan_card`):** integra a faixa sem borda da `Matéria` do ciclo, os compromissos de horário fixo em linhas abertas (`home_fixed_schedule_slots`, filtrando tarefas Kanban), janela livre tracejada, ações executáveis e resumo de projetos em telas altas, acompanhando a altura útil da janela (`content_height`).
-- **Card Segundo Cérebro (`view_home_brain_card`):** ocupa o topo da ala direita (`7fr`, ~56% da altura útil das alas, `graph_h >= 222px`), usando painéis sem borda dupla (`soft_surface_borderless_style`) para o grafo e o resumo da nota.
-- **Card Leitura (`view_home_last_book_card`):** ocupa `6fr` na base direita acompanhando a altura inferior da ala, com `book_cover` em proporção `2:3` (`84..112px` na Home, `40×60` na lista da Estante e `80×120` no Companion).
-- **Card Jardim & Enfeites (`view_home_garden_card`):** ocupa `4fr` na base direita com prévia em `Canvas` expansível (`88..210px`) que avança de `Semente Plantada` a `Floresta Mágica` e alterna `Mochi`, `Pedra Zen`, `Lanterna` e `Cogumelos`.
+- **Detalhes sob demanda:** ponteiro parado por `650ms` mostra um resumo (`home/hover.rs`); o clique abre a janela de detalhes (`home/popup.rs`). O `Seu dia` é uma linha do tempo (`44px` por hora): compromissos em blocos proporcionais, marcador do horário atual e `+ adicionar` ao passar o mouse num horário vazio.
+- **Barra do topo:** à esquerda o compromisso atual ou o próximo; à direita as cápsulas `Painel` + tema (um só botão) e os controles de janela.
+- **Fundo:** folhinhas, brilhos e grãos, um por célula de `58px` (`shell/backdrop.rs`); o céu das cenas é azul claro.
+- **Charme:** cada bloco tem título com ícone de traço (`Icon`) na cor da área, sobre fundo pastel opaco (`CategoryColor::chip`, `icon_tile`, `heading`). Cor identifica área ou item, nunca é só enfeite.
+- **Relógio e Jardim:** o mostrador acompanha a coluna (`260px` a `324px`) e o vaso cresce junto. O jardim é uma cena (`home/garden_scene.rs`: céu, colinas, cerca, gramado e flores) com vasos e mascote num banco; abaixo vêm os ciclos, os minutos em foco e um trecho de barra por ciclo da meta.
+- **Cores ilustrativas:** céu, colinas, folhas, prateleira e sol vêm de `EstudyTheme::landscape()` e `sun_color()`; são mais vivas que as cores de texto e não servem para texto.
+- **Cartões do kanban:** faixa da cor do projeto no topo, barra de progresso em `Fazendo` e título riscado em `Feito`.
+- **Sem dado inventado:** `Finanças` mostra estado vazio até o módulo existir.
 
 ---
 
@@ -126,7 +119,7 @@ Em larguras desktop (`>= 1180px`), a tela `Início` ocupa **100% da largura disp
 
 1. **Base (`row![trilho 58px, palco]`):** nunca sofre reflow.
 2. **Toast `Desfazer`:** canto inferior esquerdo com margem fixa a partir do trilho `58px`.
-3. **Barra lateral expandida (`216px`):** renderizada em overlay com fundo esmaecido (`0.16` alpha); fecha ao clicar fora, ao pressionar `Esc` ou ao navegar para qualquer rota.
+3. **Barra lateral expandida (`216px`):** abre por cima da tela, com fundo esmaecido (`0.16` alpha), sem empurrar o conteúdo. Traz marca e botão de recolher, busca e arco de módulos, áreas em três grupos (`Hoje`, `Estudar`, `Cuidar`) com ícone na cor de cada uma e contadores, o cartão do relógio (abre o `Foco`) e `Ajustes`. Fecha ao clicar fora, com `Esc` ou ao navegar. O trilho recolhido usa a mesma ordem.
 4. **Balão contextual do Mochi:** canto inferior esquerdo quando a barra lateral está recolhida.
 5. **Gaveta `Hoje`:** painel direito com foco em agenda do dia.
 6. **Popups rápidos (`QuickPopup`):** Nota rápida da Home, Hábitos ou Foco rápido.
@@ -136,7 +129,7 @@ Em larguras desktop (`>= 1180px`), a tela `Início` ocupa **100% da largura disp
 ### 5.2 Cobertura dos 5 Estados Obrigatórios
 
 - **Loading / Empty / Error:** tratados explicitamente em `view_home`, `view_notes_list_pane`, `view_note_workspace_stage` e `view_notes_graph_workspace` com ações de recuperação ou criação imediata.
-- **Overflow / Partial:** empilhamento responsivo abaixo de `900px` (`Início`) e `680px` (`Segundo Cérebro`), truncamento controlado nos nós do grafo (`22` chars) e `wrap()` em filtros/chips de som/tags.
+- **Overflow / Partial:** empilhamento responsivo abaixo de `1040px` (`Início`) e `680px` (`Segundo Cérebro`), truncamento controlado nos nós do grafo (`22` chars) e `wrap()` em filtros/chips de som/tags.
 - **Success / Populated:** feedback visual imediato em seleção, conclusão de tarefas e áudio DSP.
 
 ---

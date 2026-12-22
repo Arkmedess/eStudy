@@ -9,7 +9,8 @@ use estudy_domain::FixedClock;
 use estudy_ui::features::focus::FocusMessage;
 use estudy_ui::features::projects::ProjectsMessage;
 use estudy_ui::{
-    AppMessage, AppRoute, EstudyApp, HomeDashboardData, HomeLoadState, PaletteMessage, QuickPopup,
+    AppMessage, AppRoute, CalendarMessage, EstudyApp, HomeDashboardData, HomeLoadState,
+    HomeMessage, HomePopup, LayoutMessage, PaletteMessage, QuickPopup,
 };
 use estudy_ui_kit::{FontScale, ThemeMode, ThemePreset};
 
@@ -104,6 +105,12 @@ fn should_build_view_across_home_load_states_and_overlays() {
     assert!(app.calendar_state.today_drawer_open);
     let _ = app.view();
 
+    app.update(AppMessage::ToggleFocusDrawer);
+    assert_eq!(app.active_overlay, estudy_ui::ActiveOverlay::FocusDrawer);
+    let _ = app.view();
+    app.update(AppMessage::CloseOverlays);
+    assert_eq!(app.active_overlay, estudy_ui::ActiveOverlay::None);
+
     app.update(AppMessage::Palette(PaletteMessage::Toggle));
     assert!(app.palette.is_open);
     let _ = app.view();
@@ -139,4 +146,49 @@ fn should_build_view_across_all_theme_presets_modes_and_font_scales() {
         .single()
         .expect("data válida");
     assert_eq!(dt.format("%Y").to_string(), "2026");
+}
+
+#[test]
+fn should_search_weather_again_when_same_city_is_saved_after_an_error() {
+    let mut app = make_ready_app();
+    let submit = || AppMessage::HomeLayout(LayoutMessage::SubmitCity);
+    app.update(AppMessage::HomeLayout(LayoutMessage::CityChanged(
+        "Recife".to_string(),
+    )));
+    app.update(submit());
+    assert_eq!(app.pending_weather_city.take().as_deref(), Some("Recife"));
+    app.update(AppMessage::WeatherLoaded(Err("sem rede".to_string())));
+
+    app.update(submit());
+
+    assert_eq!(app.pending_weather_city.as_deref(), Some("Recife"));
+}
+
+#[test]
+fn free_time_popup_creates_the_commitment_and_closes() {
+    let mut app = make_ready_app();
+    let free = HomePopup::Free {
+        period: "Noite",
+        start: 18 * 60,
+        end: 22 * 60,
+        draft: String::new(),
+    };
+    let open = |app: &EstudyApp| matches!(&app.home_state, HomeLoadState::Ready(data) if data.popup.is_some());
+    app.update(AppMessage::Home(HomeMessage::OpenPopup(free.clone())));
+    let _ = app.view();
+    assert!(open(&app));
+
+    let before = app.calendar_state.events.len();
+    app.update(AppMessage::Calendar(CalendarMessage::AddEventAt {
+        title: "Leitura".to_string(),
+        date: chrono::Utc::now().date_naive(),
+        start_minute: 18 * 60,
+        end_minute: 19 * 60,
+    }));
+    assert_eq!(app.calendar_state.events.len(), before + 1);
+    assert!(!open(&app));
+
+    app.update(AppMessage::Home(HomeMessage::OpenPopup(free)));
+    app.update(AppMessage::CloseOverlays);
+    assert!(!open(&app));
 }

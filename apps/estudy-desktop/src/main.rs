@@ -1,7 +1,9 @@
 //! Binário desktop principal do **eStudy** (Composition Root).
 
+mod home_prefs;
 mod screenshot_cli;
 mod spotify;
+mod weather;
 
 use chrono::{Datelike, SecondsFormat, Utc};
 use estudy_audio::AudioController;
@@ -16,9 +18,9 @@ use estudy_ui::features::focus::FocusMessage;
 use estudy_ui::features::second_brain::BrainEditorTab;
 use estudy_ui::{
     ActiveOverlay, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfState, CalendarMessage,
-    CalendarState, EstudyApp, HomeDashboardData, HomeLoadState, HomeMessage, PaletteAction,
-    PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState, SecondBrainMessage,
-    StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
+    CalendarState, EstudyApp, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
+    LayoutMessage, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState,
+    SecondBrainMessage, StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -124,6 +126,10 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "today-drawer" => {
             app.calendar_state.today_drawer_open = true;
         }
+        "focus-drawer" => {
+            app.update(AppMessage::ToggleFocusDrawer);
+            app.snap_animations();
+        }
         "palette" => {
             app.update(AppMessage::Palette(PaletteMessage::Toggle));
         }
@@ -149,8 +155,67 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "radial" => {
             app.active_overlay = ActiveOverlay::RadialLauncher;
         }
+        other => apply_home_subview(app, other),
+    }
+}
+
+/// Estados da Início que os dados de exemplo não mostram sozinhos.
+fn apply_home_subview(app: &mut EstudyApp, subview: &str) {
+    match subview {
+        "home-edit" => {
+            app.update(AppMessage::HomeLayout(LayoutMessage::ToggleEditing));
+        }
+        "home-demo" => {
+            app.home_prefs.city = "Recife".to_string();
+            app.update(AppMessage::WeatherLoaded(Ok(estudy_ui::WeatherSnapshot {
+                temp_c: 26,
+                code: 2,
+                hours: vec![(16, 27), (18, 24), (20, 21)],
+            })));
+            app.update(AppMessage::Focus(FocusMessage::Start));
+            app.update(AppMessage::Focus(FocusMessage::TickSeconds(558)));
+            app.focus_state.completed_cycles_today = 2;
+            app.focus_state.today_focused_minutes = 50;
+            apply_home_subview(app, "home-pending");
+        }
+        "home-plan" => {
+            apply_home_subview(app, "home-demo");
+            app.update(AppMessage::Home(HomeMessage::OpenPopup(HomePopup::Free {
+                period: "Noite",
+                start: 18 * 60,
+                end: 22 * 60,
+                draft: String::new(),
+            })));
+        }
+        "home-event" => {
+            apply_home_subview(app, "home-demo");
+            app.update(AppMessage::Home(HomeMessage::OpenPopup(HomePopup::Event {
+                title: "Bloco de revisão diária".to_string(),
+                start: 9 * 60,
+                end: 10 * 60,
+            })));
+        }
+        "home-pending" => {
+            if let Some(task) = app.projects_state.tasks.first_mut() {
+                let late = Utc::now().date_naive() - chrono::Days::new(2);
+                task.start_at = Some(late.to_string());
+                task.due_at = Some(late.to_string());
+            }
+        }
         _ => {}
     }
+}
+
+/// Lê o tamanho real da janela antes de capturar: o compositor pode ignorar `--size`,
+/// e em tela cheia o layout depende do monitor.
+fn capture_task() -> iced::Task<ShellMessage> {
+    let relayout = iced::Task::future(sleep_background(Duration::from_millis(550)))
+        .then(|()| iced::window::oldest().and_then(iced::window::size))
+        .map(|size| ShellMessage::App(AppMessage::WindowResized(size.width, size.height)));
+    let capture = iced::Task::future(sleep_background(Duration::from_millis(250)))
+        .then(|()| iced::window::oldest().and_then(iced::window::screenshot))
+        .map(ShellMessage::ScreenshotCaptured);
+    relayout.chain(capture)
 }
 
 impl DesktopShell {
@@ -184,9 +249,7 @@ impl DesktopShell {
         let capture = screenshot_opts.is_some();
         let mut shell = Self::boot(screenshot_opts);
         let task = if capture {
-            iced::Task::future(sleep_background(Duration::from_millis(550)))
-                .then(|()| iced::window::oldest().and_then(iced::window::screenshot))
-                .map(ShellMessage::ScreenshotCaptured)
+            capture_task()
         } else {
             shell.app.pending_spotify_sync = true;
             shell.drain_home_background_tasks()
@@ -326,6 +389,12 @@ impl DesktopShell {
             );
         }
         app.focus_state.today_focused_minutes = today_focus;
+        app.home_prefs = home_prefs::load_home_prefs(&app_paths);
+        // A captura de tela não consulta a rede.
+        if screenshot_opts.is_none() {
+            app.pending_weather_city =
+                Some(app.home_prefs.city.clone()).filter(|city| !city.is_empty());
+        }
         let boot_ms = u64::try_from(boot_started.elapsed().as_millis()).unwrap_or(u64::MAX);
         tracing::info!(
             target: "estudy.desktop",
@@ -433,7 +502,19 @@ impl DesktopShell {
             spotify::save_spotify_track(paths, &track);
         }
 
+        if std::mem::take(&mut self.app.pending_prefs_persist)
+            && let Some(paths) = &self.app_paths
+        {
+            home_prefs::save_home_prefs(paths, &self.app.home_prefs);
+        }
+
         let mut tasks: Vec<iced::Task<ShellMessage>> = Vec::new();
+        if let Some(city) = self.app.pending_weather_city.take() {
+            tasks.push(iced::Task::perform(
+                async move { weather::fetch_weather(&city) },
+                |result| ShellMessage::App(AppMessage::WeatherLoaded(result)),
+            ));
+        }
         if self.app.pending_spotify_sync {
             self.app.pending_spotify_sync = false;
             tasks.push(iced::Task::perform(
@@ -1057,7 +1138,12 @@ fn main() -> iced::Result {
     .default_font(FONT_SANS)
     .subscription(DesktopShell::subscription);
 
-    if let Some(opts) = &screenshot_opts {
+    if screenshot_opts.as_ref().is_some_and(|opts| opts.fullscreen) {
+        app = app.window(iced::window::Settings {
+            fullscreen: true,
+            ..iced::window::Settings::default()
+        });
+    } else if let Some(opts) = &screenshot_opts {
         let size = iced::Size::new(opts.width, opts.height);
         app = app.window(iced::window::Settings {
             size,

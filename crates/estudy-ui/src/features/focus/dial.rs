@@ -1,0 +1,241 @@
+//! Relógio Pomodoro em `Canvas`: anel contínuo compartilhado entre a Início e o Modo Foco.
+
+use std::cell::Cell;
+use std::f32::consts::{FRAC_PI_2, TAU};
+
+use estudy_domain::FocusPhase;
+use estudy_ui_kit::{EstudyTheme, ThemeMode, ThemePreset};
+use iced::widget::canvas::{self, Geometry, LineCap, Path, Stroke};
+use iced::{Color, Point, Radians, Rectangle, Renderer, Theme};
+
+/// Abaixo deste diâmetro as marcas de minuto viram ruído e são omitidas.
+const MIN_SIZE_WITH_TICKS: f32 = 240.0;
+
+/// Fração do anel a pintar: o foco enche, a pausa curta esvazia.
+pub(super) fn dial_sweep(phase: FocusPhase, progress: f32) -> f32 {
+    let progress = progress.clamp(0.0, 1.0);
+    match phase {
+        FocusPhase::Idle => 0.0,
+        FocusPhase::Focusing | FocusPhase::Paused => progress,
+        FocusPhase::ShortBreak => 1.0 - progress,
+        FocusPhase::Completed => 1.0,
+    }
+}
+
+/// Diâmetro do relógio do Modo Foco conforme a altura da janela.
+pub(super) fn focus_dial_size(window_height: f32) -> f32 {
+    (window_height * 0.34).clamp(260.0, 420.0)
+}
+
+/// Cor que identifica a fase no anel e no rótulo.
+pub(super) const fn phase_color(phase: FocusPhase, theme: EstudyTheme) -> Color {
+    match phase {
+        FocusPhase::Paused => theme.warning,
+        FocusPhase::ShortBreak | FocusPhase::Completed => theme.success,
+        FocusPhase::Idle | FocusPhase::Focusing => theme.accent,
+    }
+}
+
+/// Cores do mostrador, todas opacas para o anel ter o mesmo tom sobre `bg` e sobre `card`.
+fn blend(base: Color, over: Color, amount: f32) -> Color {
+    Color {
+        r: base.r + (over.r - base.r) * amount,
+        g: base.g + (over.g - base.g) * amount,
+        b: base.b + (over.b - base.b) * amount,
+        a: 1.0,
+    }
+}
+
+fn track_color(theme: EstudyTheme) -> Color {
+    blend(theme.bg, theme.text_muted, 0.2)
+}
+
+pub(super) struct PomodoroDial {
+    pub phase: FocusPhase,
+    pub progress: f32,
+    /// Duração do bloco em minutos: define quantas marcas o mostrador tem.
+    pub minutes: u32,
+    pub theme: EstudyTheme,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FaceKey {
+    preset: ThemePreset,
+    mode: ThemeMode,
+    minutes: u32,
+    size: u32,
+}
+
+/// Cache do mostrador (trilha e marcas), que só muda com tema, preset ou tamanho.
+#[derive(Default)]
+pub(super) struct DialCache {
+    face: canvas::Cache,
+    key: Cell<Option<FaceKey>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct DialMetrics {
+    center: Point,
+    radius: f32,
+    stroke: f32,
+    ticks: bool,
+}
+
+impl DialMetrics {
+    fn new(bounds: Rectangle) -> Self {
+        let size = bounds.width.min(bounds.height);
+        let stroke = (size * 0.028).clamp(4.5, 10.0);
+        let ticks = size >= MIN_SIZE_WITH_TICKS;
+        let margin = if ticks { stroke + 14.0 } else { stroke };
+        Self {
+            center: Point::new(bounds.width * 0.5, bounds.height * 0.5),
+            radius: (size * 0.5 - margin).max(12.0),
+            stroke,
+            ticks,
+        }
+    }
+
+    fn point(&self, angle: f32, radius: f32) -> Point {
+        Point::new(
+            self.center.x + radius * angle.cos(),
+            self.center.y + radius * angle.sin(),
+        )
+    }
+}
+
+impl PomodoroDial {
+    fn draw_face(&self, frame: &mut canvas::Frame, metrics: DialMetrics) {
+        frame.stroke(
+            &Path::circle(metrics.center, metrics.radius),
+            Stroke::default()
+                .with_color(track_color(self.theme))
+                .with_width(metrics.stroke),
+        );
+        if metrics.ticks {
+            self.draw_minute_ticks(frame, metrics);
+        }
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn draw_minute_ticks(&self, frame: &mut canvas::Frame, metrics: DialMetrics) {
+        let inner = metrics.radius + metrics.stroke + 4.0;
+        for minute in 0..self.minutes {
+            let major = minute % 5 == 0;
+            let (length, width, alpha) = if major {
+                (8.0, 1.6, 0.7)
+            } else {
+                (4.0, 1.0, 0.4)
+            };
+            let angle = -FRAC_PI_2 + minute as f32 / self.minutes as f32 * TAU;
+            frame.stroke(
+                &Path::line(
+                    metrics.point(angle, inner),
+                    metrics.point(angle, inner + length),
+                ),
+                Stroke::default()
+                    .with_color(blend(self.theme.bg, self.theme.text_muted, alpha))
+                    .with_width(width)
+                    .with_line_cap(LineCap::Round),
+            );
+        }
+    }
+
+    fn draw_progress(&self, frame: &mut canvas::Frame, metrics: DialMetrics) {
+        let color = phase_color(self.phase, self.theme);
+        let sweep = dial_sweep(self.phase, self.progress);
+        let end = -FRAC_PI_2 + sweep * TAU;
+        if sweep > 0.001 {
+            let arc = Path::new(|builder| {
+                builder.arc(canvas::path::Arc {
+                    center: metrics.center,
+                    radius: metrics.radius,
+                    start_angle: Radians(-FRAC_PI_2),
+                    end_angle: Radians(end),
+                });
+            });
+            frame.stroke(
+                &arc,
+                Stroke::default()
+                    .with_color(color)
+                    .with_width(metrics.stroke)
+                    .with_line_cap(LineCap::Round),
+            );
+        }
+        // O ponteiro fica visível mesmo em 0%, para o anel nunca parecer apagado.
+        let tip = metrics.point(end, metrics.radius);
+        frame.fill(
+            &Path::circle(tip, metrics.stroke * 1.25),
+            blend(self.theme.card, color, 0.25),
+        );
+        frame.fill(&Path::circle(tip, metrics.stroke * 0.75), color);
+    }
+}
+
+impl<Message> canvas::Program<Message> for PomodoroDial {
+    type State = DialCache;
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn draw(
+        &self,
+        state: &Self::State,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let key = FaceKey {
+            preset: self.theme.preset,
+            mode: self.theme.mode,
+            minutes: self.minutes,
+            size: bounds.width.min(bounds.height).max(0.0) as u32,
+        };
+        if state.key.get() != Some(key) {
+            state.face.clear();
+            state.key.set(Some(key));
+        }
+        let metrics = DialMetrics::new(bounds);
+        let face = state.face.draw(renderer, bounds.size(), |frame| {
+            self.draw_face(frame, metrics);
+        });
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        self.draw_progress(&mut frame, metrics);
+        vec![face, frame.into_geometry()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: f32, b: f32) -> bool {
+        (a - b).abs() < 0.001
+    }
+
+    #[test]
+    fn track_is_opaque_and_darker_than_light_background() {
+        let theme = EstudyTheme::resolve(ThemePreset::OlivaOrganico, ThemeMode::Light);
+        let track = track_color(theme);
+        assert!(close(track.a, 1.0));
+        assert!(track.r + track.g + track.b < theme.bg.r + theme.bg.g + theme.bg.b);
+    }
+
+    #[test]
+    fn ready_dial_has_no_fake_progress() {
+        assert!(close(dial_sweep(FocusPhase::Idle, 0.4), 0.0));
+    }
+
+    #[test]
+    fn focus_fills_and_break_empties() {
+        assert!(close(dial_sweep(FocusPhase::Focusing, 0.25), 0.25));
+        assert!(close(dial_sweep(FocusPhase::Paused, 0.25), 0.25));
+        assert!(close(dial_sweep(FocusPhase::ShortBreak, 0.25), 0.75));
+        assert!(close(dial_sweep(FocusPhase::Completed, 0.9), 1.0));
+    }
+
+    #[test]
+    fn focus_dial_grows_with_window_height_within_limits() {
+        assert!(close(focus_dial_size(600.0), 260.0));
+        assert!(close(focus_dial_size(1080.0), 1080.0 * 0.34));
+        assert!(close(focus_dial_size(2160.0), 420.0));
+    }
+}

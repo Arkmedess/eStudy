@@ -279,7 +279,7 @@ impl CommandPaletteState {
         })
         .on_submit(map_msg(PaletteMessage::ExecuteSelected))
         .padding(SPACE_3)
-        .size(FONT_SIZE_XL)
+        .size(theme.fs(FONT_SIZE_XL))
         .style(move |_, status| theme.soft_input_style(status));
 
         let header = row![
@@ -309,10 +309,10 @@ impl CommandPaletteState {
                     icon_svg(cmd.icon, 18.0, theme.accent),
                     column![
                         text(cmd.label.clone())
-                            .size(FONT_SIZE_LG)
+                            .size(theme.fs(FONT_SIZE_LG))
                             .color(theme.text_primary),
                         text(cmd.hint.clone())
-                            .size(FONT_SIZE_BASE)
+                            .size(theme.fs(FONT_SIZE_BASE))
                             .color(theme.text_muted),
                     ]
                     .spacing(2.0)
@@ -345,11 +345,17 @@ impl CommandPaletteState {
 
         let footer = row![
             kbd_hint("Enter", theme),
-            text("executar").size(FONT_SIZE_SM).color(theme.text_muted),
+            text("executar")
+                .size(theme.fs(FONT_SIZE_SM))
+                .color(theme.text_muted),
             kbd_hint("Esc", theme),
-            text("fechar").size(FONT_SIZE_SM).color(theme.text_muted),
+            text("fechar")
+                .size(theme.fs(FONT_SIZE_SM))
+                .color(theme.text_muted),
             kbd_hint("Ctrl+K", theme),
-            text("alternar").size(FONT_SIZE_SM).color(theme.text_muted),
+            text("alternar")
+                .size(theme.fs(FONT_SIZE_SM))
+                .color(theme.text_muted),
         ]
         .spacing(SPACE_2)
         .align_y(Alignment::Center);
@@ -565,7 +571,7 @@ fn navigation_commands() -> Vec<PaletteCommand> {
         cmd(
             "nav-focus",
             "Ir para Cockpit Pomodoro",
-            "Temporizador de foco e trilhas de áudio DSP",
+            "Temporizador de foco e sons ambiente",
             None,
             Icon::Timer,
             PaletteAction::Navigate(AppRoute::Focus),

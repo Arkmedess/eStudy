@@ -254,6 +254,8 @@ pub enum ProjectsMessage {
     CancelDrag,
     /// Atualiza a posição do cursor na janela `(x, y)`.
     CursorMoved(f32, f32),
+    /// Reagenda para hoje uma tarefa que ficou para trás.
+    MoveTaskToToday(EntityId),
     /// Abre o menu de contexto na posição atual do cursor para a tarefa.
     OpenContextMenu(EntityId),
     /// Fecha o menu de contexto.
@@ -640,6 +642,7 @@ impl ProjectsState {
                     self.hovered_drop_target = target;
                 }
             }
+            ProjectsMessage::MoveTaskToToday(id) => self.move_to_today(id, now_utc),
             ProjectsMessage::DropTask => {
                 self.pending_drag_task = None;
                 self.finish_drop(now_utc);
@@ -806,6 +809,14 @@ impl ProjectsState {
         }
     }
 
+    /// Soma um bloco de foco concluído à tarefa de onde ele partiu.
+    pub(crate) fn count_pomodoro(&mut self, task_id: EntityId) {
+        if let Some(task) = self.tasks.iter_mut().find(|task| task.id == task_id) {
+            task.completed_pomos = task.completed_pomos.saturating_add(1);
+            self.dirty_task_ids.insert(task_id);
+        }
+    }
+
     fn toggle_task_done(&mut self, task_id: &EntityId, now_utc: chrono::DateTime<chrono::Utc>) {
         if let Some(task) = self.tasks.iter_mut().find(|t| t.id == *task_id) {
             task.status = if task.status == TaskStatus::Done {
@@ -828,6 +839,16 @@ impl ProjectsState {
             };
             task.updated_at = now_utc;
             self.dirty_task_ids.insert(*task_id);
+        }
+    }
+
+    fn move_to_today(&mut self, task_id: EntityId, now_utc: chrono::DateTime<chrono::Utc>) {
+        if let Some(task) = self.tasks.iter_mut().find(|t| t.id == task_id) {
+            let stamp = format_date_and_turn(now_utc.date_naive(), TaskTurn::Anytime);
+            task.start_at = Some(stamp.clone());
+            task.due_at = Some(stamp);
+            task.updated_at = now_utc;
+            self.dirty_task_ids.insert(task_id);
         }
     }
 
@@ -1568,47 +1589,55 @@ impl ProjectsState {
     }
 }
 
-/// Resumo de projeto exposto pela API interna de `projects` para a Home.
-pub(crate) struct ProjectHomeSummary<'a> {
-    pub(crate) title: &'a str,
-    pub(crate) color_index: usize,
-    pub(crate) open_count: usize,
+/// Quadro resumido de tarefas exposto pela API interna para a Home.
+pub(crate) struct HomeBoard<'a> {
+    pub(crate) todo: Vec<&'a Task>,
+    pub(crate) doing: Vec<&'a Task>,
+    /// Concluídas, da mais recente para a mais antiga.
+    pub(crate) done: Vec<&'a Task>,
 }
 
 impl ProjectsState {
-    /// Retorna o título da tarefa prioritária em foco/andamento para o card Pomodoro.
+    /// Separa as tarefas nas três colunas da Home; `Backlog` entra em "A fazer".
     #[must_use]
-    pub(crate) fn active_focus_task_title(&self) -> Option<&str> {
-        self.tasks
-            .iter()
-            .find(|t| t.status == TaskStatus::InProgress)
-            .or_else(|| self.tasks.iter().find(|t| t.status == TaskStatus::Todo))
-            .map(|t| t.title.as_str())
+    pub(crate) fn home_board(&self) -> HomeBoard<'_> {
+        let pick = |wanted: &[TaskStatus]| -> Vec<&Task> {
+            self.tasks
+                .iter()
+                .filter(|task| wanted.contains(&task.status))
+                .collect()
+        };
+        let mut done = pick(&[TaskStatus::Done]);
+        done.sort_by_key(|task| std::cmp::Reverse(task.updated_at));
+        HomeBoard {
+            todo: pick(&[TaskStatus::Todo, TaskStatus::Backlog]),
+            doing: pick(&[TaskStatus::InProgress]),
+            done,
+        }
     }
 
-    /// Retorna os primeiros `limit` projetos com contagem de tarefas em aberto.
+    /// Tarefas com data anterior a `today` ainda não concluídas.
     #[must_use]
-    pub(crate) fn project_summaries(&self, limit: usize) -> Vec<ProjectHomeSummary<'_>> {
+    pub(crate) fn overdue_tasks(&self, today: NaiveDate) -> Vec<&Task> {
+        self.tasks
+            .iter()
+            .filter(|task| task.status != TaskStatus::Done)
+            .filter(|task| extract_task_date(task).is_some_and(|date| date < today))
+            .collect()
+    }
+
+    /// Nome e cor do primeiro projeto vinculado à tarefa.
+    #[must_use]
+    pub(crate) fn task_project(&self, task: &Task) -> Option<(&str, usize)> {
+        let id = task.project_links.first()?.project_id;
         self.projects
             .iter()
-            .take(limit)
             .enumerate()
-            .map(|(idx, proj)| {
-                let open_count = self
-                    .tasks
-                    .iter()
-                    .filter(|t| {
-                        t.status != TaskStatus::Done
-                            && t.project_links.iter().any(|l| l.project_id == proj.id)
-                    })
-                    .count();
-                ProjectHomeSummary {
-                    title: proj.title.as_str(),
-                    color_index: project_color_index(&proj.color_token, idx),
-                    open_count,
-                }
+            .find(|(_, project)| project.id == id)
+            .map(|(idx, project)| {
+                let color = project_color_index(&project.color_token, idx);
+                (project.title.as_str(), color)
             })
-            .collect()
     }
 
     /// Retorna as próximas `limit` tarefas ordenadas por prioridade de execução no dia.
@@ -1775,4 +1804,38 @@ fn sample_tasks(
             updated_at: now_utc,
         },
     ]
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod home_board_tests {
+    use super::*;
+
+    fn now() -> chrono::DateTime<chrono::Utc> {
+        "2026-12-22T15:00:00Z".parse().unwrap()
+    }
+
+    #[test]
+    fn overdue_task_leaves_the_list_after_moving_to_today() {
+        let today = now().date_naive();
+        let mut state = ProjectsState::sample(today, now());
+        let id = state.tasks[0].id;
+        state.tasks[0].status = TaskStatus::Todo;
+        state.tasks[0].start_at = Some("2026-12-20".to_string());
+        assert!(state.overdue_tasks(today).iter().any(|t| t.id == id));
+
+        state.update(ProjectsMessage::MoveTaskToToday(id), now());
+
+        assert!(!state.overdue_tasks(today).iter().any(|t| t.id == id));
+    }
+
+    #[test]
+    fn every_task_lands_in_exactly_one_column() {
+        let state = ProjectsState::sample(now().date_naive(), now());
+        let board = state.home_board();
+        assert_eq!(
+            board.todo.len() + board.doing.len() + board.done.len(),
+            state.tasks.len()
+        );
+    }
 }

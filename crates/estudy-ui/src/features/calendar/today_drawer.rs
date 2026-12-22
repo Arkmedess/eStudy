@@ -29,7 +29,7 @@ pub fn view_today_drawer<'a, Message: Clone + 'a>(
     let header = row![
         column![
             text("Hoje")
-                .size(FONT_SIZE_2XL)
+                .size(theme.fs(FONT_SIZE_2XL))
                 .font(FONT_SERIF_MEDIUM)
                 .color(theme.text_primary),
             text(format!(
@@ -38,7 +38,7 @@ pub fn view_today_drawer<'a, Message: Clone + 'a>(
                 today.day(),
                 month_pt(today.month())
             ))
-            .size(FONT_SIZE_BASE)
+            .size(theme.fs(FONT_SIZE_BASE))
             .color(theme.text_muted),
         ]
         .spacing(2.0)
@@ -88,7 +88,7 @@ fn view_week_strip<'a, Message: 'a>(
         let is_today = day == today;
         let badge = container(
             text(format!("{}", day.day()))
-                .size(FONT_SIZE_BASE)
+                .size(theme.fs(FONT_SIZE_BASE))
                 .font(FONT_MONO_MEDIUM)
                 .color(if is_today {
                     theme.on_accent
@@ -113,7 +113,7 @@ fn view_week_strip<'a, Message: 'a>(
         strip = strip.push(
             column![
                 text(*short)
-                    .size(FONT_SIZE_XS)
+                    .size(theme.fs(FONT_SIZE_XS))
                     .font(FONT_SANS_MEDIUM)
                     .color(theme.text_muted),
                 badge,
@@ -136,7 +136,7 @@ fn view_unscheduled_section<'a, Message: 'a>(
     if timeline.unscheduled.is_empty() {
         items = items.push(
             text("Nenhum lembrete sem horário para hoje.")
-                .size(FONT_SIZE_BASE)
+                .size(theme.fs(FONT_SIZE_BASE))
                 .color(theme.text_muted),
         );
     } else {
@@ -153,7 +153,7 @@ fn view_unscheduled_section<'a, Message: 'a>(
                     row![
                         color_dot(category.solid(theme)),
                         text(occ.title.clone())
-                            .size(FONT_SIZE_BASE)
+                            .size(theme.fs(FONT_SIZE_BASE))
                             .font(FONT_SANS_MEDIUM)
                             .color(theme.text_primary),
                     ]
@@ -238,7 +238,7 @@ fn view_timeline_slots<'a, Message: 'a>(
     if timeline.slots.is_empty() {
         col = col.push(soft_surface(
             text("Dia livre. Aproveite para focar nos seus projetos ou descansar.")
-                .size(FONT_SIZE_BASE)
+                .size(theme.fs(FONT_SIZE_BASE))
                 .color(theme.text_muted),
             theme,
         ));
@@ -294,7 +294,7 @@ fn view_busy_slot_row<'a, Message: 'a>(
     row![
         container(
             text(hour_label)
-                .size(FONT_SIZE_SM)
+                .size(theme.fs(FONT_SIZE_SM))
                 .font(FONT_MONO)
                 .color(theme.text_muted),
         )
@@ -302,11 +302,11 @@ fn view_busy_slot_row<'a, Message: 'a>(
         capsule,
         column![
             text(format!("{time_range} · {duration} min"))
-                .size(FONT_SIZE_SM)
+                .size(theme.fs(FONT_SIZE_SM))
                 .font(FONT_MONO)
                 .color(theme.text_muted),
             text(title)
-                .size(FONT_SIZE_MD)
+                .size(theme.fs(FONT_SIZE_MD))
                 .font(FONT_SANS_SEMIBOLD)
                 .color(theme.text_primary),
         ]
@@ -346,7 +346,7 @@ fn view_free_slot_row<'a, Message: 'a>(
             .width(Length::Fixed(34.0))
             .center_x(Length::Fixed(34.0)),
         text(free_label)
-            .size(FONT_SIZE_SM)
+            .size(theme.fs(FONT_SIZE_SM))
             .font(FONT_MONO)
             .color(theme.text_muted),
     ]
@@ -374,7 +374,7 @@ fn view_now_rule<'a, Message: 'a>(label: String, theme: EstudyTheme) -> Element<
     row![
         line_left,
         text(label)
-            .size(FONT_SIZE_SM)
+            .size(theme.fs(FONT_SIZE_SM))
             .font(FONT_MONO_MEDIUM)
             .color(theme.danger),
         line_right,

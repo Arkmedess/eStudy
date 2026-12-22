@@ -60,6 +60,7 @@ fn should_validate_focus_session_draft_and_dsp_tracks() {
         questions_right: 0,
         note_capture: None,
         task_id: None,
+        subject_id: None,
         started_at: start,
         ended_at: end,
     }
@@ -77,6 +78,7 @@ fn should_validate_focus_session_draft_and_dsp_tracks() {
         questions_right: 12,
         note_capture: Some("Revisar árvore B+".to_string()),
         task_id: None,
+        subject_id: None,
         started_at: start,
         ended_at: end,
     }
@@ -94,6 +96,7 @@ fn should_validate_focus_session_draft_and_dsp_tracks() {
         questions_right: 10,
         note_capture: Some("Concluído capítulo 3".to_string()),
         task_id: None,
+        subject_id: None,
         started_at: start,
         ended_at: end,
     }

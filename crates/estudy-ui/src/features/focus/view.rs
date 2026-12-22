@@ -1,19 +1,14 @@
 //! Renderização do Pomodoro em `Canvas` com halo suave, Modo Foco em tela cheia, dock DSP e captura.
 
-use std::cell::Cell;
-use std::f32::consts::FRAC_PI_2;
-
 use estudy_domain::{DspTrack, FocusModality, FocusPhase, PomodoroPreset};
 use estudy_ui_kit::widgets::{
     banner_toast, card, color_dot, hairline_divider, icon_svg, illustrated_svg_themed, kbd_hint,
     pill_chip, section_header, segmented_switch, shaped_text, soft_surface, status_badge,
-    step_badge,
 };
 use estudy_ui_kit::{
     EstudyTheme, FONT_MONO, FONT_MONO_MEDIUM, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_HERO_TIMER, FONT_SIZE_MD, FONT_SIZE_SM,
-    FONT_SIZE_XL, FONT_SIZE_XS, Icon, IllustratedIcon, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_6,
-    ThemeMode, ThemePreset,
+    FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS,
+    Icon, IllustratedIcon, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_6,
 };
 use iced::widget::canvas::{self, Geometry, LineCap, Path, Stroke};
 use iced::widget::{
@@ -22,411 +17,32 @@ use iced::widget::{
 };
 use iced::{Alignment, Border, Color, Element, Length, Point, Rectangle, Renderer, Theme};
 
+use super::dial::{PomodoroDial, focus_dial_size, phase_color};
 use super::state::{FocusMessage, FocusPresetChoice, FocusState};
 
-/// Renderiza o card Pomodoro compacto da tela inicial (anel 104px à esquerda, controles à direita).
-pub fn view_home_pomodoro_card<'a, Message: Clone + 'a>(
-    state: &'a FocusState,
-    active_task_title: Option<&'a str>,
-    theme: EstudyTheme,
-    map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    view_home_pomodoro_card_with_audio(state, active_task_title, None, theme, map_msg)
-}
-
-/// Renderiza o card Pomodoro compacto e leve (`Proposta B`) acoplado ao controle de áudio.
-pub fn view_home_pomodoro_card_with_audio<'a, Message: Clone + 'a>(
-    state: &'a FocusState,
-    active_task_title: Option<&'a str>,
-    audio_slot: Option<Element<'a, Message>>,
-    theme: EstudyTheme,
-    map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    let header = view_home_pomo_header(state, theme, map_msg.clone());
-    let dial = view_home_pomo_dial(state, theme);
-    let context_slot =
-        view_home_pomo_context_slot(state, active_task_title, theme, map_msg.clone());
-    let controls_row = view_home_pomo_action_and_presets(state, theme, map_msg);
-
-    let right_col = column![context_slot, controls_row]
-        .spacing(10.0)
-        .width(Length::Fill);
-
-    let hero_row = row![dial, right_col]
-        .spacing(SPACE_4)
-        .align_y(Alignment::Center)
-        .width(Length::Fill);
-
-    let mut body = column![header, hero_row].spacing(10.0).width(Length::Fill);
-
-    if let Some(audio) = audio_slot {
-        body = body.push(hairline_divider(theme)).push(audio);
-    }
-
-    card(body, theme)
-        .padding([SPACE_3, SPACE_4])
-        .width(Length::Fill)
-        .into()
-}
-
-fn view_home_pomo_header<'a, Message: Clone + 'a>(
-    state: &'a FocusState,
-    theme: EstudyTheme,
-    map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    let sound_icon = if state.muted || state.dsp_track == DspTrack::Silence {
-        Icon::VolumeX
+/// Minutos do bloco exibido: a pausa curta tem duração própria.
+fn block_minutes(state: &FocusState) -> u32 {
+    if state.timer.phase == FocusPhase::ShortBreak {
+        state.timer.preset.break_minutes()
     } else {
-        Icon::Volume2
-    };
-    let sound_on = !state.muted && state.dsp_track != DspTrack::Silence;
-    let custom_open = state.custom_timing_open;
-
-    let cycle_num = state.current_cycle_number();
-    let goal = state.daily_cycles_goal.clamp(1, 4);
-
-    let mute_btn = button(icon_svg(
-        sound_icon,
-        13.5,
-        if sound_on {
-            theme.accent
-        } else {
-            theme.text_muted
-        },
-    ))
-    .on_press(map_msg(FocusMessage::ToggleMute))
-    .padding(4.0)
-    .style(move |_, status| theme.subtle_button_style(status));
-
-    let settings_btn = button(icon_svg(
-        Icon::Settings,
-        13.5,
-        if custom_open {
-            theme.accent
-        } else {
-            theme.text_muted
-        },
-    ))
-    .on_press(map_msg(FocusMessage::ToggleCustomTiming))
-    .padding(4.0)
-    .style(move |_, status| theme.subtle_button_style(status));
-
-    let fs_btn = button(icon_svg(Icon::ArrowUpRight, 13.5, theme.text_muted))
-        .on_press(map_msg(FocusMessage::EnterFullscreen))
-        .padding(4.0)
-        .style(move |_, status| theme.subtle_button_style(status));
-
-    row![
-        row![
-            step_badge("2", theme),
-            text("Bloco de Foco & Som")
-                .size(theme.fs(FONT_SIZE_MD))
-                .font(FONT_SANS_SEMIBOLD)
-                .color(theme.text_primary)
-                .shaping(text::Shaping::Advanced),
-        ]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center)
-        .width(Length::Fill),
-        row![
-            shaped_text(
-                format!("Ciclo {cycle_num}/{goal}"),
-                theme.fs(FONT_SIZE_XS),
-                FONT_MONO,
-                theme.text_muted,
-            ),
-            mute_btn,
-            settings_btn,
-            fs_btn,
-        ]
-        .spacing(2.0)
-        .align_y(Alignment::Center),
-    ]
-    .spacing(SPACE_1)
-    .align_y(Alignment::Center)
-    .width(Length::Fill)
-    .into()
+        state.timer.preset.focus_minutes()
+    }
 }
 
-fn view_home_pomo_dial<'a, Message: 'a>(
+fn view_dial_canvas<'a, Message: 'a>(
     state: &'a FocusState,
+    size: f32,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
-    let remaining = state.timer.remaining_seconds();
-    let clock_label = format!("{:02}:{:02}", remaining / 60, remaining % 60);
-    let (phase_label, phase_color) = match state.timer.phase {
-        FocusPhase::Idle => ("Pronto", theme.accent),
-        FocusPhase::Focusing => ("Em foco", theme.accent),
-        FocusPhase::Paused => ("Pausado", theme.warning),
-        FocusPhase::ShortBreak => ("Pausa", theme.success),
-        FocusPhase::Completed => ("Concluído", theme.success),
-    };
-
-    let ring_size = 94.0;
-    let ring_canvas = iced_canvas(FocusRingProgram {
-        progress: if state.timer.phase == FocusPhase::Idle {
-            1.0
-        } else {
-            state.timer.progress_ratio()
-        },
-        is_break: state.timer.phase == FocusPhase::ShortBreak,
-        is_idle: state.timer.phase == FocusPhase::Idle,
+    iced_canvas(PomodoroDial {
+        phase: state.timer.phase,
+        progress: state.timer.progress_ratio(),
+        minutes: block_minutes(state),
         theme,
     })
-    .width(Length::Fixed(ring_size))
-    .height(Length::Fixed(ring_size));
-
-    let ring_center = container(
-        column![
-            shaped_text(
-                clock_label,
-                theme.fs(22.0),
-                FONT_MONO_MEDIUM,
-                theme.text_primary,
-            ),
-            shaped_text(phase_label, theme.fs(10.5), FONT_SANS_SEMIBOLD, phase_color,),
-        ]
-        .spacing(1.0)
-        .align_x(Alignment::Center),
-    )
-    .width(Length::Fixed(ring_size))
-    .height(Length::Fixed(ring_size))
-    .center_x(Length::Fixed(ring_size))
-    .center_y(Length::Fixed(ring_size));
-
-    container(stack![ring_canvas, ring_center])
-        .width(Length::Fixed(ring_size))
-        .center_x(Length::Fixed(ring_size))
-        .into()
-}
-
-fn view_home_pomo_context_slot<'a, Message: Clone + 'a>(
-    state: &'a FocusState,
-    active_task_title: Option<&'a str>,
-    theme: EstudyTheme,
-    map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    if state.custom_timing_open {
-        let focus_in = text_input("25", &state.custom_focus_input)
-            .on_input({
-                let map = map_msg.clone();
-                move |v| map(FocusMessage::SetCustomFocusMinutes(v))
-            })
-            .font(FONT_MONO)
-            .size(theme.fs(FONT_SIZE_XS))
-            .padding([3.0, 6.0])
-            .width(Length::Fixed(38.0))
-            .style(move |_, status| theme.soft_input_style(status));
-
-        let break_in = text_input("5", &state.custom_break_input)
-            .on_input(move |v| map_msg(FocusMessage::SetCustomBreakMinutes(v)))
-            .font(FONT_MONO)
-            .size(theme.fs(FONT_SIZE_XS))
-            .padding([3.0, 6.0])
-            .width(Length::Fixed(36.0))
-            .style(move |_, status| theme.soft_input_style(status));
-
-        return container(
-            row![
-                shaped_text(
-                    "Foco",
-                    theme.fs(FONT_SIZE_XS),
-                    FONT_SANS_MEDIUM,
-                    theme.text_muted
-                ),
-                focus_in,
-                shaped_text(
-                    "m · Pausa",
-                    theme.fs(FONT_SIZE_XS),
-                    FONT_SANS,
-                    theme.text_muted
-                ),
-                break_in,
-                shaped_text("m", theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
-            ]
-            .spacing(4.0)
-            .align_y(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .padding([4.0, 8.0])
-        .style(move |_| theme.soft_surface_borderless_style())
-        .into();
-    }
-
-    let raw_label = state
-        .active_target_title
-        .as_deref()
-        .or(active_task_title)
-        .unwrap_or("Sessão livre de foco");
-    let display_label = truncate_home_label(raw_label, 38);
-
-    row![
-        shaped_text(
-            "Em foco:",
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS_MEDIUM,
-            theme.text_muted,
-        ),
-        shaped_text(
-            display_label,
-            theme.fs(FONT_SIZE_SM),
-            FONT_SANS_SEMIBOLD,
-            theme.text_primary,
-        ),
-    ]
-    .spacing(6.0)
-    .align_y(Alignment::Center)
-    .width(Length::Fill)
+    .width(Length::Fixed(size))
+    .height(Length::Fixed(size))
     .into()
-}
-
-fn view_home_pomo_action_and_presets<'a, Message: Clone + 'a>(
-    state: &'a FocusState,
-    theme: EstudyTheme,
-    map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    let (play_icon, play_label, play_msg) = match state.timer.phase {
-        FocusPhase::Focusing => (Icon::Pause, "Pausar", FocusMessage::Pause),
-        FocusPhase::Paused => (Icon::Play, "Retomar", FocusMessage::Resume),
-        _ => (Icon::Play, "Iniciar", FocusMessage::Start),
-    };
-
-    let play_btn = button(
-        row![
-            icon_svg(play_icon, 13.0, theme.on_accent),
-            shaped_text(
-                play_label,
-                theme.fs(FONT_SIZE_SM),
-                FONT_SANS_SEMIBOLD,
-                theme.on_accent,
-            ),
-        ]
-        .spacing(6.0)
-        .align_y(Alignment::Center),
-    )
-    .on_press(map_msg(play_msg))
-    .padding([7.0, 15.0])
-    .style(move |_, status| theme.primary_button_style(status));
-
-    let reset_btn = button(
-        container(icon_svg(Icon::RotateCcw, 13.5, theme.text_muted))
-            .center_x(Length::Fixed(20.0))
-            .center_y(Length::Fixed(20.0)),
-    )
-    .on_press(map_msg(FocusMessage::Reset))
-    .padding(5.0)
-    .style(move |_, status| theme.subtle_button_style(status));
-
-    let preset_tray = view_home_pomo_preset_tray(state, theme, map_msg);
-
-    row![
-        row![play_btn, reset_btn]
-            .spacing(4.0)
-            .align_y(Alignment::Center),
-        container(text("")).width(Length::Fill),
-        preset_tray,
-    ]
-    .spacing(SPACE_2)
-    .align_y(Alignment::Center)
-    .width(Length::Fill)
-    .into()
-}
-
-fn view_home_pomo_preset_tray<'a, Message: Clone + 'a>(
-    state: &'a FocusState,
-    theme: EstudyTheme,
-    map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    let is_break = state.timer.phase == FocusPhase::ShortBreak;
-    let is_deep = !is_break && state.timer.preset == PomodoroPreset::Deep50_10;
-    let is_sprint = !is_break && state.timer.preset == PomodoroPreset::Sprint15_3;
-    let is_focus = !is_break && !is_deep && !is_sprint;
-
-    let make_preset = |label: &'static str, active: bool, msg: FocusMessage| {
-        let fg = if active {
-            theme.accent
-        } else {
-            theme.text_muted
-        };
-        let font = if active {
-            FONT_SANS_SEMIBOLD
-        } else {
-            FONT_SANS_MEDIUM
-        };
-        button(shaped_text(label, theme.fs(11.0), font, fg))
-            .on_press(map_msg(msg))
-            .padding([4.0, 8.0])
-            .style(move |_, status| {
-                if active {
-                    button::Style {
-                        background: Some(theme.card.into()),
-                        text_color: theme.accent,
-                        border: Border {
-                            color: theme.border_subtle,
-                            width: 1.0,
-                            radius: 7.0.into(),
-                        },
-                        shadow: theme.card_style().shadow,
-                        snap: true,
-                    }
-                } else {
-                    button::Style {
-                        background: match status {
-                            button::Status::Hovered => Some(theme.card_hover.into()),
-                            _ => None,
-                        },
-                        text_color: theme.text_muted,
-                        border: Border {
-                            radius: 7.0.into(),
-                            ..Border::default()
-                        },
-                        ..button::Style::default()
-                    }
-                }
-            })
-    };
-
-    container(
-        row![
-            make_preset(
-                "25/5",
-                is_focus,
-                if is_break {
-                    FocusMessage::Reset
-                } else {
-                    FocusMessage::SelectPresetChoice(FocusPresetChoice::Classic25_5)
-                },
-            ),
-            make_preset(
-                "50/10",
-                is_deep,
-                FocusMessage::SelectPresetChoice(FocusPresetChoice::Deep50_10),
-            ),
-            make_preset(
-                "15/3",
-                is_sprint,
-                FocusMessage::SelectPresetChoice(FocusPresetChoice::Sprint15_3),
-            ),
-            make_preset("Pausa", is_break, FocusMessage::StartBreak),
-        ]
-        .spacing(2.0)
-        .align_y(Alignment::Center),
-    )
-    .padding(2.5)
-    .style(move |_| theme.pill_tray_borderless_style())
-    .into()
-}
-
-fn truncate_home_label(raw: &str, max_chars: usize) -> String {
-    let chars: Vec<char> = raw.trim().chars().collect();
-    if chars.len() <= max_chars {
-        return raw.trim().to_string();
-    }
-    let prefix: String = chars
-        .into_iter()
-        .take(max_chars.saturating_sub(1))
-        .collect();
-    format!("{prefix}…")
 }
 
 /// Renderiza o card Pomodoro padronizado ao estilo editorial do eStudy, alternando entre modo comprimido e expandido.
@@ -515,7 +131,7 @@ fn view_pomodoro_expanded_header<'a, Message: Clone + 'a>(
             FONT_SANS_MEDIUM
         };
         tray_items = tray_items.push(
-            button(shaped_text(label, FONT_SIZE_XS, font, fg))
+            button(shaped_text(label, theme.fs(FONT_SIZE_XS), font, fg))
                 .on_press(map_msg(FocusMessage::SelectPresetChoice(choice)))
                 .padding([4.0, 9.0])
                 .style(move |_, status| {
@@ -561,11 +177,16 @@ fn view_pomodoro_expanded_header<'a, Message: Clone + 'a>(
         row![
             illustrated_svg_themed(IllustratedIcon::Focus, 20.0, theme),
             text("Foco")
-                .size(FONT_SIZE_XL)
+                .size(theme.fs(FONT_SIZE_XL))
                 .font(FONT_SERIF_MEDIUM)
                 .color(theme.text_primary)
                 .shaping(text::Shaping::Advanced),
-            shaped_text(subtitle, FONT_SIZE_XS, FONT_SANS, theme.text_muted),
+            shaped_text(
+                subtitle,
+                theme.fs(FONT_SIZE_XS),
+                FONT_SANS,
+                theme.text_muted
+            ),
         ]
         .spacing(SPACE_2)
         .align_y(Alignment::Center)
@@ -591,7 +212,7 @@ fn view_pomodoro_custom_timing_bar<'a, Message: Clone + 'a>(
             move |v| map(FocusMessage::SetCustomFocusMinutes(v))
         })
         .font(FONT_MONO)
-        .size(FONT_SIZE_XS)
+        .size(theme.fs(FONT_SIZE_XS))
         .padding([3.0, 6.0])
         .width(Length::Fixed(42.0))
         .style(move |_, status| theme.soft_input_style(status));
@@ -599,7 +220,7 @@ fn view_pomodoro_custom_timing_bar<'a, Message: Clone + 'a>(
     let break_input = text_input("5", &state.custom_break_input)
         .on_input(move |v| map_msg(FocusMessage::SetCustomBreakMinutes(v)))
         .font(FONT_MONO)
-        .size(FONT_SIZE_XS)
+        .size(theme.fs(FONT_SIZE_XS))
         .padding([3.0, 6.0])
         .width(Length::Fixed(38.0))
         .style(move |_, status| theme.soft_input_style(status));
@@ -608,15 +229,20 @@ fn view_pomodoro_custom_timing_bar<'a, Message: Clone + 'a>(
         row![
             shaped_text(
                 "Duração personalizada:",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_MEDIUM,
                 theme.text_muted,
             ),
-            shaped_text("Foco", FONT_SIZE_XS, FONT_SANS, theme.text_muted),
+            shaped_text("Foco", theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
             focus_input,
-            shaped_text("min · Pausa", FONT_SIZE_XS, FONT_SANS, theme.text_muted),
+            shaped_text(
+                "min · Pausa",
+                theme.fs(FONT_SIZE_XS),
+                FONT_SANS,
+                theme.text_muted
+            ),
             break_input,
-            shaped_text("min", FONT_SIZE_XS, FONT_SANS, theme.text_muted),
+            shaped_text("min", theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
         ]
         .spacing(6.0)
         .align_y(Alignment::Center),
@@ -660,31 +286,19 @@ fn view_pomodoro_mini_ring<'a, Message: 'a>(
         FocusPhase::ShortBreak => "Pausa",
         FocusPhase::Completed => "Concluído",
     };
-    let phase_color = match state.timer.phase {
-        FocusPhase::Focusing => theme.accent,
-        FocusPhase::ShortBreak => theme.success,
-        FocusPhase::Paused => theme.warning,
-        _ => theme.text_muted,
-    };
+    let label_color = phase_color(state.timer.phase, theme);
 
-    let ring_canvas = iced_canvas(FocusRingProgram {
-        progress: state.timer.progress_ratio(),
-        is_break: state.timer.phase == FocusPhase::ShortBreak,
-        is_idle: state.timer.phase == FocusPhase::Idle,
-        theme,
-    })
-    .width(Length::Fixed(78.0))
-    .height(Length::Fixed(78.0));
+    let ring_canvas = view_dial_canvas(state, 78.0, theme);
 
     let ring_center = container(
         column![
             shaped_text(
                 clock_label.to_string(),
-                17.0,
+                theme.fs(17.0),
                 FONT_MONO_MEDIUM,
                 theme.text_primary,
             ),
-            shaped_text(phase_label, 10.0, FONT_SANS_SEMIBOLD, phase_color),
+            shaped_text(phase_label, theme.fs(10.0), FONT_SANS_SEMIBOLD, label_color),
         ]
         .spacing(1.0)
         .align_x(Alignment::Center),
@@ -721,7 +335,7 @@ fn view_pomodoro_center_panel<'a, Message: Clone + 'a>(
     let target_row = row![
         shaped_text(
             target_text,
-            FONT_SIZE_SM,
+            theme.fs(FONT_SIZE_SM),
             FONT_SANS_MEDIUM,
             theme.text_primary
         )
@@ -788,7 +402,7 @@ fn view_pomodoro_sound_dropdown_row<'a, Message: Clone + 'a>(
         vol_slider,
         shaped_text(
             format!("{}%", state.volume_percent),
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_MONO,
             theme.text_muted,
         ),
@@ -821,7 +435,7 @@ fn view_pomodoro_transport_row<'a, Message: Clone + 'a>(
             icon_svg(play_icon, 14.0, theme.on_accent),
             shaped_text(
                 play_label,
-                FONT_SIZE_SM,
+                theme.fs(FONT_SIZE_SM),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent
             ),
@@ -874,7 +488,7 @@ fn view_pomodoro_compact<'a, Message: Clone + 'a>(
             icon_svg(sound_icon, 12.0, theme.text_muted),
             shaped_text(
                 state.dsp_track.label(),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_MEDIUM,
                 theme.text_muted,
             ),
@@ -904,7 +518,12 @@ fn view_pomodoro_compact<'a, Message: Clone + 'a>(
     let expand_btn = button(
         row![
             icon_svg(Icon::ChevronDown, 13.0, theme.text_muted),
-            shaped_text("Expandir", FONT_SIZE_XS, FONT_SANS_MEDIUM, theme.text_muted),
+            shaped_text(
+                "Expandir",
+                theme.fs(FONT_SIZE_XS),
+                FONT_SANS_MEDIUM,
+                theme.text_muted
+            ),
         ]
         .spacing(4.0)
         .align_y(Alignment::Center),
@@ -919,14 +538,14 @@ fn view_pomodoro_compact<'a, Message: Clone + 'a>(
                 icon_svg(Icon::Timer, 15.0, phase_color),
                 shaped_text(
                     clock_label.to_string(),
-                    FONT_SIZE_MD,
+                    theme.fs(FONT_SIZE_MD),
                     FONT_MONO_MEDIUM,
                     theme.text_primary,
                 ),
                 status_badge(phase_label, phase_color, theme),
                 shaped_text(
                     cycle_text.to_string(),
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_SANS,
                     theme.text_muted
                 ),
@@ -953,11 +572,12 @@ fn view_pomodoro_compact<'a, Message: Clone + 'a>(
 pub fn view_focus_mode<'a, Message: Clone + 'a>(
     state: &'a FocusState,
     pet_label: &'a str,
+    window_height: f32,
     theme: EstudyTheme,
     map_msg: impl Fn(FocusMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
     let top_strip = view_focus_header(state, pet_label, theme, map_msg.clone());
-    let ring = view_timer_ring(state, theme);
+    let ring = view_timer_ring(state, focus_dial_size(window_height), theme);
     let controls = view_timer_controls(state, theme, &map_msg);
     let dsp_dock = view_dsp_dock(state, theme, map_msg.clone());
 
@@ -1023,7 +643,7 @@ fn view_focus_header<'a, Message: Clone + 'a>(
         row![
             icon_svg(Icon::X, 15.0, theme.text_muted),
             text("Sair do foco")
-                .size(FONT_SIZE_BASE)
+                .size(theme.fs(FONT_SIZE_BASE))
                 .color(theme.text_primary),
             kbd_hint("Esc", theme),
         ]
@@ -1043,7 +663,7 @@ fn view_focus_header<'a, Message: Clone + 'a>(
                     "{pet_label} · {} min focados hoje",
                     state.today_focused_minutes
                 ))
-                .size(FONT_SIZE_BASE)
+                .size(theme.fs(FONT_SIZE_BASE))
                 .color(theme.text_muted),
             ]
             .spacing(2.0),
@@ -1062,11 +682,10 @@ fn view_focus_header<'a, Message: Clone + 'a>(
 
 fn view_timer_ring<'a, Message: 'a>(
     state: &'a FocusState,
+    dial_size: f32,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
     let remaining = state.timer.remaining_seconds();
-    let minutes = remaining / 60;
-    let seconds = remaining % 60;
     let phase_label = match state.timer.phase {
         FocusPhase::Idle => "Pronto para focar",
         FocusPhase::Focusing => "Foco ativo",
@@ -1075,43 +694,29 @@ fn view_timer_ring<'a, Message: 'a>(
         FocusPhase::Completed => "Bloco concluído",
     };
 
-    let ring_canvas = iced_canvas(FocusRingProgram {
-        progress: state.timer.progress_ratio(),
-        is_break: state.timer.phase == FocusPhase::ShortBreak,
-        is_idle: state.timer.phase == FocusPhase::Idle,
-        theme,
-    })
-    .width(Length::Fixed(276.0))
-    .height(Length::Fixed(276.0));
-
     let overlay_clock = container(
         column![
-            text(format!("{minutes:02}:{seconds:02}"))
-                .size(FONT_SIZE_HERO_TIMER)
-                .font(FONT_MONO)
+            text(format!("{:02}:{:02}", remaining / 60, remaining % 60))
+                .size(dial_size * 0.2)
+                .font(FONT_MONO_MEDIUM)
                 .color(theme.text_primary)
                 .shaping(text::Shaping::Advanced),
-            status_badge(
+            shaped_text(
                 phase_label,
-                if state.timer.phase == FocusPhase::ShortBreak {
-                    theme.success
-                } else {
-                    theme.accent
-                },
-                theme,
+                theme.fs(FONT_SIZE_SM),
+                FONT_SANS_SEMIBOLD,
+                phase_color(state.timer.phase, theme),
             ),
         ]
-        .spacing(SPACE_2)
+        .spacing(SPACE_1)
         .align_x(Alignment::Center),
     )
-    .width(Length::Fixed(276.0))
-    .height(Length::Fixed(276.0))
-    .center_x(Length::Fixed(276.0))
-    .center_y(Length::Fixed(276.0));
+    .center_x(Length::Fixed(dial_size))
+    .center_y(Length::Fixed(dial_size));
 
-    iced::widget::stack![ring_canvas, overlay_clock]
-        .width(Length::Fixed(276.0))
-        .height(Length::Fixed(276.0))
+    stack![view_dial_canvas(state, dial_size, theme), overlay_clock]
+        .width(Length::Fixed(dial_size))
+        .height(Length::Fixed(dial_size))
         .into()
 }
 
@@ -1245,19 +850,16 @@ fn view_dsp_dock<'a, Message: Clone + 'a>(
             .style(move |_, status| theme.subtle_button_style(status)),
         vol_slider,
         text(format!("{}%", state.volume_percent))
-            .size(FONT_SIZE_BASE)
+            .size(theme.fs(FONT_SIZE_BASE))
             .font(FONT_MONO)
             .color(theme.text_muted),
-        container(status_badge("-16 LUFS DSP", theme.accent, theme))
-            .align_x(Alignment::End)
-            .width(Length::Fill),
     ]
     .spacing(SPACE_2)
     .align_y(Alignment::Center);
 
     card(
         column![
-            section_header(Icon::Headphones, "Áudio Procedural de Foco", theme),
+            section_header(Icon::Headphones, "Som ambiente", theme),
             hairline_divider(theme),
             track_row.wrap().vertical_spacing(SPACE_1),
             volume_bar,
@@ -1295,7 +897,7 @@ fn view_post_session_capture<'a, Message: Clone + 'a>(
         move |val| map_msg(FocusMessage::CaptureNoteChanged(val))
     })
     .padding(SPACE_2)
-    .size(FONT_SIZE_MD)
+    .size(theme.fs(FONT_SIZE_MD))
     .style(move |_, status| theme.soft_input_style(status));
 
     let q_total = text_input("Questões", &state.capture.questions_total_input)
@@ -1305,7 +907,7 @@ fn view_post_session_capture<'a, Message: Clone + 'a>(
         })
         .width(Length::Fixed(112.0))
         .padding(SPACE_2)
-        .size(FONT_SIZE_BASE)
+        .size(theme.fs(FONT_SIZE_BASE))
         .style(move |_, status| theme.soft_input_style(status));
 
     let q_right = text_input("Acertos", &state.capture.questions_right_input)
@@ -1315,7 +917,7 @@ fn view_post_session_capture<'a, Message: Clone + 'a>(
         })
         .width(Length::Fixed(112.0))
         .padding(SPACE_2)
-        .size(FONT_SIZE_BASE)
+        .size(theme.fs(FONT_SIZE_BASE))
         .style(move |_, status| theme.soft_input_style(status));
 
     let mut body = column![
@@ -1326,11 +928,11 @@ fn view_post_session_capture<'a, Message: Clone + 'a>(
         soft_surface(
             row![
                 text("Questões:")
-                    .size(FONT_SIZE_BASE)
+                    .size(theme.fs(FONT_SIZE_BASE))
                     .color(theme.text_muted),
                 q_total,
                 text("Acertos:")
-                    .size(FONT_SIZE_BASE)
+                    .size(theme.fs(FONT_SIZE_BASE))
                     .color(theme.text_muted),
                 q_right,
             ]
@@ -1368,201 +970,6 @@ fn view_post_session_capture<'a, Message: Clone + 'a>(
     );
 
     card(body, theme).width(Length::Fill).into()
-}
-
-struct FocusRingProgram {
-    progress: f32,
-    is_break: bool,
-    is_idle: bool,
-    theme: EstudyTheme,
-}
-
-fn draw_focus_dial_ticks(
-    frame: &mut canvas::Frame,
-    center: Point,
-    dim: f32,
-    radius: f32,
-    stroke_w: f32,
-    theme: EstudyTheme,
-) {
-    let tick_outer = radius + stroke_w * 0.5 + (dim * 0.07).clamp(5.0, 10.0);
-    let build_ticks = |only_major: bool| {
-        let tick_inner = if only_major {
-            tick_outer - (dim * 0.04).clamp(4.0, 6.5)
-        } else {
-            tick_outer - (dim * 0.022).clamp(2.2, 4.0)
-        };
-        Path::new(|builder| {
-            for step in 0..60 {
-                let is_major = step % 5 == 0;
-                if is_major != only_major {
-                    continue;
-                }
-                #[allow(clippy::cast_precision_loss)]
-                let angle = -FRAC_PI_2 + (step as f32 / 60.0) * std::f32::consts::TAU;
-                builder.move_to(Point::new(
-                    center.x + tick_inner * angle.cos(),
-                    center.y + tick_inner * angle.sin(),
-                ));
-                builder.line_to(Point::new(
-                    center.x + tick_outer * angle.cos(),
-                    center.y + tick_outer * angle.sin(),
-                ));
-            }
-        })
-    };
-
-    frame.stroke(
-        &build_ticks(true),
-        Stroke::default()
-            .with_color(Color {
-                a: 0.36,
-                ..theme.text_muted
-            })
-            .with_width(1.4)
-            .with_line_cap(LineCap::Round),
-    );
-    frame.stroke(
-        &build_ticks(false),
-        Stroke::default()
-            .with_color(Color {
-                a: 0.18,
-                ..theme.text_muted
-            })
-            .with_width(0.85)
-            .with_line_cap(LineCap::Round),
-    );
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct FocusTicksKey {
-    preset: ThemePreset,
-    mode: ThemeMode,
-    width: u32,
-    height: u32,
-}
-
-#[derive(Default)]
-struct FocusRingCanvasState {
-    ticks_cache: canvas::Cache,
-    ticks_key: Cell<Option<FocusTicksKey>>,
-}
-
-impl<Message> canvas::Program<Message> for FocusRingProgram {
-    type State = FocusRingCanvasState;
-
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    fn draw(
-        &self,
-        state: &Self::State,
-        renderer: &Renderer,
-        _theme: &Theme,
-        bounds: Rectangle,
-        _cursor: iced::mouse::Cursor,
-    ) -> Vec<Geometry> {
-        let dim = bounds.width.min(bounds.height);
-        let center = Point::new(bounds.width * 0.5, bounds.height * 0.5);
-        let compact_dial = dim <= 116.0;
-        let pad = if compact_dial {
-            5.5
-        } else {
-            (dim * 0.12).clamp(10.0, 22.0)
-        };
-        let stroke_w = if compact_dial {
-            5.5
-        } else {
-            (dim * 0.042).clamp(4.0, 9.0)
-        };
-        let radius = (dim * 0.5 - pad).max(12.0);
-
-        let ticks_key = FocusTicksKey {
-            preset: self.theme.preset,
-            mode: self.theme.mode,
-            width: bounds.width.round().max(0.0) as u32,
-            height: bounds.height.round().max(0.0) as u32,
-        };
-        if state.ticks_key.get() != Some(ticks_key) {
-            state.ticks_cache.clear();
-            state.ticks_key.set(Some(ticks_key));
-        }
-        let base_geometry = state.ticks_cache.draw(renderer, bounds.size(), |frame| {
-            if !compact_dial {
-                draw_focus_dial_ticks(frame, center, dim, radius, stroke_w, self.theme);
-            }
-            let track = Path::circle(center, radius);
-            frame.stroke(
-                &track,
-                Stroke::default()
-                    .with_color(self.theme.surface_soft)
-                    .with_width(stroke_w),
-            );
-        });
-
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let active_color = if self.is_break {
-            self.theme.success
-        } else {
-            self.theme.accent
-        };
-
-        if self.is_idle {
-            let track = Path::circle(center, radius);
-            frame.stroke(
-                &track,
-                Stroke::default()
-                    .with_color(Color {
-                        a: 0.78,
-                        ..active_color
-                    })
-                    .with_width(stroke_w),
-            );
-            return vec![base_geometry, frame.into_geometry()];
-        }
-
-        let clamped = self.progress.clamp(0.0, 1.0);
-        if clamped > 0.001 {
-            let start = iced::Radians(-FRAC_PI_2);
-            let end_angle = -FRAC_PI_2 + clamped * std::f32::consts::TAU;
-            let end = iced::Radians(end_angle);
-            let arc = Path::new(|builder| {
-                builder.arc(canvas::path::Arc {
-                    center,
-                    radius,
-                    start_angle: start,
-                    end_angle: end,
-                });
-            });
-
-            frame.stroke(
-                &arc,
-                Stroke::default()
-                    .with_color(Color {
-                        a: 0.18,
-                        ..active_color
-                    })
-                    .with_width(stroke_w * 1.75)
-                    .with_line_cap(LineCap::Round),
-            );
-            frame.stroke(
-                &arc,
-                Stroke::default()
-                    .with_color(active_color)
-                    .with_width(stroke_w)
-                    .with_line_cap(LineCap::Round),
-            );
-
-            let tip = Point::new(
-                center.x + radius * end_angle.cos(),
-                center.y + radius * end_angle.sin(),
-            );
-            frame.fill(
-                &Path::circle(tip, (stroke_w * 0.55).clamp(3.0, 5.5)),
-                active_color,
-            );
-        }
-
-        vec![base_geometry, frame.into_geometry()]
-    }
 }
 
 /// Forma de onda acústica minimalista e calma representando a trilha DSP selecionada.

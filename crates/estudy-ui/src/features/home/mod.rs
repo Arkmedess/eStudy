@@ -1,10 +1,23 @@
-//! Fatia vertical Home Pessoal Viva (Mesa do Dia híbrida B+A com Jardim).
+//! Fatia vertical Home Pessoal Viva (kanban, seu dia, relógio, jardim, leitura e finanças).
 
 mod cards;
-mod garden_canvas;
+pub(crate) mod day_plan;
+pub(crate) mod dial;
+mod garden_scene;
+mod hills;
+mod hover;
+pub mod layout;
+mod plant_pot_canvas;
+pub(crate) mod popup;
+pub(crate) mod scenery;
 pub mod state;
 pub mod view;
+pub(crate) mod wallpaper;
+pub mod weather;
 
+pub use layout::{HomeBlock, HomeColumn, HomePrefs, LayoutMessage, Wallpaper};
+pub use popup::HomePopup;
+pub(crate) use popup::view_popup;
 pub use state::{
     BotanicalStage, FixedScheduleSlot, FocusPinItem, GardenOrnament, GardenPreviewState,
     HomeAudioTab, HomeDashboardData, HomeDeskCard, HomeDeskLayoutPlan, HomeLoadState, HomeMessage,
@@ -14,3 +27,4 @@ pub use state::{
     home_fixed_schedule_slots,
 };
 pub use view::{HomeDeskEvent, HomeViewProps, view_home};
+pub use weather::WeatherSnapshot;

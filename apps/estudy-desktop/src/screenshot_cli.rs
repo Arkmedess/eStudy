@@ -29,6 +29,8 @@ pub struct ScreenshotOptions {
     pub subview: Option<String>,
     /// Escala de fonte configurada (`--font-scale`).
     pub font_scale: FontScale,
+    /// Captura em tela cheia no monitor atual (`--fullscreen`), ignorando `--size`.
+    pub fullscreen: bool,
 }
 
 impl Default for ScreenshotOptions {
@@ -43,6 +45,7 @@ impl Default for ScreenshotOptions {
             sidebar_open: false,
             subview: None,
             font_scale: FontScale::Comfortable,
+            fullscreen: false,
         }
     }
 }
@@ -116,6 +119,7 @@ pub fn parse_screenshot_args(
                     continue;
                 }
             }
+            "--fullscreen" => opts.fullscreen = true,
             "--subview" => {
                 if let Some(val) = items.get(idx + 1) {
                     let trimmed = val.trim();
@@ -256,6 +260,7 @@ mod tests {
             sidebar_open: true,
             subview: None,
             font_scale: FontScale::Comfortable,
+            fullscreen: false,
         };
         assert_eq!(parse_screenshot_args(args), Some(expected));
     }
@@ -280,6 +285,24 @@ mod tests {
             assert_eq!(opts.route, AppRoute::Projects);
             assert_eq!(opts.subview.as_deref(), Some("kanban"));
         }
+    }
+
+    #[test]
+    fn parses_fullscreen_flag_without_consuming_next_argument() {
+        let args = [
+            "--screenshot",
+            "/tmp/a.png",
+            "--fullscreen",
+            "--route",
+            "focus",
+        ]
+        .into_iter()
+        .map(OsString::from);
+
+        let parsed = parse_screenshot_args(args);
+        let fullscreen_on_focus =
+            parsed.is_some_and(|opts| opts.fullscreen && opts.route == AppRoute::Focus);
+        assert!(fullscreen_on_focus);
     }
 
     #[test]

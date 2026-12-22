@@ -47,7 +47,7 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
     let header = row![
         shaped_text(
             header_title,
-            FONT_SIZE_LG,
+            theme.fs(FONT_SIZE_LG),
             FONT_SANS_SEMIBOLD,
             theme.text_primary
         ),
@@ -62,7 +62,7 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
         .on_input(move |v| on_title(ProjectsMessage::ModalTitleChanged(v)))
         .on_submit(map_msg(ProjectsMessage::SaveTaskModal))
         .padding([SPACE_2, SPACE_3])
-        .size(FONT_SIZE_XL)
+        .size(theme.fs(FONT_SIZE_XL))
         .font(FONT_SERIF_MEDIUM)
         .style(move |_, status| theme.soft_input_style(status));
 
@@ -72,7 +72,7 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
         .on_action(move |action| on_notes(ProjectsMessage::ModalNotesAction(action)))
         .height(Length::Fixed(96.0))
         .padding(SPACE_3)
-        .size(FONT_SIZE_BASE)
+        .size(theme.fs(FONT_SIZE_BASE))
         .font(FONT_SANS)
         .style(move |_, status| editor_soft_style(theme, status));
 
@@ -93,7 +93,7 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
     if let Some(notice) = &modal.notice {
         body = body.push(shaped_text(
             notice.as_str(),
-            FONT_SIZE_SM,
+            theme.fs(FONT_SIZE_SM),
             FONT_SANS_MEDIUM,
             theme.danger,
         ));
@@ -102,7 +102,7 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
     let cancel_save = row![
         button(shaped_text(
             "Cancelar",
-            FONT_SIZE_BASE,
+            theme.fs(FONT_SIZE_BASE),
             FONT_SANS_MEDIUM,
             theme.text_primary,
         ))
@@ -111,7 +111,7 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
         .style(move |_, status| theme.ghost_button_style(status)),
         button(shaped_text(
             "Salvar",
-            FONT_SIZE_BASE,
+            theme.fs(FONT_SIZE_BASE),
             FONT_SANS_SEMIBOLD,
             theme.on_accent,
         ))
@@ -127,7 +127,12 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
             button(
                 row![
                     icon_svg(Icon::Trash2, 15.0, theme.danger),
-                    shaped_text("Excluir", FONT_SIZE_SM, FONT_SANS_MEDIUM, theme.danger),
+                    shaped_text(
+                        "Excluir",
+                        theme.fs(FONT_SIZE_SM),
+                        FONT_SANS_MEDIUM,
+                        theme.danger
+                    ),
                 ]
                 .spacing(6.0)
                 .align_y(Alignment::Center),
@@ -166,7 +171,7 @@ pub fn view_create_project_modal<'a, Message: Clone + 'a>(
     let header = row![
         shaped_text(
             "Novo projeto",
-            FONT_SIZE_LG,
+            theme.fs(FONT_SIZE_LG),
             FONT_SANS_SEMIBOLD,
             theme.text_primary,
         ),
@@ -184,7 +189,7 @@ pub fn view_create_project_modal<'a, Message: Clone + 'a>(
     .on_input(move |val| on_title(ProjectsMessage::NewProjectTitleChanged(val)))
     .on_submit(map_msg(ProjectsMessage::CreateProject))
     .padding([SPACE_2, SPACE_3])
-    .size(FONT_SIZE_MD)
+    .size(theme.fs(FONT_SIZE_MD))
     .style(move |_, status| theme.soft_input_style(status));
 
     let color_row = view_project_color_picker(state.new_project_color_idx, theme, &map_msg);
@@ -193,7 +198,7 @@ pub fn view_create_project_modal<'a, Message: Clone + 'a>(
         row![
             button(shaped_text(
                 "Cancelar",
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS_MEDIUM,
                 theme.text_primary,
             ))
@@ -202,7 +207,7 @@ pub fn view_create_project_modal<'a, Message: Clone + 'a>(
             .style(move |_, status| theme.ghost_button_style(status)),
             button(shaped_text(
                 "Criar projeto",
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,
             ))
@@ -223,7 +228,7 @@ pub fn view_create_project_modal<'a, Message: Clone + 'a>(
             column![
                 shaped_text(
                     "Cor do projeto",
-                    FONT_SIZE_SM,
+                    theme.fs(FONT_SIZE_SM),
                     FONT_SANS_MEDIUM,
                     theme.text_muted
                 ),
@@ -290,13 +295,13 @@ fn view_modal_checklist<'a, Message: Clone + 'a>(
     let top = row![
         shaped_text(
             "Checklist",
-            FONT_SIZE_SM,
+            theme.fs(FONT_SIZE_SM),
             FONT_SANS_SEMIBOLD,
             theme.text_primary
         ),
         container(shaped_text(
             format!("{done_count} de {total}"),
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_MONO,
             theme.text_muted,
         ))
@@ -310,14 +315,14 @@ fn view_modal_checklist<'a, Message: Clone + 'a>(
         let label_el: Element<'a, Message> = if item.done {
             strikethrough_text(
                 item.title.as_str(),
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS,
                 theme.text_muted,
             )
         } else {
             shaped_text(
                 item.title.as_str(),
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS,
                 theme.text_primary,
             )
@@ -357,7 +362,7 @@ fn view_modal_checklist<'a, Message: Clone + 'a>(
         .on_input(move |v| on_input(ProjectsMessage::ModalChecklistInputChanged(v)))
         .on_submit(map_msg(ProjectsMessage::ModalAddChecklistItem))
         .padding([6.0, 10.0])
-        .size(FONT_SIZE_SM)
+        .size(theme.fs(FONT_SIZE_SM))
         .style(move |_, status| theme.soft_input_style(status)),
     ];
 
@@ -442,7 +447,7 @@ fn view_modal_properties<'a, Message: Clone + 'a>(
                     modal.date.month(),
                     modal.date.year()
                 ),
-                FONT_SIZE_SM,
+                theme.fs(FONT_SIZE_SM),
                 FONT_MONO,
                 theme.text_primary,
             ),
@@ -526,7 +531,7 @@ fn prop_row<'a, Message: 'a>(
     row![
         container(shaped_text(
             label,
-            FONT_SIZE_SM,
+            theme.fs(FONT_SIZE_SM),
             FONT_SANS_MEDIUM,
             theme.text_muted,
         ))
@@ -550,17 +555,22 @@ fn choice_chip<'a, Message: Clone + 'a>(
     } else {
         theme.text_primary
     };
-    button(shaped_text(label, FONT_SIZE_XS, FONT_SANS_MEDIUM, fg))
-        .on_press(on_press)
-        .padding([5.0, 11.0])
-        .style(move |_, status| {
-            if active {
-                theme.primary_button_style(status)
-            } else {
-                theme.ghost_button_style(status)
-            }
-        })
-        .into()
+    button(shaped_text(
+        label,
+        theme.fs(FONT_SIZE_XS),
+        FONT_SANS_MEDIUM,
+        fg,
+    ))
+    .on_press(on_press)
+    .padding([5.0, 11.0])
+    .style(move |_, status| {
+        if active {
+            theme.primary_button_style(status)
+        } else {
+            theme.ghost_button_style(status)
+        }
+    })
+    .into()
 }
 
 /// Renderiza o Card do Dia ao clicar em uma célula do modo Calendário.
@@ -584,7 +594,7 @@ pub fn view_day_peek_modal<'a, Message: Clone + 'a>(
             soft_surface(
                 shaped_text(
                     "Nenhuma tarefa marcada para este dia ainda.",
-                    FONT_SIZE_BASE,
+                    theme.fs(FONT_SIZE_BASE),
                     FONT_SANS,
                     theme.text_muted,
                 ),
@@ -616,7 +626,7 @@ pub fn view_day_peek_modal<'a, Message: Clone + 'a>(
                 icon_svg(Icon::Plus, 16.0, theme.text_primary),
                 shaped_text(
                     "Nova tarefa neste dia",
-                    FONT_SIZE_BASE,
+                    theme.fs(FONT_SIZE_BASE),
                     FONT_SANS_MEDIUM,
                     theme.text_primary,
                 ),
@@ -670,12 +680,12 @@ fn view_day_peek_header<'a, Message: Clone + 'a>(
     row![
         column![
             text(weekday_title)
-                .size(FONT_SIZE_2XL)
+                .size(theme.fs(FONT_SIZE_2XL))
                 .font(FONT_SERIF)
                 .color(theme.text_primary)
                 .shaping(text::Shaping::Advanced),
             text(full_subtitle)
-                .size(FONT_SIZE_BASE)
+                .size(theme.fs(FONT_SIZE_BASE))
                 .font(FONT_SERIF_ITALIC)
                 .color(theme.text_muted)
                 .shaping(text::Shaping::Advanced),
@@ -700,7 +710,7 @@ fn view_day_peek_turn_group<'a, Message: Clone + 'a>(
             illustrated_svg_themed(turn_illustrated_icon(turn), 16.0, theme),
             shaped_text(
                 turn.label().to_uppercase(),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.text_muted,
             ),
@@ -715,14 +725,14 @@ fn view_day_peek_turn_group<'a, Message: Clone + 'a>(
         let title_el: Element<'a, Message> = if done {
             strikethrough_text(
                 task.title.as_str(),
-                FONT_SIZE_MD,
+                theme.fs(FONT_SIZE_MD),
                 FONT_SANS_MEDIUM,
                 theme.text_muted,
             )
         } else {
             shaped_text(
                 task.title.as_str(),
-                FONT_SIZE_MD,
+                theme.fs(FONT_SIZE_MD),
                 FONT_SANS_MEDIUM,
                 theme.text_primary,
             )
@@ -983,7 +993,7 @@ fn ctx_btn<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     button(
         text(label)
-            .size(FONT_SIZE_BASE)
+            .size(theme.fs(FONT_SIZE_BASE))
             .font(FONT_SANS_MEDIUM)
             .shaping(text::Shaping::Advanced),
     )
@@ -1038,7 +1048,7 @@ fn ctx_submenu_trigger<'a, Message: Clone + 'a>(
         button(
             row![
                 text(label)
-                    .size(FONT_SIZE_BASE)
+                    .size(theme.fs(FONT_SIZE_BASE))
                     .font(FONT_SANS_MEDIUM)
                     .shaping(text::Shaping::Advanced)
                     .width(Length::Fill),
@@ -1103,7 +1113,7 @@ pub fn project_tag_inline<'a, Message: 'a>(
             color_dot(dot_color),
             shaped_text(
                 proj.title.as_str(),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_MEDIUM,
                 theme.text_muted,
             ),
@@ -1129,7 +1139,7 @@ pub fn view_drag_ghost<'a, Message: 'a>(
             illustrated_svg_themed(priority_illustrated_icon(task.priority), 16.0, theme),
             shaped_text(
                 task.title.as_str(),
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS_SEMIBOLD,
                 theme.text_primary,
             ),

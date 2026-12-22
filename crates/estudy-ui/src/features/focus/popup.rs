@@ -79,7 +79,12 @@ pub fn view_focus_popup(
                         FONT_SANS_MEDIUM,
                         theme.text_muted
                     ),
-                    shaped_text(clock_label, FONT_SIZE_TIMER, FONT_MONO, theme.accent),
+                    shaped_text(
+                        clock_label,
+                        theme.fs(FONT_SIZE_TIMER),
+                        FONT_MONO,
+                        theme.accent
+                    ),
                     preset_switch,
                 ]
                 .spacing(SPACE_2)

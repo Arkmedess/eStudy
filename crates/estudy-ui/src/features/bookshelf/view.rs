@@ -92,18 +92,28 @@ fn view_header_actions<'a, Message: Clone + 'a>(
                     "Meta {}: {done}/{}",
                     state.goal_year, state.annual_goal_books
                 ),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_MONO,
                 theme.text_primary,
             ),
-            button(shaped_text("-", FONT_SIZE_XS, FONT_MONO, theme.text_muted))
-                .on_press(map_msg(BookshelfMessage::ShiftAnnualGoal(-1)))
-                .padding([2.0, 6.0])
-                .style(move |_, status| theme.subtle_button_style(status)),
-            button(shaped_text("+", FONT_SIZE_XS, FONT_MONO, theme.text_muted))
-                .on_press(map_msg(BookshelfMessage::ShiftAnnualGoal(1)))
-                .padding([2.0, 6.0])
-                .style(move |_, status| theme.subtle_button_style(status)),
+            button(shaped_text(
+                "-",
+                theme.fs(FONT_SIZE_XS),
+                FONT_MONO,
+                theme.text_muted
+            ))
+            .on_press(map_msg(BookshelfMessage::ShiftAnnualGoal(-1)))
+            .padding([2.0, 6.0])
+            .style(move |_, status| theme.subtle_button_style(status)),
+            button(shaped_text(
+                "+",
+                theme.fs(FONT_SIZE_XS),
+                FONT_MONO,
+                theme.text_muted
+            ))
+            .on_press(map_msg(BookshelfMessage::ShiftAnnualGoal(1)))
+            .padding([2.0, 6.0])
+            .style(move |_, status| theme.subtle_button_style(status)),
             container(progress_track(ratio, theme.accent, theme)).width(Length::Fixed(56.0)),
         ]
         .spacing(6.0)
@@ -117,7 +127,7 @@ fn view_header_actions<'a, Message: Clone + 'a>(
             icon_svg(Icon::Dices, 15.0, theme.on_accent),
             shaped_text(
                 "Sortear TBR",
-                FONT_SIZE_SM,
+                theme.fs(FONT_SIZE_SM),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,
             ),
@@ -145,7 +155,7 @@ fn view_catalog_column<'a, Message: Clone + 'a>(
     let search_input = text_input("Buscar título, autor ou gênero...", &state.search_query)
         .on_input(move |q| on_search(BookshelfMessage::SearchChanged(q)))
         .padding([8.0, 12.0])
-        .size(FONT_SIZE_SM)
+        .size(theme.fs(FONT_SIZE_SM))
         .style(move |_, status| theme.soft_input_style(status))
         .width(Length::Fill);
 
@@ -170,7 +180,7 @@ fn view_catalog_column<'a, Message: Clone + 'a>(
         .on_input(move |v| on_quick(BookshelfMessage::QuickBookTitleChanged(v)))
         .on_submit(map_msg(BookshelfMessage::QuickCreateBook))
         .padding([8.0, 12.0])
-        .size(FONT_SIZE_SM)
+        .size(theme.fs(FONT_SIZE_SM))
         .style(move |_, status| theme.soft_input_style(status))
         .width(Length::Fill),
         button(icon_svg(Icon::Plus, 15.0, theme.on_accent))
@@ -257,7 +267,7 @@ fn view_shelf_strip<'a, Message: Clone + 'a>(
             .on_input(move |v| on_shelf(BookshelfMessage::NewShelfNameChanged(v)))
             .on_submit(map_msg(BookshelfMessage::CreateShelf))
             .padding([5.0, 10.0])
-            .size(FONT_SIZE_XS)
+            .size(theme.fs(FONT_SIZE_XS))
             .width(Length::Fixed(130.0))
             .style(move |_, status| theme.soft_input_style(status)),
     );
@@ -294,22 +304,32 @@ fn view_book_card<'a, Message: Clone + 'a>(
     if book.status == BookStatus::Reading {
         row_items = row_items
             .push(
-                button(shaped_text("+5p", FONT_SIZE_XS, FONT_MONO, theme.accent))
-                    .on_press(map_msg(BookshelfMessage::AdvanceProgress {
-                        book_id,
-                        delta: 5,
-                    }))
-                    .padding([5.0, 8.0])
-                    .style(move |_, status| theme.ghost_button_style(status)),
+                button(shaped_text(
+                    "+5p",
+                    theme.fs(FONT_SIZE_XS),
+                    FONT_MONO,
+                    theme.accent,
+                ))
+                .on_press(map_msg(BookshelfMessage::AdvanceProgress {
+                    book_id,
+                    delta: 5,
+                }))
+                .padding([5.0, 8.0])
+                .style(move |_, status| theme.ghost_button_style(status)),
             )
             .push(
-                button(shaped_text("+10p", FONT_SIZE_XS, FONT_MONO, theme.accent))
-                    .on_press(map_msg(BookshelfMessage::AdvanceProgress {
-                        book_id,
-                        delta: 10,
-                    }))
-                    .padding([5.0, 8.0])
-                    .style(move |_, status| theme.ghost_button_style(status)),
+                button(shaped_text(
+                    "+10p",
+                    theme.fs(FONT_SIZE_XS),
+                    FONT_MONO,
+                    theme.accent,
+                ))
+                .on_press(map_msg(BookshelfMessage::AdvanceProgress {
+                    book_id,
+                    delta: 10,
+                }))
+                .padding([5.0, 8.0])
+                .style(move |_, status| theme.ghost_button_style(status)),
             );
     } else {
         row_items = row_items.push(status_badge(book.status.label(), color, theme));
@@ -356,14 +376,14 @@ fn view_book_card_info<'a, Message: Clone + 'a>(
             } else {
                 book.author.as_str()
             },
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_SANS,
             theme.text_muted,
         ),
-        shaped_text("·", FONT_SIZE_XS, FONT_SANS, theme.text_muted),
+        shaped_text("·", theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
         shaped_text(
             book.format.label(),
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_SANS,
             theme.text_muted
         ),
@@ -378,7 +398,7 @@ fn view_book_card_info<'a, Message: Clone + 'a>(
     button(
         column![
             text(&book.title)
-                .size(FONT_SIZE_MD)
+                .size(theme.fs(FONT_SIZE_MD))
                 .font(FONT_SERIF_MEDIUM)
                 .color(theme.text_primary)
                 .shaping(text::Shaping::Advanced),
@@ -392,7 +412,7 @@ fn view_book_card_info<'a, Message: Clone + 'a>(
                         book.total_units,
                         book.progress_unit.short_label()
                     ),
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_MONO,
                     theme.text_muted,
                 ),
@@ -476,7 +496,7 @@ fn view_reader_companion_header<'a, Message: Clone + 'a>(
             icon_svg(Icon::Play, 14.0, theme.on_accent),
             shaped_text(
                 "Ler em Foco",
-                FONT_SIZE_SM,
+                theme.fs(FONT_SIZE_SM),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,
             ),
@@ -498,7 +518,7 @@ fn view_reader_companion_header<'a, Message: Clone + 'a>(
             color_dot(color),
             shaped_text(
                 "READER COMPANION",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.text_muted
             ),
@@ -519,7 +539,7 @@ fn view_reader_companion_header<'a, Message: Clone + 'a>(
             ),
             column![
                 text(&book.title)
-                    .size(FONT_SIZE_XL)
+                    .size(theme.fs(FONT_SIZE_XL))
                     .font(FONT_SERIF)
                     .color(theme.text_primary)
                     .shaping(text::Shaping::Advanced),
@@ -528,7 +548,7 @@ fn view_reader_companion_header<'a, Message: Clone + 'a>(
                 } else {
                     book.author.as_str()
                 })
-                .size(FONT_SIZE_SM)
+                .size(theme.fs(FONT_SIZE_SM))
                 .color(theme.text_muted),
                 focus_btn,
             ]
@@ -578,7 +598,7 @@ fn view_progress_controls<'a, Message: Clone + 'a>(
         quick_row = quick_row.push(
             button(shaped_text(
                 format!("+{delta} {}", book.progress_unit.short_label()),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_MONO,
                 theme.text_primary,
             ))
@@ -595,7 +615,7 @@ fn view_progress_controls<'a, Message: Clone + 'a>(
         row![
             shaped_text(
                 "Progresso de leitura",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.text_muted
             ),
@@ -606,7 +626,7 @@ fn view_progress_controls<'a, Message: Clone + 'a>(
                     book.total_units,
                     book.progress_unit.short_label()
                 ),
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_MONO,
                 theme.text_primary,
             ))
@@ -635,7 +655,7 @@ fn view_metadata_and_rating<'a, Message: Clone + 'a>(
 
     let mut rating_row = row![shaped_text(
         "Nota:",
-        FONT_SIZE_XS,
+        theme.fs(FONT_SIZE_XS),
         FONT_SANS_SEMIBOLD,
         theme.text_muted
     ),]
@@ -671,7 +691,7 @@ fn view_metadata_and_rating<'a, Message: Clone + 'a>(
     if let Some(hs) = book.rating_half_stars {
         rating_row = rating_row.push(shaped_text(
             format!("{}.{}★", hs / 2, (hs % 2) * 5),
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_MONO,
             theme.text_primary,
         ));
@@ -700,13 +720,13 @@ fn view_metadata_and_rating<'a, Message: Clone + 'a>(
             text_input("Autor...", &book.author)
                 .on_input(move |v| on_author(BookshelfMessage::AuthorChanged(v)))
                 .padding([7.0, 10.0])
-                .size(FONT_SIZE_SM)
+                .size(theme.fs(FONT_SIZE_SM))
                 .style(move |_, status| theme.soft_input_style(status))
                 .width(Length::Fill),
             text_input("Total", &total_str)
                 .on_input(move |v| on_total(BookshelfMessage::TotalUnitsChanged(v)))
                 .padding([7.0, 10.0])
-                .size(FONT_SIZE_SM)
+                .size(theme.fs(FONT_SIZE_SM))
                 .width(Length::Fixed(78.0))
                 .style(move |_, status| theme.soft_input_style(status)),
         ]
@@ -716,10 +736,15 @@ fn view_metadata_and_rating<'a, Message: Clone + 'a>(
         text_input("Open Library / ISBN (ex.: 9781449373320)", ol_str)
             .on_input(move |v| on_ol(BookshelfMessage::OpenLibraryKeyChanged(v)))
             .padding([7.0, 10.0])
-            .size(FONT_SIZE_XS)
+            .size(theme.fs(FONT_SIZE_XS))
             .style(move |_, status| theme.soft_input_style(status))
             .width(Length::Fill),
-        shaped_text(cover_hint, FONT_SIZE_XS, FONT_SANS, theme.text_muted),
+        shaped_text(
+            cover_hint,
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS,
+            theme.text_muted
+        ),
     ]
     .spacing(SPACE_2)
     .width(Length::Fill)
@@ -755,13 +780,13 @@ fn view_quotes_section<'a, Message: Clone + 'a>(
             .on_input(move |v| on_qt(BookshelfMessage::NewQuoteTextChanged(v)))
             .on_submit(map_msg(BookshelfMessage::AddQuote))
             .padding([7.0, 10.0])
-            .size(FONT_SIZE_SM)
+            .size(theme.fs(FONT_SIZE_SM))
             .style(move |_, status| theme.soft_input_style(status))
             .width(Length::Fill),
         text_input("pág.", &state.new_quote_page)
             .on_input(move |v| on_pg(BookshelfMessage::NewQuotePageChanged(v)))
             .padding([7.0, 10.0])
-            .size(FONT_SIZE_XS)
+            .size(theme.fs(FONT_SIZE_XS))
             .width(Length::Fixed(64.0))
             .style(move |_, status| theme.soft_input_style(status)),
         button(icon_svg(Icon::Plus, 14.0, theme.on_accent))
@@ -777,7 +802,7 @@ fn view_quotes_section<'a, Message: Clone + 'a>(
             column![
                 shaped_text(
                     format!("“{}”", quote.quote_text),
-                    FONT_SIZE_SM,
+                    theme.fs(FONT_SIZE_SM),
                     FONT_SANS,
                     theme.text_primary,
                 ),
@@ -787,7 +812,7 @@ fn view_quotes_section<'a, Message: Clone + 'a>(
                     } else {
                         quote.page_ref.as_str()
                     },
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_MONO,
                     theme.text_muted,
                 ),

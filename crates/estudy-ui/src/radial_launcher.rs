@@ -8,7 +8,7 @@ use estudy_ui_kit::{
 };
 use iced::widget::canvas::{self, Geometry, Path, Stroke, Text as CanvasText};
 use iced::widget::{canvas as iced_canvas, container, mouse_area, opaque, stack, text};
-use iced::{Color, Element, Length, Padding, Point, Rectangle, Renderer, Theme, mouse};
+use iced::{Element, Length, Padding, Point, Rectangle, Renderer, Theme, mouse};
 
 use crate::command_palette::AppRoute;
 
@@ -88,8 +88,8 @@ pub fn view_radial_module_launcher<'a, Message: Clone + 'a>(
         container(text("").size(1))
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.28).into()),
+            .style(move |_| container::Style {
+                background: Some(theme.scrim(0.28).into()),
                 ..container::Style::default()
             }),
     )

@@ -74,8 +74,9 @@ impl SqliteFocusRepository {
         tx.execute(
             "INSERT INTO study_sessions (
                 id, task_id, modality, duration_minutes, questions_total, questions_right,
-                session_date, started_at, ended_at, created_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                session_date, started_at, ended_at, created_at, subject_id
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+                (SELECT id FROM study_subjects WHERE id = ?11))",
             params![
                 session_id_str,
                 session.task_id.as_ref().map(ToString::to_string),
@@ -87,6 +88,7 @@ impl SqliteFocusRepository {
                 started_str,
                 ended_str,
                 ended_str,
+                session.subject_id.as_ref().map(ToString::to_string),
             ],
         )?;
 

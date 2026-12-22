@@ -129,6 +129,17 @@ pub enum CalendarMessage {
     CreateEvent,
     /// Abre o Drawer "Hoje".
     OpenTodayDrawer,
+    /// Cria um compromisso com dia e horário definidos (janela livre da Início).
+    AddEventAt {
+        /// Título.
+        title: String,
+        /// Dia.
+        date: NaiveDate,
+        /// Minuto de início.
+        start_minute: u16,
+        /// Minuto de término.
+        end_minute: u16,
+    },
     /// Fecha o Drawer "Hoje".
     CloseTodayDrawer,
 }
@@ -362,6 +373,12 @@ impl CalendarState {
                 self.create_draft.category_idx = idx % AGENDA_CATEGORIES.len();
             }
             CalendarMessage::CreateEvent => self.create_or_update_event_from_form(now_utc),
+            CalendarMessage::AddEventAt {
+                title,
+                date,
+                start_minute,
+                end_minute,
+            } => self.add_event(&title, date, (start_minute, end_minute), now_utc),
             CalendarMessage::OpenTodayDrawer => self.today_drawer_open = true,
             CalendarMessage::CloseTodayDrawer => self.today_drawer_open = false,
         }
@@ -369,18 +386,30 @@ impl CalendarState {
 
     /// Cria rapidamente um evento no dia selecionado (usado também pelo `Ctrl+K > novo evento`).
     pub fn quick_add_event(&mut self, title: &str, now_utc: DateTime<Utc>) {
+        self.add_event(title, self.cursor_date, (10 * 60, 11 * 60), now_utc);
+    }
+
+    /// Acrescenta um compromisso simples entre os minutos informados.
+    fn add_event(
+        &mut self,
+        title: &str,
+        date: NaiveDate,
+        (start, end): (u16, u16),
+        now_utc: DateTime<Utc>,
+    ) {
         let trimmed = title.trim().to_string();
         if trimmed.is_empty() {
             return;
         }
+        let at = |minute: u16| combine_utc(date, u32::from(minute / 60), u32::from(minute % 60));
         let id = EntityId::new_v7();
         self.events.push(CalendarEvent {
             id,
             title: trimmed,
             description: String::new(),
             project_id: self.selected_project_ids.iter().next().copied(),
-            starts_at: combine_utc(self.cursor_date, 10, 0),
-            ends_at: combine_utc(self.cursor_date, 11, 0),
+            starts_at: at(start),
+            ends_at: at(end),
             all_day: false,
             recurrence: None,
             color_token: "accent".to_string(),
@@ -549,4 +578,36 @@ fn parse_hhmm(raw: &str) -> Option<(u32, u32)> {
     let h: u32 = parts.next()?.parse().ok()?;
     let m: u32 = parts.next()?.parse().ok()?;
     (h < 24 && m < 60).then_some((h, m))
+}
+
+#[cfg(test)]
+mod add_event_tests {
+    use super::*;
+
+    #[test]
+    fn add_event_at_uses_the_chosen_day_and_hours() {
+        let now = Utc::now();
+        let date = now.date_naive();
+        let mut state = CalendarState::sample(date, now, &[]);
+        let before = state.events.len();
+        state.update(
+            CalendarMessage::AddEventAt {
+                title: "  Leitura ".to_string(),
+                date,
+                start_minute: 18 * 60,
+                end_minute: 19 * 60,
+            },
+            now,
+        );
+        assert_eq!(state.events.len(), before + 1);
+        let created = state.events.last().map(|ev| {
+            (
+                ev.title.clone(),
+                ev.starts_at == combine_utc(date, 18, 0),
+                ev.ends_at == combine_utc(date, 19, 0),
+                state.dirty_event_ids.contains(&ev.id),
+            )
+        });
+        assert_eq!(created, Some(("Leitura".to_string(), true, true, true)));
+    }
 }

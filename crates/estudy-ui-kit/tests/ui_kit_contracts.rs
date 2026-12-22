@@ -404,3 +404,22 @@ fn should_enforce_two_to_three_book_cover_aspect_ratio() {
     assert!((w_md - 92.0).abs() < f32::EPSILON);
     assert!((h_md - 138.0).abs() < f32::EPSILON);
 }
+
+#[test]
+fn category_chips_are_opaque_colored_and_readable() {
+    use estudy_ui_kit::{CategoryColor, EstudyTheme, ThemeMode, ThemePreset, contrast_ratio};
+
+    for mode in [ThemeMode::Light, ThemeMode::Dark] {
+        let theme = EstudyTheme::resolve(ThemePreset::OlivaOrganico, mode);
+        for category in CategoryColor::ALL {
+            let chip = category.chip(theme);
+            let spread = chip.r.max(chip.g).max(chip.b) - chip.r.min(chip.g).min(chip.b);
+            assert!((chip.a - 1.0).abs() < f32::EPSILON, "{category:?} {mode:?}");
+            assert!(spread >= 0.07, "{category:?} {mode:?} parece cinza");
+            assert!(
+                contrast_ratio(category.solid(theme), chip) >= 3.0,
+                "{category:?} {mode:?} ícone sem contraste"
+            );
+        }
+    }
+}

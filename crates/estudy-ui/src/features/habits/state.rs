@@ -252,12 +252,12 @@ impl HabitsState {
     }
 }
 
-/// Pílula resumida de hábito exposta pela API interna para a faixa superior da Home.
+/// Pílula resumida de hábito exposta pela API interna para a Home.
 pub(crate) struct HabitHomePill<'a> {
     pub(crate) id: EntityId,
     pub(crate) title: &'a str,
     pub(crate) checked: bool,
-    pub(crate) streak_days: u32,
+    pub(crate) color_index: usize,
 }
 
 impl HabitsState {
@@ -271,7 +271,7 @@ impl HabitsState {
                 id: habit.id,
                 title: habit.title.as_str(),
                 checked: habit.is_done_on(today),
-                streak_days: habit.current_streak(today),
+                color_index: habit.color_index,
             })
             .collect()
     }

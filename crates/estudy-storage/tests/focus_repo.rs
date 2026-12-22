@@ -38,6 +38,7 @@ fn should_record_focus_session_quick_note_and_hmac_wallet_credit_in_single_trans
         questions_right: 9,
         note_capture: Some("Resumo de árvores B+ gravado após Pomodoro".to_string()),
         task_id: None,
+        subject_id: None,
         started_at: start,
         ended_at: end,
     };
@@ -125,6 +126,7 @@ fn should_skip_wallet_credit_when_session_is_under_15_minutes() {
         questions_right: 0,
         note_capture: None,
         task_id: None,
+        subject_id: None,
         started_at: start,
         ended_at: end,
     };
@@ -138,4 +140,54 @@ fn should_skip_wallet_credit_when_session_is_under_15_minutes() {
     let balance =
         SqliteWalletRepository::verify_wallet_balance(&conn, secret, &profile_id).unwrap();
     assert_eq!(balance, 0);
+}
+
+#[test]
+fn a_block_keeps_its_subject_and_tolerates_a_missing_one() {
+    let mut conn = open_in_memory().expect("banco");
+    let now = Utc.with_ymd_and_hms(2026, 11, 23, 14, 0, 0).unwrap();
+    apply_migrations(&mut conn, None, now).expect("migrações");
+    let profile_id = EntityId::new_v7();
+    conn.execute(
+        "INSERT INTO local_profiles (id, display_name, created_at, updated_at)
+         VALUES (?1, 'Ana', '2026-11-23T10:00:00Z', '2026-11-23T10:00:00Z')",
+        [profile_id.to_string()],
+    )
+    .expect("perfil");
+    let subject_id = EntityId::new_v7();
+    conn.execute(
+        "INSERT INTO study_subjects (id, name, cycle_position, target_minutes, created_at, updated_at)
+         VALUES (?1, 'Cálculo', 0, 60, '2026-11-23T10:00:00Z', '2026-11-23T10:00:00Z')",
+        [subject_id.to_string()],
+    )
+    .expect("matéria");
+
+    for (subject, expected) in [
+        (subject_id, Some(subject_id.to_string())),
+        (EntityId::new_v7(), None),
+    ] {
+        let draft = FocusSessionDraft {
+            id: EntityId::new_v7(),
+            modality: FocusModality::Theory,
+            duration_minutes: 25,
+            questions_total: 0,
+            questions_right: 0,
+            note_capture: None,
+            task_id: None,
+            subject_id: Some(subject),
+            started_at: now,
+            ended_at: now + chrono::Duration::minutes(25),
+        };
+        let id = draft.id;
+        SqliteFocusRepository::record_session(&mut conn, b"segredo", &profile_id, draft, None)
+            .expect("sessão gravada");
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT subject_id FROM study_sessions WHERE id = ?1",
+                [id.to_string()],
+                |row| row.get(0),
+            )
+            .expect("linha");
+        assert_eq!(stored, expected);
+    }
 }

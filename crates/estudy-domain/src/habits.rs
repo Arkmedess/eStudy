@@ -55,6 +55,14 @@ impl Habit {
         streak
     }
 
+    /// Dias marcados desde a segunda-feira da semana de `today`, inclusive.
+    #[must_use]
+    pub fn completions_in_week(&self, today: NaiveDate) -> u8 {
+        let start = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
+        let count = self.completed_dates.range(start..=today).count();
+        u8::try_from(count).unwrap_or(u8::MAX)
+    }
+
     /// Quantidade de dias concluídos no mês/ano informado.
     #[must_use]
     pub fn completions_in_month(&self, year: i32, month: u32) -> u32 {
@@ -66,12 +74,13 @@ impl Habit {
         u32::try_from(count).unwrap_or(u32::MAX)
     }
 
-    /// Porcentagem de aderência (`0..=100`) considerando os dias decorridos no mês até `today`.
+    /// Porcentagem (`0..=100`) da meta semanal cumprida nos dias decorridos do mês até `today`.
     #[must_use]
     pub fn monthly_adherence_pct(&self, year: i32, month: u32, today: NaiveDate) -> u8 {
         let elapsed_days = elapsed_days_in_month(year, month, today).max(1);
-        let done = self.completions_in_month(year, month).min(elapsed_days);
-        let pct = (done * 100) / elapsed_days;
+        let goal = u32::from(self.weekly_goal.clamp(1, 7));
+        let done = self.completions_in_month(year, month);
+        let pct = (done * 700) / (goal * elapsed_days);
         u8::try_from(pct.min(100)).unwrap_or(100)
     }
 }

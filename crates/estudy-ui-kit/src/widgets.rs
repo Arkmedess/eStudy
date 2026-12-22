@@ -442,28 +442,24 @@ fn build_pill_chip<'a, Message: Clone + 'a>(
         .into()
 }
 
-/// Selo circular numerado (`1`, `2`, `3`) com tom sutil da Proposta B (baixo peso visual).
+/// Selo circular numerado (`1`, `2`, `3`) da Proposta B para guiar o fluxo da tela inicial.
 #[must_use]
 pub fn step_badge<'a, Message: 'a>(step: &'static str, theme: EstudyTheme) -> Element<'a, Message> {
     container(shaped_text(
         step,
         theme.fs(FONT_SIZE_XS),
         FONT_MONO_MEDIUM,
-        theme.accent,
+        theme.on_accent,
     ))
     .width(Length::Fixed(20.0))
     .height(Length::Fixed(20.0))
     .center_x(Length::Fixed(20.0))
     .center_y(Length::Fixed(20.0))
     .style(move |_| container::Style {
-        background: Some(theme.accent_subtle.into()),
+        background: Some(theme.accent.into()),
         border: Border {
-            color: Color {
-                a: 0.38,
-                ..theme.accent
-            },
-            width: 1.0,
             radius: RADIUS_PILL.into(),
+            ..Border::default()
         },
         ..container::Style::default()
     })

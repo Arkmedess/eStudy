@@ -601,15 +601,24 @@ impl EstudyTheme {
         }
     }
 
-    /// Estilo de cartão elevado principal com cantos suaves, hairline delicada e sombra sutil.
+    /// Escurecimento atrás de gavetas e menus sobrepostos.
+    #[must_use]
+    pub const fn scrim(&self, alpha: f32) -> Color {
+        Color {
+            a: alpha,
+            ..Color::BLACK
+        }
+    }
+
+    /// Cartão: superfície com sombra suave, sem borda.
     #[must_use]
     pub fn card_style(&self) -> container::Style {
         container::Style {
             background: Some(self.card.into()),
             text_color: Some(self.text_primary),
             border: Border {
-                color: self.border_subtle,
-                width: 1.0,
+                color: Color::TRANSPARENT,
+                width: 0.0,
                 radius: RADIUS_CARD.into(),
             },
             shadow: self.card_shadow(),
@@ -1149,6 +1158,36 @@ impl EstudyTheme {
         }
     }
 
+    /// Cores ilustrativas da Início (paisagem, plantas e prateleira).
+    #[must_use]
+    pub const fn landscape(&self) -> Landscape {
+        match self.mode {
+            ThemeMode::Light => Landscape {
+                sky: rgb(0x00D9_EDF9),
+                far: rgb(0x00C2_D4B6),
+                near: rgb(0x009F_BB90),
+                leaf: rgb(0x005D_8A55),
+                wood: rgb(0x00B8_9B72),
+            },
+            ThemeMode::Dark => Landscape {
+                sky: rgb(0x001C_2A3A),
+                far: rgb(0x002E_3F31),
+                near: rgb(0x003E_5741),
+                leaf: rgb(0x007C_AB72),
+                wood: rgb(0x0075_6248),
+            },
+        }
+    }
+
+    /// Cor do sol no papel de parede da Início, mais viva que o ocre de texto.
+    #[must_use]
+    pub const fn sun_color(&self) -> Color {
+        match self.mode {
+            ThemeMode::Light => rgb(0x00F2_C27D),
+            ThemeMode::Dark => rgb(0x00A8_8652),
+        }
+    }
+
     /// Estilo sutil e discreto para barras de rolagem que combina com os presets do eStudy.
     #[must_use]
     pub fn subtle_scrollbar_style(&self, status: scrollable::Status) -> scrollable::Style {
@@ -1191,6 +1230,21 @@ impl EstudyTheme {
             },
         }
     }
+}
+
+/// Paleta das ilustrações, mais viva que as cores de texto.
+#[derive(Debug, Clone, Copy)]
+pub struct Landscape {
+    /// Céu do papel de parede.
+    pub sky: Color,
+    /// Colina distante.
+    pub far: Color,
+    /// Colina da frente.
+    pub near: Color,
+    /// Folhas, progresso do relógio e destaque de "Fazendo".
+    pub leaf: Color,
+    /// Prateleira do jardim.
+    pub wood: Color,
 }
 
 /// Paleta semântica de 7 categorias para projetos, tags, hábitos, notas e agenda.
@@ -1264,6 +1318,32 @@ impl CategoryColor {
             ThemeMode::Dark => 0.18,
         };
         Color { a: alpha, ..base }
+    }
+
+    /// Fundo pastel e opaco dos ícones. Opaco porque o alfa, sem `web-colors`,
+    /// é misturado em espaço linear e deixa o fundo acinzentado.
+    #[must_use]
+    pub const fn chip(self, theme: EstudyTheme) -> Color {
+        match theme.mode {
+            ThemeMode::Light => match self {
+                Self::Sage => rgb(0x00CF_E6C9),
+                Self::Terracotta => rgb(0x00F7_D2C4),
+                Self::Slate => rgb(0x00CD_E0F1),
+                Self::Ochre => rgb(0x00F8_E0AC),
+                Self::Lavender => rgb(0x00E1_D5F4),
+                Self::Moss => rgb(0x00C4_E3D2),
+                Self::Coral => rgb(0x00FB_D0C9),
+            },
+            ThemeMode::Dark => match self {
+                Self::Sage => rgb(0x002C_4A36),
+                Self::Terracotta => rgb(0x0058_3329),
+                Self::Slate => rgb(0x0028_4258),
+                Self::Ochre => rgb(0x0054_421C),
+                Self::Lavender => rgb(0x0040_3660),
+                Self::Moss => rgb(0x0021_4839),
+                Self::Coral => rgb(0x005A_302B),
+            },
+        }
     }
 
     /// Borda sutil derivada da categoria para cartões Kanban e eventos tracejados.

@@ -170,7 +170,12 @@ pub(crate) fn view_quick_popup<'a>(
             let title = ctx.projects.project_title(*project_id).unwrap_or("Projeto");
             modal_surface(
                 column![
-                    shaped_text(title, FONT_SIZE_2XL, FONT_SERIF_MEDIUM, theme.text_primary),
+                    shaped_text(
+                        title,
+                        theme.fs(FONT_SIZE_2XL),
+                        FONT_SERIF_MEDIUM,
+                        theme.text_primary
+                    ),
                     button(shaped_text(
                         "Abrir em Tarefas",
                         theme.fs(FONT_SIZE_BASE),
@@ -195,7 +200,12 @@ pub(crate) fn view_quick_popup<'a>(
             modal_surface(
                 column![
                     category_pill(status_label, CategoryColor::Ochre, theme),
-                    shaped_text(title, FONT_SIZE_2XL, FONT_SERIF_MEDIUM, theme.text_primary),
+                    shaped_text(
+                        title,
+                        theme.fs(FONT_SIZE_2XL),
+                        FONT_SERIF_MEDIUM,
+                        theme.text_primary
+                    ),
                     button(shaped_text(
                         "Fechar",
                         theme.fs(FONT_SIZE_BASE),

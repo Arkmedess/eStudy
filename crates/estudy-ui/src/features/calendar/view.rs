@@ -33,7 +33,7 @@ pub fn view_calendar<'a, Message: Clone + 'a>(
             icon_svg(Icon::Plus, 16.0, theme.on_accent),
             shaped_text(
                 "Novo compromisso",
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,
             ),
@@ -174,7 +174,7 @@ fn view_agenda_toolbar<'a, Message: Clone + 'a>(
             .style(move |_, status| theme.subtle_button_style(status)),
         shaped_text(
             month_label,
-            FONT_SIZE_MD,
+            theme.fs(FONT_SIZE_MD),
             FONT_SANS_MEDIUM,
             theme.text_primary
         ),
@@ -190,7 +190,7 @@ fn view_agenda_toolbar<'a, Message: Clone + 'a>(
         period_nav = period_nav.push(
             button(shaped_text(
                 "Hoje",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.accent,
             ))
@@ -263,7 +263,7 @@ fn view_month_grid<'a, Message: Clone + 'a>(
         weekday_header = weekday_header.push(
             container(shaped_text(
                 day_name,
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.text_muted,
             ))
@@ -344,7 +344,7 @@ fn view_month_day_cell<'a, Message: Clone + 'a>(
     let day_badge: Element<'a, Message> = if is_today {
         container(shaped_text(
             format!("{}", date.day()),
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_MONO,
             theme.on_accent,
         ))
@@ -361,7 +361,7 @@ fn view_month_day_cell<'a, Message: Clone + 'a>(
     } else {
         shaped_text(
             format!("{}", date.day()),
-            FONT_SIZE_SM,
+            theme.fs(FONT_SIZE_SM),
             FONT_MONO,
             theme.text_primary,
         )
@@ -373,7 +373,7 @@ fn view_month_day_cell<'a, Message: Clone + 'a>(
         top_bar = top_bar.push(
             container(shaped_text(
                 format!("+{}", total_items - 2),
-                11.0,
+                theme.fs(11.0),
                 FONT_MONO,
                 theme.text_muted,
             ))
@@ -390,7 +390,7 @@ fn view_month_day_cell<'a, Message: Clone + 'a>(
                 color_dot(cat.solid(theme)),
                 shaped_text(
                     occ.title.clone(),
-                    FONT_SIZE_XS,
+                    theme.fs(FONT_SIZE_XS),
                     FONT_SANS_MEDIUM,
                     if occ.is_completed {
                         theme.text_muted
@@ -455,12 +455,12 @@ fn view_selected_day_panel<'a, Message: Clone + 'a>(
     let panel_header = row![
         column![
             text(weekday_title)
-                .size(FONT_SIZE_XL)
+                .size(theme.fs(FONT_SIZE_XL))
                 .font(FONT_SERIF)
                 .color(theme.text_primary)
                 .shaping(text::Shaping::Advanced),
             text(subtitle)
-                .size(FONT_SIZE_SM)
+                .size(theme.fs(FONT_SIZE_SM))
                 .font(FONT_SERIF_ITALIC)
                 .color(theme.text_muted)
                 .shaping(text::Shaping::Advanced),
@@ -469,7 +469,7 @@ fn view_selected_day_panel<'a, Message: Clone + 'a>(
         .width(Length::Fill),
         button(shaped_text(
             "Opções",
-            FONT_SIZE_XS,
+            theme.fs(FONT_SIZE_XS),
             FONT_SANS_MEDIUM,
             theme.accent,
         ))
@@ -488,7 +488,7 @@ fn view_selected_day_panel<'a, Message: Clone + 'a>(
             soft_surface(
                 shaped_text(
                     "Dia livre — adicione um compromisso abaixo.",
-                    FONT_SIZE_SM,
+                    theme.fs(FONT_SIZE_SM),
                     FONT_SANS,
                     theme.text_muted,
                 ),
@@ -540,7 +540,7 @@ fn view_day_panel_quick_add<'a, Message: Clone + 'a>(
     .on_input(move |val| on_title(CalendarMessage::NewTitleChanged(val)))
     .on_submit(map_msg(CalendarMessage::CreateEvent))
     .padding([7.0, 10.0])
-    .size(FONT_SIZE_SM)
+    .size(theme.fs(FONT_SIZE_SM))
     .width(Length::Fill)
     .style(move |_, status| theme.soft_input_style(status));
 
@@ -551,7 +551,7 @@ fn view_day_panel_quick_add<'a, Message: Clone + 'a>(
         text_input("HH:MM", &state.create_draft.start_hhmm)
             .on_input(move |val| on_time(CalendarMessage::NewStartChanged(val)))
             .padding([5.0, 8.0])
-            .size(FONT_SIZE_XS)
+            .size(theme.fs(FONT_SIZE_XS))
             .width(Length::Fixed(64.0))
             .style(move |_, status| theme.soft_input_style(status))
             .into()
@@ -570,7 +570,7 @@ fn view_day_panel_quick_add<'a, Message: Clone + 'a>(
         container(
             button(shaped_text(
                 "Adicionar",
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,
             ))
@@ -630,11 +630,16 @@ fn view_agenda_list<'a, Message: Clone + 'a>(
             column![
                 shaped_text(
                     occ.title.clone(),
-                    FONT_SIZE_LG,
+                    theme.fs(FONT_SIZE_LG),
                     FONT_SANS_SEMIBOLD,
                     theme.text_primary,
                 ),
-                shaped_text(time_text, FONT_SIZE_SM, FONT_MONO, theme.text_muted),
+                shaped_text(
+                    time_text,
+                    theme.fs(FONT_SIZE_SM),
+                    FONT_MONO,
+                    theme.text_muted
+                ),
             ]
             .spacing(2.0)
             .width(Length::Fill),
@@ -687,7 +692,7 @@ fn view_agenda_footer_legend<'a, Message: Clone + 'a>(
                     color_dot(if active { theme.on_accent } else { c }),
                     shaped_text(
                         *name,
-                        FONT_SIZE_XS,
+                        theme.fs(FONT_SIZE_XS),
                         FONT_SANS_MEDIUM,
                         if active {
                             theme.on_accent
@@ -716,7 +721,7 @@ fn view_agenda_footer_legend<'a, Message: Clone + 'a>(
             left.wrap().vertical_spacing(SPACE_1),
             container(
                 text("Clique num dia para ver ou agendar no painel lateral")
-                    .size(FONT_SIZE_SM)
+                    .size(theme.fs(FONT_SIZE_SM))
                     .font(FONT_SERIF_ITALIC)
                     .color(theme.text_muted)
                     .shaping(text::Shaping::Advanced),
@@ -756,12 +761,12 @@ fn view_agenda_day_peek_modal<'a, Message: Clone + 'a>(
     let header = row![
         column![
             text(weekday_title)
-                .size(FONT_SIZE_2XL)
+                .size(theme.fs(FONT_SIZE_2XL))
                 .font(FONT_SERIF)
                 .color(theme.text_primary)
                 .shaping(text::Shaping::Advanced),
             text(subtitle)
-                .size(FONT_SIZE_BASE)
+                .size(theme.fs(FONT_SIZE_BASE))
                 .font(FONT_SERIF_ITALIC)
                 .color(theme.text_muted)
                 .shaping(text::Shaping::Advanced),
@@ -782,7 +787,7 @@ fn view_agenda_day_peek_modal<'a, Message: Clone + 'a>(
             soft_surface(
                 shaped_text(
                     "Nenhum compromisso ou prazo marcado para este dia.",
-                    FONT_SIZE_BASE,
+                    theme.fs(FONT_SIZE_BASE),
                     FONT_SANS,
                     theme.text_muted,
                 ),
@@ -803,7 +808,7 @@ fn view_agenda_day_peek_modal<'a, Message: Clone + 'a>(
                 icon_svg(Icon::Plus, 16.0, theme.on_accent),
                 shaped_text(
                     "Novo compromisso neste dia",
-                    FONT_SIZE_BASE,
+                    theme.fs(FONT_SIZE_BASE),
                     FONT_SANS_SEMIBOLD,
                     theme.on_accent,
                 ),
@@ -856,11 +861,16 @@ fn view_agenda_day_peek_item<'a, Message: Clone + 'a>(
         column![
             shaped_text(
                 occ.title.clone(),
-                FONT_SIZE_MD,
+                theme.fs(FONT_SIZE_MD),
                 FONT_SANS_SEMIBOLD,
                 theme.text_primary,
             ),
-            shaped_text(time_label, FONT_SIZE_XS, FONT_MONO, theme.text_muted),
+            shaped_text(
+                time_label,
+                theme.fs(FONT_SIZE_XS),
+                FONT_MONO,
+                theme.text_muted
+            ),
         ]
         .spacing(2.0)
         .width(Length::Fill),
@@ -914,7 +924,7 @@ pub fn view_create_event_modal<'a, Message: Clone + 'a>(
         })
         .on_submit(map_msg(CalendarMessage::CreateEvent))
         .padding([SPACE_2, SPACE_3])
-        .size(FONT_SIZE_MD)
+        .size(theme.fs(FONT_SIZE_MD))
         .style(move |_, status| theme.soft_input_style(status));
 
     let all_day_btn = pill_chip(
@@ -935,7 +945,7 @@ pub fn view_create_event_modal<'a, Message: Clone + 'a>(
                 move |val| map_msg(CalendarMessage::NewStartChanged(val))
             })
             .padding(SPACE_2)
-            .size(FONT_SIZE_BASE)
+            .size(theme.fs(FONT_SIZE_BASE))
             .style(move |_, status| theme.soft_input_style(status));
 
         let end_input = text_input("Fim HH:MM", &state.create_draft.end_hhmm)
@@ -944,7 +954,7 @@ pub fn view_create_event_modal<'a, Message: Clone + 'a>(
                 move |val| map_msg(CalendarMessage::NewEndChanged(val))
             })
             .padding(SPACE_2)
-            .size(FONT_SIZE_BASE)
+            .size(theme.fs(FONT_SIZE_BASE))
             .style(move |_, status| theme.soft_input_style(status));
 
         row![start_input, end_input, all_day_btn]
@@ -977,7 +987,7 @@ pub fn view_create_event_modal<'a, Message: Clone + 'a>(
                     state.cursor_date.month(),
                     state.cursor_date.year()
                 ),
-                FONT_SIZE_LG,
+                theme.fs(FONT_SIZE_LG),
                 FONT_SANS_SEMIBOLD,
                 theme.text_primary,
             ),
@@ -1020,7 +1030,7 @@ fn view_recurrence_selector<'a, Message: Clone + 'a>(
         rec_row = rec_row.push(
             button(shaped_text(
                 label,
-                FONT_SIZE_XS,
+                theme.fs(FONT_SIZE_XS),
                 FONT_SANS_MEDIUM,
                 if active {
                     theme.on_accent
@@ -1050,7 +1060,7 @@ fn view_event_modal_actions<'a, Message: Clone + 'a>(
         row![
             button(shaped_text(
                 "Cancelar",
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS_MEDIUM,
                 theme.text_primary,
             ))
@@ -1059,7 +1069,7 @@ fn view_event_modal_actions<'a, Message: Clone + 'a>(
             .style(move |_, status| theme.ghost_button_style(status)),
             button(shaped_text(
                 "Salvar compromisso",
-                FONT_SIZE_BASE,
+                theme.fs(FONT_SIZE_BASE),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,
             ))
