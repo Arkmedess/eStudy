@@ -6,6 +6,24 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Adicionado
+
+- Contorno ao passar o mouse nos cartões do quadro, da agenda e da leitura; botões com estado de ponteiro e clique.
+- Cartão-resumo com ícone, linhas e andamento no quadro, na agenda e na leitura.
+
+### Alterado
+
+- Data por extenso e hábitos no mesmo cartão do cabeçalho; captura no centro exato da faixa.
+- O compromisso atual fica no centro do topo, e os controles de janela perderam o fundo.
+- `Painel` e claro/escuro saíram do topo para o rodapé da barra lateral; abrir a barra não move os ícones.
+- `Seu dia` com horário e duração em cada bloco, selo `agora` e barra de andamento.
+- `Leitura` com a capa numa prateleira, título em serifa e mais largura que `Finanças`.
+- O relógio ganhou o título `Pomodoro`.
+
+### Corrigido
+
+- Em telas de 1366px os vasos do jardim cabem em uma fileira.
+
 ---
 
 ## [0.8.0] - 2026-12-22

@@ -1,12 +1,12 @@
 //! Barra lateral sobreposta (`216px <-> 58px`) com badges fornecidos pelos módulos donos.
 
 use estudy_domain::FocusPhase;
-use estudy_ui_kit::widgets::{icon_svg, kbd_hint, shaped_text};
+use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
     FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS,
     Icon, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL, SIDEBAR_COMPACT_WIDTH, SIDEBAR_WIDTH, SPACE_2,
-    SPACE_3, SPACE_4,
+    SPACE_3, ThemeMode,
 };
 use iced::widget::{
     button, column, container, mouse_area, opaque, row, scrollable, stack, text, tooltip,
@@ -69,6 +69,15 @@ const GROUPS: [(&str, &[AppRoute]); 3] = [
 ];
 /// Fundo do ícone de cada área.
 const TILE: f32 = 30.0;
+/// Medidas iguais na barra aberta e na recolhida: o ícone não sai do lugar ao abrir.
+const HEADER: f32 = 42.0;
+const ITEM: f32 = 40.0;
+const GROUP: f32 = 18.0;
+const GAP: f32 = 4.0;
+/// Recuos que centralizam marca, ícones e lupa no eixo da barra recolhida (29px).
+const BRAND_LEFT: f32 = 7.0;
+const TILE_LEFT: f32 = 10.0;
+const SEARCH_LEFT: f32 = 16.0;
 
 /// Cor de cada área; `Ajustes` fica neutro.
 const fn route_category(route: AppRoute) -> Option<CategoryColor> {
@@ -138,7 +147,7 @@ pub(crate) fn view_sidebar_panel<'a>(
     let bottom_controls = view_sidebar_bottom_controls(props, expanded, theme);
 
     let mut col = column![header]
-        .spacing(if expanded { SPACE_2 } else { 4.0 })
+        .spacing(GAP)
         .width(Length::Fill)
         .height(Length::Fill);
     col = col.push(view_sidebar_quick_actions(expanded, theme));
@@ -157,10 +166,11 @@ pub(crate) fn view_sidebar_panel<'a>(
     container(col)
         .width(Length::Fixed(width))
         .height(Length::Fill)
-        .padding(if expanded {
-            [SPACE_4, 12.0]
-        } else {
-            [SPACE_3, 4.0]
+        .padding(Padding {
+            top: SPACE_3,
+            right: if expanded { SPACE_2 } else { GAP },
+            bottom: SPACE_3,
+            left: GAP,
         })
         .style(move |_| {
             if expanded {
@@ -180,80 +190,58 @@ pub(crate) fn view_sidebar_panel<'a>(
 }
 
 fn view_sidebar_quick_actions<'a>(expanded: bool, theme: EstudyTheme) -> Element<'a, AppMessage> {
-    if expanded {
-        let search_btn = button(
+    let search = sidebar_tool(
+        (Icon::Search, "Buscar", "Buscar  ·  Ctrl+K"),
+        AppMessage::Palette(PaletteMessage::Toggle),
+        expanded,
+        theme,
+    );
+    let radial = sidebar_tool(
+        (Icon::LayoutGrid, "Módulos", "Arco de módulos  ·  Ctrl+M"),
+        AppMessage::ToggleRadialLauncher,
+        expanded,
+        theme,
+    );
+    column![search, radial].spacing(GAP).into()
+}
+
+/// Ação da barra: só o ícone quando recolhida, ícone e nome quando aberta.
+fn sidebar_tool<'a>(
+    (icon, label, hint): (Icon, &'static str, &'static str),
+    message: AppMessage,
+    expanded: bool,
+    theme: EstudyTheme,
+) -> Element<'a, AppMessage> {
+    let glyph = icon_svg(icon, 18.0, theme.text_muted);
+    let content: Element<'a, AppMessage> = if expanded {
+        container(
             row![
-                icon_svg(Icon::Search, 15.0, theme.text_muted),
-                shaped_text(
-                    "Buscar",
-                    theme.fs(FONT_SIZE_SM),
-                    FONT_SANS,
-                    theme.text_muted
-                )
-                .width(Length::Fill),
-                kbd_hint("Ctrl+K", theme),
+                glyph,
+                shaped_text(label, theme.fs(FONT_SIZE_SM), FONT_SANS, theme.text_muted),
             ]
-            .spacing(SPACE_2)
+            .spacing(14.0)
             .align_y(Alignment::Center),
         )
-        .on_press(AppMessage::Palette(PaletteMessage::Toggle))
+        .padding(Padding::ZERO.left(SEARCH_LEFT))
+        .center_y(Length::Fill)
+        .into()
+    } else {
+        container(glyph)
+            .center_x(Length::Fill)
+            .center_y(Length::Fill)
+            .into()
+    };
+    let face = button(content)
+        .on_press(message)
         .width(Length::Fill)
-        .padding([7.0, 10.0])
-        .style(move |_, _| button::Style {
-            background: Some(theme.surface_soft.into()),
-            border: Border {
-                radius: RADIUS_CONTROL.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        });
-
-        let radial_btn = rail_tooltip(
-            button(icon_svg(Icon::LayoutGrid, 15.0, theme.text_muted))
-                .on_press(AppMessage::ToggleRadialLauncher)
-                .padding(SPACE_2)
-                .style(move |_, status| theme.subtle_button_style(status)),
-            "Arco de módulos  ·  Ctrl+M",
-            theme,
-        );
-
-        return row![search_btn, radial_btn]
-            .spacing(4.0)
-            .align_y(Alignment::Center)
-            .into();
+        .height(Length::Fixed(ITEM))
+        .padding(0.0)
+        .style(move |_, status| theme.subtle_button_style(status));
+    if expanded {
+        face.into()
+    } else {
+        rail_tooltip(face, hint, theme)
     }
-
-    let search_btn = rail_tooltip(
-        button(
-            container(icon_svg(Icon::Search, 18.0, theme.text_muted))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill),
-        )
-        .on_press(AppMessage::Palette(PaletteMessage::Toggle))
-        .width(Length::Fill)
-        .height(Length::Fixed(40.0))
-        .padding([3.0, 2.0])
-        .style(move |_, status| theme.subtle_button_style(status)),
-        "Buscar  ·  Ctrl+K",
-        theme,
-    );
-
-    let radial_btn = rail_tooltip(
-        button(
-            container(icon_svg(Icon::LayoutGrid, 18.0, theme.text_muted))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill),
-        )
-        .on_press(AppMessage::ToggleRadialLauncher)
-        .width(Length::Fill)
-        .height(Length::Fixed(40.0))
-        .padding([3.0, 2.0])
-        .style(move |_, status| theme.subtle_button_style(status)),
-        "Arco de módulos  ·  Ctrl+M",
-        theme,
-    );
-
-    column![search_btn, radial_btn].spacing(4.0).into()
 }
 
 fn view_sidebar_nav_scroll<'a>(
@@ -261,19 +249,9 @@ fn view_sidebar_nav_scroll<'a>(
     expanded: bool,
     theme: EstudyTheme,
 ) -> Element<'a, AppMessage> {
-    let mut nav_col = column![].spacing(if expanded { 2.0 } else { 6.0 });
+    let mut nav_col = column![].spacing(GAP);
     for (title, routes) in GROUPS {
-        if expanded {
-            nav_col = nav_col.push(
-                container(shaped_text(
-                    title,
-                    theme.fs(FONT_SIZE_XS),
-                    FONT_SANS_SEMIBOLD,
-                    theme.text_muted,
-                ))
-                .padding(Padding::from([4.0, 8.0]).top(SPACE_3)),
-            );
-        }
+        nav_col = nav_col.push(group_divider(title, expanded, theme));
         for &route in routes.iter().filter(|route| props.routes.contains(route)) {
             nav_col = nav_col.push(sidebar_nav_item(
                 props.active_route == route,
@@ -294,6 +272,36 @@ fn view_sidebar_nav_scroll<'a>(
         .into()
 }
 
+/// Nome do grupo, ou um traço curto na barra recolhida, ocupando a mesma altura.
+fn group_divider<'a>(
+    title: &'static str,
+    expanded: bool,
+    theme: EstudyTheme,
+) -> Element<'a, AppMessage> {
+    if expanded {
+        return container(shaped_text(
+            title,
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS_SEMIBOLD,
+            theme.text_muted,
+        ))
+        .padding(Padding::ZERO.left(TILE_LEFT))
+        .center_y(Length::Fixed(GROUP))
+        .into();
+    }
+    let dash = container(text("").size(1))
+        .width(Length::Fixed(18.0))
+        .height(Length::Fixed(2.0))
+        .style(move |_| container::Style {
+            background: Some(theme.border_subtle.into()),
+            ..container::Style::default()
+        });
+    container(dash)
+        .center_x(Length::Fill)
+        .center_y(Length::Fixed(GROUP))
+        .into()
+}
+
 fn view_sidebar_brand_header<'a>(
     expanded: bool,
     focus_active: bool,
@@ -302,7 +310,7 @@ fn view_sidebar_brand_header<'a>(
     if expanded {
         let lockup = button(
             row![
-                brand_square(32.0, theme),
+                brand_square(36.0, theme),
                 shaped_text(
                     "eStudy",
                     theme.fs(FONT_SIZE_LG),
@@ -326,10 +334,15 @@ fn view_sidebar_brand_header<'a>(
             theme,
         );
 
-        row![container(lockup).width(Length::Fill), collapse]
-            .align_y(Alignment::Center)
-            .height(Length::Fixed(38.0))
-            .into()
+        row![
+            container(lockup)
+                .width(Length::Fill)
+                .padding(Padding::ZERO.left(BRAND_LEFT)),
+            collapse
+        ]
+        .align_y(Alignment::Center)
+        .height(Length::Fixed(HEADER))
+        .into()
     } else {
         let brand_mark = button(brand_square(36.0, theme))
             .on_press(AppMessage::ToggleNavSidebar)
@@ -365,7 +378,7 @@ fn view_sidebar_brand_header<'a>(
 
         container(rail_tooltip(mark, "Expandir menu  ·  Ctrl+B", theme))
             .center_x(Length::Fill)
-            .height(Length::Fixed(42.0))
+            .center_y(Length::Fixed(HEADER))
             .into()
     }
 }
@@ -427,7 +440,7 @@ fn sidebar_nav_item<'a>(
 
     let content: Element<'a, AppMessage> = if expanded {
         let mut line = row![
-            route_tile(route, 17.0, theme),
+            route_tile(route, 18.0, theme),
             shaped_text(
                 route.label(),
                 theme.fs(FONT_SIZE_SM),
@@ -447,7 +460,9 @@ fn sidebar_nav_item<'a>(
                 theme.text_muted,
             ));
         }
-        line.into()
+        container(line.padding(Padding::ZERO.right(SPACE_2)))
+            .center_y(Length::Fill)
+            .into()
     } else {
         container(route_tile(route, 18.0, theme))
             .center_x(Length::Fill)
@@ -458,8 +473,8 @@ fn sidebar_nav_item<'a>(
     let btn: Element<'a, AppMessage> = button(content)
         .on_press(AppMessage::Navigate(route))
         .width(Length::Fill)
-        .height(Length::Fixed(if expanded { 36.0 } else { 44.0 }))
-        .padding(if expanded { [3.0, 6.0] } else { [3.0, 2.0] })
+        .height(Length::Fixed(ITEM))
+        .padding(Padding::ZERO.left(if expanded { TILE_LEFT } else { 0.0 }))
         .style(move |_, status| {
             if is_active {
                 button::Style {
@@ -514,8 +529,8 @@ fn wrap_compact_sidebar_item<'a>(
                         ..container::Style::default()
                     }),
             )
-            .height(Length::Fixed(44.0))
-            .center_y(Length::Fixed(44.0))
+            .height(Length::Fixed(ITEM))
+            .center_y(Length::Fixed(ITEM))
             .align_x(Alignment::Start),
         ]
         .into()
@@ -566,13 +581,31 @@ fn view_sidebar_bottom_controls<'a>(
     expanded: bool,
     theme: EstudyTheme,
 ) -> Element<'a, AppMessage> {
-    sidebar_nav_item(
+    let panel = sidebar_tool(
+        (Icon::Columns3, "Painel", "Painel de foco"),
+        AppMessage::ToggleFocusDrawer,
+        expanded,
+        theme,
+    );
+    // O ícone e o nome mostram o modo para o qual o clique leva.
+    let mode = match theme.mode {
+        ThemeMode::Light => (Icon::Moon, "Modo escuro", "Modo escuro  ·  Ctrl+D"),
+        ThemeMode::Dark => (Icon::Sun, "Modo claro", "Modo claro  ·  Ctrl+D"),
+    };
+    let settings = sidebar_nav_item(
         props.active_route == AppRoute::Settings,
         AppRoute::Settings,
         None,
         expanded,
         theme,
-    )
+    );
+    column![
+        panel,
+        sidebar_tool(mode, AppMessage::ToggleThemeMode, expanded, theme),
+        settings
+    ]
+    .spacing(GAP)
+    .into()
 }
 
 /// Relógio à vista em qualquer tela; o clique abre o Foco.
@@ -607,11 +640,16 @@ fn view_sidebar_focus_card<'a>(
         .on_press(AppMessage::Navigate(AppRoute::Focus))
         .width(Length::Fill)
         .padding(SPACE_3)
-        .style(move |_, _| button::Style {
+        .style(move |_, status| button::Style {
             background: Some(calm.into()),
             border: Border {
+                color: theme.accent,
+                width: if status == button::Status::Hovered {
+                    1.5
+                } else {
+                    0.0
+                },
                 radius: RADIUS_CARD.into(),
-                ..Border::default()
             },
             ..button::Style::default()
         })

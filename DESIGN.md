@@ -93,23 +93,49 @@ Toda visualização de dados no eStudy é desenhada em `iced::widget::canvas` co
 
 Faixa superior e três colunas, até `1800px` de largura:
 
-1. **Faixa (`192px`):** saudação, folhinha da data e hábitos (o nome aparece ao passar o mouse), captura em uma linha e clima. Fundo `Colinas`, `Papel` ou `Sem fundo`. O clima só é buscado depois que o usuário informa uma cidade.
+1. **Faixa (`192px`):** saudação, um cartão com a data por extenso (`22 de dezembro de 2026, Terça-feira`) sobre os hábitos do dia, captura de `420px` no centro exato da faixa (as laterais têm a mesma largura) e clima. Fundo `Colinas`, `Papel` ou `Sem fundo`. O clima só é buscado depois que o usuário informa uma cidade.
 2. **Colunas (proporção `200/112/104`):**
    - `Tarefas`: kanban `A fazer`, `Fazendo` e `Feito`, com cartões que se arrastam (mão aberta/fechada, cartão erguido e espaço `Solte aqui`). Abaixo, `Leitura` e `Finanças` lado a lado.
    - `Seu dia`: `Ficou para trás` (tarefas vencidas e compromissos de ontem por confirmar) e a agenda de hoje.
-   - `Relógio` com o vaso no centro e `Jardim` com um vaso por ciclo da meta.
+   - `Pomodoro` com o vaso no centro e `Jardim` com um vaso por ciclo da meta.
 3. **Personalizar:** fundo, blocos visíveis, ordem das colunas e cidade do clima. Gravado em `home_prefs.txt`, ao lado do banco.
 
 Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas a página rola.
 
-- **Detalhes sob demanda:** ponteiro parado por `650ms` mostra um resumo (`home/hover.rs`); o clique abre a janela de detalhes (`home/popup.rs`). O `Seu dia` é uma linha do tempo (`44px` por hora): compromissos em blocos proporcionais, marcador do horário atual e `+ adicionar` ao passar o mouse num horário vazio.
-- **Barra do topo:** à esquerda o compromisso atual ou o próximo; à direita as cápsulas `Painel` + tema (um só botão) e os controles de janela.
+- **Detalhes sob demanda:** o clique abre a janela de detalhes (`home/popup.rs`). O `Seu dia` é uma linha do tempo (`46px` por hora): compromissos em blocos proporcionais com horário e duração, o que está acontecendo com selo `agora` e barra de andamento, e `+ adicionar` ao passar o mouse num horário vazio.
+- **Barra do topo:** o compromisso atual ou o próximo fica no centro, a `12px` do alto; os controles de janela ficam à direita, sem fundo, alinhados à borda da faixa. `Painel` e claro/escuro ficam no rodapé da barra lateral.
 - **Fundo:** folhinhas, brilhos e grãos, um por célula de `58px` (`shell/backdrop.rs`); o céu das cenas é azul claro.
 - **Charme:** cada bloco tem título com ícone de traço (`Icon`) na cor da área, sobre fundo pastel opaco (`CategoryColor::chip`, `icon_tile`, `heading`). Cor identifica área ou item, nunca é só enfeite.
-- **Relógio e Jardim:** o mostrador acompanha a coluna (`260px` a `324px`) e o vaso cresce junto. O jardim é uma cena (`home/garden_scene.rs`: céu, colinas, cerca, gramado e flores) com vasos e mascote num banco; abaixo vêm os ciclos, os minutos em foco e um trecho de barra por ciclo da meta.
+- **Pomodoro e Jardim:** o mostrador acompanha a coluna (`248px` a `296px`) e o vaso cresce junto. O jardim é uma cena (`home/garden_scene.rs`: céu, colinas, cerca, gramado e flores) com vasos e mascote num banco; abaixo vêm os ciclos, os minutos em foco e um trecho de barra por ciclo da meta. Abaixo de `1500px` os vasos encolhem para caber em uma fileira.
 - **Cores ilustrativas:** céu, colinas, folhas, prateleira e sol vêm de `EstudyTheme::landscape()` e `sun_color()`; são mais vivas que as cores de texto e não servem para texto.
 - **Cartões do kanban:** faixa da cor do projeto no topo, barra de progresso em `Fazendo` e título riscado em `Feito`.
+- **Leitura:** capa de pé numa prateleira sobre fundo pastel (abre a `Estante`), título em serifa, posição, percentual em selo, barra e os botões `Ler agora` e avanço rápido. Abaixo de `1500px` os rótulos encurtam (`Ler`, `+10`, `Pág.`). Divide o rodapé com `Finanças` em `6/5`.
 - **Sem dado inventado:** `Finanças` mostra estado vazio até o módulo existir.
+
+---
+
+## 4.1 Padrão de interface
+
+Vale para toda tela nova ou redesenhada.
+
+### Estados de um item clicável
+| Estado | Aparência | Onde |
+| :--- | :--- | :--- |
+| Repouso | sem contorno | todos |
+| Ponteiro sobre | contorno de `1,5px` em `accent` (cartões) ou fundo `card_hover` (botões) | `home/hover.rs::lift`, `subtle_button_style` |
+| Pressionado | fundo `accent_subtle` | botões |
+| Arrasto | cartão erguido, sem sombra, com vaga `Solte aqui` | kanban |
+
+Botão nunca ignora o `status`: estilo que não muda ao passar o mouse é erro.
+
+### Cartão-resumo (ponteiro parado por `550ms`)
+`264px`, com ícone da área e título; linhas de ícone + texto (vazias somem); barra quando há andamento; por último, o que o clique faz. Use `hover::hover_card` com `hover::Summary`.
+
+### Bloco
+`RADIUS_CARD`, sem borda, sombra suave, `SPACE_4` de recuo. Todo bloco tem título com ícone pastel da área (`heading`), inclusive o `Pomodoro`.
+
+### Barra lateral
+Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18px`, intervalo `4px`) e o mesmo eixo de ícone (`29px`): abrir não move nenhum ícone. Rodapé: `Painel`, claro/escuro e `Ajustes`.
 
 ---
 
@@ -119,7 +145,7 @@ Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas
 
 1. **Base (`row![trilho 58px, palco]`):** nunca sofre reflow.
 2. **Toast `Desfazer`:** canto inferior esquerdo com margem fixa a partir do trilho `58px`.
-3. **Barra lateral expandida (`216px`):** abre por cima da tela, com fundo esmaecido (`0.16` alpha), sem empurrar o conteúdo. Traz marca e botão de recolher, busca e arco de módulos, áreas em três grupos (`Hoje`, `Estudar`, `Cuidar`) com ícone na cor de cada uma e contadores, o cartão do relógio (abre o `Foco`) e `Ajustes`. Fecha ao clicar fora, com `Esc` ou ao navegar. O trilho recolhido usa a mesma ordem.
+3. **Barra lateral expandida (`216px`):** abre por cima da tela, com fundo esmaecido (`0.16` alpha), sem empurrar o conteúdo. Traz marca e botão de recolher, busca e arco de módulos, áreas em três grupos (`Hoje`, `Estudar`, `Cuidar`) com ícone na cor de cada uma e contadores, o cartão do relógio (abre o `Foco`), `Painel`, claro/escuro e `Ajustes`. Fecha ao clicar fora, com `Esc` ou ao navegar. O trilho recolhido usa a mesma ordem.
 4. **Balão contextual do Mochi:** canto inferior esquerdo quando a barra lateral está recolhida.
 5. **Gaveta `Hoje`:** painel direito com foco em agenda do dia.
 6. **Popups rápidos (`QuickPopup`):** Nota rápida da Home, Hábitos ou Foco rápido.
@@ -142,7 +168,7 @@ Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas
 - **Segundo Cérebro integrado:** a escrita em papel limpo (`card`), leitura Markdown, faixa clicável de conexões (`[[wikilink]]` e `#tag`) e o grafo em altura cheia conectam captura e revisão sem modais extras.
 
 ### Pontos de Atenção e Evolução Concluída / Planejada
-1. **Barra superior em repouso nas rotas secundárias (`view_top_shell_bar`):** entregue na `v0.7.1` como gatilho discreto no topo direito (`25:00 · Focar · Expandir`) com abertura sob demanda e ativação automática da pílula flutuante durante ciclos em andamento.
+1. **Barra superior em repouso nas rotas secundárias (`view_top_shell_bar`):** entregue na `v0.7.1` como gatilho discreto à esquerda dos controles de janela (`25:00 · Focar · Expandir`) com abertura sob demanda e ativação automática da pílula flutuante durante ciclos em andamento.
 2. **Autocomplete de `[[wikilink]]`:** ao digitar `[[` no editor do Segundo Cérebro, oferecer sugestão inline dos títulos existentes para acelerar a criação do grafo de conhecimento.
 3. **Limpeza dos campos legados em `HomeDashboardData`:** remover os 5 campos herdados da `v0.1.0` (`today_items`, `projects`, `focus_items`, `mood_week`, `pinboard`) em uma entrega dedicada após atualizar os testes legados.
-4. **Economia e Loja do `Jardim & Enfeites` (`v0.8.0`):** conectar a prévia visual da `Início` à persistência real de inventário, moedas HMAC e pets no SQLite.
+4. **Economia e Loja do `Jardim & Enfeites` (`v0.9.0`):** conectar a prévia visual da `Início` à persistência real de inventário, moedas HMAC e pets no SQLite.

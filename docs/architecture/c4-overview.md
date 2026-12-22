@@ -1,6 +1,6 @@
 # Arquitetura C4 e Fronteiras do Workspace — eStudy
 
-Este documento descreve como os módulos do **eStudy (`v0.7.0`)** se organizam em um grafo acíclico direcionado (DAG) sem ciclos de dependência, seguindo **Arquitetura Hexagonal (Ports & Adapters)** combinada com **Fatias Verticais MVU** na camada de interface.
+Este documento descreve como os módulos do **eStudy (`v0.8.0`)** se organizam em um grafo acíclico direcionado (DAG) sem ciclos de dependência, seguindo **Arquitetura Hexagonal (Ports & Adapters)** combinada com **Fatias Verticais MVU** na camada de interface.
 
 ---
 
@@ -9,32 +9,33 @@ Este documento descreve como os módulos do **eStudy (`v0.7.0`)** se organizam e
 ```mermaid
 graph TD
     User["Usuário (Estudante / Pesquisador)"]
-    AI["Agente de IA Externo (Planejado v0.8.0)"]
+    AI["Agente de IA Externo"]
     App["eStudy Desktop (Binário Rust + Iced wgpu)"]
-    MCP["estudy-mcp (Servidor stdio · Planejado v0.8.0)"]
+    MCP["estudy-mcp (stdio, somente leitura)"]
     DB[("SQLite Local WAL + FTS5")]
     Audio["Saída de Áudio do SO (cpal -16 LUFS)"]
-    Cloud["Pasta de Nuvem do Usuário (Snapshot .db · Planejado v0.9.0)"]
+    Cloud["Pasta de Nuvem do Usuário (Snapshot .db · Planejado v0.10.0)"]
 
     User -->|"Usa interface Iced, Ctrl+K e Ctrl+M"| App
     App -->|"Lê e grava em transações WAL"| DB
     App -->|"Envia comandos atômicos lock-free"| Audio
-    AI -.->|"Invoca Tools/Resources via stdio"| MCP
-    MCP -.->|"Compartilha casos de uso de domínio"| DB
+    AI -->|"Invoca ferramentas via stdio"| MCP
+    MCP -->|"Lê sem escrever"| DB
     App -.->|"Exporta snapshot limpo e Markdown"| Cloud
 ```
 
 ---
 
-## 2. Nível 2 — Topologia do Cargo Workspace (`v0.7.0`)
+## 2. Nível 2 — Topologia do Cargo Workspace (`v0.8.0`)
 
-Os sete pacotes ativos no workspace (`Cargo.toml`) respeitam estritamente a inversão de dependências em direção ao núcleo puro **`estudy-domain`**:
+Os nove pacotes ativos no workspace (`Cargo.toml`) respeitam estritamente a inversão de dependências em direção ao núcleo puro **`estudy-domain`**:
 
 ```mermaid
 flowchart TB
     Desktop["apps/estudy-desktop\n(Composition Root, SQLite Sync, Áudio, --screenshot)"]
     Preview["apps/estudy-preview\n(Sandbox de UI Kit + Telas Reais)"]
-    McpBin["apps/estudy-mcp [Planejado v0.8.0]\n(Servidor stdio)"]
+    McpBin["apps/estudy-mcp\n(Servidor stdio somente leitura)"]
+    Services["crates/estudy-app\n(Um serviço por módulo)"]
 
     UI["crates/estudy-ui\n(Shell, Shared, Fatias Donas com API Interna e Element::map)"]
     UIKit["crates/estudy-ui-kit\n(EstudyTheme, 5 Presets WCAG AA, 9 Fontes, 18 IllustratedIcon, 93 Icon, Canvas)"]
@@ -57,8 +58,10 @@ flowchart TB
 
     Storage --> Domain
     Audio --> Domain
-    McpBin -.-> Storage
-    McpBin -.-> Domain
+    McpBin --> Services
+    McpBin --> Domain
+    Services --> Storage
+    Services --> Domain
 ```
 
 ---
@@ -68,4 +71,6 @@ flowchart TB
 1. **`estudy-domain` é puro:** zero dependências de `rusqlite`, rede, sistema de arquivos ou `Iced`. Recebe tempo via `ClockPort` e notifica efeitos pós-commit via `EventBusPort`.
 2. **`estudy-storage` depende apenas de `estudy-domain`:** encapsula SQLite em modo WAL, `FTS5` e migrações com backup automático sem vazar detalhes SQL para a UI.
 3. **`estudy-ui` depende apenas de `estudy-domain` e `estudy-ui-kit`:** toda a interface MVU (`EstudyApp`) roda em memória sem GPU ou banco aberto nos testes de fluxo.
-4. **`apps/estudy-desktop` é o único *Composition Root*:** sincroniza lotes pendentes (`take_dirty_*`) da UI para os repositórios SQLite e propaga estado de áudio para o `AudioController`.
+4. **`estudy-app` expõe um serviço por módulo** sobre `estudy-storage`; o `estudy-mcp` só chama esses serviços, com o banco aberto em modo somente leitura.
+5. **Horário de parede:** `ClockPort::now` entrega a hora local no tipo `DateTime<Utc>`, sem conversão de fuso.
+6. **`apps/estudy-desktop` é o *Composition Root* da interface:** sincroniza lotes pendentes (`take_dirty_*`) da UI para os repositórios SQLite e propaga estado de áudio para o `AudioController`.

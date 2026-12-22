@@ -1,11 +1,11 @@
 //! Faixa superior: saudação, hábitos, captura rápida, clima e o painel "Personalizar".
 
-use chrono::{Datelike, NaiveDate};
+use chrono::Datelike;
 use estudy_ui_kit::widgets::{icon_svg, radio_check_circle, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XL, FONT_SIZE_XS, Icon,
-    RADIUS_CARD, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, action_button,
+    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, Icon, RADIUS_CARD,
+    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, action_button,
 };
 use iced::widget::{Row, Space, column, container, row, stack, text_input, tooltip};
 use iced::{Alignment, Border, Color, Element, Length};
@@ -21,8 +21,8 @@ use crate::shared::month_name_pt;
 /// Altura da faixa superior.
 pub(in crate::features::home) const BANNER: f32 = 192.0;
 const HABITS: usize = 6;
-/// Largura da folhinha da data.
-const DATE_LEAF: f32 = 52.0;
+/// Largura da caixa de captura.
+const CAPTURE: f32 = 420.0;
 
 pub(in crate::features::home) fn view_banner<'a>(
     data: &'a HomeDashboardData,
@@ -58,9 +58,14 @@ pub(in crate::features::home) fn view_banner<'a>(
         .spacing(SPACE_3)
         .into();
     }
-    let content = row![greeting, container(capture).center_x(Length::Fill), tools,]
-        .spacing(SPACE_4)
-        .align_y(Alignment::Center);
+    // Laterais de mesma largura deixam a captura no centro da faixa, não do espaço que sobra.
+    let content = row![
+        container(greeting).width(Length::Fill),
+        container(capture).width(Length::Fixed(CAPTURE)),
+        container(tools).width(Length::Fill).align_x(Alignment::End),
+    ]
+    .spacing(SPACE_4)
+    .align_y(Alignment::Center);
 
     stack![
         view_wallpaper(props.prefs.wallpaper, BANNER, theme),
@@ -109,16 +114,23 @@ fn view_greeting<'a>(
         theme.text_muted,
     ));
 
-    let weekday = column![
+    let heading = format!(
+        "{} de {} de {}, {}",
+        today.day(),
+        month_name_pt(today.month()),
+        today.year(),
+        weekday_pt(today.weekday()),
+    );
+    let agenda = column![
         shaped_text(
-            weekday_pt(today.weekday()),
+            heading,
             theme.fs(FONT_SIZE_SM),
             FONT_SANS_SEMIBOLD,
             theme.text_primary,
         ),
         habits,
     ]
-    .spacing(SPACE_1);
+    .spacing(SPACE_2);
 
     column![
         shaped_text(
@@ -127,43 +139,12 @@ fn view_greeting<'a>(
             FONT_SERIF_MEDIUM,
             theme.text_primary,
         ),
-        row![
-            date_leaf(today, theme),
-            container(weekday)
-                .padding([0.0, SPACE_3])
-                .center_y(Length::Fixed(DATE_LEAF))
-                .style(move |_| glass(theme)),
-        ]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center),
+        container(agenda)
+            .padding([SPACE_2, SPACE_3])
+            .style(move |_| glass(theme)),
     ]
     .spacing(SPACE_2)
     .into()
-}
-
-/// Folhinha de calendário: mês sobre o número do dia.
-fn date_leaf<'a>(today: NaiveDate, theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
-    let month: String = month_name_pt(today.month()).chars().take(3).collect();
-    let body = column![
-        shaped_text(
-            month.to_lowercase(),
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS_SEMIBOLD,
-            CategoryColor::Terracotta.solid(theme),
-        ),
-        shaped_text(
-            today.day().to_string(),
-            theme.fs(FONT_SIZE_XL),
-            FONT_SERIF_MEDIUM,
-            theme.text_primary,
-        ),
-    ]
-    .align_x(Alignment::Center);
-    container(body)
-        .center_x(Length::Fixed(DATE_LEAF))
-        .center_y(Length::Fixed(DATE_LEAF))
-        .style(move |_| glass(theme))
-        .into()
 }
 
 /// Uma linha de captura; o tipo só aparece depois que há algo digitado.
@@ -182,7 +163,7 @@ fn view_capture(data: &HomeDashboardData, theme: EstudyTheme) -> Element<'_, Hom
             style
         });
 
-    let mut line = column![input].spacing(SPACE_2).max_width(440.0);
+    let mut line = column![input].spacing(SPACE_2).max_width(CAPTURE);
     if !data.capture_input.is_empty() {
         line = line.push(segmented_switch(
             &QuickCaptureKind::ALL,

@@ -4,10 +4,10 @@ use estudy_domain::FocusPhase;
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
     EstudyTheme, FONT_MONO, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, FONT_SIZE_XS, Icon,
-    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_4, ThemeMode,
+    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
 };
-use iced::widget::{Space, button, container, row, text, tooltip};
-use iced::{Alignment, Color, Element, Length};
+use iced::widget::{Space, button, container, row, text};
+use iced::{Alignment, Color, Element, Length, Padding};
 
 use crate::app::AppMessage;
 use crate::command_palette::AppRoute;
@@ -18,24 +18,33 @@ pub(crate) fn view_top_shell_bar<'a>(
     route: AppRoute,
     focus_state: &'a FocusState,
     status: Option<String>,
+    inset: f32,
     theme: EstudyTheme,
 ) -> Element<'a, AppMessage> {
     let win_controls = view_window_group(theme);
-    let drawer_btn = view_focus_drawer_toggle(theme);
     if route == AppRoute::Home {
         let status: Element<'a, AppMessage> =
             status.map_or_else(|| Space::new().into(), |line| view_status(line, theme));
+        // Laterais iguais deixam o compromisso no centro da tela.
         return container(
             row![
-                container(status).width(Length::Fill),
-                drawer_btn,
-                win_controls
+                Space::new().width(Length::Fill),
+                status,
+                container(win_controls)
+                    .width(Length::Fill)
+                    .align_x(Alignment::End),
             ]
             .spacing(SPACE_2)
             .align_y(Alignment::Center)
             .width(Length::Fill),
         )
-        .padding([SPACE_1, SPACE_4])
+        // Respiro no alto; a direita se alinha à borda da Início.
+        .padding(Padding {
+            top: SPACE_3,
+            right: inset,
+            bottom: 0.0,
+            left: inset,
+        })
         .width(Length::Fill)
         .into();
     }
@@ -83,7 +92,6 @@ pub(crate) fn view_top_shell_bar<'a>(
             row![
                 container(text("")).width(Length::Fill),
                 discrete_pill,
-                drawer_btn,
                 win_controls,
             ]
             .spacing(SPACE_2)
@@ -104,14 +112,10 @@ pub(crate) fn view_top_shell_bar<'a>(
     );
 
     container(
-        row![
-            container(pomodoro).width(Length::Fill),
-            drawer_btn,
-            win_controls,
-        ]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Start)
-        .width(Length::Fill),
+        row![container(pomodoro).width(Length::Fill), win_controls,]
+            .spacing(SPACE_2)
+            .align_y(Alignment::Start)
+            .width(Length::Fill),
     )
     .padding([SPACE_2, SPACE_4])
     .width(Length::Fill)
@@ -144,55 +148,6 @@ fn view_status<'a>(line: String, theme: EstudyTheme) -> Element<'a, AppMessage> 
     .padding([4.0, 12.0])
     .style(move |_, status| theme.subtle_button_style(status));
     row![container(chip).style(move |_| capsule(theme))].into()
-}
-
-fn view_focus_drawer_toggle<'a>(theme: EstudyTheme) -> Element<'a, AppMessage> {
-    let panel = button(
-        row![
-            icon_svg(Icon::Columns3, 13.5, theme.text_muted),
-            shaped_text(
-                "Painel",
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS_MEDIUM,
-                theme.text_muted
-            ),
-        ]
-        .spacing(5.0)
-        .align_y(Alignment::Center),
-    )
-    .on_press(AppMessage::ToggleFocusDrawer)
-    .padding([4.0, 10.0])
-    .style(move |_, status| theme.subtle_button_style(status));
-    // O ícone mostra o modo para o qual o clique leva.
-    let mode_icon = match theme.mode {
-        ThemeMode::Light => Icon::Moon,
-        ThemeMode::Dark => Icon::Sun,
-    };
-    let mode = tooltip(
-        window_button(
-            mode_icon,
-            theme.text_muted,
-            AppMessage::ToggleThemeMode,
-            theme,
-        ),
-        container(shaped_text(
-            "Claro / escuro  ·  Ctrl+D",
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS_MEDIUM,
-            theme.text_primary,
-        ))
-        .padding(SPACE_2)
-        .style(move |_| theme.card_style()),
-        tooltip::Position::Bottom,
-    );
-    container(
-        row![panel, mode]
-            .spacing(SPACE_1)
-            .align_y(Alignment::Center),
-    )
-    .padding([2.0, 4.0])
-    .style(move |_| capsule(theme))
-    .into()
 }
 
 fn window_button<'a>(
@@ -230,8 +185,5 @@ fn view_window_group<'a>(theme: EstudyTheme) -> Element<'a, AppMessage> {
     ]
     .spacing(2.0)
     .align_y(Alignment::Center);
-    container(line)
-        .padding([2.0, 4.0])
-        .style(move |_| capsule(theme))
-        .into()
+    line.into()
 }

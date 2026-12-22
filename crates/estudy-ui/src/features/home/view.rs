@@ -196,8 +196,24 @@ const MIN_GRID: f32 = 724.0;
 /// Altura da fileira de leitura e finanças sob o kanban.
 const FOOT: f32 = 224.0;
 
+/// Divisão do rodapé: a leitura tem mais o que mostrar que as finanças.
+const BOOK_SHARE: u16 = 6;
+const FINANCE_SHARE: u16 = 5;
+
+/// Reparte a largura do rodapé quando os blocos ficam lado a lado.
+fn share(
+    block: Element<'_, HomeDeskEvent>,
+    side_by_side: bool,
+    portion: u16,
+) -> Element<'_, HomeDeskEvent> {
+    if !side_by_side {
+        return block;
+    }
+    container(block).width(Length::FillPortion(portion)).into()
+}
+
 /// Largura do conteúdo: quase toda a tela, sem esticar em monitores muito largos.
-pub(super) fn home_width(content_width: f32) -> f32 {
+pub(crate) fn home_width(content_width: f32) -> f32 {
     (content_width - 48.0).clamp(0.0, 1800.0)
 }
 
@@ -238,10 +254,12 @@ fn column_blocks<'a>(
             };
             let mut foot = Vec::new();
             if shows(HomeBlock::Book) {
-                foot.push(reading::view_book(props, foot_height, theme));
+                let book = reading::view_book(props, foot_height, theme);
+                foot.push(share(book, fill, BOOK_SHARE));
             }
             if shows(HomeBlock::Finance) {
-                foot.push(side::view_finance(props, foot_height, theme));
+                let finance = side::view_finance(props, foot_height, theme);
+                foot.push(share(finance, fill, FINANCE_SHARE));
             }
             if !foot.is_empty() {
                 blocks.push(if fill {

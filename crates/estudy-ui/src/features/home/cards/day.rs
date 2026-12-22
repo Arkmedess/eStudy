@@ -2,7 +2,7 @@
 
 use chrono::Days;
 use estudy_domain::expand_calendar_items;
-use estudy_ui_kit::widgets::shaped_text;
+use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_SM,
     FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, ThemeMode,
@@ -15,7 +15,7 @@ use iced::{Alignment, Border, Color, Element, Length, Padding, mouse};
 use super::{BlockHead, HomeDeskEvent, block, text_link, truncate_card_label};
 use crate::command_palette::AppRoute;
 use crate::features::home::day_plan::{Segment, period_of, timeline, wall_minute};
-use crate::features::home::hover::hover_card;
+use crate::features::home::hover::{Summary, hover_card, lift};
 use crate::features::home::layout::{HomeBlock, LayoutMessage};
 use crate::features::home::popup::{HomePopup, clock, span_label};
 use crate::features::home::state::{FixedScheduleSlot, HomeMessage, home_fixed_schedule_slots};
@@ -27,7 +27,7 @@ const PENDING: usize = 3;
 /// Largura da barra de cor dos compromissos.
 const BAR: f32 = 4.0;
 /// Altura de uma hora na régua.
-const HOUR: f32 = 44.0;
+const HOUR: f32 = 46.0;
 /// Largura da coluna das horas.
 const GUTTER: f32 = 40.0;
 /// Lado do ponto do "agora".
@@ -50,7 +50,8 @@ pub(in crate::features::home) fn view_day<'a>(
     let body: Element<'a, HomeDeskEvent> = if height == Length::Shrink {
         list.into()
     } else {
-        scrollable(list)
+        // Folga à direita para a barra de rolagem não encostar nos blocos.
+        scrollable(container(list).padding(Padding::ZERO.right(SPACE_2)))
             .direction(scrollable::Direction::Vertical(
                 scrollable::Scrollbar::new().width(3).scroller_width(3),
             ))
@@ -128,13 +129,7 @@ fn view_timeline<'a>(props: &HomeViewProps<'a>, theme: EstudyTheme) -> Element<'
             Segment::Now { minute } => view_now(minute, theme),
         });
     }
-    let tip = shaped_text(
-        "Clique num horário vazio para adicionar.",
-        theme.fs(FONT_SIZE_XS),
-        FONT_SANS,
-        theme.text_muted,
-    );
-    column![summary, tip, line].spacing(SPACE_2).into()
+    column![summary, line].spacing(SPACE_3).into()
 }
 
 fn badge<'a>(
@@ -214,8 +209,14 @@ fn view_free<'a>(
             },
         )))
     };
+    // O mesmo alfa fica bem mais forte sobre o cartão escuro.
+    let strength = if theme.mode == ThemeMode::Dark {
+        0.4
+    } else {
+        1.0
+    };
     let rule = Color {
-        a: if past { 0.2 } else { 0.4 },
+        a: strength * if past { 0.25 } else { 0.55 },
         ..theme.border_subtle
     };
     let mut track = Column::new().width(Length::Fill);
@@ -284,54 +285,121 @@ fn view_slot<'a>(
         clock(slot.end_minute),
         if running { " · agora" } else { "" }
     );
-    let height = height_of(slot.end_minute.saturating_sub(slot.start_minute)).max(HOUR);
-    let title = shaped_text(
-        truncate_card_label(&slot.title, 34),
-        theme.fs(FONT_SIZE_SM),
-        FONT_SANS_SEMIBOLD,
-        if slot.end_minute <= now {
-            theme.text_muted
-        } else {
-            theme.text_primary
-        },
-    );
-    let time = shaped_text(
-        when.clone(),
-        theme.fs(FONT_SIZE_XS),
-        FONT_SANS,
-        theme.text_muted,
-    );
-    let face = container(column![title, time])
-        .padding([SPACE_1, SPACE_3])
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .clip(true);
-    let description = props
+    let height = height_of(slot.end_minute.saturating_sub(slot.start_minute)).max(HOUR + SPACE_2);
+    let event = props
         .calendar
         .events
         .iter()
-        .find(|event| event.title == slot.title)
-        .map(|event| event.description.clone())
-        .unwrap_or_default();
+        .find(|event| event.title == slot.title);
+    let description = event.map(|ev| ev.description.clone()).unwrap_or_default();
+    let elapsed = running.then(|| {
+        f32::from(now - slot.start_minute) / f32::from(slot.end_minute - slot.start_minute)
+    });
+    let face = event_face(slot, (now, height), tint, theme);
     let open = HomePopup::Event {
         title: slot.title.clone(),
         start: slot.start_minute,
         end: slot.end_minute,
     };
+    let block = lift(event_block(face, tint, theme), RADIUS_CONTROL, theme);
     let target = row![
         hour_label(clock(slot.start_minute), theme.text_muted, theme),
-        clickable(event_block(face, tint, theme), open),
+        clickable(block, open),
     ]
     .spacing(SPACE_2)
     .height(Length::Fixed(height));
-    let lines = vec![when, description, "Clique para ver os detalhes".to_string()];
-    hover_card(
-        target,
-        slot.title.clone(),
-        lines,
-        tooltip::Position::Left,
-        theme,
-    )
+    let summary = Summary {
+        icon: Icon::Calendar,
+        category: CategoryColor::Slate,
+        title: slot.title.clone(),
+        rows: vec![
+            (Icon::Clock, when),
+            (Icon::Timer, span_label(slot.start_minute, slot.end_minute)),
+            (Icon::Info, description),
+        ],
+        progress: elapsed,
+        hint: "Clique para ver os detalhes",
+    };
+    hover_card(target, summary, tooltip::Position::Left, theme)
+}
+
+/// Título, horário e, no que está acontecendo, o quanto já passou.
+fn event_face<'a>(
+    slot: &FixedScheduleSlot,
+    (now, height): (u16, f32),
+    tint: Color,
+    theme: EstudyTheme,
+) -> Element<'a, HomeDeskEvent> {
+    let running = slot.start_minute <= now && now < slot.end_minute;
+    let ink = if slot.end_minute <= now {
+        theme.text_muted
+    } else {
+        theme.text_primary
+    };
+    let mut head = row![
+        shaped_text(
+            truncate_card_label(&slot.title, 30),
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS_SEMIBOLD,
+            ink,
+        )
+        .width(Length::Fill)
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
+    if running {
+        head = head.push(now_pill(tint, theme));
+    }
+    let time = row![
+        icon_svg(Icon::Clock, 12.0, tint),
+        shaped_text(
+            format!(
+                "{} – {} · {}",
+                clock(slot.start_minute),
+                clock(slot.end_minute),
+                span_label(slot.start_minute, slot.end_minute)
+            ),
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS,
+            theme.text_muted,
+        ),
+    ]
+    .spacing(SPACE_1)
+    .align_y(Alignment::Center);
+    let mut body = column![head, time].spacing(2.0);
+    // Só cabe o andamento em blocos de pelo menos uma hora e meia.
+    if running && height >= HOUR * 1.5 {
+        let done =
+            f32::from(now - slot.start_minute) / f32::from(slot.end_minute - slot.start_minute);
+        body = body
+            .push(Space::new().height(Length::Fill))
+            .push(progress_track(done, tint, theme));
+    }
+    container(body)
+        .padding([SPACE_2, SPACE_3])
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .clip(true)
+        .into()
+}
+
+fn now_pill<'a>(tint: Color, theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
+    container(shaped_text(
+        "agora",
+        theme.fs(FONT_SIZE_XS),
+        FONT_SANS_SEMIBOLD,
+        theme.on_accent,
+    ))
+    .padding([0.0, SPACE_2])
+    .style(move |_| container::Style {
+        background: Some(tint.into()),
+        border: Border {
+            radius: RADIUS_PILL.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    })
+    .into()
 }
 
 /// Bloco tingido com a barra da cor à esquerda.
@@ -445,11 +513,24 @@ fn pending_row<'a>(
             ))
             .on_press(message)
             .padding([SPACE_1, SPACE_2])
-            .style(move |_, _| button::Style {
-                background: Some(theme.card.into()),
+            .style(move |_, status| button::Style {
+                background: Some(
+                    match status {
+                        button::Status::Hovered => theme.card_hover,
+                        button::Status::Pressed => theme.accent_subtle,
+                        _ => theme.card,
+                    }
+                    .into(),
+                ),
+                text_color: theme.text_primary,
                 border: Border {
+                    color: theme.accent,
+                    width: if status == button::Status::Hovered {
+                        1.0
+                    } else {
+                        0.0
+                    },
                     radius: RADIUS_CONTROL.into(),
-                    ..Border::default()
                 },
                 shadow: theme.card_style().shadow,
                 ..button::Style::default()

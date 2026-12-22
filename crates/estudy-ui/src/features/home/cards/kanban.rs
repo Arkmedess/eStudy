@@ -13,7 +13,7 @@ use iced::widget::{
 use iced::{Alignment, Border, Color, Element, Length, Padding, Shadow, mouse};
 
 use super::{BlockHead, HomeDeskEvent, block, truncate_card_label};
-use crate::features::home::hover::hover_card;
+use crate::features::home::hover::{Summary, hover_card, lift};
 use crate::features::home::layout::HomeBlock;
 use crate::features::home::view::HomeViewProps;
 use crate::features::projects::{DragTarget, ProjectsMessage};
@@ -353,7 +353,15 @@ fn view_card<'a>(
         } else {
             mouse::Interaction::Grab
         });
-    with_summary(props, task, target.into(), theme)
+    let target = lift(target, RADIUS_CONTROL, theme);
+    with_summary(props, task, target, theme)
+}
+
+/// `AAAA-MM-DD…` vira `DD/MM`; o que não for data passa como veio.
+fn day_month(raw: &str) -> String {
+    raw.get(..10)
+        .and_then(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+        .map_or_else(|| raw.to_string(), |date| date.format("%d/%m").to_string())
 }
 
 /// Resumo ao pousar o ponteiro; some enquanto há um cartão sendo arrastado.
@@ -371,23 +379,41 @@ fn with_summary<'a>(
         .task_project(task)
         .map(|(name, _)| name.to_string())
         .unwrap_or_default();
-    let lines = vec![
-        project,
-        task.due_at
-            .as_deref()
-            .map(|due| format!("Prazo: {}", due.get(..10).unwrap_or(due)))
-            .unwrap_or_default(),
-        format!(
-            "{} de {} blocos de foco",
-            task.completed_pomos, task.estimated_pomos
-        ),
-        "Arraste para mover · duplo clique para editar".to_string(),
-    ];
-    hover_card(
-        target,
-        task.title.clone(),
-        lines,
-        tooltip::Position::Right,
-        theme,
-    )
+    let blocks = |count: i32| f32::from(u16::try_from(count).unwrap_or(0));
+    let due = task
+        .due_at
+        .as_deref()
+        .map(|due| format!("Prazo: {}", day_month(due)))
+        .unwrap_or_default();
+    let summary = Summary {
+        icon: Icon::CheckSquare,
+        category: CategoryColor::Sage,
+        title: task.title.clone(),
+        rows: vec![
+            (Icon::Columns3, project),
+            (Icon::Calendar, due),
+            (
+                Icon::Timer,
+                format!(
+                    "{} de {} blocos de foco",
+                    task.completed_pomos, task.estimated_pomos
+                ),
+            ),
+        ],
+        progress: (task.estimated_pomos > 0)
+            .then(|| blocks(task.completed_pomos) / blocks(task.estimated_pomos)),
+        hint: "Arraste para mover · duplo clique para editar",
+    };
+    hover_card(target, summary, tooltip::Position::Right, theme)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn day_month_shortens_dates_and_keeps_other_text() {
+        assert_eq!(day_month("2026-12-23T10:00"), "23/12");
+        assert_eq!(day_month("amanhã"), "amanhã");
+    }
 }

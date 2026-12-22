@@ -21,16 +21,18 @@ use crate::features::home::plant_pot_canvas::view_plant_pot_canvas;
 use crate::features::home::view::{HomeViewProps, home_width};
 
 /// Limites do mostrador: o menor ainda cabe na coluna em 1366px.
-const DIAL_MIN: f32 = 260.0;
-const DIAL_MAX: f32 = 324.0;
+const DIAL_MIN: f32 = 248.0;
+const DIAL_MAX: f32 = 296.0;
 /// Altura do vaso do miolo em relação ao mostrador.
-const DIAL_POT_RATIO: f32 = 0.36;
+const DIAL_POT_RATIO: f32 = 0.31;
 /// Altura da cena do jardim.
-const SCENE: f32 = 164.0;
+const SCENE: f32 = 146.0;
 const GARDEN_POT: f32 = 50.0;
 /// Folga acima do vaso para a planta crescida não sair cortada.
 const GARDEN_POT_HEIGHT: f32 = 90.0;
 const MASCOT: f32 = 76.0;
+/// Abaixo desta largura os vasos encolhem para caberem em uma fileira.
+const ROOMY_FROM: f32 = 1500.0;
 /// Espessura da prateleira do jardim.
 const SHELF: f32 = 8.0;
 const STAT_TILE: f32 = 32.0;
@@ -109,7 +111,7 @@ pub(in crate::features::home) fn view_clock<'a>(
             kind: HomeBlock::Clock,
             icon: Icon::Timer,
             category: CategoryColor::Terracotta,
-            title: String::new(),
+            title: "Pomodoro".to_string(),
         },
         body,
         props.prefs.editing,
@@ -163,7 +165,7 @@ fn round_button<'a>(
     let face = button(icon_svg(icon, 16.0, ink))
         .on_press_maybe(message)
         .padding(SPACE_3)
-        .style(move |_, _| pill_style(theme, false));
+        .style(move |_, status| pill_style(theme, false, status));
     tooltip(
         face,
         shaped_text(name, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
@@ -214,23 +216,27 @@ fn chip<'a>(
     button(shaped_text(label, theme.fs(FONT_SIZE_SM), FONT_SANS, ink))
         .on_press_maybe(message)
         .padding([SPACE_2, SPACE_3])
-        .style(move |_, _| pill_style(theme, selected))
+        .style(move |_, status| pill_style(theme, selected, status))
         .into()
 }
 
-fn pill_style(theme: EstudyTheme, selected: bool) -> button::Style {
+fn pill_style(theme: EstudyTheme, selected: bool, status: button::Status) -> button::Style {
+    let rest = if selected {
+        theme.accent
+    } else {
+        theme.surface_soft
+    };
+    let (fill, ring) = match status {
+        button::Status::Hovered => (rest, 1.5),
+        button::Status::Pressed if !selected => (theme.accent_subtle, 1.5),
+        _ => (rest, 0.0),
+    };
     button::Style {
-        background: Some(
-            if selected {
-                theme.accent
-            } else {
-                theme.surface_soft
-            }
-            .into(),
-        ),
+        background: Some(fill.into()),
         border: Border {
+            color: theme.accent,
+            width: ring,
             radius: RADIUS_PILL.into(),
-            ..Border::default()
         },
         ..button::Style::default()
     }
@@ -243,12 +249,17 @@ pub(in crate::features::home) fn view_garden<'a>(
 ) -> Element<'a, HomeDeskEvent> {
     let cycles = props.focus.completed_cycles_today;
     let goal = props.focus.daily_cycles_goal.clamp(1, MAX_POTS);
+    let scale = if home_width(props.content_width) >= ROOMY_FROM {
+        1.0
+    } else {
+        0.78
+    };
     let mut shelf = Row::new().align_y(Alignment::End);
     for index in 0..goal {
         if index == goal / 2 {
             shelf = shelf.push(illustrated_svg_themed(
                 IllustratedIcon::MascotMochi,
-                MASCOT,
+                MASCOT * scale,
                 theme,
             ));
         }
@@ -258,11 +269,11 @@ pub(in crate::features::home) fn view_garden<'a>(
                 grown,
                 botanical_stage_for_cycles(grown),
                 false,
-                GARDEN_POT_HEIGHT,
+                GARDEN_POT_HEIGHT * scale,
                 index >= cycles,
                 theme,
             ))
-            .width(Length::Fixed(GARDEN_POT)),
+            .width(Length::Fixed(GARDEN_POT * scale)),
         );
     }
     let body = column![

@@ -1,6 +1,6 @@
 # System Design (Projeto de Sistemas) — eStudy
 
-Especificação arquitetural completa do **eStudy (`v0.7.1`)**: fluxo de execução em tempo real, modelo de dados `SQLite WAL + FTS5`, concorrência lock-free de áudio, garantias de integridade e diagnóstico de coesão entre módulos.
+Especificação arquitetural completa do **eStudy (`v0.8.0`)**: fluxo de execução em tempo real, modelo de dados `SQLite WAL + FTS5`, concorrência lock-free de áudio, garantias de integridade e diagnóstico de coesão entre módulos.
 
 > Para tokens visuais, tipografia, catálogo de grafos e usabilidade de interface, consulte [DESIGN.md](../../DESIGN.md).
 
@@ -96,8 +96,8 @@ sequenceDiagram
 
 ## 5. Auditoria de Coesão Arquitetural (Estado Atual e Próximos Passos)
 
-1. **Fonte Única de Verdade na Home (`HomeViewProps` + `home_desk_layout_plan`):** a tela `Início` consome os estados reais das 7 fatias (`projects`, `habits`, `brain`, `calendar`, `focus`, `studies`, `bookshelf`) em grade de largura total (`top_strip` + duas alas `5fr / 7fr`), com `home_fixed_schedule_slots` filtrando tarefas Kanban da agenda fixa e o widget compartilhado `book_cover` (`2:3`) reutilizado entre `Início` e `Estante`.
+1. **Fonte Única de Verdade na Home (`HomeViewProps` + `home_desk_layout_plan`):** a tela `Início` consome os estados reais das 7 fatias (`projects`, `habits`, `brain`, `calendar`, `focus`, `studies`, `bookshelf`) em três colunas sob a faixa superior (`200/112/104`), com `home_fixed_schedule_slots` filtrando tarefas Kanban da agenda fixa e o widget compartilhado `book_cover` (`2:3`) reutilizado entre `Início` e `Estante`.
    - *Dívida mapeada:* `HomeDashboardData` ainda mantém 5 campos legados da `v0.1.0` (`today_items`, `projects`, `focus_items`, `mood_week`, `pinboard`) para preservar testes históricos (`home_and_palette.rs`). Recomenda-se deprecar e remover esses campos em uma milestone de limpeza dedicada antes da `v1.0.0`.
-2. **Barra Superior nas Rotas Secundárias (`view_top_shell_bar`):** fora da `Início`, a barra superior exibe apenas uma pílula compacta no canto direito (`25:00 · Focar · Expandir`), abrindo o card completo sob demanda ou exibindo a pílula flutuante durante blocos em execução.
+2. **Barra Superior nas Rotas Secundárias (`view_top_shell_bar`):** fora da `Início`, a barra superior exibe apenas uma pílula compacta antes dos controles de janela (`25:00 · Focar · Expandir`), abrindo o card completo sob demanda ou exibindo a pílula flutuante durante blocos em execução.
 3. **Descoberta MPRIS e Busca de Capas (`estudy-desktop`):** o módulo `spotify.rs` varre destinos ativos `org.mpris.MediaPlayer2.*` no barramento D-Bus e `EstudyApp::take_pending_book_cover_fetch` enfileira automaticamente a busca de capas para todos os livros sem imagem em cache.
-4. **Expansão `v0.8.0` (`estudy-mcp` e `Jardim & Pets`):** o servidor MCP `stdio` deve reutilizar exatamente as regras de `estudy-domain` e `estudy-storage`, conectando o canvas `Jardim & Enfeites` à economia local e sinalizando mutações externas à UI via `PRAGMA data_version` sem polling pesado.
+4. **Expansão `v0.9.0` (economia e `Jardim & Pets`):** o `estudy-mcp` hoje só lê; a escrita deve reutilizar as regras de `estudy-domain` e `estudy-storage`, registrar o que mudou e sinalizar a UI via `PRAGMA data_version` sem polling pesado.

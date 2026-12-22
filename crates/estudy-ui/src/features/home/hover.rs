@@ -1,47 +1,125 @@
-//! Cartão-resumo que aparece quando o ponteiro fica parado sobre um item.
+//! Retorno ao ponteiro: realce dos itens clicáveis e o cartão-resumo de quem para sobre eles.
 
 use std::time::Duration;
 
-use estudy_ui_kit::widgets::shaped_text;
+use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
-    EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, FONT_SIZE_XS, SPACE_1, SPACE_3,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, FONT_SIZE_XS, Icon,
+    RADIUS_CARD, SPACE_2, SPACE_3,
 };
-use iced::widget::{column, container, tooltip};
-use iced::{Element, Length};
+use iced::widget::{Space, column, container, row, tooltip};
+use iced::{Alignment, Border, Element, Length, Shadow, Vector};
+
+use super::cards::icon_tile;
 
 /// Espera antes de o resumo aparecer.
-const DWELL: Duration = Duration::from_millis(650);
-const WIDTH: f32 = 248.0;
+const DWELL: Duration = Duration::from_millis(550);
+const WIDTH: f32 = 264.0;
 
-/// Envolve `target` com um resumo de título e linhas (as vazias são ignoradas).
+/// Contorna o item sob o ponteiro; não intercepta cliques nem arrasto.
+pub(super) fn lift<'a, Message: 'a>(
+    target: impl Into<Element<'a, Message>>,
+    radius: f32,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let ring = container(Space::new())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |_| container::Style {
+            border: Border {
+                color: theme.accent,
+                width: 1.5,
+                radius: radius.into(),
+            },
+            ..container::Style::default()
+        });
+    iced::widget::hover(target, ring)
+}
+
+/// Conteúdo do cartão-resumo.
+pub(super) struct Summary {
+    pub(super) icon: Icon,
+    pub(super) category: CategoryColor,
+    pub(super) title: String,
+    /// Linhas com ícone; as de texto vazio são ignoradas.
+    pub(super) rows: Vec<(Icon, String)>,
+    /// De 0 a 1, quando há andamento a mostrar.
+    pub(super) progress: Option<f32>,
+    /// O que o clique ou o arrasto fazem.
+    pub(super) hint: &'static str,
+}
+
+/// Envolve `target` com o resumo que aparece quando o ponteiro fica parado.
 pub(super) fn hover_card<'a, Message: 'a>(
     target: impl Into<Element<'a, Message>>,
-    title: String,
-    lines: Vec<String>,
+    summary: Summary,
     position: tooltip::Position,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
-    let mut body = column![shaped_text(
+    tooltip(target, summary_card(summary, theme), position)
+        .delay(DWELL)
+        .gap(SPACE_2)
+        .into()
+}
+
+fn summary_card<'a, Message: 'a>(summary: Summary, theme: EstudyTheme) -> Element<'a, Message> {
+    let Summary {
+        icon,
+        category,
         title,
-        theme.fs(FONT_SIZE_SM),
-        FONT_SANS_SEMIBOLD,
-        theme.text_primary,
-    )]
-    .spacing(SPACE_1);
-    for line in lines.into_iter().filter(|line| !line.is_empty()) {
-        body = body.push(shaped_text(
-            line,
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS,
-            theme.text_muted,
-        ));
+        rows,
+        progress,
+        hint,
+    } = summary;
+    let head = row![
+        icon_tile(icon, category, 30.0, theme),
+        shaped_text(
+            title,
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS_SEMIBOLD,
+            theme.text_primary,
+        )
+        .width(Length::Fill),
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center);
+    let mut body = column![head].spacing(SPACE_2);
+    for (glyph, line) in rows.into_iter().filter(|(_, line)| !line.is_empty()) {
+        body = body.push(
+            row![
+                icon_svg(glyph, 13.0, category.solid(theme)),
+                shaped_text(line, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_primary,)
+                    .width(Length::Fill),
+            ]
+            .spacing(SPACE_2)
+            .align_y(Alignment::Center),
+        );
     }
-    let card = container(body)
+    if let Some(ratio) = progress {
+        body = body.push(progress_track(ratio, category.solid(theme), theme));
+    }
+    body = body.push(shaped_text(
+        hint,
+        theme.fs(FONT_SIZE_XS),
+        FONT_SANS,
+        theme.text_muted,
+    ));
+    container(body)
         .padding(SPACE_3)
         .width(Length::Fixed(WIDTH))
-        .style(move |_| theme.card_style());
-    tooltip(target, card, position)
-        .delay(DWELL)
-        .gap(SPACE_1)
+        .style(move |_| container::Style {
+            background: Some(theme.card.into()),
+            border: Border {
+                color: theme.border_subtle,
+                width: 1.0,
+                radius: RADIUS_CARD.into(),
+            },
+            shadow: Shadow {
+                color: theme.scrim(0.22),
+                offset: Vector::new(0.0, 8.0),
+                blur_radius: 24.0,
+            },
+            ..container::Style::default()
+        })
         .into()
 }

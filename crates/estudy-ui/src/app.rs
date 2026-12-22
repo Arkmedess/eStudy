@@ -15,6 +15,7 @@ use crate::features::calendar::{CalendarMessage, CalendarState, view_calendar, v
 use crate::features::focus::{FocusMessage, FocusState, view_focus_mode};
 use crate::features::habits::{HabitsMessage, HabitsState, view_habits};
 use crate::features::home::day_plan::wall_minute;
+use crate::features::home::home_width;
 use crate::features::home::popup::{HomePopup, clock};
 use crate::features::home::state::home_fixed_schedule_slots;
 use crate::features::home::view_popup;
@@ -1816,6 +1817,7 @@ impl EstudyApp {
             self.route,
             &self.focus_state,
             Some(self.next_commitment()),
+            (content_width - home_width(content_width)) / 2.0,
             theme,
         );
         column![top_bar, route_body]
