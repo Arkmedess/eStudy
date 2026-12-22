@@ -13,6 +13,8 @@ pub mod focus;
 pub mod habits;
 pub mod ids;
 pub mod projects;
+pub mod quick_entry;
+pub mod routine;
 pub mod second_brain;
 pub mod studies;
 pub mod wallet;
@@ -37,6 +39,11 @@ pub use projects::{
     EisenhowerQuadrant, MAX_FOCUS_PINNED_TASKS, MAX_TASK_CHECKLIST_ITEMS, Project,
     ProjectFramework, ProjectStatus, Task, TaskChecklistItem, TaskPriority, TaskProjectLink,
     TaskStatus, TaskTurn, classify_task_turn, validate_focus_pin_budget,
+};
+pub use quick_entry::{QuickEntry, parse_quick_entry};
+pub use routine::{
+    BusyBlock, DAY_WINDOW_END, DAY_WINDOW_START, ROUTINE_TAG, RoutineKind, busy_blocks, free_gaps,
+    routine_events,
 };
 pub use second_brain::{KnowledgeNote, NoteKind};
 pub use studies::{
