@@ -20,10 +20,11 @@ use estudy_storage::{
 use estudy_ui::features::focus::FocusMessage;
 use estudy_ui::features::second_brain::BrainEditorTab;
 use estudy_ui::{
-    ActiveOverlay, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfState, CalendarMessage,
-    CalendarState, EstudyApp, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
-    LayoutMessage, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState,
-    RoutineMessage, SecondBrainMessage, StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
+    ActiveOverlay, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState,
+    CalendarMessage, CalendarState, EstudyApp, HomeDashboardData, HomeLoadState, HomeMessage,
+    HomePopup, LayoutMessage, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage,
+    ProjectsState, ReadingTab, RoutineMessage, SecondBrainMessage, StudiesDirtyBatch, StudiesState,
+    StudiesTab, TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -184,6 +185,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "month-event" => {
             app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
         }
+        name if name.starts_with("reading-") => apply_reading_subview(app, name),
         name if name.starts_with("studies-") => seed_studies(app, name),
         "focus-request" | "focus-capsule" => seed_focus_request(app, subview),
         "radial" => {
@@ -251,6 +253,26 @@ fn seed_focus_request(app: &mut EstudyApp, subview: &str) {
             estudy_domain::PomodoroPreset::Classic25_5,
         )));
     }
+}
+
+/// Abas e estados da Leitura para a captura.
+fn apply_reading_subview(app: &mut EstudyApp, subview: &str) {
+    let tab = match subview {
+        "reading-diary" => ReadingTab::Diary,
+        "reading-quotes" => ReadingTab::Quotes,
+        "reading-pace" => ReadingTab::Pace,
+        "reading-empty" => {
+            app.bookshelf_state.logs.clear();
+            app.bookshelf_state
+                .load_from_parts(Vec::new(), Vec::new(), 12, 2026);
+            return;
+        }
+        _ => {
+            app.update(AppMessage::Bookshelf(BookshelfMessage::ToggleDetails));
+            return;
+        }
+    };
+    app.update(AppMessage::Bookshelf(BookshelfMessage::SetTab(tab)));
 }
 
 /// Estados da Início que os dados de exemplo não mostram sozinhos.
@@ -472,9 +494,9 @@ impl DesktopShell {
             );
             app.studies_state.load_topics(studies.topics);
         }
-        if let Ok(shelf) = SqliteBookshelfRepository::load_all(&conn, today.year())
-            && (!shelf.books.is_empty() || !shelf.shelves.is_empty())
-        {
+        // Banco vazio abre a estante vazia: livros de exemplo não são de ninguém.
+        if let Ok(shelf) = SqliteBookshelfRepository::load_all(&conn, today.year()) {
+            app.bookshelf_state.logs = shelf.logs;
             app.bookshelf_state.load_from_parts(
                 shelf.books,
                 shelf.shelves,

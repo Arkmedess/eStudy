@@ -1,7 +1,15 @@
-//! Fatia vertical da Estante de Leituras e *Reader Companion*.
+//! Fatia vertical da Leitura: livro aberto, estante, diário, trechos e ritmo.
 
+mod bookcase;
+mod details;
+mod drawings;
+mod hero;
+mod pages;
+mod side;
 pub mod state;
 pub mod view;
 
-pub use state::{BookshelfDirtyBatch, BookshelfFilter, BookshelfMessage, BookshelfState};
-pub use view::view_bookshelf;
+pub use state::{
+    BookshelfDirtyBatch, BookshelfFilter, BookshelfMessage, BookshelfState, ReadingTab,
+};
+pub use view::{ReadingLinks, view_bookshelf};

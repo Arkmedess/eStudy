@@ -14,6 +14,7 @@ pub mod habits;
 pub mod ids;
 pub mod projects;
 pub mod quick_entry;
+pub mod reading;
 pub mod routine;
 pub mod second_brain;
 pub mod studies;
@@ -44,6 +45,9 @@ pub use projects::{
     TaskStatus, TaskTurn, classify_task_turn, validate_focus_pin_budget,
 };
 pub use quick_entry::{QuickEntry, parse_quick_entry};
+pub use reading::{
+    READING_MOODS, ReadingEntry, days_left, pace_per_day, pages_on, parse_reading_entry,
+};
 pub use routine::{
     BusyBlock, DAY_WINDOW_END, DAY_WINDOW_START, ROUTINE_TAG, RoutineKind, busy_blocks, free_gaps,
     routine_events,

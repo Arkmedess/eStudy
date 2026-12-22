@@ -474,6 +474,15 @@ impl SecondBrainState {
         self.note_modal_open = false;
     }
 
+    /// Guarda um trecho vindo de outro módulo como nota pronta.
+    pub(crate) fn capture_excerpt(&mut self, title: &str, body: String, now_utc: DateTime<Utc>) {
+        self.quick_capture_note(title, now_utc);
+        if let Some(note) = self.notes.first_mut() {
+            note.body_md = body;
+            note.kind = NoteKind::Reference;
+        }
+    }
+
     fn mutate_selected_note(
         &mut self,
         now_utc: DateTime<Utc>,

@@ -1,5 +1,6 @@
 //! Utilitários visuais e de formatação compartilhados entre as fatias da UI.
 
+pub(crate) mod cards;
 pub(crate) mod hover;
 
 use chrono::Weekday;

@@ -979,6 +979,21 @@ impl StudiesState {
         let Some(subject_id) = self.active_subject().map(|s| s.id) else {
             return;
         };
+        let id = self.add_card(subject_id, front, back, today);
+        self.selected_flashcard_id = Some(id);
+        self.flashcard_revealed = false;
+        self.new_flashcard_front.clear();
+        self.new_flashcard_back.clear();
+    }
+
+    /// Cria um cartão para revisar hoje e devolve o identificador.
+    pub(crate) fn add_card(
+        &mut self,
+        subject_id: EntityId,
+        front: String,
+        back: String,
+        today: NaiveDate,
+    ) -> EntityId {
         let id = EntityId::new_v7();
         self.flashcards.insert(
             0,
@@ -995,12 +1010,9 @@ impl StudiesState {
                 last_rating: None,
             },
         );
-        self.selected_flashcard_id = Some(id);
-        self.flashcard_revealed = false;
-        self.new_flashcard_front.clear();
-        self.new_flashcard_back.clear();
         self.dirty_flashcard_ids.insert(id);
         self.deleted_flashcard_ids.remove(&id);
+        id
     }
 
     fn rate_active_flashcard(&mut self, rating: RecallRating, today: NaiveDate) {

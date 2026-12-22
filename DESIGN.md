@@ -185,6 +185,19 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ---
 
+## 4.3 Leitura
+
+- Cabeçalho padrão com as abas `Estante`, `Diário`, `Trechos` e `Ritmo`; o campo aceita `p. 260` (onde parou) ou `Título — Autor` (livro novo).
+- `Estante` em `1366×768` sem rolagem: livro aberto (capa, trilha com fita, trecho em folha, anel do dia), estante de dois vãos, e à direita calendário e diário (`310px`, abaixo se faltar largura).
+- A estante é um `Canvas`: grossura da lombada pelas páginas, fita pela posição, o livro aberto de frente. Lendo e fila em cima, lidos e pausados embaixo. Com mais altura ela amplia (até `1,6×`) em vez de deixar sobra.
+- Enfeites (quadro, caneca, abajur, planta, pilha e o pet) só ocupam espaço que sobrou. A planta cresce com as páginas da semana.
+- O animal da estante é o pet do app (`MascotMochi`); o sistema de pet chega na v0.9 e deve reaproveitar este lugar.
+- Panos dos livros vêm de `EstudyTheme::book_cloth`; capa real (Open Library) substitui a desenhada.
+- Nada presumido: livro novo não tem total de páginas, e a previsão só aparece com total e histórico.
+- A meta anual é opcional e vive em `Ritmo`.
+
+---
+
 ## 5. Pilha de Camadas (`Z-Index`) e Os 5 Estados de UI
 
 ### 5.1 Ordem de Sobreposição em `EstudyApp::view`

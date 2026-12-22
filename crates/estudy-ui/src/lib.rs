@@ -17,7 +17,7 @@ pub use command_palette::{
     AppRoute, CommandPaletteState, PaletteAction, PaletteCommand, PaletteMessage,
 };
 pub use features::bookshelf::{
-    BookshelfDirtyBatch, BookshelfFilter, BookshelfMessage, BookshelfState,
+    BookshelfDirtyBatch, BookshelfFilter, BookshelfMessage, BookshelfState, ReadingTab,
 };
 pub use features::calendar::{CalendarMessage, CalendarState};
 pub use features::habits::{HabitsMessage, HabitsState};

@@ -13,7 +13,7 @@ use iced::{Element, Event, Length, Padding, Subscription, mouse};
 use std::sync::Arc;
 
 use crate::command_palette::{AppRoute, CommandPaletteState, PaletteAction, PaletteMessage};
-use crate::features::bookshelf::{BookshelfMessage, BookshelfState, view_bookshelf};
+use crate::features::bookshelf::{BookshelfMessage, BookshelfState, ReadingLinks, view_bookshelf};
 use crate::features::calendar::{
     CalendarMessage, CalendarState, view_create_event_modal, view_today_drawer,
 };
@@ -1088,7 +1088,19 @@ impl EstudyApp {
             }
             _ => {}
         }
+        let logged = self.bookshelf_state.logs.len();
+        let quote_action = match msg {
+            BookshelfMessage::QuoteToNote { book_id, quote_id } => Some((book_id, quote_id, true)),
+            BookshelfMessage::QuoteToCard { book_id, quote_id } => Some((book_id, quote_id, false)),
+            _ => None,
+        };
         self.bookshelf_state.update(msg, today);
+        if self.bookshelf_state.logs.len() > logged {
+            self.mark_reading_habit(today);
+        }
+        if let Some((book_id, quote_id, as_note)) = quote_action {
+            self.promote_quote(book_id, quote_id, as_note);
+        }
         if show_tbr_banner {
             self.status_banner = self
                 .bookshelf_state
@@ -1097,6 +1109,78 @@ impl EstudyApp {
                 .map(|title| format!("TBR sorteado: \"{title}\"."))
                 .or_else(|| Some("Sua fila \"Quero ler\" está vazia no momento.".to_string()));
         }
+    }
+
+    /// Matéria do livro aberto, para a Leitura mostrar a ligação.
+    fn reading_links(&self) -> ReadingLinks {
+        let subject = self
+            .bookshelf_state
+            .active_book()
+            .and_then(|book| self.studies_state.subject_of_book(book.id))
+            .and_then(|id| self.studies_state.subjects.iter().find(|s| s.id == id))
+            .map(|s| (s.name.clone(), s.color_index));
+        ReadingLinks { subject }
+    }
+
+    /// Ler marca o hábito de leitura do dia, se houver um.
+    fn mark_reading_habit(&mut self, today: chrono::NaiveDate) {
+        let habit = self.habits_state.habits.iter().find(|habit| {
+            let title = habit.title.to_lowercase();
+            title.contains("leitura") || title.starts_with("ler")
+        });
+        let Some((id, title)) = habit
+            .filter(|habit| !habit.completed_dates.contains(&today))
+            .map(|habit| (habit.id, habit.title.clone()))
+        else {
+            return;
+        };
+        self.habits_state.update(HabitsMessage::ToggleHabitDate {
+            habit_id: id,
+            date: today,
+        });
+        self.status_banner = Some(format!("Hábito \"{title}\" marcado hoje."));
+    }
+
+    /// Leva um trecho para o Segundo Cérebro ou para os cartões da matéria do livro.
+    fn promote_quote(&mut self, book_id: EntityId, quote_id: EntityId, as_note: bool) {
+        let now = self.clock.now();
+        let book = self.bookshelf_state.books.iter().find(|b| b.id == book_id);
+        let Some((title, page, text)) = book.and_then(|book| {
+            let quote = book.quotes.iter().find(|q| q.id == quote_id)?;
+            Some((
+                book.title.clone(),
+                quote.page_ref.clone(),
+                quote.quote_text.clone(),
+            ))
+        }) else {
+            return;
+        };
+        let source = if page.is_empty() {
+            title.clone()
+        } else {
+            format!("{title}, {page}")
+        };
+        if as_note {
+            self.second_brain_state.capture_excerpt(
+                &format!("Trecho · {source}"),
+                format!("> {text}\n\n— {source}"),
+                now,
+            );
+            self.status_banner = Some("Trecho guardado no Segundo Cérebro.".to_string());
+            return;
+        }
+        let Some(subject) = self.studies_state.subject_of_book(book_id) else {
+            self.status_banner =
+                Some("Ligue o livro a uma matéria em Estudos para criar cartões.".to_string());
+            return;
+        };
+        self.studies_state.add_card(
+            subject,
+            format!("O que diz este trecho de {source}?"),
+            text,
+            now.date_naive(),
+        );
+        self.status_banner = Some("Cartão criado na matéria do livro.".to_string());
     }
 
     /// Leva todas as animações ao fim; usado na captura de tela.
@@ -2065,7 +2149,9 @@ impl EstudyApp {
             ),
             AppRoute::Bookshelf => view_bookshelf(
                 &self.bookshelf_state,
-                content_width,
+                &self.reading_links(),
+                self.clock.now().date_naive(),
+                iced::Size::new(content_width, self.window_size.1),
                 theme,
                 AppMessage::Bookshelf,
             ),

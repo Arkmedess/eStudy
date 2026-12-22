@@ -8,6 +8,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Adicionado
 
+- Leitura redesenhada: livro aberto, estante de lombadas, calendário, diário, trechos e ritmo. O campo do topo aceita `p. 260`.
+- Leitura: um trecho vira nota do Segundo Cérebro ou cartão da matéria, e salvar a página marca o hábito de leitura.
 - Estudos: aba **Central** com o sumário de cada matéria (assuntos, partes, memória e próxima revisão), ementa colada em uma caixa, anotação por assunto e revisão de um assunto só.
 - Estudos: busca de assuntos (no painel e em `Ctrl+K`), renomear, mudar de parte e reordenar.
 - Estudos: cartões, erros e notas do Segundo Cérebro ligados a um assunto; nota que cita `[[assunto]]` aparece sozinha.
@@ -34,6 +36,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Corrigido
 
+- A Leitura não mostra mais livros de exemplo a quem ainda não cadastrou nenhum, nem presume 250 páginas em livro novo.
 - Abrir e fechar a barra pela marca `e` levava à `Início`.
 - A meta semanal somava o histórico inteiro, e não a semana.
 - Avaliar uma revisão registrava 15 minutos que ninguém estudou.

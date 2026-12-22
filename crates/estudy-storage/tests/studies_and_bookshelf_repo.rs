@@ -171,6 +171,13 @@ fn should_persist_books_shelves_quotes_goals_logs_and_search_books() -> Result<(
     assert_eq!(snap.books[0].shelf_ids, vec![shelf.id]);
     assert_eq!(snap.books[0].quotes.len(), 1);
 
+    assert_eq!(snap.logs, vec![log.clone()]);
+    let mut moody = log;
+    moody.comment = "fluiu".to_string();
+    SqliteBookshelfRepository::insert_reading_log(&conn, &moody)?;
+    let snap = SqliteBookshelfRepository::load_all(&conn, 2026)?;
+    assert_eq!(snap.logs, vec![moody]);
+
     let hits = SqliteSearchRepository::search_all(&conn, "Umberto", 10)?;
     assert!(hits.iter().any(|h| h.title == "O Nome da Rosa"));
 

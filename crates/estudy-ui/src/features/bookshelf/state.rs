@@ -2,8 +2,8 @@
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use estudy_domain::{
-    Book, BookFormat, BookQuote, BookStatus, Bookshelf, EntityId, ProgressUnit, ReadingLog,
-    pick_tbr_book,
+    Book, BookFormat, BookQuote, BookStatus, Bookshelf, EntityId, ProgressUnit, ReadingEntry,
+    ReadingLog, parse_reading_entry, pick_tbr_book,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -99,6 +99,20 @@ impl BookshelfDirtyBatch {
     }
 }
 
+/// Visões da Leitura.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ReadingTab {
+    /// Livro aberto, estante, calendário e diário.
+    #[default]
+    Shelf,
+    /// Histórico completo de leituras.
+    Diary,
+    /// Todos os trechos guardados.
+    Quotes,
+    /// Páginas por semana e meta anual.
+    Pace,
+}
+
 /// Mensagens de interação da fatia Estante de Leituras.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BookshelfMessage {
@@ -166,6 +180,34 @@ pub enum BookshelfMessage {
     ShiftAnnualGoal(i16),
     /// Inicia um bloco Pomodoro dedicado à leitura do livro escolhido.
     StartReadingFocus(EntityId),
+    /// Troca a visão.
+    SetTab(ReadingTab),
+    /// Página digitada em `parei na`.
+    PageDraftChanged(String),
+    /// Grava a página em que a leitura parou.
+    SavePage,
+    /// Marca ou desmarca a reação da leitura de hoje.
+    SetMood(&'static str),
+    /// Avança ou recua o mês do calendário.
+    ShiftMonth(i32),
+    /// Abre ou fecha a ficha do livro.
+    ToggleDetails,
+    /// Abre ou fecha o campo de novo trecho.
+    ToggleQuoteForm,
+    /// Cria uma nota a partir de um trecho.
+    QuoteToNote {
+        /// Livro do trecho.
+        book_id: EntityId,
+        /// Trecho.
+        quote_id: EntityId,
+    },
+    /// Cria um cartão de revisão a partir de um trecho.
+    QuoteToCard {
+        /// Livro do trecho.
+        book_id: EntityId,
+        /// Trecho.
+        quote_id: EntityId,
+    },
     /// Remove um livro da estante (suporta `Desfazer`).
     RemoveBook(EntityId),
     /// Restaura um livro recém-removido.
@@ -203,6 +245,20 @@ pub struct BookshelfState {
     pub new_quote_page: String,
     /// Nome do último título sorteado via `Sortear TBR`.
     pub last_tbr_pick: Option<String>,
+    /// Visão ativa.
+    pub tab: ReadingTab,
+    /// Histórico de leituras, do mais antigo ao mais novo.
+    pub logs: Vec<ReadingLog>,
+    /// Texto de `parei na`; vazio mostra a página atual.
+    pub page_draft: String,
+    /// Reação escolhida para hoje.
+    pub mood: Option<&'static str>,
+    /// Meses de distância entre o calendário e o mês atual.
+    pub month_shift: i32,
+    /// Ficha do livro aberta.
+    pub details_open: bool,
+    /// Campo de novo trecho aberto.
+    pub quote_form_open: bool,
     tbr_cursor: usize,
     cover_cache: BTreeMap<EntityId, image::Handle>,
     attempted_cover_ids: BTreeSet<EntityId>,
@@ -225,6 +281,7 @@ impl BookshelfState {
             .iter()
             .find(|b| b.status == BookStatus::Reading)
             .map(|b| b.id);
+        let logs = sample_logs(today, &books);
 
         Self {
             books,
@@ -241,6 +298,13 @@ impl BookshelfState {
             new_quote_text: String::new(),
             new_quote_page: String::new(),
             last_tbr_pick: None,
+            tab: ReadingTab::Shelf,
+            logs,
+            page_draft: String::new(),
+            mood: None,
+            month_shift: 0,
+            details_open: false,
+            quote_form_open: false,
             tbr_cursor: 0,
             cover_cache: BTreeMap::new(),
             attempted_cover_ids: BTreeSet::new(),
@@ -442,7 +506,7 @@ impl BookshelfState {
             BookshelfMessage::QuickBookTitleChanged(text) => {
                 self.quick_book_title = text;
             }
-            BookshelfMessage::QuickCreateBook => self.quick_create_book(),
+            BookshelfMessage::QuickCreateBook => self.submit_entry(today),
             BookshelfMessage::NewShelfNameChanged(text) => {
                 self.new_shelf_name = text;
             }
@@ -512,13 +576,44 @@ impl BookshelfState {
             }
             BookshelfMessage::AddQuote => self.add_quote(today),
             BookshelfMessage::PickRandomTbr => self.pick_random_tbr(),
-            BookshelfMessage::ShiftAnnualGoal(delta) => {
-                let next = (i32::from(self.annual_goal_books) + i32::from(delta)).clamp(1, 200);
-                self.annual_goal_books = u16::try_from(next).unwrap_or(12);
-                self.annual_goal_dirty = true;
-            }
+            BookshelfMessage::ShiftAnnualGoal(delta) => self.shift_goal(delta),
             BookshelfMessage::RemoveBook(id) => self.remove_book(&id),
             BookshelfMessage::RestoreBook(book) => self.restore_book(*book),
+            message @ (BookshelfMessage::SetTab(_)
+            | BookshelfMessage::PageDraftChanged(_)
+            | BookshelfMessage::SavePage
+            | BookshelfMessage::SetMood(_)
+            | BookshelfMessage::ShiftMonth(_)
+            | BookshelfMessage::ToggleDetails
+            | BookshelfMessage::ToggleQuoteForm) => self.update_view(message, today),
+            // A nota e o cartão nascem nos módulos donos, pela composição do app.
+            BookshelfMessage::QuoteToNote { .. } | BookshelfMessage::QuoteToCard { .. } => {}
+        }
+    }
+
+    fn shift_goal(&mut self, delta: i16) {
+        let next = (i32::from(self.annual_goal_books) + i32::from(delta)).clamp(1, 200);
+        self.annual_goal_books = u16::try_from(next).unwrap_or(12);
+        self.annual_goal_dirty = true;
+    }
+
+    /// Transições da tela nova: abas, página, reação, calendário e painéis.
+    fn update_view(&mut self, message: BookshelfMessage, today: NaiveDate) {
+        match message {
+            BookshelfMessage::SetTab(tab) => self.tab = tab,
+            BookshelfMessage::PageDraftChanged(text) => {
+                if text.len() <= 6 && text.chars().all(|c| c.is_ascii_digit()) {
+                    self.page_draft = text;
+                }
+            }
+            BookshelfMessage::SavePage => self.save_page(today),
+            BookshelfMessage::SetMood(mood) => self.set_mood(mood, today),
+            BookshelfMessage::ShiftMonth(delta) => {
+                self.month_shift = (self.month_shift + delta).clamp(-120, 0);
+            }
+            BookshelfMessage::ToggleDetails => self.details_open = !self.details_open,
+            BookshelfMessage::ToggleQuoteForm => self.quote_form_open = !self.quote_form_open,
+            _ => {}
         }
     }
 
@@ -530,21 +625,80 @@ impl BookshelfState {
         {
             self.last_read_book_id = Some(id);
         }
+        if self.selected_book_id != Some(id) {
+            self.page_draft.clear();
+            self.quote_form_open = false;
+        }
         self.selected_book_id = Some(id);
     }
 
-    fn quick_create_book(&mut self) {
-        let raw = self.quick_book_title.trim().to_string();
-        if raw.is_empty() {
-            return;
+    /// Campo rápido: `p. 260` registra a página; qualquer outro texto cria um livro.
+    fn submit_entry(&mut self, today: NaiveDate) {
+        match parse_reading_entry(&self.quick_book_title) {
+            Some(ReadingEntry::Position { page, hint }) => {
+                let hint = hint.to_lowercase();
+                let target = if hint.is_empty() {
+                    self.active_book().map(|b| b.id)
+                } else {
+                    let found = self.books.iter();
+                    found
+                        .filter(|b| b.title.to_lowercase().contains(&hint))
+                        .min_by_key(|b| b.status != BookStatus::Reading)
+                        .map(|b| b.id)
+                };
+                // Sem livro que combine, o texto fica no campo para ser corrigido.
+                if let Some(id) = target {
+                    self.select_book(id);
+                    self.stop_at(id, page, today);
+                    self.quick_book_title.clear();
+                }
+            }
+            Some(ReadingEntry::NewBook { title, author }) => self.create_book(title, author),
+            None => {}
         }
-        let (title, author) = if let Some((left, right)) = raw.split_once(" — ") {
-            (left.trim().to_string(), right.trim().to_string())
-        } else if let Some((left, right)) = raw.split_once(" - ") {
-            (left.trim().to_string(), right.trim().to_string())
-        } else {
-            (raw, String::new())
+    }
+
+    fn save_page(&mut self, today: NaiveDate) {
+        if let Some(id) = self.active_book().map(|b| b.id)
+            && let Ok(page) = self.page_draft.parse()
+        {
+            self.stop_at(id, page, today);
+            self.page_draft.clear();
+        }
+    }
+
+    fn stop_at(&mut self, id: EntityId, page: u32, today: NaiveDate) {
+        let Some(book) = self.books.iter_mut().find(|b| b.id == id) else {
+            return;
         };
+        let log = book.stop_at(page, today);
+        self.dirty_book_ids.insert(id);
+        self.last_read_book_id = Some(id);
+        if let Some(log) = log {
+            self.record(log);
+        }
+    }
+
+    fn record(&mut self, mut log: ReadingLog) {
+        log.comment = self.mood.unwrap_or_default().to_string();
+        self.logs.push(log.clone());
+        self.pending_logs.push(log);
+    }
+
+    fn set_mood(&mut self, mood: &'static str, today: NaiveDate) {
+        self.mood = (self.mood != Some(mood)).then_some(mood);
+        let Some(last) = self.logs.last_mut() else {
+            return;
+        };
+        if last.logged_at.date_naive() == today {
+            last.comment = self.mood.unwrap_or_default().to_string();
+            let log = last.clone();
+            self.pending_logs.retain(|pending| pending.id != log.id);
+            self.pending_logs.push(log);
+        }
+    }
+
+    fn create_book(&mut self, title: String, author: String) {
         if title.is_empty() {
             return;
         }
@@ -558,7 +712,7 @@ impl BookshelfState {
             format: BookFormat::Physical,
             status: BookStatus::WantToRead,
             progress_unit: ProgressUnit::Pages,
-            total_units: 250,
+            total_units: 0,
             current_units: 0,
             rating_half_stars: None,
             genre: "Geral".to_string(),
@@ -635,8 +789,8 @@ impl BookshelfState {
         if let Some(book) = self.books.iter_mut().find(|b| &b.id == book_id) {
             let log = book.advance_progress(delta, today);
             self.last_read_book_id = Some(*book_id);
-            self.pending_logs.push(log);
             self.dirty_book_ids.insert(*book_id);
+            self.record(log);
         }
     }
 
@@ -708,6 +862,44 @@ impl BookshelfState {
         }
         self.selected_book_id = Some(id);
     }
+}
+
+/// Duas semanas de leitura de exemplo para o calendário, o diário e o ritmo.
+fn sample_logs(today: NaiveDate, books: &[Book]) -> Vec<ReadingLog> {
+    let reading: Vec<&Book> = books
+        .iter()
+        .filter(|b| b.status == BookStatus::Reading)
+        .collect();
+    let plan: [(i64, usize, i32, &str); 9] = [
+        (13, 0, 14, ""),
+        (11, 0, 18, "fluiu"),
+        (9, 1, 22, ""),
+        (7, 0, 16, "travou"),
+        (5, 1, 30, "fluiu"),
+        (4, 0, 12, ""),
+        (2, 1, 22, "fluiu"),
+        (1, 0, 18, "marcou"),
+        (0, 0, 12, ""),
+    ];
+    let mut logs = Vec::new();
+    // Do mais novo ao mais antigo, para a página de cada dia fechar com a atual.
+    let mut at: Vec<u32> = reading.iter().map(|b| b.current_units).collect();
+    for (ago, index, pages, mood) in plan.into_iter().rev() {
+        let Some(book) = reading.get(index) else {
+            continue;
+        };
+        logs.push(ReadingLog {
+            id: EntityId::new_v7(),
+            book_id: book.id,
+            delta_units: pages,
+            current_units: at[index],
+            comment: mood.to_string(),
+            logged_at: utc_at(today - Duration::days(ago)),
+        });
+        at[index] = at[index].saturating_sub(pages.unsigned_abs());
+    }
+    logs.reverse();
+    logs
 }
 
 fn sample_shelves() -> Vec<Bookshelf> {
@@ -928,5 +1120,51 @@ fn sample_archive_and_tbr_books(
     ]
     .into_iter()
     .map(SampleBookSeed::build)
+    .chain(sample_shelf_fillers(today, [*tech, *classics, *light]))
     .collect()
+}
+
+/// Mais lombadas de exemplo, para a estante parecer usada: título, autor, páginas, lido.
+fn sample_shelf_fillers(today: NaiveDate, shelves: [EntityId; 3]) -> impl Iterator<Item = Book> {
+    let [tech, classics, light] = shelves;
+    let seeds: [(&str, &str, u32, bool, EntityId); 12] = [
+        ("Duna", "Frank Herbert", 680, false, classics),
+        ("Dom Casmurro", "Machado de Assis", 256, false, classics),
+        ("O Hobbit", "J. R. R. Tolkien", 336, false, light),
+        ("Fundação", "Isaac Asimov", 240, false, classics),
+        ("Refatoração", "Martin Fowler", 456, true, tech),
+        ("Sapiens", "Yuval Harari", 472, true, light),
+        ("O Alquimista", "Paulo Coelho", 208, true, light),
+        ("Vidas Secas", "Graciliano Ramos", 176, true, classics),
+        ("1984", "George Orwell", 416, true, classics),
+        ("Torto Arado", "Itamar Vieira", 264, true, classics),
+        ("Código Limpo", "Robert C. Martin", 464, true, tech),
+        ("Frankenstein", "Mary Shelley", 280, true, classics),
+    ];
+    seeds.into_iter().enumerate().map(move |(i, seed)| {
+        let (title, author, total, read, shelf_id) = seed;
+        let days = i64::try_from(i).unwrap_or(0) * 9;
+        SampleBookSeed {
+            id: EntityId::new_v7(),
+            title,
+            author,
+            format: BookFormat::Physical,
+            status: if read {
+                BookStatus::Completed
+            } else {
+                BookStatus::WantToRead
+            },
+            total_units: total,
+            current_units: if read { total } else { 0 },
+            rating: read.then_some(8),
+            genre: "Geral",
+            ol_key: None,
+            color_index: i,
+            shelf_id,
+            quotes: Vec::new(),
+            started_at: read.then(|| today - Duration::days(days + 120)),
+            finished_at: read.then(|| today - Duration::days(days + 90)),
+        }
+        .build()
+    })
 }

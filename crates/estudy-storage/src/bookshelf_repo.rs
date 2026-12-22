@@ -25,6 +25,8 @@ pub struct BookshelfSnapshot {
     pub shelves: Vec<Bookshelf>,
     /// Meta anual de livros concluídos para o ano consultado.
     pub annual_goal_books: u16,
+    /// Histórico de avanços, do mais antigo ao mais novo.
+    pub logs: Vec<ReadingLog>,
 }
 
 /// Operações de persistência da Estante de Leituras em `SQLite`.
@@ -43,6 +45,7 @@ impl SqliteBookshelfRepository {
             books,
             shelves,
             annual_goal_books,
+            logs: load_logs(conn)?,
         })
     }
 
@@ -119,8 +122,9 @@ impl SqliteBookshelfRepository {
     pub fn insert_reading_log(conn: &Connection, log: &ReadingLog) -> Result<(), StorageError> {
         let logged_iso = log.logged_at.to_rfc3339_opts(SecondsFormat::Secs, true);
         conn.execute(
-            "INSERT OR IGNORE INTO book_reading_logs (id, book_id, delta_units, current_units, comment, logged_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO book_reading_logs (id, book_id, delta_units, current_units, comment, logged_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(id) DO UPDATE SET comment = excluded.comment",
             params![
                 log.id.to_string(),
                 log.book_id.to_string(),
@@ -351,6 +355,41 @@ fn load_quotes_by_book(conn: &Connection) -> Result<HashMap<String, Vec<BookQuot
         map.entry(raw_book).or_default().push(quote);
     }
     Ok(map)
+}
+
+fn load_logs(conn: &Connection) -> Result<Vec<ReadingLog>, StorageError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, book_id, delta_units, current_units, comment, logged_at
+         FROM book_reading_logs
+         ORDER BY logged_at ASC, id ASC",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, i64>(2)?,
+            row.get::<_, i64>(3)?,
+            row.get::<_, String>(4)?,
+            row.get::<_, String>(5)?,
+        ))
+    })?;
+
+    let mut logs = Vec::new();
+    for row in rows {
+        let (raw_id, raw_book, delta, current, comment, logged_raw) = row?;
+        let Ok(logged_at) = DateTime::parse_from_rfc3339(&logged_raw) else {
+            continue;
+        };
+        logs.push(ReadingLog {
+            id: EntityId::parse(&raw_id)?,
+            book_id: EntityId::parse(&raw_book)?,
+            delta_units: i32::try_from(delta).unwrap_or(0),
+            current_units: u32::try_from(current).unwrap_or(0),
+            comment,
+            logged_at: logged_at.with_timezone(&Utc),
+        });
+    }
+    Ok(logs)
 }
 
 fn load_annual_goal(conn: &Connection, year: i32) -> Result<u16, StorageError> {

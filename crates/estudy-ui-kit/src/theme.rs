@@ -1188,6 +1188,28 @@ impl EstudyTheme {
         }
     }
 
+    /// Pano de um livro na estante, estável por índice; escuro o bastante para texto claro.
+    #[must_use]
+    pub const fn book_cloth(&self, index: usize) -> Color {
+        const CLOTHS: [u32; 8] = [
+            0x002F_4A66,
+            0x0045_6B4E,
+            0x0096_6436,
+            0x0080_4A45,
+            0x0034_666C,
+            0x005C_5079,
+            0x007F_6A36,
+            0x0052_5E6A,
+        ];
+        rgb(CLOTHS[index % CLOTHS.len()])
+    }
+
+    /// Letras e filetes sobre o pano dos livros.
+    #[must_use]
+    pub const fn book_ink(&self) -> Color {
+        rgb(0x00F8_EDD2)
+    }
+
     /// Cor do sol no papel de parede da Início, mais viva que o ocre de texto.
     #[must_use]
     pub const fn sun_color(&self) -> Color {
