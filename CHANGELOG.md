@@ -6,12 +6,16 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+---
+
+## [0.8.1] - 2026-12-22
+
 ### Adicionado
 
 - Contorno ao passar o mouse nos cartões do quadro, da agenda e da leitura; botões com estado de ponteiro e clique.
 - Cartão-resumo com ícone, linhas e andamento no quadro, na agenda e na leitura.
 - Captura rápida entende data, período e horário no fim da frase (`amanhã à tarde`, `quinta às 15h30`, `dia 5`, `28/12`).
-- `Minha rotina`: faculdade, trabalho e estudo cadastrados uma vez, como eventos semanais da Agenda.
+- `Minha rotina`: faculdade, trabalho e estudo cadastrados uma vez, como compromissos semanais.
 - Tempo livre de cada dia (07:00–23:00) na `Semana`, com sugestão de tarefa que cabe na janela de hoje.
 - `Ficou para trás` em `Tarefas`, com `Trazer para hoje`.
 - Na `Semana`: contorno ao passar o mouse, cartão-resumo em tarefas e compromissos, `+ adicionar` no espaço livre de cada dia e bloco `Sua semana`.
@@ -317,7 +321,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/Arkmedess/eStudy/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Arkmedess/eStudy/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/Arkmedess/eStudy/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Arkmedess/eStudy/compare/v0.6.4...v0.7.0

@@ -2,7 +2,7 @@
 
 Aplicativo desktop local-first de produtividade pessoal em **Rust**, reunindo **Início Pessoal, Tarefas (Semana, Quadro e Mês), Hábitos, Segundo Cérebro, Estudos, Estante de Leituras, Foco/Áudio e Gamificação leve** em um único binário nativo com memória privada alvo abaixo de **45 MiB (`RssAnon`)** e aceleração **`wgpu` (`sRGB`)** ativa por padrão.
 
-> **Status atual:** `v0.8.0` — `Início` em três colunas (quadro de tarefas, dia em linha do tempo, relógio com jardim) sobre uma paisagem, com modo `Personalizar` e clima opcional; serviços por módulo em `estudy-app` expostos pelo MCP somente leitura `estudy-mcp`; renderizador único **`wgpu`** ([ADR-0004](./docs/adr/0004-modular-ui-and-wgpu-only.md)).
+> **Status atual:** `v0.8.1` — `Tarefas` em `Semana` e `Mês` com tempo livre e rotina, sobre a `Início` em três colunas com modo `Personalizar` e clima opcional; serviços por módulo em `estudy-app` expostos pelo MCP somente leitura `estudy-mcp`; renderizador único **`wgpu`** ([ADR-0004](./docs/adr/0004-modular-ui-and-wgpu-only.md)).
 
 ---
 
@@ -45,22 +45,22 @@ bash scripts/bench_and_validate.sh
 - `apps/estudy-desktop`: binário principal com backend único `wgpu` (`--version`), persistência SQLite v2 em lote, escrita seletiva (*dirty tracking* + *soft delete*), descoberta automática de players MPRIS (`org.mpris.MediaPlayer2.*`), captura de telas via `--screenshot` / `--subview` (usada por [scripts/estudy_ui_mcp.py](./scripts/estudy_ui_mcp.py)) e logs diários em JSON.
 - `apps/estudy-preview`: sandbox visual conectado diretamente às telas reais de `estudy-ui` (alternância `Telas Reais | UI Kit`, rotas, temas e viewports `Fluido`, `1360×840` e `950×960`).
 
-O próximo ciclo (`v0.9.0`) traz Jardim/Pets/Loja e escrita pelo MCP, seguido de backup na nuvem (`v0.10.0`). Veja o plano completo em [ROADMAP.md](./ROADMAP.md) e o guia visual em [DESIGN.md](./DESIGN.md).
+O próximo ciclo (`v0.8.1`) traz Jardim/Pets/Loja e escrita pelo MCP, seguido de backup na nuvem (`v0.10.0`). Veja o plano completo em [ROADMAP.md](./ROADMAP.md) e o guia visual em [DESIGN.md](./DESIGN.md).
 
 ---
 
-## Benchmarks & Consumo Medido (`v0.8.0`)
+## Benchmarks & Consumo Medido (`v0.8.1`)
 
 Medições coletadas após o build `release` (`wgpu` ativo por padrão) via `scripts/bench_and_validate.sh --quiet`:
 
 | Métrica | Valor Medido | Limite / Referência |
 | :--- | :--- | :--- |
-| **Memória privada (`RssAnon`)** | **`24,52 MiB`** | Meta `< 45 MiB` |
-| **`VmRSS` (c/ driver GPU `wgpu`)** | `100,79 MiB` | Processo + bibliotecas gráficas |
-| **Inicialização (`boot_ms`)** | **`27 ms`** | Janela desktop completa |
-| **CPU nos 2s iniciais** | `260 ms` (~`13%`) | Estável em repouso |
-| **Binário `estudy-desktop` (`release`)** | `25,04 MiB` (`estudy-preview`: `21,43 MiB`) | Strip + `lto = "thin"` |
-| **Suíte `cargo test --release`** | **`0,99 s`** (40 suítes) | **171/171 testes** passando |
+| **Memória privada (`RssAnon`)** | **`24,69 MiB`** | Meta `< 45 MiB` |
+| **`VmRSS` (c/ driver GPU `wgpu`)** | `101,23 MiB` | Processo + bibliotecas gráficas |
+| **Inicialização (`boot_ms`)** | **`26 ms`** | Janela desktop completa |
+| **CPU nos 2s iniciais** | `330 ms` (~`16%`) | Estável em repouso |
+| **Binário `estudy-desktop` (`release`)** | `25,10 MiB` (`estudy-preview`: `21,48 MiB`) | Strip + `lto = "thin"` |
+| **Suíte `cargo test --release`** | **`0,98 s`** (40 suítes) | **185/185 testes** passando |
 
 ---
 
