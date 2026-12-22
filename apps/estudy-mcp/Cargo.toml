@@ -10,6 +10,7 @@ description = "Servidor MCP somente leitura do eStudy, por stdio."
 [dependencies]
 chrono.workspace = true
 estudy-app = { path = "../../crates/estudy-app" }
+estudy-domain = { path = "../../crates/estudy-domain" }
 serde.workspace = true
 serde_json.workspace = true
 

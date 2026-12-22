@@ -21,10 +21,10 @@ fn should_parse_and_validate_entity_ids() {
 fn should_advance_fixed_clock_deterministically() {
     let start = DateTime::from_timestamp(1_760_000_000, 0).expect("timestamp válido");
     let clock = FixedClock::new(start);
-    assert_eq!(clock.now_utc(), start);
+    assert_eq!(clock.now(), start);
 
     clock.advance(Duration::minutes(25));
-    assert_eq!(clock.now_utc(), start + Duration::minutes(25));
+    assert_eq!(clock.now(), start + Duration::minutes(25));
 }
 
 #[test]

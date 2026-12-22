@@ -7,7 +7,7 @@ mod weather;
 
 use chrono::{Datelike, SecondsFormat, Utc};
 use estudy_audio::AudioController;
-use estudy_domain::{CalendarViewMode, EntityId, PomodoroPreset, SystemClock, TaskTurn};
+use estudy_domain::{CalendarViewMode, ClockPort, EntityId, PomodoroPreset, SystemClock, TaskTurn};
 use estudy_storage::{
     AppPaths, SearchEntityKind, SqliteBookshelfRepository, SqliteCalendarRepository,
     SqliteFocusRepository, SqliteHabitsRepository, SqliteProjectRepository, SqliteSearchRepository,
@@ -72,7 +72,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         return;
     };
 
-    let now = Utc::now();
+    let now = SystemClock.now();
     let today = now.date_naive();
     match subview {
         "week" => {
@@ -197,7 +197,7 @@ fn apply_home_subview(app: &mut EstudyApp, subview: &str) {
         }
         "home-pending" => {
             if let Some(task) = app.projects_state.tasks.first_mut() {
-                let late = Utc::now().date_naive() - chrono::Days::new(2);
+                let late = SystemClock.now().date_naive() - chrono::Days::new(2);
                 task.start_at = Some(late.to_string());
                 task.due_at = Some(late.to_string());
             }
@@ -220,7 +220,7 @@ fn capture_task() -> iced::Task<ShellMessage> {
 
 impl DesktopShell {
     fn boot_sample_screenshot(
-        clock: Arc<dyn estudy_domain::ClockPort>,
+        clock: Arc<dyn ClockPort>,
         projects_state: ProjectsState,
         calendar_state: CalendarState,
         opts: ScreenshotOptions,
@@ -260,7 +260,7 @@ impl DesktopShell {
     fn boot(screenshot_opts: Option<ScreenshotOptions>) -> Self {
         let boot_started = Instant::now();
         let clock = Arc::new(SystemClock);
-        let now = Utc::now();
+        let now = SystemClock.now();
         let projects_state = ProjectsState::sample(now.date_naive(), now);
         let calendar_state = CalendarState::sample(now.date_naive(), now, &projects_state.projects);
 
@@ -332,7 +332,7 @@ impl DesktopShell {
 
     #[allow(clippy::too_many_arguments)]
     fn boot_loaded_shell(
-        clock: Arc<dyn estudy_domain::ClockPort>,
+        clock: Arc<dyn ClockPort>,
         mut projects_state: ProjectsState,
         mut calendar_state: CalendarState,
         conn: Connection,
@@ -343,7 +343,7 @@ impl DesktopShell {
         log_guard: Option<WorkerGuard>,
         screenshot_opts: Option<ScreenshotOptions>,
     ) -> Self {
-        let today = clock.now_utc().date_naive();
+        let today = clock.now().date_naive();
         if let Ok(loaded) = load_or_seed_projects(&conn, &projects_state) {
             projects_state = loaded;
         }
@@ -582,7 +582,7 @@ impl DesktopShell {
         dirty_notes: &[EntityId],
         deleted_notes: &[EntityId],
     ) -> usize {
-        let now_utc = Utc::now();
+        let now_utc = SystemClock.now();
         let mut persisted = 0_usize;
         for habit_id in dirty_habits {
             if let Some(habit) = habits.iter().find(|item| item.id == *habit_id)
@@ -782,7 +782,7 @@ impl DesktopShell {
         }
 
         let started = Instant::now();
-        let now_del = Utc::now();
+        let now_del = SystemClock.now();
         let mut persisted = Self::persist_habits_and_notes(
             conn,
             &self.app.habits_state.habits,

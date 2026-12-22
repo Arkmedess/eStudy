@@ -1,12 +1,20 @@
 //! Porta de relógio para determinismo em testes e suporte a relógio virtual.
+//!
+//! O app trabalha em horário de parede: o "14:00" de um compromisso é o que o relógio do
+//! usuário mostra. Os instantes usam o tipo `DateTime<Utc>` sem conversão de fuso.
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, Local, TimeZone, Utc};
 use std::sync::{Arc, Mutex};
 
-/// Contrato para obtenção do instante UTC atual sem acoplar o domínio ao relógio do SO.
+/// Contrato para obtenção do horário atual sem acoplar o domínio ao relógio do SO.
 pub trait ClockPort: Send + Sync {
-    /// Retorna a data e hora atual em UTC.
-    fn now_utc(&self) -> DateTime<Utc>;
+    /// Retorna a data e a hora de parede atuais.
+    fn now(&self) -> DateTime<Utc>;
+}
+
+/// Data e hora locais de um instante, sem deslocamento de fuso.
+fn wall_time<Tz: TimeZone>(instant: &DateTime<Tz>) -> DateTime<Utc> {
+    instant.naive_local().and_utc()
 }
 
 /// Implementação padrão que delega ao relógio real do sistema operacional.
@@ -14,8 +22,8 @@ pub trait ClockPort: Send + Sync {
 pub struct SystemClock;
 
 impl ClockPort for SystemClock {
-    fn now_utc(&self) -> DateTime<Utc> {
-        Utc::now()
+    fn now(&self) -> DateTime<Utc> {
+        wall_time(&Local::now())
     }
 }
 
@@ -43,7 +51,20 @@ impl FixedClock {
 }
 
 impl ClockPort for FixedClock {
-    fn now_utc(&self) -> DateTime<Utc> {
+    fn now(&self) -> DateTime<Utc> {
         self.now.lock().map_or(DateTime::UNIX_EPOCH, |guard| *guard)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wall_time_keeps_the_local_day_and_hour() {
+        // 00:30 UTC do dia 23 ainda é 21:30 do dia 22 em UTC-3.
+        let wall = DateTime::parse_from_rfc3339("2026-12-22T21:30:00-03:00")
+            .map(|local| wall_time(&local).to_rfc3339());
+        assert_eq!(wall, Ok("2026-12-22T21:30:00+00:00".to_string()));
     }
 }

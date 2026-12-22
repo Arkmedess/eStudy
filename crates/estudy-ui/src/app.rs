@@ -259,7 +259,7 @@ impl EstudyApp {
     /// Inicializa o aplicativo com um relógio injetado e estado inicial da Home.
     #[must_use]
     pub fn new(clock: Arc<dyn ClockPort>, home_state: HomeLoadState) -> Self {
-        let now = clock.now_utc();
+        let now = clock.now();
         let projects_state = ProjectsState::sample(now.date_naive(), now);
         let calendar_state = CalendarState::sample(now.date_naive(), now, &projects_state.projects);
         Self::with_state(clock, home_state, projects_state, calendar_state)
@@ -272,7 +272,7 @@ impl EstudyApp {
         home_state: HomeLoadState,
         projects_state: ProjectsState,
     ) -> Self {
-        let now = clock.now_utc();
+        let now = clock.now();
         let calendar_state = CalendarState::sample(now.date_naive(), now, &projects_state.projects);
         Self::with_state(clock, home_state, projects_state, calendar_state)
     }
@@ -285,7 +285,7 @@ impl EstudyApp {
         projects_state: ProjectsState,
         calendar_state: CalendarState,
     ) -> Self {
-        let now = clock.now_utc();
+        let now = clock.now();
         let habits_state = HabitsState::sample(now.date_naive());
         let second_brain_state = SecondBrainState::sample(now);
         let studies_state = StudiesState::sample(now.date_naive(), now);
@@ -369,7 +369,7 @@ impl EstudyApp {
     /// Calcula a saudação adequada ao horário fornecido pelo [`ClockPort`].
     #[must_use]
     pub fn greeting(&self) -> &'static str {
-        let hour = self.clock.now_utc().hour();
+        let hour = self.clock.now().hour();
         if hour < 12 {
             "Bom dia"
         } else if hour < 18 {
@@ -476,7 +476,7 @@ impl EstudyApp {
             }
             AppMessage::SelectDefaultFocusPreset(preset) => {
                 self.focus_state
-                    .update(FocusMessage::SelectPreset(preset), self.clock.now_utc());
+                    .update(FocusMessage::SelectPreset(preset), self.clock.now());
             }
             AppMessage::QuickFocusShortcut => {
                 self.active_overlay = ActiveOverlay::None;
@@ -665,12 +665,12 @@ impl EstudyApp {
                 AppRoute::Projects => {
                     self.nav_sidebar_open = !self.nav_sidebar_open;
                     self.projects_state
-                        .update(ProjectsMessage::ToggleSidebar, self.clock.now_utc());
+                        .update(ProjectsMessage::ToggleSidebar, self.clock.now());
                 }
                 AppRoute::Calendar => {
                     self.nav_sidebar_open = !self.nav_sidebar_open;
                     self.calendar_state
-                        .update(CalendarMessage::ToggleSidebar, self.clock.now_utc());
+                        .update(CalendarMessage::ToggleSidebar, self.clock.now());
                 }
                 _ => {
                     self.nav_sidebar_open = !self.nav_sidebar_open;
@@ -709,7 +709,7 @@ impl EstudyApp {
         let Some(undo) = self.undo_action.take() else {
             return;
         };
-        let now = self.clock.now_utc();
+        let now = self.clock.now();
         match undo {
             UndoAction::RestoreTask(task) => {
                 self.projects_state
@@ -742,7 +742,7 @@ impl EstudyApp {
 
     /// Linha curta da barra do topo: o compromisso em curso ou o próximo de hoje.
     fn next_commitment(&self) -> String {
-        let now = self.clock.now_utc();
+        let now = self.clock.now();
         let minute = wall_minute(now);
         let next =
             home_fixed_schedule_slots(&self.calendar_state.events, &self.projects_state.tasks, now)
@@ -784,7 +784,7 @@ impl EstudyApp {
             self.status_banner = Some(format!("Compromisso \"{}\" excluído.", ev.title));
             self.undo_action = Some(UndoAction::RestoreEvent(ev));
         }
-        let now = self.clock.now_utc();
+        let now = self.clock.now();
         self.calendar_state.update(msg, now);
     }
 
@@ -804,7 +804,7 @@ impl EstudyApp {
     }
 
     fn handle_second_brain_message(&mut self, msg: SecondBrainMessage) {
-        let now = self.clock.now_utc();
+        let now = self.clock.now();
         match &msg {
             SecondBrainMessage::SelectNote(id) if self.route == AppRoute::Home => {
                 self.active_overlay = ActiveOverlay::QuickPopup(QuickPopup::Note(*id));
@@ -843,7 +843,7 @@ impl EstudyApp {
     /// Aplica a mensagem de Foco e repassa cada bloco salvo aos módulos de origem.
     fn handle_focus_message(&mut self, msg: FocusMessage) {
         let saved_before = self.focus_state.pending_sessions.len();
-        self.focus_state.update(msg, self.clock.now_utc());
+        self.focus_state.update(msg, self.clock.now());
         for block in self.focus_state.pending_sessions.iter().skip(saved_before) {
             self.studies_state.credit_focus_block(block);
             if let Some(task_id) = block.task_id {
@@ -853,7 +853,7 @@ impl EstudyApp {
     }
 
     fn handle_studies_message(&mut self, msg: StudiesMessage) {
-        let now = self.clock.now_utc();
+        let now = self.clock.now();
         match &msg {
             StudiesMessage::StartSubjectFocus(id) => {
                 let subject_name = self
@@ -893,7 +893,7 @@ impl EstudyApp {
     }
 
     fn handle_bookshelf_message(&mut self, msg: BookshelfMessage) {
-        let now = self.clock.now_utc();
+        let now = self.clock.now();
         let today = now.date_naive();
         let show_tbr_banner = matches!(msg, BookshelfMessage::PickRandomTbr);
         match &msg {
@@ -1105,7 +1105,7 @@ impl EstudyApp {
             layers.push(view_today_drawer(
                 &self.calendar_state.events,
                 &self.projects_state.tasks,
-                self.clock.now_utc(),
+                self.clock.now(),
                 theme,
                 AppMessage::Calendar,
             ));
@@ -1133,7 +1133,7 @@ impl EstudyApp {
             ActiveOverlay::None | ActiveOverlay::ModulesMenu => {}
             ActiveOverlay::QuickPopup(popup) => {
                 let ctx = overlays::QuickPopupContext {
-                    today: self.clock.now_utc().date_naive(),
+                    today: self.clock.now().date_naive(),
                     projects: &self.projects_state,
                     habits: &self.habits_state,
                     brain: &self.second_brain_state,
@@ -1155,7 +1155,7 @@ impl EstudyApp {
             }
             ActiveOverlay::FocusDrawer => {
                 let drawer_props = crate::shell::focus_drawer::FocusDrawerProps {
-                    today: self.clock.now_utc().date_naive(),
+                    today: self.clock.now().date_naive(),
                     focus: &self.focus_state,
                     projects: &self.projects_state,
                     studies: &self.studies_state,
@@ -1172,7 +1172,7 @@ impl EstudyApp {
     }
 
     fn sidebar_props(&self) -> sidebar::SidebarProps {
-        let today = self.clock.now_utc().date_naive();
+        let today = self.clock.now().date_naive();
         sidebar::SidebarProps {
             active_route: self.route,
             routes: Self::primary_nav_routes(),
@@ -1209,7 +1209,7 @@ impl EstudyApp {
                 .iter()
                 .find(|task| task.id == task_id)
                 .map_or_else(|| "Tarefa em foco".to_string(), |task| task.title.clone());
-            let now = self.clock.now_utc();
+            let now = self.clock.now();
             self.projects_state.context_menu = None;
             self.focus_state.update(
                 FocusMessage::OpenWithTarget {
@@ -1224,7 +1224,7 @@ impl EstudyApp {
             self.status_banner = Some(format!("Pomodoro iniciado para \"{title}\"."));
             return;
         }
-        let now = self.clock.now_utc();
+        let now = self.clock.now();
         self.projects_state.update(msg, now);
     }
 
@@ -1271,7 +1271,7 @@ impl EstudyApp {
 
     fn execute_palette_action(&mut self, action: PaletteAction) {
         self.palette.close();
-        let now = self.clock.now_utc();
+        let now = self.clock.now();
         match action {
             PaletteAction::Navigate(route) => self.route = route,
             PaletteAction::OpenTodayTimeline => {
@@ -1383,7 +1383,7 @@ impl EstudyApp {
     }
 
     fn handle_home_message(&mut self, message: HomeMessage) {
-        let now = self.clock.now_utc();
+        let now = self.clock.now();
         match message {
             HomeMessage::OpenPopup(popup) => self.set_home_popup(Some(popup)),
             HomeMessage::ClosePopup => self.set_home_popup(None),
@@ -1725,7 +1725,7 @@ impl EstudyApp {
     }
 
     fn view_route_body(&self, theme: EstudyTheme) -> Element<'_, AppMessage> {
-        let today = self.clock.now_utc().date_naive();
+        let today = self.clock.now().date_naive();
         let content_width = self.effective_content_width();
 
         if self.route == AppRoute::Focus {
@@ -1834,7 +1834,7 @@ impl EstudyApp {
             focus: &self.focus_state,
             studies: &self.studies_state,
             bookshelf: &self.bookshelf_state,
-            now_utc: self.clock.now_utc(),
+            now_utc: self.clock.now(),
             greeting: self.greeting(),
             content_width,
             content_height: self.window_size.1 - TOP_BAR_HEIGHT,

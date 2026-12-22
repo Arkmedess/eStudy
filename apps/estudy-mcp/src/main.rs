@@ -4,6 +4,7 @@
 
 mod protocol;
 
+use estudy_domain::{ClockPort, SystemClock};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
@@ -20,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
-        let today = chrono::Utc::now().date_naive();
+        let today = SystemClock.now().date_naive();
         if let Some(reply) = protocol::respond(&line?, today, &open) {
             writeln!(out, "{reply}")?;
             out.flush()?;

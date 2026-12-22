@@ -1,6 +1,6 @@
 //! Linha do tempo do `Seu dia`: compromissos e trechos livres em ordem.
 
-use chrono::{DateTime, Local, Timelike, Utc};
+use chrono::{DateTime, Timelike, Utc};
 
 /// Pedaço da linha do tempo; minutos contados desde a meia-noite.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,10 +62,9 @@ fn push_free(line: &mut Vec<Segment>, from: u16, window_end: u16, now: u16) {
     }
 }
 
-/// Minuto do relógio de parede: os compromissos são digitados em horário local.
+/// Minuto do dia no horário de parede entregue pelo relógio do app.
 pub(crate) fn wall_minute(now: DateTime<Utc>) -> u16 {
-    let local = now.with_timezone(&Local);
-    u16::try_from(local.hour() * 60 + local.minute()).unwrap_or(0)
+    u16::try_from(now.hour() * 60 + now.minute()).unwrap_or(0)
 }
 
 /// Nome do período em que um minuto cai.
