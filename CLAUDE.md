@@ -1,0 +1,53 @@
+# eStudy
+
+App desktop de estudos em Rust (Edition 2024) com Iced 0.14. Responda em português.
+
+## Validação
+
+```bash
+bash scripts/bench_and_validate.sh --quiet --quick   # fmt, clippy e testes
+bash scripts/bench_and_validate.sh --quiet           # completo: release, benchmark e RAM
+python3 -m unittest discover -s scripts -p 'test_*.py'
+```
+
+- O Rust é o de `rust-toolchain.toml` (hoje 1.100.1). Ao atualizar, mude também `.github/workflows/ci.yml`.
+- Não use `rtk` junto de `cargo clippy --message-format=short`: ele mostra "0 errors" mesmo quando falha.
+- Teto de `RssAnon`: 45 MiB, medido pelo script completo.
+
+## Travas
+
+- `python3 scripts/check_project_rules.py` reprova: `web-colors`/`tiny-skia`, toolchain
+  divergente entre máquina e CI, texto sem `theme.fs`, cor fixa e dependência entre camadas.
+  Roda no `bench_and_validate.sh` (local e CI).
+- Hooks em `.githooks/` (ative com `git config core.hooksPath .githooks`): `pre-commit` roda as
+  regras e o `fmt`; `pre-push` roda a validação rápida.
+
+## Arquitetura
+
+- `crates/estudy-domain` (regras puras), `estudy-storage` (SQLite), `estudy-audio` (DSP),
+  `estudy-ui-kit` (design system) e `estudy-ui` (telas, MVU).
+- `crates/estudy-app` tem um serviço por módulo; `apps/estudy-mcp` expõe esses serviços por MCP
+  (stdio, somente leitura).
+- `apps/estudy-desktop` (composição e captura de tela) e `apps/estudy-preview` (sandbox visual).
+- Cada tela mora em `crates/estudy-ui/src/features/<modulo>/`, sem imports entre fatias irmãs.
+- Renderizador único: **wgpu** ([ADR-0004](docs/adr/0004-modular-ui-and-wgpu-only.md)).
+  Não adicione `tiny-skia` nem features `gpu`/`cpu`.
+- Não reative a feature `web-colors` do Iced: com ela o `Canvas` desenha bordas serrilhadas e
+  transparências erradas.
+- `estudy-ui` não depende de `estudy-storage`; efeitos saem por `AppEffects`.
+
+## Interface
+
+- Tokens e direção visual em [DESIGN.md](DESIGN.md). Não use cor fixa no código.
+- Monte telas com `page_shell`, `section_card`, `action_button`, `list_row` e `empty_state`
+  (`estudy-ui-kit/src/layout.rs`). Cartões têm a altura do conteúdo.
+- Toda mudança visual é conferida por captura. O MCP `estudy-ui` (`.mcp.json`) compila antes e tem:
+  - `capture_ui_screenshot`: um tamanho (`preset` ou `width`/`height`).
+  - `capture_ui_responsive`: meia tela, 1366×768, 1440×900, 1536×864, 1920×1080, 2560×1440 e tela cheia.
+- Sem o MCP: `target/debug/estudy-desktop --screenshot a.png --route focus --size 1366x768`
+  (`--fullscreen`, `--mode dark`, `--subview focus-running`).
+- As capturas usam dados de exemplo e abrem uma janela por um instante.
+
+## Estado do projeto
+
+Decisões e pendências ficam no Basic Memory: projeto `main`, nota `estudy/estado-projeto`.

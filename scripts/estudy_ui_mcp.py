@@ -5,10 +5,11 @@ from __future__ import annotations
 
 import base64
 import json
-import os
+import struct
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,23 @@ ROUTES = [
 ]
 THEMES = ["oliva", "menta", "cyber", "amber", "sakura"]
 MODES = ["light", "dark"]
+SUBVIEWS = [
+    "week", "calendar", "kanban", "list", "task-modal", "day-peek", "note-modal",
+    "today-drawer", "focus-drawer", "palette", "focus-running", "flashcards",
+    "errors", "analytics", "graph", "radial",
+]
+# `None` = tela cheia no monitor atual.
+PRESETS: dict[str, tuple[int, int] | None] = {
+    "meia-tela": (960, 1080),
+    "notebook-hd": (1366, 768),
+    "notebook-wxga": (1440, 900),
+    "notebook-escalado": (1536, 864),
+    "desktop-fhd": (1920, 1080),
+    "desktop-qhd": (2560, 1440),
+    "fullscreen": None,
+}
+BUILD_TIMEOUT_S = 600
+Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
 
 def _send_response(payload: dict[str, Any]) -> None:
@@ -46,131 +64,121 @@ def _error_response(req_id: Any, code: int, message: str) -> dict[str, Any]:
     }
 
 
-def _handle_capture(args: dict[str, Any]) -> dict[str, Any]:
-    route = str(args.get("route", "home"))
-    theme = str(args.get("theme", "oliva"))
-    mode = str(args.get("mode", "light"))
-    width = int(args.get("width", 1360))
-    height = int(args.get("height", 840))
-    sidebar = str(args.get("sidebar", "closed"))
-    subview_raw = args.get("subview")
-    subview = str(subview_raw).strip().lower() if isinstance(subview_raw, str) and subview_raw.strip() else None
-    rebuild = bool(args.get("rebuild", False))
+def _error(message: str) -> dict[str, Any]:
+    return {"isError": True, "content": [{"type": "text", "text": message}]}
 
-    if route not in ROUTES:
-        return {
-            "isError": True,
-            "content": [{"type": "text", "text": f"Rota inválida '{route}'. Opções: {', '.join(ROUTES)}"}],
-        }
-    if theme not in THEMES:
-        return {
-            "isError": True,
-            "content": [{"type": "text", "text": f"Tema inválido '{theme}'. Opções: {', '.join(THEMES)}"}],
-        }
-    if mode not in MODES:
-        return {
-            "isError": True,
-            "content": [{"type": "text", "text": f"Modo inválido '{mode}'. Opções: {', '.join(MODES)}"}],
-        }
+
+def _invalid_argument(args: dict[str, Any]) -> str | None:
+    for key, default, options in (
+        ("route", "home", ROUTES),
+        ("theme", "oliva", THEMES),
+        ("mode", "light", MODES),
+        ("subview", None, SUBVIEWS),
+        ("preset", None, PRESETS),
+    ):
+        value = args.get(key, default)
+        if value is not None and value not in options:
+            return f"Valor inválido em '{key}': '{value}'. Opções: {', '.join(options)}"
+    return None
+
+
+def _build(run: Runner) -> str | None:
+    """Recompila antes de capturar; sem mudanças, o cargo termina em cerca de um segundo."""
+    proc = run(
+        ["cargo", "build", "-q", "-p", "estudy-desktop"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        timeout=BUILD_TIMEOUT_S,
+        check=False,
+    )
+    return None if proc.returncode == 0 else f"Falha ao compilar:\n{proc.stderr[-4000:]}"
+
+
+def _shoot(args: dict[str, Any], run: Runner) -> dict[str, Any]:
+    route = args.get("route", "home")
+    theme = args.get("theme", "oliva")
+    mode = args.get("mode", "light")
+    sidebar = args.get("sidebar", "closed")
+    subview = args.get("subview")
+    preset = args.get("preset")
+    size = PRESETS[preset] if preset else (args.get("width", 1366), args.get("height", 768))
+    label = "fullscreen" if size is None else f"{int(size[0])}x{int(size[1])}"
 
     out_dir = Path(tempfile.gettempdir()) / "estudy-mcp-screenshots"
     out_dir.mkdir(parents=True, exist_ok=True)
-    subview_suffix = f"_{subview}" if subview else ""
-    out_path = out_dir / f"{route}{subview_suffix}_{theme}_{mode}_{width}x{height}.png"
+    out_path = out_dir / f"{route}_{subview or 'base'}_{theme}_{mode}_{sidebar}_{label}.png"
+    out_path.unlink(missing_ok=True)
 
-    cli_args = [
-        "--screenshot",
-        str(out_path),
-        "--route",
-        route,
-        "--theme",
-        theme,
-        "--mode",
-        mode,
-        "--size",
-        f"{width}x{height}",
-        "--sidebar",
-        sidebar,
-    ]
+    cmd = [str(DEBUG_BINARY), "--screenshot", str(out_path), "--route", route]
+    cmd += ["--theme", theme, "--mode", mode, "--sidebar", sidebar]
+    cmd += ["--fullscreen"] if size is None else ["--size", label]
     if subview:
-        cli_args.extend(["--subview", subview])
+        cmd += ["--subview", subview]
 
-    if DEBUG_BINARY.exists() and not rebuild:
-        cmd = [str(DEBUG_BINARY), *cli_args]
-    else:
-        cmd = ["cargo", "run", "-p", "estudy-desktop", "--", *cli_args]
-
-    env = os.environ.copy()
-    proc = subprocess.run(
-        cmd,
-        cwd=str(REPO_ROOT),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-
+    proc = run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=60, check=False)
     if proc.returncode != 0 or not out_path.exists():
-        err_msg = proc.stderr.strip() or proc.stdout.strip() or f"exit code {proc.returncode}"
-        return {
-            "isError": True,
-            "content": [{"type": "text", "text": f"Falha ao capturar screenshot: {err_msg}"}],
-        }
+        detail = proc.stderr.strip() or proc.stdout.strip() or f"exit code {proc.returncode}"
+        return _error(f"Falha ao capturar screenshot: {detail}")
 
-    png_bytes = out_path.read_bytes()
-    b64_data = base64.b64encode(png_bytes).decode("ascii")
-    return {
-        "content": [
-            {
-                "type": "text",
-                "text": (
-                    f"Screenshot capturado: {out_path} "
-                    f"(route={route}, theme={theme}, mode={mode}, size={width}x{height}, sidebar={sidebar}"
-                    f"{f', subview={subview}' if subview else ''})"
-                ),
-            },
-            {
-                "type": "image",
-                "data": b64_data,
-                "mimeType": "image/png",
-            },
-        ]
-    }
+    png = out_path.read_bytes()
+    real_width, real_height = struct.unpack(">II", png[16:24])
+    summary = (
+        f"{preset or label}: {out_path} (route={route}, theme={theme}, mode={mode}, "
+        f"tamanho real={real_width}x{real_height})"
+    )
+    image = {"type": "image", "data": base64.b64encode(png).decode("ascii"), "mimeType": "image/png"}
+    return {"content": [{"type": "text", "text": summary}, image]}
+
+
+def capture(args: dict[str, Any], run: Runner = subprocess.run) -> dict[str, Any]:
+    """Captura uma tela em um tamanho (preset ou largura e altura)."""
+    problem = _invalid_argument(args) or _build(run)
+    return _error(problem) if problem else _shoot(args, run)
+
+
+def capture_responsive(args: dict[str, Any], run: Runner = subprocess.run) -> dict[str, Any]:
+    """Captura a mesma tela em todos os presets de notebook, PC e tela cheia."""
+    problem = _invalid_argument(args) or _build(run)
+    if problem:
+        return _error(problem)
+
+    content: list[dict[str, Any]] = []
+    failed = False
+    for preset in PRESETS:
+        result = _shoot({**args, "preset": preset}, run)
+        failed = failed or result.get("isError", False)
+        content.extend(result["content"])
+    return {"isError": failed, "content": content}
 
 
 def _handle_tools_list() -> dict[str, Any]:
+    screen = {
+        "route": {"type": "string", "enum": ROUTES, "default": "home"},
+        "theme": {"type": "string", "enum": THEMES, "default": "oliva"},
+        "mode": {"type": "string", "enum": MODES, "default": "light"},
+        "sidebar": {"type": "string", "enum": ["open", "closed"], "default": "closed"},
+        "subview": {"type": "string", "enum": SUBVIEWS},
+    }
+    size = {
+        "preset": {"type": "string", "enum": list(PRESETS)},
+        "width": {"type": "integer", "default": 1366, "minimum": 320},
+        "height": {"type": "integer", "default": 768, "minimum": 240},
+    }
     return {
         "tools": [
             {
                 "name": "capture_ui_screenshot",
-                "description": (
-                    "Renderiza uma tela real do eStudy (iced) e retorna o PNG para inspeção visual."
-                ),
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "route": {"type": "string", "enum": ROUTES, "default": "home"},
-                        "theme": {"type": "string", "enum": THEMES, "default": "oliva"},
-                        "mode": {"type": "string", "enum": MODES, "default": "light"},
-                        "width": {"type": "integer", "default": 1360, "minimum": 320},
-                        "height": {"type": "integer", "default": 840, "minimum": 240},
-                        "sidebar": {"type": "string", "enum": ["open", "closed"], "default": "closed"},
-                        "subview": {
-                            "type": "string",
-                            "description": (
-                                "Subvista ou estado opcional (week, calendar, kanban, list, task-modal, "
-                                "day-peek, note-modal, today-drawer, palette, focus-running)."
-                            ),
-                        },
-                        "rebuild": {"type": "boolean", "default": False},
-                    },
-                },
+                "description": "Compila e renderiza uma tela real do eStudy e retorna o PNG.",
+                "inputSchema": {"type": "object", "properties": {**screen, **size}},
             },
             {
-                "name": "list_ui_options",
-                "description": "Lista rotas, temas e modos disponíveis para captura de screenshot.",
-                "inputSchema": {"type": "object", "properties": {}},
+                "name": "capture_ui_responsive",
+                "description": (
+                    "Captura uma tela em todos os tamanhos de notebook, PC e tela cheia, "
+                    "para revisar responsividade."
+                ),
+                "inputSchema": {"type": "object", "properties": screen},
             },
         ]
     }
@@ -212,19 +220,9 @@ def main() -> int:
             name = params.get("name")
             args = params.get("arguments") or {}
             if name == "capture_ui_screenshot":
-                result = _handle_capture(args)
-            elif name == "list_ui_options":
-                result = {
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": json.dumps(
-                                {"routes": ROUTES, "themes": THEMES, "modes": MODES},
-                                ensure_ascii=False,
-                            ),
-                        }
-                    ]
-                }
+                result = capture(args)
+            elif name == "capture_ui_responsive":
+                result = capture_responsive(args)
             else:
                 _send_response(_error_response(req_id, -32601, f"Tool desconhecida: {name}"))
                 continue

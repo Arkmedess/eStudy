@@ -58,6 +58,8 @@ run_step() {
 echo "=================================================================="
 echo "1. Formatação e Análise Estática (Zero Warnings)"
 echo "=================================================================="
+run_step "regras do projeto" python3 scripts/check_project_rules.py
+run_step "testes dos scripts" python3 -m unittest discover -s scripts -p 'test_*.py'
 run_step "cargo fmt --check" cargo fmt --all -- --check
 if [[ "$QUIET_MODE" == "true" ]]; then
   run_step "cargo clippy --workspace" timeout "$CHECK_TIMEOUT" cargo clippy --workspace --all-targets -q --message-format=short -- -D warnings

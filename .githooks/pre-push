@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Mesma validação rápida da CI antes de enviar.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+bash scripts/bench_and_validate.sh --quiet --quick
