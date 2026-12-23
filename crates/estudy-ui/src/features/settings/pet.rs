@@ -19,7 +19,7 @@ const BOND: [(u32, &str); 5] = [
 pub enum PetMessage {
     /// Nome digitado.
     Rename(String),
-    /// Pelagem.
+    /// Bicho e pelagem.
     SetCoat(PetCoat),
     /// O que ele usa no pescoço.
     SetNeck(Neckwear),
@@ -193,6 +193,21 @@ mod tests {
         pet.since = NaiveDate::from_ymd_opt(2026, 12, 23);
 
         assert_eq!(PetPrefs::from_text(&pet.to_text()), pet);
+    }
+
+    #[test]
+    fn every_pet_is_saved_by_a_stable_key() {
+        for (key, coat) in [
+            ("tuxedo", PetCoat::Tuxedo),
+            ("gato_preto", PetCoat::Black),
+            ("cachorro", PetCoat::Dog),
+            ("coelho", PetCoat::Rabbit),
+            ("capivara", PetCoat::Capybara),
+        ] {
+            let pet = PetPrefs::from_text(&format!("coat={key}\n"));
+            assert_eq!(pet.choice.look.coat, coat);
+            assert_eq!(PetPrefs::from_text(&pet.to_text()), pet);
+        }
     }
 
     #[test]

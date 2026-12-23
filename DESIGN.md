@@ -258,7 +258,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 - Cinco abas: `Aparência`, `Pet`, `Seu dia`, `Seus dados` e `Atalhos`. Toda mudança vale na hora, sem botão de salvar.
 - `Aparência`: temas em miniatura, claro, escuro ou automático pelo horário, tamanho do texto, animações e textura, com prévia ao lado.
-- `Pet`: nome, pelagem, acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
+- `Pet`: nome, bicho (gato em cinco pelagens, cachorro, coelho ou capivara), acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
 - `Seus dados`: cópias locais, exportação e restauração. Restaurar sempre pede confirmação.
 - Preferências ficam no banco (tabela chave e valor), então entram nas cópias.
 
@@ -288,7 +288,8 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ## 4.9 Movimento do pet e das paisagens
 
-- **Pet (`estudy-ui-kit/src/pet_motion.rs`):** uma linha do tempo por pose, igual para qualquer pelagem. O tempo vira um `Moment` (passo, pálpebras, rabo, olhar, orelhas, lado) e o pet só sabe se desenhar nele; um pet novo ganha todos os movimentos de graça. Entre dois momentos nada é redesenhado.
+- **Pet (`estudy-ui-kit/src/pet_motion.rs`):** uma linha do tempo por pose, igual para qualquer bicho. O tempo vira um `Moment` (passo, pálpebras, rabo, olhar, orelhas, lado) e o pet só sabe se desenhar nele; um pet novo ganha todos os movimentos de graça. Entre dois momentos nada é redesenhado.
+- **Bichos (`estudy-ui-kit/src/pet/`):** cada um é um molde (`parts::Build`): corpo, crânio, focinho, rabo e onde assentam óculos e acessório. As poses (`poses.rs`) são uma só para todos. Quem quase não tem rabo abana as orelhas; o coelho é desenhado menor para as orelhas caberem no quadro, com folga para o pulo.
 - **Sozinho:** pisca, respira dormindo, boceja, lê de um lado para o outro, comemora com as patas e anda até a planta escolhida no Jardim.
 - **Com o ponteiro:** abana o rabo, levanta as orelhas, dá um pulinho, vira a folha do livro, espia de olho entreaberto se estava dormindo e olha para o ponteiro quando ele passa perto.
 - **Paisagens (`estudy-ui-kit/src/motion.rs`):** a brisa sopra por `5s` ao abrir a tela e volta com o ponteiro em cima, a 30 quadros por segundo; parada, não pede quadros. Nuvens, pássaros, ondas, barco, estrelas, janelas, luminárias, fumaça, pétalas e borboletas são peças (`Actor`) sobre um fundo fixo.

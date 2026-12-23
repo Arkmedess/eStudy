@@ -21,6 +21,7 @@ type View<'a> = Element<'a, SettingsMessage>;
 
 const ROOM_PET: f32 = 168.0;
 const SAMPLE: f32 = 72.0;
+const COATS_PER_LINE: usize = 4;
 
 pub(super) fn view<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> View<'a> {
     let body = props.area.width - 44.0;
@@ -151,7 +152,7 @@ const fn chosen(pet: &PetPrefs, theme: EstudyTheme) -> PetLook {
     }
 }
 
-/// O gato com aquela aparência e o nome da opção.
+/// O pet com aquela aparência e o nome da opção.
 fn sample<'a>(
     look: PetLook,
     name: &'static str,
@@ -176,20 +177,24 @@ fn sample<'a>(
 
 fn coats_card<'a>(pet: &PetPrefs, theme: EstudyTheme) -> View<'a> {
     let look = chosen(pet, theme);
-    let mut line = row![].spacing(SPACE_2);
-    for coat in PetCoat::ALL {
-        line = line.push(sample(
-            PetLook { coat, ..look },
-            coat.label(),
-            look.coat == coat,
-            PetMessage::SetCoat(coat),
-            theme,
-        ));
+    let mut lines = column![].spacing(SPACE_2);
+    for group in PetCoat::ALL.chunks(COATS_PER_LINE) {
+        let mut line = row![].spacing(SPACE_2);
+        for &coat in group {
+            line = line.push(sample(
+                PetLook { coat, ..look },
+                coat.label(),
+                look.coat == coat,
+                PetMessage::SetCoat(coat),
+                theme,
+            ));
+        }
+        lines = lines.push(line);
     }
     block(
         (Icon::Palette, CategoryColor::Ochre, "Quem te acompanha"),
         None,
-        line,
+        lines,
         theme,
     )
     .into()

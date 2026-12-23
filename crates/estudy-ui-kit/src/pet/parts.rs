@@ -1,0 +1,412 @@
+//! Peças que todo bicho usa: traço, olhos, boca, óculos, acessórios e o molde de cada espécie.
+
+use super::{Neckwear, PetLook};
+use crate::pet_motion::{Lids, Moment};
+
+pub(super) const INK: &str = "#3b2c25";
+const LIGHT_INK: &str = "#f6efe6";
+const NAP_INK: &str = "#8a7d96";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Pattern {
+    Plain,
+    Patches,
+    Stripes,
+    Muzzle,
+}
+
+/// Cores de um bicho.
+pub(super) struct Fur {
+    pub(super) base: &'static str,
+    pub(super) left: &'static str,
+    pub(super) right: &'static str,
+    pub(super) belly: &'static str,
+    pub(super) paw: &'static str,
+    pub(super) ear: &'static str,
+    /// Contorno do corpo.
+    pub(super) contour: &'static str,
+    /// Íris clara, em quem tem a cara escura.
+    pub(super) iris: Option<&'static str>,
+    pub(super) pattern: Pattern,
+}
+
+impl Fur {
+    /// Traço que aparece sobre a cara.
+    pub(super) const fn ink(&self) -> &'static str {
+        if self.iris.is_some() { LIGHT_INK } else { INK }
+    }
+}
+
+/// Parte que pode ter manchas.
+#[derive(Clone, Copy)]
+pub(super) enum Part {
+    Face,
+    Body,
+    Loaf,
+    Flank,
+}
+
+/// Onde o rabo está em cada pose.
+#[derive(Clone, Copy)]
+pub(super) enum TailAt {
+    Rest,
+    Curious,
+    Cheer,
+    Low,
+    Hanging,
+    Asleep,
+    Walk,
+}
+
+/// Olhos: distância do centro, altura e tamanho.
+pub(super) struct EyeSpot {
+    pub(super) apart: f32,
+    pub(super) y: f32,
+    pub(super) size: f32,
+}
+
+/// O molde de uma espécie; as poses só conhecem isto.
+pub(super) struct Build {
+    /// Quanto encolhe no quadro, para sobrar altura para orelhas compridas.
+    pub(super) scale: Option<f32>,
+    pub(super) body: &'static str,
+    pub(super) loaf: &'static str,
+    pub(super) flank: &'static str,
+    pub(super) eyes: EyeSpot,
+    /// Quanto o acessório desce e alarga para assentar no pescoço.
+    pub(super) neck: Option<(f32, f32)>,
+    pub(super) marks: fn(&Fur, Part) -> String,
+    /// Crânio e orelhas.
+    pub(super) skull: fn(&Fur, &Head) -> String,
+    /// Focinho, boca e bochechas.
+    pub(super) snout: fn(&Fur, &Head) -> String,
+    /// Rabo; vazio em quem não tem, e aí as orelhas abanam.
+    pub(super) tail: fn(&Fur, TailAt, Moment) -> String,
+}
+
+/// Um bicho pronto para ser desenhado.
+pub(super) struct Pet {
+    pub(super) look: PetLook,
+    pub(super) fur: Fur,
+    pub(super) build: &'static Build,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Eyes {
+    Open,
+    Happy,
+    Closed,
+    Half,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mouth {
+    Smile,
+    Laugh,
+    Yawn,
+}
+
+/// Como a cabeça está em cada pose.
+#[derive(Clone, Copy)]
+pub(super) struct Head {
+    pub(super) transform: &'static str,
+    pub(super) eyes: Eyes,
+    pub(super) mouth: Mouth,
+    /// Desvio da pupila.
+    pub(super) gaze: (f32, f32),
+    pub(super) ears: f32,
+    /// Quanto a boca do bocejo está aberta.
+    pub(super) gape: f32,
+    /// Orelhas deitadas para trás.
+    pub(super) laid: bool,
+    /// O abano do rabo, para quem abana as orelhas.
+    pub(super) sway: f32,
+}
+
+impl Head {
+    pub(super) const REST: Self = Self {
+        transform: "",
+        eyes: Eyes::Open,
+        mouth: Mouth::Smile,
+        gaze: (0.0, 0.0),
+        ears: 0.0,
+        gape: 1.0,
+        laid: false,
+        sway: 0.0,
+    };
+    pub(super) const CURIOUS: Self = Self {
+        transform: "rotate(11 60 68)",
+        gaze: (2.4, -1.2),
+        ears: -3.0,
+        ..Self::REST
+    };
+
+    /// A mesma cabeça no instante `m`.
+    pub(super) fn at(self, m: Moment) -> Self {
+        let eyes = match (m.lids, self.eyes) {
+            (Lids::Shut, Eyes::Open) => Eyes::Closed,
+            (Lids::Peek, Eyes::Closed) => Eyes::Half,
+            (_, eyes) => eyes,
+        };
+        Self {
+            eyes,
+            sway: f32::from(m.tail),
+            gaze: (
+                self.gaze.0 + f32::from(m.gaze.0) * 1.8,
+                self.gaze.1 + f32::from(m.gaze.1) * 1.5,
+            ),
+            ears: self.ears - if m.perk { 4.0 } else { 0.0 },
+            ..self
+        }
+    }
+}
+
+pub(super) fn line(width: f32, color: &str) -> String {
+    format!(
+        "stroke=\"{color}\" stroke-width=\"{width}\" stroke-linejoin=\"round\" stroke-linecap=\"round\""
+    )
+}
+
+pub(super) fn outline(color: &str) -> String {
+    line(2.4, color)
+}
+
+/// Membro ou rabo: um traço grosso por baixo faz o contorno.
+pub(super) fn limb(path: &str, fill: &str, width: f32, contour: &str) -> String {
+    format!(
+        "<path d=\"{path}\" fill=\"none\" {}/><path d=\"{path}\" fill=\"none\" {}/>",
+        line(width + 4.6, contour),
+        line(width, fill),
+    )
+}
+
+pub(super) fn paw(x: f32, y: f32, fur: &Fur, (rx, ry): (f32, f32)) -> String {
+    format!(
+        "<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"{rx}\" ry=\"{ry}\" fill=\"{}\" {}/><path d=\"M{} {toes}v3.4M{} {toes}v3.4\" fill=\"none\" {} opacity=\".55\"/>",
+        fur.paw,
+        line(2.2, fur.contour),
+        x - 2.6,
+        x + 2.6,
+        line(1.3, fur.contour),
+        toes = y + 1.2,
+    )
+}
+
+/// Forma chapada com manchas recortadas por dentro e contorno por fora.
+pub(super) fn shape(id: &str, path: &str, fur: &Fur, marks: &str) -> String {
+    format!(
+        "<clipPath id=\"{id}\"><path d=\"{path}\"/></clipPath><path d=\"{path}\" fill=\"{}\"/><g clip-path=\"url(#{id})\">{marks}</g><path d=\"{path}\" fill=\"none\" {}/>",
+        fur.base,
+        outline(fur.contour),
+    )
+}
+
+/// O mesmo desenho dos dois lados: o da direita é o espelho, com as cores e os giros dados.
+pub(super) fn mirrored(left: &str, right: &str) -> String {
+    format!("{left}<g transform=\"translate(120 0) scale(-1 1)\">{right}</g>")
+}
+
+/// Caminho do rabo: para dentro, parado ou para fora.
+pub(super) const fn swing(tail: [&'static str; 3], m: Moment) -> &'static str {
+    match m.tail {
+        ..0 => tail[0],
+        0 => tail[1],
+        1.. => tail[2],
+    }
+}
+
+fn eye(x: f32, fur: &Fur, head: &Head, spot: &EyeSpot) -> String {
+    let (y, size) = (spot.y, spot.size);
+    let ink = fur.ink();
+    match head.eyes {
+        Eyes::Open => {
+            let (dx, dy) = head.gaze;
+            let iris = fur.iris.map_or_else(String::new, |iris| {
+                format!("<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"6.6\" ry=\"7.2\" fill=\"{iris}\"/>")
+            });
+            format!(
+                "{iris}<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"#2a1e19\"/><circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"#fff\"/>",
+                x + dx,
+                y + dy,
+                4.2 * size,
+                5.1 * size,
+                x + dx + 1.5,
+                y + dy - 1.9,
+                1.7 * size,
+            )
+        }
+        Eyes::Happy => format!(
+            "<path d=\"M{} {}q5-7 10 0\" fill=\"none\" {}/>",
+            x - 5.0,
+            y + 1.5,
+            line(2.6, ink)
+        ),
+        Eyes::Closed => format!(
+            "<path d=\"M{} {y}q5 4.5 10 0\" fill=\"none\" {}/>",
+            x - 5.0,
+            line(2.4, ink)
+        ),
+        Eyes::Half => format!(
+            "<path d=\"M{} {y}a4.6 4.6 0 0 0 9.2 0Z\" fill=\"{}\"/><path d=\"M{} {y}h12\" fill=\"none\" {}/>",
+            x - 4.6,
+            fur.iris.unwrap_or("#2a1e19"),
+            x - 6.0,
+            line(2.4, ink),
+        ),
+    }
+}
+
+/// Boca na altura `y`.
+pub(super) fn mouth(head: &Head, y: f32, ink: &str) -> String {
+    match head.mouth {
+        Mouth::Smile => format!(
+            "<path d=\"M52.5 {y}q3.8 4.6 7.5-1q3.7 5.6 7.5 1\" fill=\"none\" {}/>",
+            line(1.9, ink)
+        ),
+        Mouth::Laugh => format!(
+            "<path d=\"M53.5 {y}q6.5 14 13 0q-6.5 3-13 0Z\" fill=\"#a94c48\" {}/>",
+            line(2.0, ink)
+        ),
+        Mouth::Yawn => format!(
+            "<ellipse cx=\"60\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"#a94c48\" {}/>",
+            y + 4.0,
+            2.2 + 2.4 * head.gape,
+            1.4 + 4.4 * head.gape,
+            line(2.0, ink)
+        ),
+    }
+}
+
+/// Bochechas rosadas a `apart` do centro.
+pub(super) fn blush(apart: f32, y: f32) -> String {
+    [60.0 - apart, 60.0 + apart]
+        .map(|x| {
+            format!(
+                "<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"5\" ry=\"3\" fill=\"#f39a92\" opacity=\".55\"/>"
+            )
+        })
+        .concat()
+}
+
+fn glasses(fur: &Fur, spot: &EyeSpot) -> String {
+    const LENS: f32 = 9.5;
+    let rim = if fur.contour == INK {
+        "#6a4630"
+    } else {
+        "#c9925c"
+    };
+    let bridge = spot.apart - LENS;
+    format!(
+        "<g fill=\"#ffffff\" fill-opacity=\".19\" {}><circle cx=\"{}\" cy=\"{y}\" r=\"{LENS}\"/><circle cx=\"{}\" cy=\"{y}\" r=\"{LENS}\"/><path d=\"M{} {}q{bridge}-4 {} 0\" fill=\"none\"/></g>",
+        line(2.2, rim),
+        60.0 - spot.apart,
+        60.0 + spot.apart,
+        60.0 - bridge,
+        spot.y - 1.0,
+        bridge * 2.0,
+        y = spot.y,
+    )
+}
+
+fn neckwear(wear: Neckwear) -> String {
+    match wear {
+        Neckwear::Bare => String::new(),
+        Neckwear::Collar => format!(
+            "<path d=\"M38 69q22 12 44 0l-1 6q-21 12-42 0Z\" fill=\"#4e6b52\" {}/><circle cx=\"60\" cy=\"81\" r=\"4.6\" fill=\"#f2c355\" {}/>",
+            line(2.0, INK),
+            line(1.8, INK),
+        ),
+        Neckwear::Bow => format!(
+            "<path d=\"M60 76l-15-8v17ZM60 76l15-8v17Z\" fill=\"#c9574f\" {o}/><circle cx=\"60\" cy=\"76\" r=\"4.6\" fill=\"#c9574f\" {o}/>",
+            o = outline(INK),
+        ),
+        Neckwear::Scarf => format!(
+            "<path d=\"M36 67q24 13 48 0l3 9q-27 15-54 0Z\" fill=\"#5f8f8b\" {o}/><path d=\"M70 78l13-2 3 24-12 2Z\" fill=\"#5f8f8b\" {o}/><path d=\"M73 97l11-2\" fill=\"none\" {}/>",
+            line(2.0, "#f3e3cf"),
+            o = outline(INK),
+        ),
+    }
+}
+
+pub(super) fn snore((x, y): (f32, f32), size: f32) -> String {
+    format!(
+        "<path d=\"M{x} {y}h{size}l-{size} {size}h{size}\" fill=\"none\" {}/>",
+        line(2.2, NAP_INK)
+    )
+}
+
+pub(super) fn spark((x, y): (f32, f32), r: f32, color: &str) -> String {
+    format!(
+        "<path d=\"M{x} {}Q{x} {y} {} {y}Q{x} {y} {x} {}Q{x} {y} {} {y}Q{x} {y} {x} {}Z\" fill=\"{color}\"/>",
+        y - r,
+        x + r,
+        y + r,
+        x - r,
+        y - r,
+    )
+}
+
+impl Pet {
+    pub(super) fn of(look: PetLook) -> Self {
+        let (fur, build) = look.coat.animal();
+        Self { look, fur, build }
+    }
+
+    pub(super) fn head(&self, head: Head) -> String {
+        let (fur, spot) = (&self.fur, &self.build.eyes);
+        format!(
+            "<g transform=\"{}\">{}{}{}{}{}</g>",
+            head.transform,
+            (self.build.skull)(fur, &head),
+            eye(60.0 - spot.apart, fur, &head, spot),
+            eye(60.0 + spot.apart, fur, &head, spot),
+            (self.build.snout)(fur, &head),
+            if self.look.glasses {
+                glasses(fur, spot)
+            } else {
+                String::new()
+            },
+        )
+    }
+
+    pub(super) fn neck(&self) -> String {
+        let art = neckwear(self.look.neck);
+        let Some((drop, wide)) = self.build.neck.filter(|_| !art.is_empty()) else {
+            return art;
+        };
+        format!(
+            "<g transform=\"translate({} {drop}) scale({wide} 1)\">{art}</g>",
+            60.0 * (1.0 - wide),
+        )
+    }
+
+    pub(super) fn body(&self) -> String {
+        let fur = &self.fur;
+        let marks = (self.build.marks)(fur, Part::Body)
+            + &format!(
+                "<ellipse cx=\"60\" cy=\"98\" rx=\"17\" ry=\"24\" fill=\"{}\"/>",
+                fur.belly
+            );
+        shape("body", self.build.body, fur, &marks)
+    }
+
+    pub(super) fn tail(&self, at: TailAt, m: Moment) -> String {
+        (self.build.tail)(&self.fur, at, m)
+    }
+
+    pub(super) fn paw(&self, x: f32, y: f32, size: (f32, f32)) -> String {
+        paw(x, y, &self.fur, size)
+    }
+
+    /// Encolhe o desenho em volta de `anchor`, o ponto em que ele toca o chão.
+    pub(super) fn sized(&self, (x, y): (f32, f32), art: String) -> String {
+        let Some(scale) = self.build.scale else {
+            return art;
+        };
+        format!(
+            "<g transform=\"translate({} {}) scale({scale})\">{art}</g>",
+            x * (1.0 - scale),
+            y * (1.0 - scale),
+        )
+    }
+}
