@@ -1,73 +1,90 @@
 # eStudy
 
-Aplicativo desktop local-first de produtividade pessoal em **Rust**, reunindo **Início Pessoal, Tarefas (Semana, Quadro e Mês), Hábitos, Estudos (com o Segundo Cérebro), Estante de Leituras, Foco/Áudio e Gamificação leve** em um único binário nativo com memória privada alvo abaixo de **45 MiB (`RssAnon`)** e aceleração **`wgpu` (`sRGB`)** ativa por padrão.
+Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, caderno de matérias, leitura, hábitos e foco em um só lugar. Feito em Rust, leve e com os dados guardados só no seu computador.
 
-> **Status atual:** `v0.9.0` — `Jardim`, em que cada bloco de foco vira uma planta, pet com vida própria, paisagens animadas, temas com identidade própria e Pomodoro em tela cheia; serviços por módulo em `estudy-app` expostos pelo MCP somente leitura `estudy-mcp`; renderizador único **`wgpu`** ([ADR-0004](./docs/adr/0004-modular-ui-and-wgpu-only.md)).
+![Tela Início com tarefas, agenda do dia, relógio de foco, leitura e jardim](docs/images/inicio.webp)
 
----
+> **Versão publicada:** `v0.9.0`. O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
-## Como começar (Desenvolvimento)
+## O que tem dentro
 
-### Pré-requisitos
-- **Rust** na versão de [rust-toolchain.toml](./rust-toolchain.toml) (Edition 2024), com `rustfmt` e `clippy`
+| | |
+| :--- | :--- |
+| **Tarefas**: semana, quadro e mês, com a sua rotina e o tempo livre de cada dia. | **Estudos**: um caderno por matéria, com sumário, anotações, cartões, erros e revisões. |
+| ![Tela de Tarefas com a semana e a rotina](docs/images/tarefas.webp) | ![Caderno de Estudos aberto em um assunto](docs/images/estudos.webp) |
+| **Leitura**: estante, diário, trechos e ritmo de leitura. | **Hábitos**: metas por semana, mês e constância. |
+| ![Estante com os livros em leitura e lidos](docs/images/leitura.webp) | ![Hábitos marcados na semana](docs/images/habitos.webp) |
+| **Foco**: relógio em tela cheia, com sons gerados pelo próprio app. | **Jardim**: cada bloco de foco vira uma planta. |
+| ![Relógio de foco com a planta crescendo e o pet dormindo](docs/images/foco.webp) | ![Jardim com as plantas do dia](docs/images/jardim.webp) |
+| **Pet**: um gato que acompanha o seu dia, com nome, pelagem e acessórios. | **Temas**: cinco, cada um com claro, escuro e enfeites próprios. |
+| ![Ajustes do pet](docs/images/ajustes-pet.webp) | ![Tela Início no modo escuro](docs/images/inicio-escuro.webp) |
 
-### Comandos principais
+As imagens usam dados de exemplo.
+
+Também tem:
+
+- **Busca geral** com `Ctrl+K`, e atalhos para cada tela em Ajustes › Atalhos.
+- **Cópias de segurança** automáticas, exportação e restauração em Ajustes › Seus dados.
+- **Agentes de IA** pelo servidor `estudy-mcp`: consultam tarefas, estudos, hábitos e agenda. Criar e mudar itens depende de uma chave que vem desligada. Eles nunca apagam nada.
+
+## Como executar
+
+Você precisa do [Rust](https://rustup.rs); a versão certa está em [rust-toolchain.toml](rust-toolchain.toml) e é instalada sozinha. No Linux, instale antes as bibliotecas de janela e som listadas em [ci.yml](.github/workflows/ci.yml).
 
 ```bash
-# Executar o aplicativo desktop (backend único wgpu sRGB, 60–144 FPS)
-cargo run -p estudy-desktop
-
-# Executar a sandbox visual (Telas Reais de estudy-ui | UI Kit)
-cargo run -p estudy-preview
-
-# Verificar formatação e análise estática sem warnings
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-
-# Executar todos os testes unitários e de integração
-cargo test --workspace
-
-# Validação completa, build release e benchmark de RAM/logs
-bash scripts/bench_and_validate.sh
+git clone https://github.com/Arkmedess/eStudy.git
+cd eStudy
+cargo run -p estudy-desktop --release
 ```
 
----
+Os dados ficam na pasta padrão do sistema (no Linux, `~/.local/share/estudy`). Para usar outra, passe `--data-dir PASTA`.
 
-## Organização do Workspace
+### Ligar um agente de IA
 
-- `crates/estudy-domain`: regras puras de negócio (projetos, tarefas, calendário recorrente, janelas livres), identificadores cronológicos (`UUIDv7`), relógio virtual (`ClockPort`), eventos pós-commit e cadeia HMAC-SHA256 da carteira.
-- `crates/estudy-storage`: diretórios padrão do sistema (`XDG`/`directories` com `--data-dir` e `ESTUDY_DATA_DIR`), SQLite em modo WAL, schema relacional v1 com `FTS5`, backup pré-migração, repositórios e snapshot limpo para nuvem.
-- `crates/estudy-audio`: motor procedural DSP lock-free (`cpal` com fallback silencioso) sintetizando chuva, vento, mar, lareira e ruído marrom em torno de `-24 LUFS`, sem buffers em RAM.
-- `crates/estudy-app`: casos de uso por módulo sobre o SQLite.
-- `apps/estudy-mcp`: servidor MCP por `stdio` (`cargo run -p estudy-mcp`). Consulta estudos, matérias, tarefas, hábitos e agenda; cria e muda itens só com a chave de Ajustes › Seus dados ligada, e nunca apaga. Registrar em um agente dá a ele acesso de leitura aos seus dados.
-- `crates/estudy-ui-kit`: Design System em `Iced` (`0.14.0`) com 9 fontes estáticas OFL (`Shaping::Advanced`), 5 presets em modo Claro/Escuro validados em contraste WCAG 2.2 AA, 17 ícones ilustrados multi-cor com variante para Modo Escuro (`illustrated_svg_themed`) + 89 ícones de linha `1.75px`, curva Bézier no `SparklineCanvas`, `HeatmapGrid` anual e primitivos suaves.
-- `crates/estudy-ui`: interface MVU com barra lateral única (`216px` / `58px` com micro-rótulos), `Ctrl+K`, Início em três colunas personalizáveis (kanban, `Seu dia`, relógio e jardim), Tarefas (`Semana` | `Quadro` | `Mês`), Hábitos, **Estudos** (caderno com as anotações do Segundo Cérebro, `Ctrl+6`), **Estante** (`7fr / 5fr`, `Ctrl+7`), **Jardim** (cada bloco de foco vira uma planta, `Ctrl+8`), Modo Foco e Ajustes.
-- `apps/estudy-desktop`: binário principal com backend único `wgpu` (`--version`), persistência SQLite v2 em lote, escrita seletiva (*dirty tracking* + *soft delete*), descoberta automática de players MPRIS (`org.mpris.MediaPlayer2.*`), captura de telas via `--screenshot` / `--subview` (usada por [scripts/estudy_ui_mcp.py](./scripts/estudy_ui_mcp.py)) e logs diários em JSON.
-- `apps/estudy-preview`: sandbox visual conectado diretamente às telas reais de `estudy-ui` (alternância `Telas Reais | UI Kit`, rotas, temas e viewports `Fluido`, `1360×840` e `950×960`).
+```bash
+cargo build -p estudy-mcp --release
+claude mcp add --scope user estudy -- "$PWD/target/release/estudy-mcp"
+```
 
-Próximos passos: escrita pelo MCP (`v0.10.0`), Loja e moedas (`v0.11.0`) e backup na nuvem (`v0.12.0`). Veja o plano completo em [ROADMAP.md](./ROADMAP.md) e o guia visual em [DESIGN.md](./DESIGN.md).
+Registrar o servidor dá ao agente leitura dos seus dados. Para ele também criar e mudar itens, ligue a chave em Ajustes › Seus dados.
 
----
+## Desenvolvimento
 
-## Benchmarks & Consumo Medido (`v0.8.2`)
+```bash
+bash scripts/bench_and_validate.sh --quiet --quick   # formato, lint, regras e testes
+bash scripts/bench_and_validate.sh --quiet           # completo: release, benchmark e memória
+cargo run -p estudy-preview                          # telas e componentes isolados
+git config core.hooksPath .githooks                  # validação antes do commit e do push
+```
 
-Medições coletadas após o build `release` (`wgpu` ativo por padrão) via `scripts/bench_and_validate.sh --quiet`:
+| Pasta | Papel |
+| :--- | :--- |
+| `crates/estudy-domain` | Regras puras, sem banco nem tela |
+| `crates/estudy-storage` | SQLite: repositórios, migrações e cópias |
+| `crates/estudy-audio` | Sons de foco gerados na hora |
+| `crates/estudy-app` | Um serviço por módulo, usado pelo servidor MCP |
+| `crates/estudy-ui-kit` | Temas, fontes, ícones e desenhos |
+| `crates/estudy-ui` | Telas |
+| `apps/estudy-desktop` | O aplicativo e a captura de telas |
+| `apps/estudy-mcp` | Servidor para agentes de IA |
+| `apps/estudy-preview` | Vitrine de telas e componentes |
 
-| Métrica | Valor Medido | Limite / Referência |
-| :--- | :--- | :--- |
-| **Memória privada (`RssAnon`)** | **`24,29 MiB`** | Meta `< 45 MiB` |
-| **`VmRSS` (c/ driver GPU `wgpu`)** | `102,69 MiB` | Processo + bibliotecas gráficas |
-| **Inicialização (`boot_ms`)** | **`23 ms`** | Janela desktop completa |
-| **CPU nos 2s iniciais** | `290 ms` (~`14,5%`) | Estável em repouso |
-| **Binário `estudy-desktop` (`release`)** | `25,54 MiB` (`estudy-preview`: `21,88 MiB`) | Strip + `lto = "thin"` |
-| **Suíte `cargo test --workspace`** | **256/256 testes** passando | Sem falhas |
+### Consumo medido
 
----
+Na versão de desenvolvimento seguinte à `v0.9.0`, compilada em modo release, em um notebook com Linux:
 
-## Documentação Adicional
+| Medida | Valor |
+| :--- | :--- |
+| Memória própria (`RssAnon`) | 26,75 MiB (teto do projeto: 45 MiB) |
+| Memória com o driver de vídeo (`VmRSS`) | 107,07 MiB |
+| Abertura | 24 ms |
 
-- [DESIGN.md](./DESIGN.md) — Sistema visual, tipografia, layout e os 5 presets de tema WCAG 2.2 AA.
-- [ROADMAP.md](./ROADMAP.md) — Entregas planejadas da `v0.0.1` à `v1.0.0`.
-- [CHANGELOG.md](./CHANGELOG.md) — Histórico de alterações e comparações por versão.
-- [docs/architecture/c4-overview.md](./docs/architecture/c4-overview.md) — Visão de contexto, contêineres e fronteiras de dependência.
-- [docs/adr/](./docs/adr/) — Registros de decisões arquiteturais (MADR).
+## Documentação
+
+- [ROADMAP.md](ROADMAP.md): o que vem em cada versão
+- [DESIGN.md](DESIGN.md): guia visual
+- [Arquitetura](docs/architecture/c4-overview.md) e [decisões](docs/adr/)
+
+## Licença
+
+MIT.

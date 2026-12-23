@@ -1,6 +1,6 @@
 # Arquitetura C4 e Fronteiras do Workspace — eStudy
 
-Este documento descreve como os módulos do **eStudy (`v0.8.2`)** se organizam em um grafo acíclico direcionado (DAG) sem ciclos de dependência, seguindo **Arquitetura Hexagonal (Ports & Adapters)** combinada com **Fatias Verticais MVU** na camada de interface.
+Este documento descreve como os módulos do **eStudy (`v0.9.0`)** se organizam em um grafo acíclico direcionado (DAG) sem ciclos de dependência, seguindo **Arquitetura Hexagonal (Ports & Adapters)** combinada com **Fatias Verticais MVU** na camada de interface.
 
 ---
 
@@ -14,7 +14,7 @@ graph TD
     MCP["estudy-mcp (stdio)"]
     DB[("SQLite Local WAL + FTS5")]
     Audio["Saída de Áudio do SO (cpal, -24 LUFS)"]
-    Cloud["Pasta de Nuvem do Usuário (Snapshot .db · Planejado v0.10.0)"]
+    Cloud["Pasta de Nuvem do Usuário (Snapshot .db · Planejado)"]
 
     User -->|"Usa interface Iced, Ctrl+K"| App
     App -->|"Lê e grava em transações WAL"| DB
@@ -26,7 +26,7 @@ graph TD
 
 ---
 
-## 2. Nível 2 — Topologia do Cargo Workspace (`v0.8.2`)
+## 2. Nível 2 — Topologia do Cargo Workspace (`v0.9.0`)
 
 Os nove pacotes ativos no workspace (`Cargo.toml`) respeitam estritamente a inversão de dependências em direção ao núcleo puro **`estudy-domain`**:
 
