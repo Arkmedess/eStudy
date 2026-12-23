@@ -6,6 +6,7 @@
 
 pub mod bookshelf;
 pub mod calendar;
+pub mod checkin;
 pub mod clock;
 pub mod covers;
 pub mod error;
@@ -31,6 +32,10 @@ pub use bookshelf::{
 pub use calendar::{
     CalendarEvent, CalendarOccurrence, CalendarViewMode, RecurrenceRule, TimelineSlot,
     TodayTimeline, build_today_timeline, expand_calendar_items, format_free_window_label,
+};
+pub use checkin::{
+    CHECKIN_COINS, CheckinCredit, CheckinStatus, MONTH_BONUSES, checkin_credits, checkin_days,
+    checkin_status, checkins_in_month, coins_left_on, month_bonus_paid,
 };
 pub use clock::{ClockPort, FixedClock, SystemClock};
 pub use covers::{CoverCandidate, CoverQuery, CoverRef, DRAWN_COVER, best_cover};

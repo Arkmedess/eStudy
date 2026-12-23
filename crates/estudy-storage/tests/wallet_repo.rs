@@ -100,8 +100,8 @@ fn the_daily_cap_adds_up_every_recurring_source() {
     );
     assert_eq!(
         record(&mut conn, bia, RoutineGoal, 30, at(23, 23)).unwrap(),
-        10,
-        "só entra o que cabe até {DAILY_COIN_CAP}"
+        5,
+        "só entra o que cabe até {DAILY_COIN_CAP}, guardadas as moedas do check-in"
     );
     assert!(matches!(
         record(&mut conn, bia, PomodoroFocus, 5, at(23, 23)),
@@ -116,7 +116,7 @@ fn the_daily_cap_adds_up_every_recurring_source() {
         5,
         "a meia-noite do computador abre outro dia"
     );
-    assert_eq!(balance(&conn, bia).unwrap(), 195);
+    assert_eq!(balance(&conn, bia).unwrap(), 190);
 }
 
 #[test]
@@ -264,6 +264,33 @@ fn focus_reports_what_was_really_credited() {
         .awarded_coins
     };
     let credited = [coins(9), coins(10), coins(11)];
-    assert!(credited[0] == 5 && credited.iter().sum::<i64>() <= 10);
-    assert_eq!(credited[2], 0);
+    assert_eq!(credited, [5, 0, 0], "as últimas 5 são do check-in");
+}
+
+#[test]
+fn the_checkin_pays_once_a_day_and_survives_a_turned_back_clock() {
+    let (mut conn, bia) = desk();
+    let mut check_in = |when| SqliteWalletRepository::check_in(&mut conn, SECRET, &bia, when);
+
+    assert_eq!(check_in(at(22, 23)).unwrap(), 5);
+    assert_eq!(check_in(at(22, 23)).unwrap(), 0);
+    assert_eq!(check_in(at(23, 0)).unwrap(), 5, "outro dia no calendário");
+    assert!(matches!(
+        check_in(at(21, 12)),
+        Err(StorageError::Domain(DomainError::ClockBehind(_)))
+    ));
+    assert_eq!(check_in(at(24, 9)).unwrap(), 5);
+    assert_eq!(check_in(at(26, 9)).unwrap(), 5);
+    assert_eq!(check_in(at(27, 9)).unwrap(), 25, "5º dia do mês");
+    assert_eq!(balance(&conn, bia).unwrap(), 45);
+}
+
+#[test]
+fn each_profile_has_its_own_checkin() {
+    let (mut conn, bia) = desk();
+    let leo = add_profile(&conn);
+    for profile in [bia, leo] {
+        let coins = SqliteWalletRepository::check_in(&mut conn, SECRET, &profile, at(22, 9));
+        assert_eq!(coins.unwrap(), 5);
+    }
 }

@@ -19,6 +19,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Paisagens da Início e do Jardim se mexem ao abrir a tela e com o ponteiro em cima. Ajustes › Aparência desliga todos os movimentos.
 - Temas: cada um tem cena na Início, relógio, forma dos ícones e enfeite próprios nos títulos, nas barras e no fundo.
 - Ajustes › Aparência: escolha do relógio do foco e oito fundos para a Início.
+- Moedas: check-in diário de 5 moedas, com bônus no 5º, 10º e 20º dia do mês. Faltar não zera a conta e voltar o relógio não rende de novo.
 
 ### Alterado
 

@@ -46,4 +46,11 @@ Escolhida a **Opção 1 (cadeia HMAC-SHA256 encadeada)**, porque mantém o aplic
 * Restaurar uma cópia pelo próprio app é uso legítimo: a cópia leva junto a cadeia e o ponto de controle dela, e os dois conferem.
 * O dia de cada lançamento é o dia local, porque o relógio do app grava a hora local.
 
+## 8. Check-in diário
+* `+5` por dia local e bônus de 20, 30 e 40 no 5º, 10º e 20º dia **do mês**. Dias, contagem e bônus são lidos dos lançamentos assinados (`checkin:AAAA-MM-DD`, `bonus:AAAA-MM:N`); não há contador à parte.
+* O check-in só vale do último lançamento em diante. Voltar o relógio não rende de novo. O preço disso: com o relógio adiantado por engano, novos check-ins esperam até aquela data.
+* Conta no teto de 150. As 5 moedas do dia ficam reservadas até o check-in, para um dia de muito foco não o impedir.
+
+## 9. O que esta decisão não impede
+
 **Limite honesto.** Isto dificulta a burla casual, não a impede. A chave está no binário e o banco é do usuário: quem apaga lançamentos e ajusta o ponto de controle junto, troca o arquivo por uma cópia antiga ou recalcula a cadeia com a chave consegue enganar a carteira. As moedas não valem dinheiro nem dão acesso a função de estudo, então o custo de proteger mais do que isso não se justifica.

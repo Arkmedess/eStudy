@@ -2,8 +2,9 @@
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use estudy_domain::{
-    DomainError, DomainEvent, EntityId, EventBusPort, LedgerEntryType, SignedWalletEntry,
-    WalletChain, WalletCheckpoint, WalletEntryDraft, coins_earned_on,
+    CheckinStatus, DomainError, DomainEvent, EntityId, EventBusPort, LedgerEntryType,
+    SignedWalletEntry, WalletChain, WalletCheckpoint, WalletEntryDraft, checkin_credits,
+    checkin_status, coins_left_on,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -59,22 +60,23 @@ impl SqliteWalletRepository {
         profile_id: &EntityId,
         mut draft: WalletEntryDraft,
     ) -> Result<Recorded, StorageError> {
-        let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
         if let Some(existing) = find_by_idempotency_key(tx, &draft.idempotency_key)? {
             return Ok(Recorded::Repeated(existing));
         }
 
-        let entries = load_entries_for_profile(tx, profile_id)?;
-        let checkpoint = load_checkpoint(tx, profile_id)?;
-        let current_balance =
-            WalletChain::verify_sealed_chain(&key, &entries, checkpoint.as_ref())?;
+        let (entries, current_balance) = verified_entries(tx, app_secret, profile_id)?;
         if draft.amount > 0 {
-            let earned = coins_earned_on(&entries, draft.created_at.date_naive());
-            draft.amount = WalletChain::apply_daily_cap(earned, draft.amount, draft.entry_type);
+            if draft.entry_type.counts_toward_daily_cap() {
+                let day = draft.created_at.date_naive();
+                draft.amount = draft
+                    .amount
+                    .min(coins_left_on(&entries, day, draft.entry_type));
+            }
             if draft.amount == 0 {
                 return Ok(Recorded::CapReached);
             }
         }
+        let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
         let signed = WalletChain::sign_next_entry(&key, entries.last(), current_balance, draft)?;
 
         let created_at = signed
@@ -104,21 +106,62 @@ impl SqliteWalletRepository {
         Ok(Recorded::New(signed))
     }
 
+    /// Faz o check-in do dia e devolve as moedas que entraram, com os bônus do mês.
+    ///
+    /// Repetir no mesmo dia devolve zero; relógio atrasado é recusado.
+    pub fn check_in(
+        conn: &mut Connection,
+        app_secret: &[u8],
+        profile_id: &EntityId,
+        now: DateTime<Utc>,
+    ) -> Result<i64, StorageError> {
+        let tx = conn.transaction()?;
+        let (entries, _) = verified_entries(&tx, app_secret, profile_id)?;
+        let today = now.date_naive();
+        if let CheckinStatus::ClockBehind(last) = checkin_status(&entries, today) {
+            return Err(DomainError::ClockBehind(last).into());
+        }
+        let mut coins = 0;
+        for credit in checkin_credits(&entries, today) {
+            let draft = WalletEntryDraft {
+                id: EntityId::new_v7(),
+                entry_type: LedgerEntryType::DailyCheckin,
+                amount: credit.amount,
+                idempotency_key: credit.idempotency_key(profile_id),
+                reference_id: credit.reference_id,
+                created_at: now,
+            };
+            if let Recorded::New(entry) =
+                Self::record_entry_in_tx(&tx, app_secret, profile_id, draft)?
+            {
+                coins += entry.amount;
+            }
+        }
+        tx.commit()?;
+        Ok(coins)
+    }
+
     /// Carrega todas as entradas do perfil em ordem e verifica a cadeia HMAC-SHA256.
     pub fn verify_wallet_balance(
         conn: &Connection,
         app_secret: &[u8],
         profile_id: &EntityId,
     ) -> Result<i64, StorageError> {
-        let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
-        let entries = load_entries_for_profile(conn, profile_id)?;
-        let checkpoint = load_checkpoint(conn, profile_id)?;
-        Ok(WalletChain::verify_sealed_chain(
-            &key,
-            &entries,
-            checkpoint.as_ref(),
-        )?)
+        verified_entries(conn, app_secret, profile_id).map(|(_, balance)| balance)
     }
+}
+
+/// Lançamentos e saldo, só quando a cadeia inteira confere.
+fn verified_entries(
+    conn: &Connection,
+    app_secret: &[u8],
+    profile_id: &EntityId,
+) -> Result<(Vec<SignedWalletEntry>, i64), StorageError> {
+    let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
+    let entries = load_entries_for_profile(conn, profile_id)?;
+    let checkpoint = load_checkpoint(conn, profile_id)?;
+    let balance = WalletChain::verify_sealed_chain(&key, &entries, checkpoint.as_ref())?;
+    Ok((entries, balance))
 }
 
 fn find_by_idempotency_key(

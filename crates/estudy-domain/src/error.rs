@@ -35,6 +35,10 @@ pub enum DomainError {
     #[error("teto de moedas do dia atingido")]
     DailyCoinCapReached,
 
+    /// O relógio do computador está antes do último registro da carteira.
+    #[error("o relógio do computador está antes do último registro, de {0}")]
+    ClockBehind(chrono::NaiveDate),
+
     /// Quebra de sequência ou assinatura na cadeia HMAC do razão da carteira.
     #[error("adulteração detectada no razão da carteira na sequência {seq}: {reason}")]
     WalletChainTampered {
