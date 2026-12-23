@@ -79,8 +79,8 @@ Na `v0.11.0`, compilada em modo release, em um notebook com Linux:
 
 | Medida | Valor |
 | :--- | :--- |
-| Memória própria (`RssAnon`) | 26,55 MiB (teto do projeto: 45 MiB) |
-| Memória com o driver de vídeo (`VmRSS`) | 108,27 MiB |
+| Memória própria (`RssAnon`) | 26,07 MiB (teto do projeto: 45 MiB) |
+| Memória com o driver de vídeo (`VmRSS`) | 107,46 MiB |
 | Abertura | 24 ms |
 
 ## Documentação
