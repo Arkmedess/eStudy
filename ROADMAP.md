@@ -78,17 +78,17 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
 
 - **v0.10.0**
   - Agentes criam e mudam tarefas, hábitos, compromissos, revisões, cartões e anotações, sem apagar nada. A permissão é uma chave em Ajustes › Seus dados (no lugar da opção `--admin`), cada pedido fica no `mcp_audit_log` e a tela se atualiza via `PRAGMA data_version`.
+  - Anotações com texto formatado, `[[links]]` clicáveis e página do dia.
+  - Dia de fazer separado do prazo, rotina em grade da semana, fechamento do dia e revisão da semana.
+  - Conquistas em módulo próprio, proteção de sequência e os primeiros itens ganhos por medalha.
 
 - **v0.11.0**
-  - Moedas ganhas ao usar o app, check-in diário, sequências, *Streak Freeze* e loja modular via `manifest.toml`.
+  - Moedas ganhas ao usar o app, check-in diário e loja modular via `manifest.toml`.
 
 - **v0.12.0**
   - Exportação/importação aberta (Markdown + YAML + JSON), verificação final do orçamento de memória (< 45 MB RAM) e empacotamento multiplataforma.
 
 - **Sem versão definida**
-  - Anotações: texto formatado, `[[links]]` clicáveis e página do dia.
-  - Rotina: dia de fazer separado do prazo, fechamento do dia e revisão da semana.
-  - Conquistas: módulo próprio, separado da loja.
   - Finanças: contas, categorias, lançamentos e orçamento do mês.
 
 - **v1.0.0**
