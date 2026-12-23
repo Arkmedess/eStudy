@@ -158,7 +158,9 @@ pub fn apply_subview(app: &mut EstudyApp, subview: &str) {
             app.update(Shop(ShopMessage::AskBuy("tema_lavanda")));
         }
         "shop-trying" => app.update(Shop(ShopMessage::Try("tema_lavanda"))),
-        "shop-soon" => app.update(Shop(ShopMessage::Select("coelho"))),
+        "shop-pet" => app.update(estudy_ui::AppMessage::Settings(
+            estudy_ui::SettingsMessage::SeeInShop(estudy_ui_kit::PetCoat::Rabbit),
+        )),
         "shop-empty" => {
             app.set_wallet(sample(now, Sample::Empty));
             app.update(Shop(ShopMessage::SetTab(ShopTab::Ledger)));

@@ -5,7 +5,8 @@
 use std::collections::BTreeSet;
 
 use estudy_domain::{
-    Availability, CATALOG, DomainError, Price, SETS, can_use, find_item, purchase_lines,
+    Availability, CATALOG, CosmeticSlot, DomainError, Price, SETS, can_use, find_item,
+    purchase_lines,
 };
 
 fn owned(keys: &[&str]) -> BTreeSet<String> {
@@ -67,19 +68,39 @@ fn an_item_is_charged_until_it_is_owned() {
 
 #[test]
 fn a_set_discounts_only_what_is_missing() {
-    assert_eq!(total("conjunto_cerejeira", &BTreeSet::new()), 60);
-    assert_eq!(total("conjunto_cerejeira", &owned(&["tabua_rosada"])), 0);
+    assert_eq!(total("conjunto_cerejeira", &BTreeSet::new()), 285);
+    assert_eq!(total("conjunto_cerejeira", &owned(&["tabua_rosada"])), 225);
+    assert_eq!(
+        total("conjunto_cerejeira", &owned(&["tabua_rosada", "coelho"])),
+        0
+    );
     assert_eq!(total("conjunto_oliva", &BTreeSet::new()), 0);
 }
 
 #[test]
-fn what_is_not_ready_cannot_be_bought() {
-    for key in ["gato_preto", "cachorro", "coelho", "capivara", "nao_existe"] {
+fn what_is_not_in_the_catalog_cannot_be_bought() {
+    assert!(!can_use("nao_existe", &BTreeSet::new()));
+    assert_eq!(
+        purchase_lines("nao_existe", &BTreeSet::new()),
+        Err(DomainError::ItemNotForSale("nao_existe".to_string()))
+    );
+}
+
+#[test]
+fn the_new_pets_are_paid_and_each_set_brings_one() {
+    for (key, price) in [
+        ("gato_preto", 160),
+        ("cachorro", 300),
+        ("coelho", 300),
+        ("capivara", 300),
+    ] {
         assert!(!can_use(key, &BTreeSet::new()), "{key}");
-        assert_eq!(
-            purchase_lines(key, &BTreeSet::new()),
-            Err(DomainError::ItemNotForSale(key.to_string()))
-        );
+        assert_eq!(total(key, &BTreeSet::new()), price, "{key}");
+    }
+    for set in SETS {
+        let pets = set.items.iter().filter_map(|key| find_item(key));
+        let pets = pets.filter(|item| item.slot == CosmeticSlot::Pet);
+        assert_eq!(pets.count(), 1, "{}", set.key);
     }
 }
 

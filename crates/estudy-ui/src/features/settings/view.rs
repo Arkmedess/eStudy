@@ -4,7 +4,7 @@ use estudy_domain::DspTrack;
 use estudy_ui_kit::widgets::{modal_surface, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, ClockFace, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_XL, FontScale, Icon, SPACE_2, SPACE_3, SPACE_4, ThemePreset,
+    FONT_SIZE_XL, FontScale, Icon, PetCoat, SPACE_2, SPACE_3, SPACE_4, ThemePreset,
 };
 use iced::widget::{column, row, space, stack};
 use iced::{Element, Length, Padding, Size};
@@ -108,6 +108,8 @@ pub struct SettingsViewProps<'a> {
     pub shop_hidden: bool,
     /// O pet.
     pub pet: &'a PetPrefs,
+    /// Bichos à escolha; com preço, o que ainda está na Loja.
+    pub coats: Vec<(PetCoat, Option<i64>)>,
     /// Números de hoje: valor e legenda.
     pub together: [(String, &'static str); 3],
     /// Som do foco.

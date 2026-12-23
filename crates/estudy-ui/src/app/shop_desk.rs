@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use estudy_domain::{EntityId, WalletBook, can_use, find_set};
+use estudy_domain::{CosmeticSlot, EntityId, Price, WalletBook, can_use, find_item, find_set};
 use estudy_ui_kit::{ClockFace, EstudyTheme, Neckwear, PetCoat, ShelfWood, ThemePreset};
 use iced::{Element, Size};
 
@@ -294,11 +294,15 @@ impl EstudyApp {
         let own = self.own_look();
         let owned = |piece| key_of(piece).is_none_or(|key| self.shop_state.may_use(key));
         let keeps_shelf = owned(Piece::Shelf(own.shelf));
+        let keeps_coat = owned(Piece::Pet(own.coat));
         if !owned(Piece::Theme(own.preset)) {
             self.loadout.theme_preset = ThemePreset::OlivaOrganico;
         }
         if !keeps_shelf {
             self.loadout.shelf = ShelfWood::Theme;
+        }
+        if !keeps_coat {
+            self.pet.choice.look.coat = PetCoat::default();
         }
     }
 
@@ -311,6 +315,33 @@ impl EstudyApp {
         };
         let paid = ThemePreset::PAID.into_iter().filter(owned);
         ThemePreset::ALL.into_iter().chain(paid).collect()
+    }
+
+    /// Pets em Ajustes, com o preço dos que ainda estão na Loja. Com ela escondida, só os da
+    /// pessoa.
+    pub(super) fn coat_options(&self) -> Vec<(PetCoat, Option<i64>)> {
+        let price = |coat| {
+            let key = key_of(Piece::Pet(coat))?;
+            let missing =
+                coat != self.pet.choice.look.coat && !can_use(key, self.shop_state.owned());
+            match find_item(key)?.price {
+                Price::Coins(coins) if missing => Some(coins),
+                _ => None,
+            }
+        };
+        let options = PetCoat::ALL.into_iter().map(|coat| (coat, price(coat)));
+        options
+            .filter(|(_, price)| price.is_none() || !self.shop_state.hidden)
+            .collect()
+    }
+
+    /// Abre a Loja no pet escolhido em Ajustes.
+    pub(super) fn see_pet_in_shop(&mut self, coat: PetCoat) {
+        if let Some(key) = key_of(Piece::Pet(coat)) {
+            self.route = AppRoute::Shop;
+            self.handle_shop_message(ShopMessage::OpenAisle(Aisle::Slot(CosmeticSlot::Pet)));
+            self.handle_shop_message(ShopMessage::Select(key));
+        }
     }
 
     /// As moedas que o bloco rendeu de fato, depois do teto do dia.

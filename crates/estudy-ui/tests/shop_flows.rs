@@ -11,7 +11,7 @@ use estudy_ui::{
     AppMessage, AppRoute, EstudyApp, HomeDashboardData, HomeLoadState, LayoutMessage,
     PaletteMessage, SettingsMessage, SettingsTab, ShopMessage, ShopTab, WalletRequest, WalletView,
 };
-use estudy_ui_kit::ThemePreset;
+use estudy_ui_kit::{PetCoat, ThemePreset};
 
 fn app() -> EstudyApp {
     let now = DateTime::from_timestamp(1_760_000_000, 0).expect("instante válido");
@@ -148,4 +148,36 @@ fn a_hidden_shop_leaves_the_search_and_comes_back() {
     let _ = app.view();
     app.update(AppMessage::Settings(SettingsMessage::SetShopHidden(false)));
     assert!(finds_shop(&mut app));
+}
+
+#[test]
+fn a_paid_pet_leads_to_the_shop_until_it_is_owned() {
+    let mut app = app();
+    app.set_wallet(empty_wallet(false));
+    app.update(AppMessage::Settings(SettingsMessage::SetTab(
+        SettingsTab::Pet,
+    )));
+    app.update(AppMessage::Navigate(AppRoute::Settings));
+    let _ = app.view();
+    app.update(AppMessage::Settings(SettingsMessage::SeeInShop(
+        PetCoat::Rabbit,
+    )));
+    assert_eq!(app.route, AppRoute::Shop);
+    assert_eq!(app.shop_state.selected, "coelho");
+    shop(&mut app, ShopMessage::Equip("coelho"));
+    assert_eq!(app.pet.choice.look.coat, PetCoat::Calico);
+
+    shop(&mut app, ShopMessage::Try("conjunto_mar"));
+    assert_eq!(app.active_theme().companion.look.coat, PetCoat::Capybara);
+    assert_eq!(app.pet.choice.look.coat, PetCoat::Calico);
+}
+
+#[test]
+fn a_pet_that_is_not_in_the_wallet_goes_back_to_the_free_one() {
+    let mut app = app();
+    app.pet.choice.look.coat = PetCoat::Dog;
+    app.set_wallet(empty_wallet(true));
+    assert_eq!(app.pet.choice.look.coat, PetCoat::Dog);
+    app.set_wallet(empty_wallet(false));
+    assert_eq!(app.pet.choice.look.coat, PetCoat::Calico);
 }

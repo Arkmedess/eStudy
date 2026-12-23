@@ -1,7 +1,7 @@
 //! Escolhas de Ajustes e o que elas pedem ao app.
 
 use estudy_domain::{DspTrack, PomodoroPreset};
-use estudy_ui_kit::{ClockFace, FontScale, ThemeMode, ThemePreset};
+use estudy_ui_kit::{ClockFace, FontScale, PetCoat, ThemeMode, ThemePreset};
 
 use super::pet::PetMessage;
 
@@ -132,6 +132,8 @@ pub enum SettingsMessage {
     SetClock(Option<ClockFace>),
     /// Escolha da aba do pet.
     Pet(PetMessage),
+    /// Mostra na Loja um pet que ainda não é da pessoa.
+    SeeInShop(PetCoat),
     /// Claro, escuro ou automático.
     SetMode(ModeChoice),
     /// Tamanho da letra.

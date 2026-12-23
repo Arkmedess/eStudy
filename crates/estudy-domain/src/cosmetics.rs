@@ -48,8 +48,6 @@ pub enum Price {
 pub enum Availability {
     /// À venda, ou já disponível se for grátis.
     Ready,
-    /// Aparece na vitrine, mas ainda não pode ser comprado nem usado.
-    Soon,
     /// Saiu da vitrine; continua de quem comprou.
     Retired,
 }
@@ -95,16 +93,6 @@ const fn item(key: &'static str, name: &'static str, slot: CosmeticSlot, price: 
     }
 }
 
-const fn soon(key: &'static str, name: &'static str, slot: CosmeticSlot, coins: i64) -> ShopItem {
-    ShopItem {
-        key,
-        name,
-        slot,
-        price: Price::Coins(coins),
-        availability: Availability::Soon,
-    }
-}
-
 /// Tudo o que a loja mostra. Item fora de venda vira [`Availability::Retired`], não sai da lista.
 pub const CATALOG: &[ShopItem] = {
     use CosmeticSlot::{Accessory, Banner, Clock, Pet, Shelf, Theme};
@@ -134,10 +122,10 @@ pub const CATALOG: &[ShopItem] = {
         item("gato_laranja", "Mel", Pet, Free),
         item("gato_smoking", "Nanquim", Pet, Free),
         item("gato_cinza", "Fumaça", Pet, Free),
-        soon("gato_preto", "Gato preto", Pet, 160),
-        soon("cachorro", "Cachorro", Pet, 300),
-        soon("coelho", "Coelho", Pet, 300),
-        soon("capivara", "Capivara", Pet, 300),
+        item("gato_preto", "Gato preto", Pet, Coins(160)),
+        item("cachorro", "Cachorro", Pet, Coins(300)),
+        item("coelho", "Coelho", Pet, Coins(300)),
+        item("capivara", "Capivara", Pet, Coins(300)),
         item("acessorio_coleira", "Coleira", Accessory, Free),
         item("acessorio_laco", "Laço", Accessory, Free),
         item("acessorio_cachecol", "Cachecol", Accessory, Free),
@@ -155,46 +143,61 @@ pub const SETS: &[ShopSet] = &[
     ShopSet {
         key: "conjunto_cerejeira",
         name: "Cerejeira",
-        note: "Galho florido, relógio-flor e tábua rosada",
+        note: "Galho florido, relógio-flor, tábua rosada e o coelho",
         items: &[
             "tema_sakura",
             "fundo_cerejeiras",
             "relogio_flor",
             "tabua_rosada",
+            "coelho",
         ],
     },
     ShopSet {
         key: "conjunto_noite",
         name: "Noite de estudo",
-        note: "Cidade acesa, órbita lunar e tábua anil",
-        items: &["tema_cyber", "fundo_cidade", "relogio_orbita", "tabua_anil"],
+        note: "Cidade acesa, órbita lunar, tábua anil e o gato preto",
+        items: &[
+            "tema_cyber",
+            "fundo_cidade",
+            "relogio_orbita",
+            "tabua_anil",
+            "gato_preto",
+        ],
     },
     ShopSet {
         key: "conjunto_cafe",
         name: "Café da tarde",
-        note: "Balcão com janela, timer de cozinha e nogueira",
+        note: "Balcão com janela, timer de cozinha, nogueira e o cachorro",
         items: &[
             "tema_amber",
             "fundo_cafe",
             "relogio_cozinha",
             "tabua_nogueira",
+            "cachorro",
         ],
     },
     ShopSet {
         key: "conjunto_mar",
         name: "Beira-mar",
-        note: "Farol e veleiro, anel liso e tábua de areia",
-        items: &["tema_menta", "fundo_mar", "relogio_anel", "tabua_areia"],
+        note: "Farol e veleiro, anel liso, tábua de areia e a capivara",
+        items: &[
+            "tema_menta",
+            "fundo_mar",
+            "relogio_anel",
+            "tabua_areia",
+            "capivara",
+        ],
     },
     ShopSet {
         key: "conjunto_oliva",
         name: "Jardim de oliva",
-        note: "O padrão do app: colinas, marcas e madeira",
+        note: "O padrão do app: colinas, marcas, madeira e o tricolor",
         items: &[
             "tema_oliva",
             "fundo_colinas",
             "relogio_marcas",
             "tabua_madeira",
+            "gato_tricolor",
         ],
     },
 ];
@@ -241,9 +244,7 @@ pub fn purchased_items(entries: &[SignedWalletEntry]) -> BTreeSet<String> {
 /// Se a pessoa pode usar o item: comprou, ou ele vem com o app.
 #[must_use]
 pub fn can_use(key: &str, purchased: &BTreeSet<String>) -> bool {
-    let free =
-        |item: &ShopItem| item.price == Price::Free && item.availability != Availability::Soon;
-    purchased.contains(key) || find_item(key).is_some_and(free)
+    purchased.contains(key) || find_item(key).is_some_and(|item| item.price == Price::Free)
 }
 
 /// O que falta pagar para ter o item ou o conjunto; vazio quando tudo já é da pessoa.

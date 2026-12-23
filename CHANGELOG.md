@@ -14,12 +14,12 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Início: `Pomodoro` abre em tela cheia pelo botão do cartão ou clicando no relógio; Tarefas, Seu dia e Leitura ganham o mesmo botão.
 - Foco: sons `Mar`, `Lareira` e `Ruído marrom`.
 - Pet: um gato que aparece na faixa da Início, na estante, ao lado do relógio do Foco, nas telas vazias e ao concluir tarefas e blocos. Em Ajustes › Pet dá para escolher nome, pelagem, acessório e onde ele aparece.
-- Pet: novos companheiros em Ajustes › Pet: gato preto, cachorro, coelho e capivara, com as mesmas poses e movimentos.
+- Pet: gato preto, cachorro, coelho e capivara, à venda na Loja, com as mesmas poses e movimentos. Em Ajustes › Pet, quem ainda não é seu mostra o preço e leva até ele.
 - Pet: pisca, respira, boceja, lê, comemora e passeia pelo Jardim. Com o ponteiro em cima, abana o rabo, pula ou espia, se estava dormindo.
 - Paisagens da Início e do Jardim se mexem ao abrir a tela e com o ponteiro em cima. Ajustes › Aparência desliga todos os movimentos.
 - Temas: cada um tem cena na Início, relógio, forma dos ícones e enfeite próprios nos títulos, nas barras e no fundo.
 - Ajustes › Aparência: escolha do relógio do foco e oito fundos para a Início.
-- Loja (`Ctrl+9`): temas `Lavanda` e `Barro`, quatro cores de tábua para a estante e conjuntos, trocados por moedas. Dá para provar no app inteiro antes de comprar. Tudo o que já era grátis continua grátis.
+- Loja (`Ctrl+9`): temas `Lavanda` e `Barro`, quatro cores de tábua para a estante, quatro pets e conjuntos que trazem um pet, trocados por moedas. Dá para provar no app inteiro antes de comprar. Tudo o que já era grátis continua grátis.
 - Loja: `Inventário` reúne o que está em uso e o que já é seu, e o extrato mostra cada ganho e gasto com o saldo do momento.
 - Moedas: saldo na barra do topo. Ajustes › Aparência esconde moedas e Loja sem apagar nada.
 - Moedas: check-in diário de 5 moedas, com bônus no 5º, 10º e 20º dia do mês. Faltar não zera a conta e voltar o relógio não rende de novo.

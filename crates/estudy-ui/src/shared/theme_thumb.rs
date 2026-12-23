@@ -34,8 +34,9 @@ pub(crate) enum Drawing {
     Look(WallArt, ClockFace),
     /// Um fundo da Início.
     Wall(WallArt),
-    /// Um fundo com o mostrador do conjunto.
-    Set(WallArt, ClockFace),
+    /// O mostrador do conjunto num disco à direita, para pôr por cima do fundo: numa tela só,
+    /// a paisagem cobriria o relógio.
+    Dial(ClockFace),
     /// Um mostrador do foco.
     Clock(ClockFace),
     /// Livros sobre a tábua.
@@ -105,10 +106,8 @@ impl<Message> canvas::Program<Message> for Thumb {
                     let area = Rectangle::with_size(frame.size());
                     draw_wall(frame, area, (8.0, theme.card), (wall, theme));
                 }
-                Drawing::Set(wall, face) => {
+                Drawing::Dial(face) => {
                     let size = frame.size();
-                    let area = Rectangle::with_size(size);
-                    draw_wall(frame, area, (8.0, theme.card), (wall, theme));
                     let half = size.height * 0.34;
                     let center =
                         Point::new(size.width - half - size.height * 0.12, size.height * 0.55);

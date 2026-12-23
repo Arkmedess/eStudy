@@ -11,7 +11,6 @@ use estudy_ui_kit::{
 use iced::widget::{Column, Space, button, column, container, row, stack};
 use iced::{Alignment, Border, Color, Element, Length, Padding, Shadow};
 
-use super::pet_slot::pet_portrait;
 use super::piece::{Piece, piece_of};
 use super::state::{ShopMessage, Standing};
 use super::view::Preview;
@@ -74,7 +73,7 @@ pub(super) fn coins<'a>(amount: i64, theme: EstudyTheme) -> View<'a> {
     .into()
 }
 
-/// Situação do item em uma linha: preço, `Seu`, `Equipado` ou `Em breve`.
+/// Situação do item em uma linha: preço, `Seu` ou `Equipado`.
 pub(super) fn standing_label<'a>(standing: Standing, theme: EstudyTheme) -> View<'a> {
     let with_icon = |icon: Icon, label: &'static str, ink: Color| {
         row![
@@ -89,7 +88,6 @@ pub(super) fn standing_label<'a>(standing: Standing, theme: EstudyTheme) -> View
         Standing::ForSale(price) => coins(price, theme),
         Standing::Worn => with_icon(Icon::CheckCircle2, "Equipado", theme.accent),
         Standing::Owned => with_icon(Icon::Check, "Seu", theme.text_muted),
-        Standing::Soon => with_icon(Icon::Clock, "Em breve", theme.text_muted),
         Standing::Closed => with_icon(Icon::Lock, "Fora de venda", theme.text_muted),
     }
 }
@@ -214,11 +212,8 @@ pub(super) fn portrait<'a>(key: &str, height: f32, look: &Preview) -> View<'a> {
         return set_portrait(set, height, theme);
     }
     let Some(piece) = piece_of(key) else {
-        return on_paper(
-            pet_portrait(key, still(theme), height * 0.9, theme),
-            height,
-            theme,
-        );
+        let unknown = icon_svg(Icon::PawPrint, height * 0.5, theme.text_muted);
+        return on_paper(unknown, height, theme);
     };
     match piece {
         Piece::Theme(preset) => thumb(
@@ -236,11 +231,13 @@ pub(super) fn portrait<'a>(key: &str, height: f32, look: &Preview) -> View<'a> {
             theme,
         ),
         Piece::Shelf(wood) => on_paper(thumb(Drawing::Shelf(wood), height, theme), height, theme),
-        Piece::Pet(_) => on_paper(
-            pet_portrait(key, still(theme), height * 0.9, theme),
-            height,
-            theme,
-        ),
+        Piece::Pet(coat) => {
+            let look = PetLook {
+                coat,
+                ..still(theme)
+            };
+            on_paper(view_pet(look, PetPose::Sit, height * 0.9), height, theme)
+        }
         Piece::Neck(neck) => {
             let look = PetLook {
                 neck,
@@ -277,20 +274,31 @@ fn on_paper(art: View<'_>, height: f32, theme: EstudyTheme) -> View<'_> {
         .into()
 }
 
-/// Fundo e mostrador do conjunto, nas cores do tema dele.
+/// Fundo, mostrador e pet do conjunto, nas cores do tema dele.
 fn set_portrait(set: &ShopSet, height: f32, theme: EstudyTheme) -> View<'static> {
     let mut look = theme;
     let mut wall = WallArt::Hills;
     let mut face = ClockFace::Marks;
+    let mut pet = still(theme);
     for piece in set.items.iter().filter_map(|key| piece_of(key)) {
         match piece {
             Piece::Theme(preset) => look = EstudyTheme::resolve(preset, theme.mode),
             Piece::Wall(Some(art)) => wall = art,
             Piece::Clock(clock) => face = clock,
+            Piece::Pet(coat) => pet.coat = coat,
             _ => {}
         }
     }
-    thumb(Drawing::Set(wall, face), height, look)
+    let pet = container(view_pet(pet, PetPose::Sit, height * 0.62))
+        .align_bottom(Length::Fixed(height))
+        .padding(Padding::ZERO.left(height * 0.06));
+    stack![
+        thumb(Drawing::Wall(wall), height, look),
+        thumb(Drawing::Dial(face), height, look),
+        pet
+    ]
+    .height(Length::Fixed(height))
+    .into()
 }
 
 /// A Início em miniatura com aquele visual, e o pet na borda da faixa.

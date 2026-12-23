@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use chrono::{Datelike, Days, NaiveDate};
 use estudy_domain::{
-    Availability, CheckinStatus, CosmeticSlot, LedgerEntryType, MONTH_BONUSES, Price,
-    SignedWalletEntry, WalletBook, can_use, checkin_days, checkin_status, checkins_in_month,
-    coins_earned_on, find_item, find_set, month_bonus_paid, purchase_lines, purchased_items,
+    CheckinStatus, CosmeticSlot, LedgerEntryType, MONTH_BONUSES, Price, SignedWalletEntry,
+    WalletBook, can_use, checkin_days, checkin_status, checkins_in_month, coins_earned_on,
+    find_item, find_set, month_bonus_paid, purchase_lines, purchased_items,
 };
 
 /// Dias usados para estimar o ritmo de ganho.
@@ -115,8 +115,6 @@ pub enum Standing {
     Owned,
     /// À venda por estas moedas.
     ForSale(i64),
-    /// Ainda não chegou.
-    Soon,
     /// Não está à venda.
     Closed,
 }
@@ -236,9 +234,6 @@ impl ShopState {
     /// Situação do item ou conjunto.
     #[must_use]
     pub fn standing(&self, key: &str, worn: &BTreeSet<&'static str>) -> Standing {
-        if find_item(key).is_some_and(|item| item.availability == Availability::Soon) {
-            return Standing::Soon;
-        }
         if find_set(key).map_or_else(
             || worn.contains(key),
             |set| set.items.iter().all(|item| worn.contains(item)),
@@ -443,16 +438,19 @@ mod tests {
 
     #[test]
     fn standing_tells_what_can_be_done_with_each_item() {
-        let bought = entry(LedgerEntryType::ShopPurchase, -80, "tabua_anil", at(22, 9));
-        let state = shop(vec![bought], false);
+        let bought = |key| entry(LedgerEntryType::ShopPurchase, -80, key, at(22, 9));
+        let state = shop(vec![bought("tabua_anil"), bought("gato_preto")], false);
         let worn = BTreeSet::from(["tema_oliva"]);
         assert_eq!(state.standing("tema_oliva", &worn), Standing::Worn);
         assert_eq!(state.standing("tabua_anil", &worn), Standing::Owned);
         assert_eq!(state.standing("conjunto_noite", &worn), Standing::Owned);
         assert_eq!(state.standing("tema_barro", &worn), Standing::ForSale(200));
-        assert_eq!(state.standing("conjunto_mar", &worn), Standing::ForSale(60));
-        assert_eq!(state.separate_price("conjunto_mar"), 80);
-        assert_eq!(state.standing("coelho", &worn), Standing::Soon);
+        assert_eq!(
+            state.standing("conjunto_mar", &worn),
+            Standing::ForSale(285)
+        );
+        assert_eq!(state.separate_price("conjunto_mar"), 380);
+        assert_eq!(state.standing("coelho", &worn), Standing::ForSale(300));
         assert_eq!(state.standing("nada", &worn), Standing::Closed);
     }
 

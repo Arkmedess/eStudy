@@ -38,6 +38,7 @@ impl EstudyApp {
             }
             SettingsMessage::SetClock(clock) => self.loadout.clock = clock,
             SettingsMessage::Pet(message) => self.pet.apply(message),
+            SettingsMessage::SeeInShop(coat) => self.see_pet_in_shop(coat),
             SettingsMessage::SetFontScale(scale) => self.loadout.font_scale = scale,
             SettingsMessage::SetAnimations(on) => self.settings_state.animations = on,
             SettingsMessage::SetTexture(on) => self.settings_state.texture = on,
@@ -155,6 +156,7 @@ impl EstudyApp {
             clock: self.loadout.clock,
             shop_hidden: self.shop_state.hidden,
             pet: &self.pet,
+            coats: self.coat_options(),
             together: self.together_today(),
             track: self.focus_state.dsp_track,
             volume: self.focus_state.volume_percent,

@@ -3,7 +3,6 @@
 mod inventory;
 mod ledger;
 mod parts;
-mod pet_slot;
 mod piece;
 mod showcase;
 mod state;

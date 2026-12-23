@@ -2,13 +2,13 @@
 
 use chrono::{Datelike, Days, NaiveDate};
 use estudy_domain::{
-    CATALOG, CHECKIN_COINS, CheckinStatus, CosmeticSlot, SETS, checkin_days, checkin_status,
-    checkins_in_month, find_set,
+    CATALOG, CHECKIN_COINS, CheckinStatus, CosmeticSlot, SETS, ShopItem, checkin_days,
+    checkin_status, checkins_in_month, find_item, find_set,
 };
 use estudy_ui_kit::widgets::{card, icon_svg, shaped_text, soft_pill_chip};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_MD, FONT_SIZE_XS, INSET_BLOCK,
-    INSET_CHIP, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3,
+    INSET_CHIP, Icon, PetPlace, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3,
 };
 use iced::widget::{column, container, row};
 use iced::{Alignment, Border, Length};
@@ -37,8 +37,8 @@ const AISLES: [(Aisle, &str); 8] = [
 const OVERVIEW: [Aisle; 6] = [
     Aisle::Sets,
     Aisle::Slot(CosmeticSlot::Theme),
-    Aisle::Slot(CosmeticSlot::Shelf),
     Aisle::Slot(CosmeticSlot::Pet),
+    Aisle::Slot(CosmeticSlot::Shelf),
     Aisle::Slot(CosmeticSlot::Clock),
     Aisle::Slot(CosmeticSlot::Banner),
 ];
@@ -128,8 +128,7 @@ fn shelf<'a>(
     let standing = |key: &str| props.state.standing(key, &props.worn);
     keys.sort_by_key(|key| match standing(key) {
         Standing::ForSale(_) => 0,
-        Standing::Soon => 1,
-        _ => 2,
+        _ => 1,
     });
     if first_line {
         keys.truncate(columns);
@@ -175,12 +174,12 @@ fn detail_card<'a>(props: &ShopProps<'a>, width: f32, theme: EstudyTheme) -> Vie
     let key = props.state.selected;
     let standing = props.state.standing(key, &props.worn);
     let set = find_set(key);
-    let note = match (set, standing) {
-        (_, Standing::Soon) => {
-            "Ainda está sendo desenhado. Quando chegar, aparece aqui para comprar.".to_string()
+    let note = match set {
+        Some(set) => format!("{}.", set.note),
+        None if hides_pet(props, key) => {
+            "Seu pet está escondido na Início. Mostre em Ajustes › Pet.".to_string()
         }
-        (Some(set), _) => format!("{}.", set.note),
-        (None, _) => "Só essa peça trocada no seu visual.".to_string(),
+        None => "Só essa peça trocada no seu visual.".to_string(),
     };
     let mut body = column![
         container(window_preview(&props.tried, width)).center_x(Length::Fill),
@@ -210,6 +209,12 @@ fn detail_card<'a>(props: &ShopProps<'a>, width: f32, theme: EstudyTheme) -> Vie
     block(emblem, Some(standing_label(standing, theme)), body, theme).into()
 }
 
+/// Se o item é do pet e ele não aparece na prévia.
+fn hides_pet(props: &ShopProps<'_>, key: &str) -> bool {
+    let on_pet = |item: &ShopItem| matches!(item.slot, CosmeticSlot::Pet | CosmeticSlot::Accessory);
+    find_item(key).is_some_and(on_pet) && props.tried.theme.companion.at(PetPlace::Home).is_none()
+}
+
 fn actions<'a>(
     props: &ShopProps<'a>,
     key: &'static str,
@@ -218,7 +223,6 @@ fn actions<'a>(
 ) -> View<'a> {
     let try_on = || wide_button("Provar no app", false, Some(ShopMessage::Try(key)), theme);
     let main = match standing {
-        Standing::Soon => return wide_button("Em breve", false, None, theme),
         Standing::Closed => return wide_button("Fora de venda", false, None, theme),
         Standing::Worn if can_take_off(key) => {
             return wide_button("Tirar", false, Some(ShopMessage::Equip(key)), theme);

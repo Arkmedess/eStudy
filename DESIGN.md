@@ -266,7 +266,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 - Cinco abas: `Aparência`, `Pet`, `Seu dia`, `Seus dados` e `Atalhos`. Toda mudança vale na hora, sem botão de salvar.
 - `Aparência`: temas em miniatura, claro, escuro ou automático pelo horário, tamanho do texto, animações e textura, com prévia ao lado.
-- `Pet`: nome, bicho (gato em cinco pelagens, cachorro, coelho ou capivara), acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
+- `Pet`: nome, bicho (gato em cinco pelagens, cachorro, coelho ou capivara; o que ainda não é da pessoa mostra o preço e abre a Loja), acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
 - `Seus dados`: cópias locais, exportação e restauração. Restaurar sempre pede confirmação.
 - `Moedas e Loja`: esconde a Loja, o saldo e o aviso de moedas. Nada é apagado.
 - Preferências ficam no banco (tabela chave e valor), então entram nas cópias.
@@ -298,7 +298,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 ## 4.9 Movimento do pet e das paisagens
 
 - **Pet (`estudy-ui-kit/src/pet_motion.rs`):** uma linha do tempo por pose, igual para qualquer bicho. O tempo vira um `Moment` (passo, pálpebras, rabo, olhar, orelhas, lado) e o pet só sabe se desenhar nele; um pet novo ganha todos os movimentos de graça. Entre dois momentos nada é redesenhado.
-- **Bichos (`estudy-ui-kit/src/pet/`):** cada um é um molde (`parts::Build`): corpo, crânio, focinho, rabo e onde assentam óculos e acessório. As poses (`poses.rs`) são uma só para todos. Quem quase não tem rabo abana as orelhas; o coelho é desenhado menor para as orelhas caberem no quadro, com folga para o pulo.
+- **Bichos (`estudy-ui-kit/src/pet/`):** cada um é um molde (`parts::Build`): corpo, crânio, focinho, rabo e onde assentam óculos e acessório. As poses (`poses.rs`) são uma só para todos. Quem quase não tem rabo abana as orelhas; o coelho é desenhado menor para as orelhas caberem no quadro, com folga para o pulo. De quatro patas (`parts::Stance`), o corpo e as patas de cá são um contorno só, as de lá ficam na sombra e a cara vira para a frente do caminho; o coelho pula em vez de andar.
 - **Sozinho:** pisca, respira dormindo, boceja, lê de um lado para o outro, comemora com as patas e anda até a planta escolhida no Jardim.
 - **Com o ponteiro:** abana o rabo, levanta as orelhas, dá um pulinho, vira a folha do livro, espia de olho entreaberto se estava dormindo e olha para o ponteiro quando ele passa perto.
 - **Paisagens (`estudy-ui-kit/src/motion.rs`):** a brisa sopra por `5s` ao abrir a tela e volta com o ponteiro em cima, a 30 quadros por segundo; parada, não pede quadros. Nuvens, pássaros, ondas, barco, estrelas, janelas, luminárias, fumaça, pétalas e borboletas são peças (`Actor`) sobre um fundo fixo.
@@ -314,8 +314,8 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - `Vitrine`: prateleiras por tipo, cartões com o desenho real da peça e, ao lado, a Início em miniatura com o item vestido.
 - Gastar sempre pede confirmação e mostra quanto sobra. Quando falta, diz quanto falta e em quantos dias chega no ritmo atual, sem contagem regressiva nem oferta por tempo.
 - `Provar no app` veste a tela inteira e não grava nada. Uma faixa embaixo diz o que está sendo provado e traz o caminho de volta. Fechar o app ou mexer na aparência encerra a prova.
-- Conjunto custa menos só no que falta comprar.
-- O que ainda não foi entregue aparece como `Em breve`, sem botão de compra.
+- Conjunto custa 25% menos no que falta comprar.
+- Cada conjunto traz tema, fundo, relógio, tábua e um pet; o cartão mostra o fundo, o relógio e o pet.
 - Carteira que não confere: nada é apagado, os itens continuam em uso, compras e check-in param e a tela explica o que fazer.
 - Saldo fora da Loja: moeda e número na barra do topo, com um ponto quando o check-in está disponível. Some no Foco em tela cheia.
 - Abaixo de `1100px` as colunas empilham com rolagem. O pet não entra na barra lateral.
@@ -353,4 +353,4 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 1. **Barra superior em repouso nas rotas secundárias (`view_top_shell_bar`):** entregue na `v0.7.1` como gatilho discreto à esquerda dos controles de janela (`25:00 · Focar · Expandir`) com abertura sob demanda e ativação automática da pílula flutuante durante ciclos em andamento.
 2. **Autocomplete de `[[wikilink]]`:** ao digitar `[[` no editor do caderno, oferecer sugestão inline dos títulos existentes para acelerar a ligação entre páginas.
 3. **Limpeza dos campos legados em `HomeDashboardData`:** remover os 5 campos herdados da `v0.1.0` (`today_items`, `projects`, `focus_items`, `mood_week`, `pinboard`) em uma entrega dedicada após atualizar os testes legados.
-4. **Economia da Loja (`v0.11.0`):** Loja, extrato e check-in entregues (§4.10); faltam os pets novos e as moedas por conquista.
+4. **Economia da Loja (`v0.11.0`):** Loja, extrato e check-in entregues (§4.10), com gato preto, cachorro, coelho e capivara à venda; faltam as moedas por conquista.

@@ -54,6 +54,10 @@ const PIECES: &[(&str, Piece)] = &[
     ("gato_laranja", Piece::Pet(PetCoat::Ginger)),
     ("gato_smoking", Piece::Pet(PetCoat::Tuxedo)),
     ("gato_cinza", Piece::Pet(PetCoat::Gray)),
+    ("gato_preto", Piece::Pet(PetCoat::Black)),
+    ("cachorro", Piece::Pet(PetCoat::Dog)),
+    ("coelho", Piece::Pet(PetCoat::Rabbit)),
+    ("capivara", Piece::Pet(PetCoat::Capybara)),
     ("acessorio_coleira", Piece::Neck(Neckwear::Collar)),
     ("acessorio_laco", Piece::Neck(Neckwear::Bow)),
     ("acessorio_cachecol", Piece::Neck(Neckwear::Scarf)),
@@ -65,7 +69,7 @@ const PIECES: &[(&str, Piece)] = &[
     ("tabua_nogueira", Piece::Shelf(ShelfWood::Walnut)),
 ];
 
-/// Peça do item; `None` quando o desenho ainda não chegou.
+/// Peça do item; `None` para conjunto ou item que saiu do app.
 #[must_use]
 pub fn piece_of(key: &str) -> Option<Piece> {
     let found = PIECES.iter().find(|(known, _)| *known == key);
@@ -81,13 +85,12 @@ pub(crate) fn key_of(piece: Piece) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use estudy_domain::{Availability, CATALOG, find_item};
+    use estudy_domain::{CATALOG, find_item};
 
     #[test]
     fn everything_for_sale_can_be_delivered() {
         for item in CATALOG {
-            let ready = item.availability != Availability::Soon;
-            assert_eq!(piece_of(item.key).is_some(), ready, "{}", item.key);
+            assert!(piece_of(item.key).is_some(), "{}", item.key);
         }
         for (key, piece) in PIECES {
             assert!(find_item(key).is_some(), "{key}");

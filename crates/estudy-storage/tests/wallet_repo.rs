@@ -323,7 +323,7 @@ fn a_purchase_without_enough_coins_changes_nothing() {
         buy(&mut conn, bia, "conjunto_cerejeira"),
         Err(StorageError::Domain(DomainError::InsufficientBalance {
             available: 50,
-            required: 60
+            required: 285
         }))
     ));
     assert_eq!(book(&conn, bia).entries.len(), 1);
@@ -333,10 +333,10 @@ fn a_purchase_without_enough_coins_changes_nothing() {
 fn a_set_charges_only_the_missing_pieces() {
     let (mut conn, bia) = desk();
     record(&mut conn, bia, LedgerEntryType::AdminGrant, 300, at(22, 9)).unwrap();
-    assert_eq!(buy(&mut conn, bia, "conjunto_noite").unwrap(), 60);
+    assert_eq!(buy(&mut conn, bia, "conjunto_noite").unwrap(), 180);
     assert_eq!(buy(&mut conn, bia, "conjunto_noite").unwrap(), 0);
     assert_eq!(buy(&mut conn, bia, "tabua_anil").unwrap(), 0);
-    assert_eq!(balance(&conn, bia).unwrap(), 240);
+    assert_eq!(balance(&conn, bia).unwrap(), 120);
 }
 
 #[test]
