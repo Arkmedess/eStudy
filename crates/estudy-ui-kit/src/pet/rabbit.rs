@@ -2,8 +2,8 @@
 
 use super::cat;
 use super::parts::{
-    Build, EyeSpot, Fur, Head, INK, Mouth, Pattern, TailAt, blush, line, mirrored, mouth, outline,
-    shape,
+    Build, EyeSpot, Fur, Gait, Head, INK, Mouth, Pattern, Stance, TailAt, blush, line, mirrored,
+    mouth, outline, shape,
 };
 use crate::pet_motion::Moment;
 
@@ -23,7 +23,14 @@ pub(super) const BUILD: Build = Build {
     scale: Some(0.85),
     body: cat::BODY,
     loaf: cat::LOAF,
-    flank: "M30 78C30 54 50 50 70 53H92C110 57 118 66 118 80C118 94 108 99 92 99H54C38 99 30 94 30 78Z",
+    stance: Stance {
+        torso: "M30 86C27 64 44 52 63 55C80 58 88 64 98 66C108 70 110 84 102 93C94 100 80 98 66 99H46C35 99 31 95 30 86Z",
+        head: (105.0, 56.0),
+        turn: 4.0,
+        legs: (52.0, 93.0),
+        thick: 10.0,
+        gait: Gait::Hop,
+    },
     eyes: EyeSpot {
         apart: 16.0,
         y: 50.0,
@@ -82,7 +89,7 @@ fn tail(fur: &Fur, at: TailAt, m: Moment) -> String {
         TailAt::Rest | TailAt::Curious | TailAt::Cheer | TailAt::Low => (92.0, 100.0),
         TailAt::Hanging => (91.0, 101.0),
         TailAt::Asleep => (113.0, 97.0),
-        TailAt::Walk => (30.0, 72.0),
+        TailAt::Walk => (29.0, 80.0),
     };
     format!(
         "<path transform=\"translate({} {y})\" d=\"M-4-10A6 6 0 0 1 6-9A6 6 0 0 1 11 0A6 6 0 0 1 6 9A6 6 0 0 1-4 10A6 6 0 0 1-11 3A6 6 0 0 1-10-5A6 6 0 0 1-4-10Z\" fill=\"{}\" {}/>",

@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use super::PetPose;
 use super::parts::{
-    Eyes, Head, INK, Mouth, Part, Pet, TailAt, limb, line, outline, shape, snore, spark,
+    Eyes, Gait, Head, INK, Mouth, Part, Pet, TailAt, limb, line, outline, shape, snore, spark,
 };
 use crate::pet_motion::Moment;
 
@@ -142,39 +142,155 @@ fn sitting(pet: &Pet, tail: TailAt, pose: Head, m: Moment) -> String {
     seated(pet, tail, m) + &front_paws(pet) + &pet.neck() + &pet.head(pose.at(m))
 }
 
-/// De lado, indo para a direita; as patas alternam em quatro passos.
-fn walking(pet: &Pet, m: Moment) -> String {
+/// Uma pata de quem anda, do quadril ao chão.
+struct Leg {
+    hip: (f32, f32),
+    foot: (f32, f32),
+    /// Meio comprimento do pé: longo no coelho, curto nos outros.
+    sole: f32,
+}
+
+impl Leg {
+    /// A canela, que termina dentro do pé.
+    fn shin(&self) -> String {
+        let ((x, y), (fx, fy)) = (self.hip, self.foot);
+        format!("M{x} {y}Q{x} {} {fx} {}", y + 7.0, fy - 5.0)
+    }
+
+    fn paw(&self, pet: &Pet) -> String {
+        format!(
+            "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"4.8\" fill=\"{}\" {}/>",
+            self.foot.0 + self.sole * 0.25,
+            self.foot.1,
+            self.sole,
+            pet.fur.paw,
+            line(2.2, pet.fur.contour),
+        )
+    }
+}
+
+/// O corpo e as patas do lado de cá, num contorno só: sem emenda entre a pata e a barriga.
+fn standing(pet: &Pet, legs: &[Leg]) -> String {
+    let (fur, stance) = (&pet.fur, &pet.build.stance);
+    let shins = |width: f32, color: &str| {
+        let stroke = line(width, color);
+        legs.iter().fold(String::new(), |mut art, leg| {
+            let _ = write!(art, "<path d=\"{}\" fill=\"none\" {stroke}/>", leg.shin());
+            art
+        })
+    };
+    format!(
+        "{}<path d=\"{torso}\" fill=\"none\" {}/><clipPath id=\"flank\"><path d=\"{torso}\"/></clipPath><path d=\"{torso}\" fill=\"{}\"/><g clip-path=\"url(#flank)\">{}</g>{}{}",
+        shins(stance.thick + 4.6, fur.contour),
+        line(4.8, fur.contour),
+        fur.base,
+        (pet.build.marks)(fur, Part::Flank),
+        shins(stance.thick, fur.base),
+        legs.iter().map(|leg| leg.paw(pet)).collect::<String>(),
+        torso = stance.torso,
+    )
+}
+
+/// Pata do outro lado: a mesma, na sombra.
+fn far_leg(pet: &Pet, leg: &Leg) -> String {
+    let (path, width) = (leg.shin(), pet.build.stance.thick);
+    format!(
+        "{}<path d=\"{path}\" fill=\"none\" {} opacity=\".22\"/>{}<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"4\" fill=\"{INK}\" opacity=\".22\"/>",
+        limb(&path, pet.fur.base, width, pet.fur.contour),
+        line(width, INK),
+        leg.paw(pet),
+        leg.foot.0 + leg.sole * 0.25,
+        leg.foot.1,
+        leg.sole - 1.0,
+    )
+}
+
+/// Cabeça de quem anda, com a cara virada para a frente do caminho.
+fn leading_head(pet: &Pet, m: Moment) -> String {
+    const SCALE: f32 = 0.8;
+    let (x, y) = pet.build.stance.head;
+    let pose = Head {
+        turn: pet.build.stance.turn,
+        ..Head::REST
+    };
+    format!(
+        "<g transform=\"translate({} {}) scale({SCALE})\">{}{}</g>",
+        x - 60.0 * SCALE,
+        y - 47.0 * SCALE,
+        pet.neck(),
+        pet.head(pose.at(m)),
+    )
+}
+
+/// Quatro passos: as patas em diagonal vão juntas.
+fn stepping(pet: &Pet, m: Moment) -> String {
     let (swing, rise) = match m.step {
         0 => (7.0, 0.0),
-        1 => (0.0, 3.0),
+        1 => (0.0, 4.0),
         2 => (-7.0, 0.0),
-        _ => (0.0, -3.0),
+        _ => (0.0, -4.0),
     };
-    let leg = |x: f32, side: f32, fill: &str| {
-        let foot = x + swing * side;
-        let up = (rise * side).max(0.0);
-        limb(
-            &format!("M{x} 90Q{x} 100 {foot} {}", 106.0 - up),
-            fill,
-            9.0,
-            pet.fur.contour,
-        )
+    let (hind, fore) = pet.build.stance.legs;
+    let leg = |x: f32, side: f32| Leg {
+        hip: (x, 86.0),
+        foot: (x + swing * side, 105.0 - (rise * side).max(0.0)),
+        sole: pet.build.stance.thick * 0.72,
     };
     let bob = if m.step % 2 == 1 { -1.6 } else { 0.0 };
+    format!(
+        "{}{}<g transform=\"translate(0 {bob})\">{}{}{}</g>",
+        far_leg(pet, &leg(hind + 11.0, -1.0)),
+        far_leg(pet, &leg(fore + 10.0, 1.0)),
+        pet.tail(TailAt::Walk, m),
+        standing(pet, &[leg(hind, 1.0), leg(fore, -1.0)]),
+        leading_head(pet, m),
+    )
+}
+
+/// Um pulo em quatro tempos: junta, empurra, voa e pousa.
+fn hopping(pet: &Pet, m: Moment) -> String {
+    let (lift, tilt, back, reach) = match m.step {
+        0 => (0.0, 0.0, 0.0, 0.0),
+        1 => (6.0, -9.0, -9.0, 4.0),
+        2 => (10.0, 0.0, -12.0, 9.0),
+        _ => (4.0, 8.0, 4.0, 4.0),
+    };
+    let (hind, fore) = pet.build.stance.legs;
+    let front = |x: f32| Leg {
+        hip: (x, 86.0),
+        foot: (x + reach, 105.0),
+        sole: 6.5,
+    };
+    let foot = Leg {
+        hip: (hind - 4.0, 92.0),
+        foot: (hind + back, 105.0),
+        sole: 13.0,
+    };
+    let thigh = format!(
+        "<path d=\"M{} 74C{} 70 {} 82 {} 94\" fill=\"none\" {}/>",
+        hind - 4.0,
+        hind + 12.0,
+        hind + 18.0,
+        hind + 9.0,
+        line(2.0, pet.fur.contour),
+    );
+    format!(
+        "<g transform=\"translate(0 -{lift}) rotate({tilt} 66 92)\">{}{}{}{thigh}{}</g>",
+        far_leg(pet, &front(fore + 8.0)),
+        pet.tail(TailAt::Walk, m),
+        standing(pet, &[foot, front(fore)]),
+        leading_head(pet, m),
+    )
+}
+
+/// De quatro patas, de lado, indo para a direita.
+fn walking(pet: &Pet, m: Moment) -> String {
+    let art = match pet.build.stance.gait {
+        Gait::Step => stepping(pet, m),
+        Gait::Hop => hopping(pet, m),
+    };
     let art = format!(
-        "<ellipse cx=\"76\" cy=\"110\" rx=\"50\" ry=\"4\" fill=\"#000\" opacity=\".13\"/>{far}<g transform=\"translate(0 {bob})\">{tail}{flank}</g>{near}<g transform=\"translate(52 {head_y}) scale(.84)\">{neck}{head}</g>",
-        far = leg(54.0, -1.0, pet.fur.right) + &leg(104.0, 1.0, pet.fur.right),
-        tail = pet.tail(TailAt::Walk, m),
-        flank = shape(
-            "flank",
-            pet.build.flank,
-            &pet.fur,
-            &(pet.build.marks)(&pet.fur, Part::Flank),
-        ),
-        near = leg(44.0, 1.0, pet.fur.base) + &leg(92.0, -1.0, pet.fur.base),
-        head_y = 4.0 + bob,
-        neck = pet.neck(),
-        head = pet.head(Head::REST.at(m)),
+        "<ellipse cx=\"72\" cy=\"110\" rx=\"46\" ry=\"4\" fill=\"#000\" opacity=\".13\"/>{art}"
     );
     if m.flip {
         format!("<g transform=\"translate(146 0) scale(-1 1)\">{art}</g>")

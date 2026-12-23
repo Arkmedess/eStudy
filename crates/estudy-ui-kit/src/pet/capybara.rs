@@ -1,7 +1,8 @@
 //! A capivara: corpo de barril, focinho alto e quadrado, orelhas pequenas e nenhum rabo à vista.
 
 use super::parts::{
-    Build, EyeSpot, Fur, Head, INK, Part, Pattern, blush, line, mirrored, mouth, outline, shape,
+    Build, EyeSpot, Fur, Gait, Head, INK, Part, Pattern, Stance, blush, line, mirrored, mouth,
+    outline, shape,
 };
 
 pub(super) const FUR: Fur = Fur {
@@ -20,7 +21,14 @@ pub(super) const BUILD: Build = Build {
     scale: None,
     body: "M60 58C34 58 21 78 21 95C21 109 34 112 60 112S99 109 99 95C99 78 86 58 60 58Z",
     loaf: "M26 86C26 60 50 50 76 51C108 52 122 70 122 91C122 108 106 112 74 112S26 108 26 86Z",
-    flank: "M25 76C25 54 42 48 66 48H94C114 48 122 60 122 77C122 95 112 101 94 101H52C34 101 25 94 25 76Z",
+    stance: Stance {
+        torso: "M24 78C22 58 40 50 60 50C78 49 92 50 104 54C114 60 116 80 110 91C104 101 90 100 74 101C56 102 27 104 24 78Z",
+        head: (110.0, 56.0),
+        turn: 1.5,
+        legs: (43.0, 90.0),
+        thick: 13.0,
+        gait: Gait::Step,
+    },
     eyes: EyeSpot {
         apart: 19.0,
         y: 39.0,
@@ -67,7 +75,7 @@ fn skull(fur: &Fur, head: &Head) -> String {
     mirrored(
         &ear(head.sway.mul_add(16.0, rest)),
         &ear(head.sway.mul_add(-16.0, rest)),
-    ) + &shape("face", FACE, fur, &marks(fur, Part::Face))
+    ) + &shape("face", FACE, fur, &head.turned(marks(fur, Part::Face)))
 }
 
 fn snout(fur: &Fur, head: &Head) -> String {
