@@ -235,6 +235,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn closing_by_the_system_keeps_the_focused_minutes() {
+        use estudy_ui::features::focus::FocusMessage;
+        let (dir, mut shell) = sandbox_shell();
+        for message in [FocusMessage::Start, FocusMessage::TickSeconds(5 * 60)] {
+            shell.app.update(AppMessage::Focus(message));
+        }
+        // `Alt+F4` encerra o app sem mandar mensagem nenhuma.
+        drop(shell);
+
+        let shell = DesktopShell::boot_from(Some(&dir), None);
+        assert_eq!(shell.app.focus_state.today_focused_minutes, 5);
+        assert_eq!(shell.app.garden_state.blocks.len(), 1);
+        drop(shell);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_new_database_opens_without_sample_data() {
+        let (dir, shell) = sandbox_shell();
+        assert_eq!(shell.app.projects_state.tasks.len(), 0);
+        assert_eq!(shell.app.projects_state.projects.len(), 0);
+        assert_eq!(shell.app.calendar_state.events.len(), 0);
+        assert_eq!(shell.app.second_brain_state.notes.len(), 0);
+        drop(shell);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn copies_are_described_in_words() {
         let day = NaiveDate::from_ymd_opt(2026, 12, 23).unwrap();
         let at = |d: u32| {

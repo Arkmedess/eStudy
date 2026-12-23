@@ -76,6 +76,10 @@ struct DesktopShell {
 
 impl Drop for DesktopShell {
     fn drop(&mut self) {
+        // `Alt+F4` e o encerramento pelo sistema chegam só aqui. A captura não grava bloco de exemplo.
+        if self.conn.is_some() && self.screenshot_opts.is_none() {
+            self.app.update(AppMessage::WindowClose);
+        }
         self.app.projects_state.flush_deferred();
         self.persist_dirty_changes();
     }
@@ -848,12 +852,12 @@ impl DesktopShell {
         screenshot_opts: Option<ScreenshotOptions>,
     ) -> Self {
         let today = clock.now().date_naive();
-        if let Ok(loaded) = load_or_seed_projects(&conn, &projects_state) {
-            projects_state = loaded;
-        }
-        if let Ok(loaded_cal) = load_or_seed_calendar(&conn, &calendar_state) {
-            calendar_state = loaded_cal;
-        }
+        // Banco vazio abre vazio: tarefas, compromissos e notas de exemplo não são de ninguém.
+        projects_state.projects = SqliteProjectRepository::list_projects(&conn).unwrap_or_default();
+        projects_state.tasks = SqliteProjectRepository::list_tasks(&conn).unwrap_or_default();
+        projects_state.weekly_focus_ids.clear();
+        projects_state.selected_project_id = projects_state.projects.first().map(|proj| proj.id);
+        calendar_state.events = SqliteCalendarRepository::list_events(&conn).unwrap_or_default();
         let today_focus = SqliteFocusRepository::today_focus_minutes(&conn, today).unwrap_or(0);
         let mut home_data = HomeDashboardData::sample_workspace(display_name);
         if let Some(saved_track) = spotify::load_saved_spotify_track(&app_paths) {
@@ -863,11 +867,8 @@ impl DesktopShell {
         let mut app = EstudyApp::with_state(clock, home_state, projects_state, calendar_state);
         // Banco vazio abre sem hábitos: os de exemplo não são de ninguém.
         app.habits_state.habits = SqliteHabitsRepository::list_habits(&conn).unwrap_or_default();
-        if let Ok(notes) = SqliteSecondBrainRepository::list_notes(&conn)
-            && !notes.is_empty()
-        {
-            app.second_brain_state.load_notes(notes);
-        }
+        app.second_brain_state
+            .load_notes(SqliteSecondBrainRepository::list_notes(&conn).unwrap_or_default());
         // Sem matérias, a tela abre vazia: dados de exemplo não se misturam aos da pessoa.
         if let Ok(studies) = SqliteStudiesRepository::load_all(&conn) {
             app.studies_state.load_from_parts(
@@ -1757,38 +1758,6 @@ fn ensure_default_profile(conn: &Connection) -> Result<(EntityId, String), Stora
         rusqlite::params![entity_id.to_string(), default_name, now, now],
     )?;
     Ok((entity_id, default_name))
-}
-
-fn load_or_seed_projects(
-    conn: &Connection,
-    fallback: &ProjectsState,
-) -> Result<ProjectsState, StorageError> {
-    let projects = SqliteProjectRepository::list_projects(conn)?;
-    let tasks = SqliteProjectRepository::list_tasks(conn)?;
-
-    if projects.is_empty() && tasks.is_empty() {
-        return Ok(fallback.clone());
-    }
-
-    let mut state = fallback.clone();
-    state.selected_project_id = projects.first().map(|proj| proj.id);
-    state.projects = projects;
-    state.tasks = tasks;
-    Ok(state)
-}
-
-fn load_or_seed_calendar(
-    conn: &Connection,
-    fallback: &CalendarState,
-) -> Result<CalendarState, StorageError> {
-    let events = SqliteCalendarRepository::list_events(conn)?;
-    if events.is_empty() {
-        return Ok(fallback.clone());
-    }
-
-    let mut state = fallback.clone();
-    state.events = events;
-    Ok(state)
 }
 
 fn main() -> iced::Result {

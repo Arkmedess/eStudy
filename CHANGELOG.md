@@ -6,6 +6,11 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Corrigido
+
+- Fechar com `Alt+F4` (ou pelo sistema) no meio de um bloco de foco guarda o tempo já focado, como o `×` da janela.
+- Sem nenhuma tarefa, compromisso ou anotação, as telas abrem vazias. Antes voltavam itens de exemplo, que sumiam quando você criava o primeiro.
+
 ## [0.10.0] - 2026-12-23
 
 ### Adicionado

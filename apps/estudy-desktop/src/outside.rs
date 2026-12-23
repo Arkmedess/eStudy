@@ -165,7 +165,7 @@ mod tests {
     use chrono::Utc;
     use estudy_domain::{CalendarEvent, EntityId, Task};
     use estudy_storage::open_existing;
-    use estudy_ui::{AppMessage, ProjectsMessage};
+    use estudy_ui::{AppMessage, CalendarState, ProjectsMessage, ProjectsState};
     use iced::futures::StreamExt;
 
     fn action(tool: &str, args: &str, outcome: AgentOutcome) -> AgentAction {
@@ -178,8 +178,9 @@ mod tests {
         }
     }
 
-    fn sample_task(shell: &DesktopShell, title: &str) -> Task {
-        let mut task = shell.app.projects_state.tasks[0].clone();
+    fn sample_task(title: &str) -> Task {
+        let now = Utc::now();
+        let mut task = ProjectsState::sample(now.date_naive(), now).tasks.remove(0);
         task.id = EntityId::new_v7();
         task.title = title.to_string();
         task.project_links.clear();
@@ -190,7 +191,7 @@ mod tests {
     #[test]
     fn what_an_agent_writes_appears_without_losing_what_is_being_typed() {
         let (dir, mut shell) = sandbox_shell();
-        let mine = sample_task(&shell, "Minha");
+        let mine = sample_task("Minha");
         SqliteProjectRepository::save_task(shell.conn.as_mut().unwrap(), &mine, None).unwrap();
         shell.app.projects_state.tasks = vec![mine.clone()];
         let _ = shell.update(ShellMessage::App(AppMessage::Projects(
@@ -204,12 +205,14 @@ mod tests {
 
         let path = shell.app_paths.as_ref().unwrap().db_path();
         let mut agent = open_existing(&path).unwrap();
-        let theirs = sample_task(&shell, "Do agente");
+        let theirs = sample_task("Do agente");
         SqliteProjectRepository::save_task(&mut agent, &theirs, None).unwrap();
         let event = CalendarEvent {
             id: EntityId::new_v7(),
             title: "Dentista".to_string(),
-            ..shell.app.calendar_state.events[0].clone()
+            ..CalendarState::sample(Utc::now().date_naive(), Utc::now(), &[])
+                .events
+                .remove(0)
         };
         let event = CalendarEvent {
             project_id: None,
