@@ -5,6 +5,7 @@ pub(super) mod day;
 pub(super) mod kanban;
 pub(super) mod reading;
 pub(super) mod side;
+pub(super) mod strip;
 
 use crate::features::calendar::CalendarMessage;
 use crate::shared::hover::name_tip;
@@ -58,6 +59,8 @@ pub enum HomeDeskEvent {
     OpenPalette,
     /// Clique no pet: ele fala ou se cala.
     PokePet,
+    /// Aceita (`true`) ou dispensa o convite da faixa.
+    AnswerInvite(bool),
     /// Cria ou edita compromissos sem sair da Início.
     Calendar(CalendarMessage),
 }

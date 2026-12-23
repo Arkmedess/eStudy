@@ -16,6 +16,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Estudos › Dias: uma página por dia para escrever livremente, com calendário, busca, o que você escreveu na mesma data antes e, ao lado, o que o app registrou (foco, tarefas, leitura, revisões e hábitos).
 - Tarefas: `Dia de fazer` e `Prazo` são escolhas separadas, também na captura (`Lista 3 quinta, prazo sexta`). A semana mostra `Prazos perto` e marca o dia da entrega, e mudar a tarefa de dia não mexe no prazo.
 - Tarefas › Rotina: a semana que se repete em uma grade. Arraste para criar um bloco, puxe a borda para mudar a duração e, ao lado, troque dias, horário e tipo (agora com `Exercício`). Dá para marcar que o horário serve para estudar ou pular só esta semana, e a tela soma o tempo que sobra.
+- `Fechar o dia`: mostra o que rendeu, pergunta para onde vai cada tarefa que sobrou, guarda uma linha na página do dia e mostra como fica amanhã. A Início convida na hora marcada (21h30, ajustável em Tarefas › Rotina), e a página de hoje tem o botão.
+- Tarefas › Revisão: a semana por matéria, o que você escreveu, tarefas adiadas ou sem dia para decidir, prazos e provas à frente e o tempo livre da próxima semana. Até três prioridades ficam no topo da Início.
 - Anotações: `- [ ] Resolver a lista @sexta` cria a tarefa naquele dia.
 
 ### Alterado

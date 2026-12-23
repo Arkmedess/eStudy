@@ -6,7 +6,7 @@ pub(crate) mod hover;
 pub(crate) mod page;
 pub(crate) mod plants;
 
-use chrono::Weekday;
+use chrono::{Datelike, NaiveDate, Weekday};
 use estudy_ui_kit::{EstudyTheme, RADIUS_CONTROL};
 use iced::widget::text_editor;
 use iced::{Border, Color};
@@ -68,3 +68,35 @@ pub const fn month_name_pt(month: u32) -> &'static str {
     }
 }
 pub mod focus_chooser;
+
+/// `150` vira `2h30`.
+pub(crate) fn hours(minutes: u16) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, rest) => format!("{rest}min"),
+        (hour, 0) => format!("{hour}h"),
+        (hour, rest) => format!("{hour}h{rest:02}"),
+    }
+}
+
+/// `540` vira `9h`; `570`, `9h30`.
+pub(crate) fn short_clock(minute: u16) -> String {
+    match (minute / 60, minute % 60) {
+        (hour, 0) => format!("{hour}h"),
+        (hour, rest) => format!("{hour}h{rest:02}"),
+    }
+}
+
+/// Período curto: `21 a 27 dez` ou `28 dez a 3 jan`.
+pub(crate) fn day_range(from: NaiveDate, to: NaiveDate) -> String {
+    if from.month() == to.month() {
+        format!("{} a {}", from.day(), day_month(to))
+    } else {
+        format!("{} a {}", day_month(from), day_month(to))
+    }
+}
+
+/// Data curta: `8 jan`.
+pub(crate) fn day_month(day: NaiveDate) -> String {
+    let month: String = month_name_pt(day.month()).chars().take(3).collect();
+    format!("{} {month}", day.day())
+}

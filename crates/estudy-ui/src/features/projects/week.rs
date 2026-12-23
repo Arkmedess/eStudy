@@ -25,6 +25,7 @@ use super::state::{DragTarget, ProjectsMessage, ProjectsState, project_color_ind
 use super::view::{turn_illustrated_icon, turn_label_color};
 use crate::shared::hover::{Summary, hover_card, lift};
 use crate::shared::weekday_full_pt;
+pub(super) use crate::shared::{hours, short_clock};
 
 /// Largura em que as sete colunas deixam de caber e passam a rolar.
 const SCROLL_BELOW: f32 = 1180.0;
@@ -1114,7 +1115,7 @@ fn capacity_for(window_height: f32) -> usize {
     capacity
 }
 
-pub(super) fn total_free(blocks: &[BusyBlock], from: u16) -> u16 {
+pub(crate) fn total_free(blocks: &[BusyBlock], from: u16) -> u16 {
     free_gaps(blocks, from, DAY_WINDOW_END)
         .iter()
         .map(|(start, end)| end - start)
@@ -1201,25 +1202,8 @@ pub(super) const fn category_of(kind: Option<RoutineKind>) -> CategoryColor {
     }
 }
 
-/// `150` vira `2h30`.
-pub(super) fn hours(minutes: u16) -> String {
-    match (minutes / 60, minutes % 60) {
-        (0, rest) => format!("{rest}min"),
-        (hour, 0) => format!("{hour}h"),
-        (hour, rest) => format!("{hour}h{rest:02}"),
-    }
-}
-
 pub(super) fn clock(minute: u16) -> String {
     format!("{:02}:{:02}", minute / 60, minute % 60)
-}
-
-/// `540` vira `9h`; `570`, `9h30`.
-pub(super) fn short_clock(minute: u16) -> String {
-    match (minute / 60, minute % 60) {
-        (hour, 0) => format!("{hour}h"),
-        (hour, rest) => format!("{hour}h{rest:02}"),
-    }
 }
 
 pub(super) fn shorten(text: &str, max_chars: usize) -> String {

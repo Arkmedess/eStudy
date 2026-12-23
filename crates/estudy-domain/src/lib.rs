@@ -68,7 +68,7 @@ pub use reading::{
 };
 pub use routine::{
     BusyBlock, DAY_WINDOW_END, DAY_WINDOW_START, RoutineBlock, RoutineChange, RoutineKind,
-    busy_blocks, fit_block, free_gaps, monday_of, routine_blocks, routine_day,
+    busy_blocks, fit_block, free_gaps, monday_of, routine_blocks, routine_day, week_in_review,
 };
 pub use second_brain::{KnowledgeNote, NoteKind};
 pub use studies::{

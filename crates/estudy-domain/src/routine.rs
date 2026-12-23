@@ -325,6 +325,12 @@ pub fn monday_of(date: NaiveDate) -> NaiveDate {
     date - Days::new(date.weekday().num_days_from_monday().into())
 }
 
+/// Segunda-feira da semana em revisão. Na segunda ainda se revisa a semana que acabou.
+#[must_use]
+pub fn week_in_review(today: NaiveDate) -> NaiveDate {
+    monday_of(today - Days::new(1))
+}
+
 fn skip_tag(monday: NaiveDate) -> String {
     format!("{SKIP_PREFIX}{monday}")
 }
@@ -443,6 +449,14 @@ mod tests {
         assert!(work.skips(monday()));
         work.toggle_skip(monday());
         assert!(!work.skips(monday()));
+    }
+
+    #[test]
+    fn monday_still_reviews_the_week_that_ended() {
+        let day = |offset| monday() + Days::new(offset);
+        assert_eq!(week_in_review(day(6)), monday());
+        assert_eq!(week_in_review(day(7)), monday());
+        assert_eq!(week_in_review(day(8)), day(7));
     }
 
     #[test]

@@ -25,15 +25,18 @@ pub enum TasksViewMode {
     Kanban,
     /// Grade da semana que se repete.
     Routine,
+    /// Revisão da semana.
+    Review,
 }
 
 impl TasksViewMode {
     /// Opções exibidas no seletor segmentado principal de Tarefas.
-    pub const ALL: [(Self, &'static str); 4] = [
+    pub const ALL: [(Self, &'static str); 5] = [
         (Self::Week, "Semana"),
         (Self::Kanban, "Quadro"),
         (Self::Calendar, "Mês"),
         (Self::Routine, "Rotina"),
+        (Self::Review, "Revisão"),
     ];
 }
 
@@ -280,6 +283,8 @@ pub enum ProjectsMessage {
     ContextSetTurn(EntityId, TaskTurn),
     /// Reagenda rapidamente pelo menu de contexto (`None` = Sem dia, `Some(dias)` a partir de `selected_day`).
     ContextSetDayOffset(EntityId, Option<i64>),
+    /// Muda o dia de fazer, mantendo o período (`None` = sem dia).
+    PlanDay(EntityId, Option<NaiveDate>),
     /// Duplica uma tarefa existente.
     DuplicateTask(EntityId),
     /// Exclui (soft-delete) uma tarefa existente.
@@ -673,6 +678,7 @@ impl ProjectsState {
                 }
             }
             ProjectsMessage::MoveTaskToToday(id) => self.move_to_today(id, now_utc),
+            ProjectsMessage::PlanDay(id, day) => self.plan_day(id, day, now_utc),
             ProjectsMessage::DropTask => {
                 self.pending_drag_task = None;
                 self.finish_drop(now_utc);
@@ -885,6 +891,20 @@ impl ProjectsState {
             task.plan(Some(stamp));
             task.updated_at = now_utc;
             self.dirty_task_ids.insert(task_id);
+        }
+    }
+
+    fn plan_day(
+        &mut self,
+        id: EntityId,
+        day: Option<NaiveDate>,
+        now_utc: chrono::DateTime<chrono::Utc>,
+    ) {
+        if let Some(task) = self.tasks.iter_mut().find(|task| task.id == id) {
+            let turn = classify_existing_or_anytime(task);
+            task.plan(day.map(|day| format_date_and_turn(day, turn)));
+            task.updated_at = now_utc;
+            self.dirty_task_ids.insert(id);
         }
     }
 

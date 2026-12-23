@@ -392,7 +392,7 @@ impl GardenState {
         }
     }
 
-    pub(super) fn minutes_on(&self, day: NaiveDate) -> u32 {
+    pub(crate) fn minutes_on(&self, day: NaiveDate) -> u32 {
         let mine = self.blocks.iter().filter(|block| block.day() == day);
         mine.map(|block| block.minutes).sum()
     }

@@ -1,7 +1,9 @@
 //! Renderização fluida da tela `Tarefas` (`Semana | Calendário | Kanban`), bandeja `SEM DIA` e cartões táteis.
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
-use estudy_domain::{CalendarEvent, Project, Task, TaskPriority, TaskStatus, TaskTurn};
+use estudy_domain::{
+    CalendarEvent, Project, Task, TaskPriority, TaskStatus, TaskTurn, week_in_review,
+};
 use estudy_ui_kit::widgets::{
     color_dot, hairline_divider, icon_svg, illustrated_svg_themed, pill_chip, radio_check_circle,
     segmented_switch, shaped_text, soft_surface, strikethrough_text,
@@ -27,23 +29,33 @@ use super::state::{
     DragTarget, ProjectsMessage, ProjectsState, TasksViewMode, project_color_index,
 };
 use super::week::{label, mini_progress, view_week};
-use crate::shared::month_name_pt;
 use crate::shared::page::{entry_field, main_action, page_frame, page_title};
+use crate::shared::{day_range, month_name_pt};
 
 /// Largura mantida como constante pública de compatibilidade.
 pub const CONTEXT_SIDEBAR_WIDTH: f32 = 264.0;
+
+/// O que o app acrescenta à aba aberta: a revisão inteira, ou um cartão ao lado da rotina.
+pub struct ProjectsSlot<'a, Message> {
+    /// Ação principal do cabeçalho, quando não é a de criar.
+    pub action: Option<Element<'a, Message>>,
+    /// Conteúdo da aba, ou o cartão extra.
+    pub body: Element<'a, Message>,
+}
 
 /// Renderiza a tela completa de Tarefas sem segunda sidebar, com captura rápida inline, `Sem dia` recolhível, Drag & Drop e Modais.
 pub fn view_projects<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     events: &'a [CalendarEvent],
+    slot: Option<ProjectsSlot<'a, Message>>,
     now: DateTime<Utc>,
     window_size: (f32, f32),
     theme: EstudyTheme,
     map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
     let today = now.date_naive();
-    let page_header = view_page_header(state, today, window_size.0, theme, &map_msg);
+    let (action, extra) = slot.map_or((None, None), |slot| (slot.action, Some(slot.body)));
+    let page_header = view_page_header(state, today, window_size.0, theme, &map_msg, action);
 
     let main_body: Element<'a, Message> = match state.view_mode {
         TasksViewMode::Week => view_week(state, events, now, window_size, theme, map_msg.clone()),
@@ -53,12 +65,16 @@ pub fn view_projects<'a, Message: Clone + 'a>(
         TasksViewMode::Kanban => {
             view_kanban_board(state, today, window_size.0, theme, map_msg.clone())
         }
-        TasksViewMode::Routine => view_routine(state, events, today, theme, map_msg.clone()),
+        TasksViewMode::Routine => view_routine(state, events, today, extra, theme, map_msg.clone()),
+        TasksViewMode::Review => extra.unwrap_or_else(|| space().into()),
     };
 
     let mut header = column![page_header].spacing(SPACE_3);
-    // A rotina não tem projeto: os filtros sairiam do lugar.
-    if state.view_mode != TasksViewMode::Routine {
+    // Rotina e revisão não têm projeto: os filtros não valeriam para nada.
+    if !matches!(
+        state.view_mode,
+        TasksViewMode::Routine | TasksViewMode::Review
+    ) {
         header = header.push(view_controls_bar(state, theme, map_msg.clone()));
     }
     let page = page_frame(header, main_body);
@@ -112,6 +128,7 @@ fn view_page_header<'a, Message: Clone + 'a>(
     window_width: f32,
     theme: EstudyTheme,
     map_msg: &(impl Fn(ProjectsMessage) -> Message + Clone + 'a),
+    action: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let on_mode = map_msg.clone();
     let mode_switch = segmented_switch(
@@ -130,6 +147,9 @@ fn view_page_header<'a, Message: Clone + 'a>(
     .push(mode_switch)
     .push(view_period_navigation(state, today, theme, map_msg))
     .push(space().width(Length::Fill));
+    if let Some(action) = action {
+        return title.push(action).into();
+    }
     if state.view_mode == TasksViewMode::Routine {
         let add = map_msg(ProjectsMessage::Routine(RoutineMessage::Add));
         return title
@@ -271,7 +291,7 @@ fn view_period_navigation<'a, Message: Clone + 'a>(
     theme: EstudyTheme,
     map_msg: &impl Fn(ProjectsMessage) -> Message,
 ) -> Element<'a, Message> {
-    let note = |text| label(text, theme.fs(FONT_SIZE_BASE), theme.text_muted);
+    let note = |text: String| label(text, theme.fs(FONT_SIZE_BASE), theme.text_muted);
     match state.view_mode {
         TasksViewMode::Week => {
             let end = state.week_start + Duration::days(6);
@@ -364,8 +384,13 @@ fn view_period_navigation<'a, Message: Clone + 'a>(
             }
             items.into()
         }
-        TasksViewMode::Kanban => note("Quadro por etapa"),
-        TasksViewMode::Routine => note("Vale para toda semana"),
+        TasksViewMode::Kanban => note("Quadro por etapa".to_string()),
+        TasksViewMode::Routine => note("Vale para toda semana".to_string()),
+        TasksViewMode::Review => {
+            let monday = week_in_review(today);
+            let last = monday + Duration::days(6);
+            note(day_range(monday, last))
+        }
     }
 }
 

@@ -25,10 +25,11 @@ use estudy_ui::features::focus::{FREE_BLOCK, FocusLogEntry, FocusMessage};
 use estudy_ui::{
     AgentEntry, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState,
     BrainEditorTab, CalendarMessage, CalendarState, CopyEntry, EstudyApp, GardenMessage, GardenTab,
-    HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
-    LayoutMessage, LibraryView, ModeChoice, PaletteAction, PaletteCommand, PaletteMessage,
-    ProjectsMessage, ProjectsState, ReadingTab, RoutineMessage, SecondBrainMessage,
-    SettingsMessage, SettingsTab, StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
+    HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup, Invite,
+    LayoutMessage, LibraryView, ModeChoice, NextStep, PaletteAction, PaletteCommand,
+    PaletteMessage, ProjectsMessage, ProjectsState, ReadingTab, RitualMessage, RoutineMessage,
+    SecondBrainMessage, SettingsMessage, SettingsTab, StudiesDirtyBatch, StudiesState, StudiesTab,
+    TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, GardenSpan, GardenTouch, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -110,6 +111,11 @@ fn seed_routine(app: &mut EstudyApp) {
     send(RoutineMessage::Open(None));
 }
 
+fn show_tasks(app: &mut EstudyApp, mode: TasksViewMode) {
+    let message = ProjectsMessage::SetTasksViewMode(mode);
+    app.projects_state.update(message, SystemClock.now());
+}
+
 fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
     app.update(AppMessage::Navigate(opts.route));
     // A captura mostra a tela já parada.
@@ -128,26 +134,15 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
     let now = SystemClock.now();
     let today = now.date_naive();
     match subview {
-        "week" => {
-            app.projects_state
-                .update(ProjectsMessage::SetTasksViewMode(TasksViewMode::Week), now);
-        }
+        "week" => show_tasks(app, TasksViewMode::Week),
         "calendar" => match opts.route {
-            AppRoute::Projects => app.projects_state.update(
-                ProjectsMessage::SetTasksViewMode(TasksViewMode::Calendar),
-                now,
-            ),
+            AppRoute::Projects => show_tasks(app, TasksViewMode::Calendar),
             AppRoute::Calendar => app
                 .calendar_state
                 .update(CalendarMessage::SetViewMode(CalendarViewMode::Month), now),
             _ => {}
         },
-        "kanban" => {
-            app.projects_state.update(
-                ProjectsMessage::SetTasksViewMode(TasksViewMode::Kanban),
-                now,
-            );
-        }
+        "kanban" => show_tasks(app, TasksViewMode::Kanban),
         "list" => {
             app.calendar_state
                 .update(CalendarMessage::SetViewMode(CalendarViewMode::Day), now);
@@ -203,6 +198,12 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         }
         "month-event" => {
             app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
+        }
+        "ritual-close" => seed_close_day(app),
+        "ritual-review" => seed_review(app),
+        "ritual-home" => {
+            app.rituals.close_at = 0;
+            choose_priorities(app, today - chrono::Duration::days(7));
         }
         name if name.starts_with("garden-") => seed_garden(app, name),
         name if name.starts_with("tasks-") => seed_deadlines(app, name.ends_with("modal")),
@@ -344,6 +345,59 @@ fn seed_deadlines(app: &mut EstudyApp, open_modal: bool) {
     let first = app.projects_state.tasks.iter().rev().nth(3).map(|t| t.id);
     if let Some(id) = first.filter(|_| open_modal) {
         send(app, ProjectsMessage::OpenEditTaskModal(id));
+    }
+}
+
+/// Tarefas com dia e prazo, a rotina e a janela de fechar o dia aberta.
+fn seed_close_day(app: &mut EstudyApp) {
+    seed_deadlines(app, false);
+    seed_routine(app);
+    let today = SystemClock.now().date_naive();
+    let ids: Vec<_> = app
+        .projects_state
+        .tasks
+        .iter()
+        .take(3)
+        .map(|t| t.id)
+        .collect();
+    for id in &ids {
+        app.update(AppMessage::Projects(ProjectsMessage::PlanDay(
+            *id,
+            Some(today),
+        )));
+    }
+    app.update(AppMessage::Navigate(AppRoute::Home));
+    app.update(AppMessage::Ritual(RitualMessage::Accept(Invite::CloseDay)));
+    let tomorrow = NextStep::Day(today + chrono::Duration::days(1));
+    app.update(AppMessage::Ritual(RitualMessage::Decide(ids[0], tomorrow)));
+}
+
+/// Semana com textos, prazos, adiamentos e uma prova à frente.
+fn seed_review(app: &mut EstudyApp) {
+    let today = SystemClock.now().date_naive();
+    seed_deadlines(app, false);
+    seed_routine(app);
+    app.update(AppMessage::Navigate(AppRoute::Studies));
+    seed_days(app);
+    if let Some(subject) = app.studies_state.subjects.first_mut() {
+        subject.exam_date = Some(today + chrono::Duration::days(11));
+    }
+    if let Some(task) = app.projects_state.tasks.first() {
+        for _ in 0..4 {
+            app.rituals.postpone(task.id);
+        }
+    }
+    choose_priorities(app, today);
+    app.update(AppMessage::Ritual(RitualMessage::Accept(
+        Invite::ReviewWeek,
+    )));
+}
+
+/// Escolhe duas prioridades para a semana seguinte à de `day`.
+fn choose_priorities(app: &mut EstudyApp, day: chrono::NaiveDate) {
+    let next = estudy_domain::week_in_review(day) + chrono::Duration::days(7);
+    for task in app.projects_state.tasks.iter().take(2) {
+        app.rituals.toggle_priority(task.id, next);
     }
 }
 

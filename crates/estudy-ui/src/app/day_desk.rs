@@ -6,7 +6,7 @@ use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use estudy_domain::{ProgressUnit, TaskStatus};
 use estudy_ui_kit::widgets::shaped_text;
 use estudy_ui_kit::{
-    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SIZE_XS, Icon, action_button,
+    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SIZE_XS, Icon, SPACE_2, action_button,
 };
 use iced::widget::{container, row};
 use iced::{Alignment, Element, Length};
@@ -17,6 +17,7 @@ use crate::features::days::{
     DayFact, DayPage, DaysMessage, DaysProps, TouchedNote, view_days, view_days_actions,
 };
 use crate::features::home::day_plan::wall_minute;
+use crate::features::rituals::{Invite, RitualMessage};
 use crate::features::second_brain::{BrainEditorTab, SecondBrainMessage, view_note_body};
 use crate::features::studies::{DaysSlot, StudiesMessage, StudiesTab};
 use crate::shared::month_name_pt;
@@ -101,8 +102,20 @@ impl EstudyApp {
                 theme,
             )
         });
+        let today = self.clock.now().date_naive();
+        let close = (self.days_state.day(today) == today).then(|| {
+            action_button(
+                "Fechar o dia",
+                Some(Icon::Moon),
+                ActionKind::Secondary,
+                AppMessage::Ritual(RitualMessage::Accept(Invite::CloseDay)),
+                theme,
+            )
+        });
         row![container(hint).width(Length::Fill)]
             .extend(done)
+            .extend(close)
+            .spacing(SPACE_2)
             .align_y(Alignment::Center)
             .into()
     }
@@ -258,7 +271,7 @@ impl EstudyApp {
 }
 
 /// Título guardado da página: com o ano, para `[[23 de dezembro de 2026]]` achar uma só.
-fn day_title(day: NaiveDate) -> String {
+pub(super) fn day_title(day: NaiveDate) -> String {
     format!(
         "{} de {} de {}",
         day.day(),

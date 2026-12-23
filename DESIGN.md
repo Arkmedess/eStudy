@@ -155,6 +155,8 @@ Grade de segunda a domingo ocupando a altura toda, com compromissos (menos a rot
 
 **Rotina.** Grade de sete colunas das 7h às 23h (`routine_grid.rs`, em `Canvas`), de meia em meia hora. Bloco cheio ocupa o tempo; bloco só com contorno (`Posso estudar`) deixa o tempo livre. O escolhido ganha contorno de acento em todos os dias, e a edição à direita vale na hora, sem botão de salvar.
 
+**Revisão e Fechar o dia.** A revisão usa três colunas (passado, decidir, próxima semana), duas abaixo de `1180px`. `Fechar o dia` é uma janela em duas partes: hoje à esquerda, amanhã em ardósia à direita, que já mostra as tarefas mandadas para lá. Nada muda antes do botão final, e nenhuma resposta é obrigatória. Na Início, convite e prioridades dividem uma faixa de `48px` sob a paisagem, que só existe quando há o que mostrar.
+
 O play de uma tarefa só abre a escolha da duração (15, 25 ou 50 min); nada começa antes. O foco começa sem sair da tela.
 
 No topo das telas fora da `Início`, o cronômetro é uma cápsula única: iniciar ou pausar, o nome da tarefa e o tempo, que expande o cartão. Na `Semana`, os blocos das colunas estreitas têm todos a mesma altura.

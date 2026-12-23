@@ -8,8 +8,8 @@ use estudy_domain::{
 use estudy_ui_kit::widgets::{color_dot, hairline_divider, shaped_text};
 use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, INSET_CHIP, Icon,
-    SPACE_1, SPACE_2, SPACE_3, action_button,
+    FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, Icon, SPACE_1, SPACE_2,
+    SPACE_3, action_button,
 };
 use iced::widget::{button, canvas, column, container, row, text_input};
 use iced::{Alignment, Element, Length};
@@ -17,6 +17,7 @@ use iced::{Alignment, Element, Length};
 use super::routine_grid::RoutineGrid;
 use super::state::{ProjectsMessage, ProjectsState, TasksViewMode};
 use super::week::{category_of, clock, hours, label, panel_style, strong, total_free};
+use crate::shared::cards::choice_pill;
 use crate::shared::hover::icon_tile;
 use crate::shared::page::thin_scroll;
 
@@ -275,6 +276,7 @@ pub(super) fn view_routine<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     events: &'a [CalendarEvent],
     today: NaiveDate,
+    extra: Option<Element<'a, Message>>,
     theme: EstudyTheme,
     map: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
@@ -288,7 +290,7 @@ pub(super) fn view_routine<'a, Message: Clone + 'a>(
         Some(block) => view_editor(editor, block, today, theme, send.clone()),
         None => view_hint(blocks.is_empty(), theme),
     });
-    side = side.push(view_totals(&blocks, theme));
+    side = side.push(view_totals(&blocks, theme)).extend(extra);
 
     let selected = blocks
         .iter()
@@ -468,29 +470,6 @@ fn view_editor<'a, Message: Clone + 'a>(
         .style(move |_, status| theme.soft_input_style(status));
     let face = (kind_icon(block.kind), category_of(Some(block.kind)));
     side_card(face, title, form, theme)
-}
-
-fn choice_pill<'a, Message: Clone + 'a>(
-    name: &'static str,
-    active: bool,
-    on_press: Message,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    let ink = if active {
-        theme.on_accent
-    } else {
-        theme.text_primary
-    };
-    button(shaped_text(
-        name,
-        theme.fs(FONT_SIZE_XS),
-        FONT_SANS_MEDIUM,
-        ink,
-    ))
-    .on_press(on_press)
-    .padding([SPACE_1 + 2.0, INSET_CHIP[0]])
-    .style(move |_, status| theme.pill_button_style(active, status))
-    .into()
 }
 
 /// Dia da semana em um botão redondo.

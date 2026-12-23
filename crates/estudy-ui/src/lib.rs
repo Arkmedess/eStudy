@@ -33,6 +33,7 @@ pub use features::projects::{
     ProjectsState, RoutineMessage, TaskContextMenu, TaskDrawerState, TaskModalMode, TaskModalState,
     TasksViewMode, UpcomingEventItem,
 };
+pub use features::rituals::{Invite, Mood, NextStep, RitualMessage, Rituals};
 pub use features::second_brain::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
 pub use features::settings::{
     AgentEntry, AutoBackup, CopyEntry, DataRequest, ModeChoice, PetMessage, PetPrefs,

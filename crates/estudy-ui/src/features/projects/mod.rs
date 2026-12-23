@@ -17,4 +17,5 @@ pub use state::{
     TaskDrawerState, TaskModalMode, TaskModalState, TasksViewMode, UpcomingEventItem,
     project_color_index,
 };
-pub use view::{CONTEXT_SIDEBAR_WIDTH, view_projects};
+pub use view::{CONTEXT_SIDEBAR_WIDTH, ProjectsSlot, view_projects};
+pub(crate) use week::total_free;

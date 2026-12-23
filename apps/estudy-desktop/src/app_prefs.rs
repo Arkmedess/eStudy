@@ -6,7 +6,8 @@ use chrono::{DateTime, Utc};
 use estudy_domain::{DspTrack, EntityId, PomodoroPreset, Species};
 use estudy_storage::{AppPaths, SqlitePreferencesRepository as Prefs, StorageError};
 use estudy_ui::{
-    AppRoute, AutoBackup, EstudyApp, HomeLoadState, HomePrefs, ModeChoice, PetPrefs, StartIn,
+    AppRoute, AutoBackup, EstudyApp, HomeLoadState, HomePrefs, ModeChoice, PetPrefs, Rituals,
+    StartIn,
 };
 use estudy_ui_kit::{ClockFace, FontScale, ThemePreset};
 use rusqlite::Connection;
@@ -30,6 +31,7 @@ const FOCUS_CONTINUE: &str = "focus.continue";
 const FOCUS_SEED: &str = "focus.seed";
 const STUDY_HOURS: &str = "studies.weekly_hours";
 const AGENT_MAY_WRITE: &str = estudy_storage::AGENT_WRITES;
+const RITUALS: &str = "rituals";
 const AUTO_BACKUP: &str = "backup.every";
 
 const THEMES: [(ThemePreset, &str); 5] = [
@@ -134,6 +136,7 @@ impl AppPrefs {
                     STUDY_HOURS,
                     Some(app.studies_state.weekly_goal_hours.to_string()),
                 ),
+                (RITUALS, Some(app.rituals.to_text())),
                 (AUTO_BACKUP, id_of(&BACKUPS, &settings.auto_backup)),
             ],
             name: match &app.home_state {
@@ -157,6 +160,9 @@ pub fn load(conn: &Connection, paths: &AppPaths, app: &mut EstudyApp) {
     pick(read(CLOCK), &CLOCKS, &mut app.loadout.clock);
     if let Some(text) = read(PET) {
         app.pet = PetPrefs::from_text(&text);
+    }
+    if let Some(text) = read(RITUALS) {
+        app.rituals = Rituals::from_text(&text);
     }
     let settings = &mut app.settings_state;
     pick(read(MODE), &MODES, &mut settings.mode);
@@ -234,7 +240,7 @@ mod tests {
     use super::*;
     use crate::DesktopShell;
     use estudy_ui::features::focus::FocusMessage;
-    use estudy_ui::{AppMessage, PetMessage, SettingsMessage};
+    use estudy_ui::{AppMessage, PetMessage, RitualMessage, SettingsMessage};
     use estudy_ui_kit::PetCoat;
 
     fn sandbox() -> std::path::PathBuf {
@@ -283,6 +289,9 @@ mod tests {
         ] {
             let _ = shell.update(crate::ShellMessage::App(AppMessage::Focus(message)));
         }
+        let _ = shell.update(crate::ShellMessage::App(AppMessage::Ritual(
+            RitualMessage::SetReview(false),
+        )));
         let _ = shell.update(crate::ShellMessage::App(AppMessage::Navigate(
             AppRoute::Habits,
         )));
@@ -293,6 +302,7 @@ mod tests {
         assert_eq!(AppPrefs::of(&shell.app), chosen);
         assert!(shell.app.settings_state.agents.may_write);
         assert!(shell.app.focus_state.auto_continue);
+        assert!(!shell.app.rituals.review_on);
         assert_eq!(shell.app.focus_state.seed, Species::Cactus);
         assert_eq!(chosen.name.as_deref(), Some("Bia"));
         assert_eq!(shell.app.display_name_draft, "Bia");

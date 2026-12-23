@@ -11,6 +11,7 @@ use iced::widget::{Column, Row, button, column, container, mouse_area, row, scro
 use iced::{Alignment, Element, Length};
 
 pub use super::cards::HomeDeskEvent;
+use super::cards::strip::{HomeStrip, STRIP, view_strip};
 use super::cards::{banner, day, kanban, reading, side};
 use super::layout::{HomeBlock, HomeColumn, HomePrefs, LayoutMessage};
 use super::pet_perch::with_pet;
@@ -59,6 +60,8 @@ pub struct HomeViewProps<'a> {
     pub breeze: bool,
     /// Último clima buscado; `None` enquanto não há resposta.
     pub weather: Option<&'a Result<WeatherSnapshot, String>>,
+    /// Convite da hora e prioridades da semana.
+    pub strip: Option<HomeStrip>,
     /// Fala do pet enquanto o balão está aberto.
     pub pet_speech: Option<String>,
 }
@@ -328,9 +331,10 @@ fn view_grid<'a>(
         let all = columns.into_iter().flat_map(|(_, blocks)| blocks);
         return Column::with_children(all).spacing(SPACE_4).into();
     }
+    let taken = props.strip.as_ref().map_or(0.0, |_| STRIP + SPACE_4);
     let mut grid = Row::new()
         .spacing(SPACE_4)
-        .height(Length::Fixed(grid_height(props.content_height)));
+        .height(Length::Fixed(grid_height(props.content_height - taken)));
     for (kind, blocks) in columns {
         let mut stack = Column::new().spacing(SPACE_4);
         if props.prefs.editing {
@@ -361,6 +365,9 @@ fn view_desk_home<'a>(
     .width(Length::Fixed(width));
     if props.prefs.editing {
         page = page.push(banner::view_customize(props, theme));
+    }
+    if let Some(strip) = &props.strip {
+        page = page.push(view_strip(strip, theme));
     }
     page = page.push(view_grid(props, width, theme));
 

@@ -13,6 +13,7 @@ pub mod view;
 pub(crate) mod wallpaper;
 pub mod weather;
 
+pub use cards::strip::HomeStrip;
 pub use layout::{HomeBlock, HomeColumn, HomePrefs, LayoutMessage, Wallpaper};
 pub use popup::HomePopup;
 pub(crate) use popup::view_popup;

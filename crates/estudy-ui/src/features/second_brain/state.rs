@@ -363,6 +363,31 @@ impl SecondBrainState {
         self.update(SecondBrainMessage::SelectNote(id), now_utc);
     }
 
+    /// Acrescenta um trecho ao fim da página do dia, criando a página se preciso.
+    pub(crate) fn append_to_day(
+        &mut self,
+        day: NaiveDate,
+        title: String,
+        text: &str,
+        now_utc: DateTime<Utc>,
+    ) {
+        let selected = self.selected_note_id;
+        if !self.notes.iter().any(|note| note.day == Some(day)) {
+            self.open_day(day, title, now_utc);
+            self.selected_note_id = selected;
+        }
+        let Some(note) = self.notes.iter_mut().find(|note| note.day == Some(day)) else {
+            return;
+        };
+        note.body_md = match note.body_md.trim_end() {
+            "" => text.to_string(),
+            body => format!("{body}\n\n{text}"),
+        };
+        note.updated_at = now_utc;
+        self.dirty_note_ids.insert(note.id);
+        self.sync_body_editor_to_selection();
+    }
+
     /// Página de dia sem texto não fica guardada.
     pub(crate) fn drop_blank_days(&mut self, keep: Option<NaiveDate>) {
         let blank = |note: &KnowledgeNote| {

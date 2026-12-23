@@ -4,6 +4,7 @@ mod day_desk;
 mod focus_desk;
 mod garden_desk;
 mod pet_desk;
+mod ritual_desk;
 mod routine_desk;
 mod settings_desk;
 
@@ -42,6 +43,7 @@ use crate::features::home::{
 use crate::features::projects::{
     ProjectsMessage, ProjectsState, TasksViewMode, view_focus_request, view_projects,
 };
+use crate::features::rituals::{RitualMessage, Rituals};
 use crate::features::second_brain::{
     BrainEditorTab, SecondBrainMessage, SecondBrainState, view_note_page,
 };
@@ -120,6 +122,10 @@ pub enum AppMessage {
     UndoLastAction,
     /// Mensagem destinada ao Jardim.
     Garden(GardenMessage),
+    /// Fechar o dia e revisar a semana.
+    Ritual(RitualMessage),
+    /// Aceita (`true`) ou dispensa o convite que a Início mostra.
+    AnswerInvite(bool),
     /// Mensagem destinada à página do dia.
     Days(DaysMessage),
     /// Mensagem destinada a Ajustes.
@@ -272,6 +278,8 @@ pub struct EstudyApp {
     pub studies_state: StudiesState,
     /// Estado da fatia Estante de Leituras.
     pub bookshelf_state: BookshelfState,
+    /// Rituais: horários, prioridades e o fechamento do dia em andamento.
+    pub rituals: Rituals,
     /// Página do dia: data aberta, mês visto e busca.
     pub days_state: DaysState,
     /// Mensagem de feedback transitório da ação mais recente.
@@ -371,6 +379,7 @@ impl EstudyApp {
             second_brain_state,
             studies_state,
             bookshelf_state,
+            rituals: Rituals::default(),
             days_state: DaysState::default(),
             status_banner: None,
             undo_action: None,
@@ -575,6 +584,8 @@ impl EstudyApp {
             AppMessage::FocusDesk(event) => self.handle_focus_desk(event),
             AppMessage::Garden(msg) => self.handle_garden_message(msg),
             AppMessage::Days(msg) => self.handle_days_message(msg),
+            AppMessage::Ritual(msg) => self.handle_ritual(msg),
+            AppMessage::AnswerInvite(accepted) => self.answer_invite(accepted),
             AppMessage::Habits(msg) => self.handle_habits_message(msg),
             AppMessage::SecondBrain(msg) => self.handle_second_brain_message(msg),
             AppMessage::Studies(msg) => self.handle_studies_message(msg),
@@ -1570,6 +1581,8 @@ impl EstudyApp {
         }
         if self.palette.is_open {
             self.palette.close();
+        } else if self.rituals.closing.is_some() {
+            self.rituals.closing = None;
         } else if self.projects_state.context_menu.is_some() {
             self.projects_state.context_menu = None;
         } else if self.projects_state.dragging_task_id.is_some() {
@@ -1663,7 +1676,8 @@ impl EstudyApp {
         if self.cheer.is_some() {
             subs.push(iced::time::every(CHEER_TIME).map(|_| AppMessage::CheerOver));
         }
-        if self.settings_state.mode == ModeChoice::Auto {
+        let invites = self.route == AppRoute::Home && self.rituals.any_on();
+        if invites || self.settings_state.mode == ModeChoice::Auto {
             subs.push(
                 iced::time::every(std::time::Duration::from_secs(60))
                     .map(|_| AppMessage::MinuteTick),
@@ -1765,6 +1779,7 @@ impl EstudyApp {
         self.push_home_popup(&mut layers, theme);
 
         self.push_focus_choosers(&mut layers, theme);
+        layers.extend(self.close_day_layer(theme));
 
         if self.palette.is_open {
             layers.push(self.palette.view(theme, AppMessage::Palette));
@@ -2458,6 +2473,7 @@ impl EstudyApp {
             AppRoute::Calendar | AppRoute::Projects => view_projects(
                 &self.projects_state,
                 &self.calendar_state.events,
+                self.ritual_slot(content_width, theme),
                 self.clock.now(),
                 self.window_size,
                 theme,
@@ -2529,6 +2545,7 @@ impl EstudyApp {
             prefs: &self.home_prefs,
             breeze: self.settings_state.animations,
             weather: self.weather.as_ref(),
+            strip: self.home_strip(),
             pet_speech: self
                 .mascot_bubble
                 .is_open()
@@ -2668,6 +2685,7 @@ fn home_event(event: HomeDeskEvent) -> AppMessage {
         HomeDeskEvent::OpenFocusFullscreen => AppMessage::QuickFocusShortcut,
         HomeDeskEvent::OpenPalette => AppMessage::Palette(PaletteMessage::Toggle),
         HomeDeskEvent::PokePet => AppMessage::ToggleMascotBubble,
+        HomeDeskEvent::AnswerInvite(accepted) => AppMessage::AnswerInvite(accepted),
         HomeDeskEvent::Calendar(m) => AppMessage::Calendar(m),
     }
 }

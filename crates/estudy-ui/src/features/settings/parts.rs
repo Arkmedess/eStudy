@@ -2,15 +2,16 @@
 
 use estudy_ui_kit::widgets::{card, hairline_divider, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE,
-    FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, Icon, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2,
-    SPACE_3, SPACE_4, SPACE_5, view_garnish,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_SM,
+    FONT_SIZE_XS, INSET_BLOCK, Icon, RADIUS_PANEL, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    view_garnish,
 };
-use iced::widget::{Column, button, column, container, row, toggler};
+use iced::widget::{Column, button, column, container, row};
 use iced::{Alignment, Border, Element, Length, Shadow};
 
 use super::state::SettingsMessage;
 use crate::shared::cards::tile_heading;
+pub(super) use crate::shared::cards::{stepper, switch};
 
 type View<'a> = Element<'a, SettingsMessage>;
 
@@ -74,96 +75,6 @@ pub(super) fn muted<'a>(content: impl Into<String>, theme: EstudyTheme) -> View<
         FONT_SANS,
         theme.text_muted,
     )
-    .into()
-}
-
-/// Chave liga/desliga.
-pub(super) fn switch<'a>(
-    on: bool,
-    message: impl Fn(bool) -> SettingsMessage + 'a,
-    theme: EstudyTheme,
-) -> View<'a> {
-    toggler(on)
-        .on_toggle(message)
-        .size(theme.fs(22.0))
-        .style(move |_, status| {
-            let (on, hovered) = match status {
-                toggler::Status::Active { is_toggled }
-                | toggler::Status::Disabled { is_toggled } => (is_toggled, false),
-                toggler::Status::Hovered { is_toggled } => (is_toggled, true),
-            };
-            let (track, knob) = if on {
-                (theme.accent, theme.on_accent)
-            } else {
-                (theme.panel, theme.text_muted)
-            };
-            toggler::Style {
-                background: track.into(),
-                background_border_width: 1.0,
-                background_border_color: if hovered {
-                    theme.accent
-                } else {
-                    theme.border_subtle
-                },
-                foreground: knob.into(),
-                foreground_border_width: 0.0,
-                foreground_border_color: knob,
-                text_color: None,
-                border_radius: None,
-                padding_ratio: 0.14,
-            }
-        })
-        .into()
-}
-
-/// Menos, valor e mais.
-pub(super) fn stepper<'a>(
-    value: String,
-    message: fn(i8) -> SettingsMessage,
-    theme: EstudyTheme,
-) -> View<'a> {
-    let round = |sign: &'static str, step: i8| {
-        button(
-            container(shaped_text(
-                sign,
-                theme.fs(FONT_SIZE_BASE),
-                FONT_SANS_SEMIBOLD,
-                theme.text_primary,
-            ))
-            .center(Length::Fill),
-        )
-        .on_press(message(step))
-        .padding(0.0)
-        .width(Length::Fixed(28.0))
-        .height(Length::Fixed(28.0))
-        .style(move |_, status| button::Style {
-            border: Border {
-                radius: RADIUS_PILL.into(),
-                ..Border::default()
-            },
-            background: Some(
-                match status {
-                    button::Status::Hovered | button::Status::Pressed => theme.panel,
-                    _ => theme.surface_soft,
-                }
-                .into(),
-            ),
-            ..button::Style::default()
-        })
-    };
-    row![
-        round("−", -1),
-        container(shaped_text(
-            value,
-            theme.fs(FONT_SIZE_BASE),
-            FONT_SANS_SEMIBOLD,
-            theme.text_primary,
-        ))
-        .center_x(Length::Fixed(44.0)),
-        round("+", 1),
-    ]
-    .spacing(SPACE_1)
-    .align_y(Alignment::Center)
     .into()
 }
 

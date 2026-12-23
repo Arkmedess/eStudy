@@ -202,7 +202,7 @@ fn long_day(day: NaiveDate, today: NaiveDate) -> String {
 }
 
 /// Primeira linha com texto, sem as marcas.
-fn excerpt(body: &str) -> String {
+pub(crate) fn excerpt(body: &str) -> String {
     let first = note_lines(body)
         .iter()
         .map(|line| plain_text(&line.spans))

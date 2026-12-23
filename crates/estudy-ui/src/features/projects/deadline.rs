@@ -13,7 +13,7 @@ use super::modals::choice_chip;
 use super::state::{ProjectsMessage, TaskModalState};
 use super::week::{hours, label, strong, total_free};
 use crate::shared::cards::filled;
-use crate::shared::{month_name_pt, weekday_full_pt};
+use crate::shared::{day_month, weekday_full_pt};
 
 /// Até quantos dias antes o prazo aparece em destaque.
 const CLOSE: i64 = 2;
@@ -28,10 +28,7 @@ pub(crate) fn short_day(day: NaiveDate, today: NaiveDate) -> String {
             let name: String = name.chars().take(3).collect();
             format!("{name} {}", day.day())
         }
-        _ => {
-            let month: String = month_name_pt(day.month()).chars().take(3).collect();
-            format!("{} {month}", day.day())
-        }
+        _ => day_month(day),
     }
 }
 
