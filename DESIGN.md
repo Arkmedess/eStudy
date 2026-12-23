@@ -146,10 +146,14 @@ Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas
 ---
 
 ### Tarefas · Semana
-Cabeçalho em uma linha (ícone da área, título, visão, período, captura rápida, `Nova`). À esquerda, `Ficou para trás` e `Sem dia`; hoje ocupa a coluna larga, por período. Cada dia tem a barra das 07:00 às 23:00 e o total livre. Compromissos aparecem em todos os dias; a sobra de cada coluna é área de `+ adicionar`, visível sob o ponteiro, e `Sua semana` soma as horas livres. Cores da rotina: `Faculdade` lavanda, `Trabalho` ardósia, `Estudo` ocre, outros compromissos coral, livre sálvia.
+Cabeçalho em uma linha (ícone da área, título, visão, período, captura rápida, `Nova`). À esquerda, `Ficou para trás` e `Sem dia`; hoje ocupa a coluna larga, por período. Cada dia tem a barra das 07:00 às 23:00 e o total livre. Compromissos aparecem em todos os dias; a sobra de cada coluna é área de `+ adicionar`, visível sob o ponteiro, e `Sua semana` soma as horas livres. Cores da rotina: `Faculdade` lavanda, `Trabalho` ardósia, `Estudo` ocre, `Exercício` terracota, outros compromissos coral, livre sálvia.
 
 ### Tarefas · Mês
 Grade de segunda a domingo ocupando a altura toda, com compromissos (menos a rotina) e tarefas em etiquetas e `+n` para o excedente. À direita, o dia escolhido: barra de ocupação, tempo livre, `+ Compromisso`, `+ Tarefa` e as listas do dia. Substitui a antiga tela `Agenda`.
+
+**Prazo e dia de fazer.** São dados separados: a tarefa mora no dia de fazer; o dia da entrega ganha uma etiqueta tracejada com bandeira, e `Prazos perto` lista os próximos 14 dias.
+
+**Rotina.** Grade de sete colunas das 7h às 23h (`routine_grid.rs`, em `Canvas`), de meia em meia hora. Bloco cheio ocupa o tempo; bloco só com contorno (`Posso estudar`) deixa o tempo livre. O escolhido ganha contorno de acento em todos os dias, e a edição à direita vale na hora, sem botão de salvar.
 
 O play de uma tarefa só abre a escolha da duração (15, 25 ou 50 min); nada começa antes. O foco começa sem sair da tela.
 

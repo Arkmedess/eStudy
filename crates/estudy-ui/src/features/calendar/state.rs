@@ -357,8 +357,9 @@ impl CalendarState {
                 let id = event.id;
                 event.updated_at = now_utc;
                 self.deleted_event_ids.remove(&id);
-                if !self.events.iter().any(|ev| ev.id == id) {
-                    self.events.push(event);
+                match self.events.iter_mut().find(|ev| ev.id == id) {
+                    Some(known) => *known = event,
+                    None => self.events.push(event),
                 }
                 self.dirty_event_ids.insert(id);
             }

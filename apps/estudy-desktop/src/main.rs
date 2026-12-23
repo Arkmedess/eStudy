@@ -83,27 +83,31 @@ impl Drop for DesktopShell {
 /// Semana com rotina cadastrada e o painel fechado.
 fn seed_tasks_demo(app: &mut EstudyApp) {
     seed_routine(app);
-    app.update(AppMessage::Projects(ProjectsMessage::Routine(
-        RoutineMessage::Close,
+    app.update(AppMessage::Projects(ProjectsMessage::SetTasksViewMode(
+        TasksViewMode::Week,
     )));
 }
 
-/// Cadastra horários de exemplo e deixa o painel `Minha rotina` aberto para a captura.
+/// Preenche a semana de exemplo e deixa a aba `Rotina` aberta para a captura.
 fn seed_routine(app: &mut EstudyApp) {
     let mut send = |message| app.update(AppMessage::Projects(ProjectsMessage::Routine(message)));
-    send(RoutineMessage::Open);
     for (kind, start, end, days) in [
-        (RoutineKind::College, "08:00", "12:00", 0..4),
-        (RoutineKind::Work, "13:00", "17:00", 0..4),
+        (RoutineKind::Exercise, 18, 19, vec![0, 2, 4]),
+        (RoutineKind::Study, 19, 21, vec![0, 1, 3]),
+        (RoutineKind::Work, 13, 17, vec![0, 1, 2, 3]),
+        (RoutineKind::College, 8, 12, vec![0, 1, 2, 3]),
     ] {
+        send(RoutineMessage::Draw {
+            day: days[0],
+            start: start * 60,
+            end: end * 60,
+        });
         send(RoutineMessage::Kind(kind));
-        send(RoutineMessage::Start(start.to_string()));
-        send(RoutineMessage::End(end.to_string()));
-        for day in days {
-            send(RoutineMessage::ToggleDay(day));
+        for day in &days[1..] {
+            send(RoutineMessage::ToggleDay(*day));
         }
-        send(RoutineMessage::Save);
     }
+    send(RoutineMessage::Open(None));
 }
 
 fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {

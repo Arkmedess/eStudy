@@ -15,10 +15,13 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Anotações: o texto aparece formatado (títulos, listas, tarefas, citações, destaques e fórmulas) e um clique abre a escrita. `[[nome]]` abre a página citada, com sugestões enquanto se digita, e a lateral mostra onde a página é citada.
 - Estudos › Dias: uma página por dia para escrever livremente, com calendário, busca, o que você escreveu na mesma data antes e, ao lado, o que o app registrou (foco, tarefas, leitura, revisões e hábitos).
 - Tarefas: `Dia de fazer` e `Prazo` são escolhas separadas, também na captura (`Lista 3 quinta, prazo sexta`). A semana mostra `Prazos perto` e marca o dia da entrega, e mudar a tarefa de dia não mexe no prazo.
+- Tarefas › Rotina: a semana que se repete em uma grade. Arraste para criar um bloco, puxe a borda para mudar a duração e, ao lado, troque dias, horário e tipo (agora com `Exercício`). Dá para marcar que o horário serve para estudar ou pular só esta semana, e a tela soma o tempo que sobra.
 - Anotações: `- [ ] Resolver a lista @sexta` cria a tarefa naquele dia.
 
 ### Alterado
 
+- Tarefas: a aba `Rotina` substitui o botão e o painel `Minha rotina`. Apagar um bloco pode ser desfeito.
+- Ajustes: a semana de foco usa as mesmas cores de Tarefas para faculdade, trabalho e estudo.
 - Início: em `Seu dia`, a linha do horário atual fica por cima da régua, sem empurrar nem cobrir as horas, e o dia vai até as 22h. Um compromisso de uma hora ocupa exatamente uma hora da régua.
 - Início: as setas dos blocos dizem para onde levam (`Abrir Tarefas`, `Abrir Leitura`), em um balão próprio.
 - Tarefas: `Cancelar` e `Salvar` ficam sempre à vista no cartão da tarefa, mesmo em telas baixas.

@@ -4,6 +4,7 @@ mod day_desk;
 mod focus_desk;
 mod garden_desk;
 mod pet_desk;
+mod routine_desk;
 mod settings_desk;
 
 use crate::features::projects::modals::{view_drag_ghost, view_task_modal};
@@ -39,8 +40,7 @@ use crate::features::home::{
     LayoutMessage, MoodViewMode, SpotifyTrackInfo, WeatherSnapshot, view_home,
 };
 use crate::features::projects::{
-    ProjectsMessage, ProjectsState, RoutineMessage, TasksViewMode, view_focus_request,
-    view_projects,
+    ProjectsMessage, ProjectsState, TasksViewMode, view_focus_request, view_projects,
 };
 use crate::features::second_brain::{
     BrainEditorTab, SecondBrainMessage, SecondBrainState, view_note_page,
@@ -91,6 +91,8 @@ pub enum UndoAction {
     RestoreNote(estudy_domain::KnowledgeNote),
     /// Restaura um compromisso excluído.
     RestoreEvent(estudy_domain::CalendarEvent),
+    /// Restaura os dias de um bloco apagado da rotina.
+    RestoreRoutine(Vec<estudy_domain::CalendarEvent>),
     /// Restaura uma matéria excluída do ciclo de estudos.
     RestoreSubject(estudy_domain::StudySubject),
     /// Restaura um livro excluído da estante.
@@ -946,6 +948,12 @@ impl EstudyApp {
                 self.calendar_state
                     .update(CalendarMessage::RestoreEvent(event), now);
             }
+            UndoAction::RestoreRoutine(events) => {
+                for event in events {
+                    self.calendar_state
+                        .update(CalendarMessage::RestoreEvent(event), now);
+                }
+            }
             UndoAction::RestoreSubject(subject) => {
                 self.studies_state
                     .update(StudiesMessage::RestoreSubject(Box::new(subject)), now);
@@ -1600,8 +1608,6 @@ impl EstudyApp {
             ));
         } else if self.route == AppRoute::Studies && self.studies_state.review.is_some() {
             self.studies_state.review = None;
-        } else if self.projects_state.routine_draft.is_some() {
-            self.projects_state.routine_draft = None;
         } else if self.calendar_state.create_draft.open {
             self.calendar_state.create_draft.open = false;
         } else if self.calendar_state.day_peek_open {
@@ -1897,42 +1903,8 @@ impl EstudyApp {
             ProjectsMessage::DeleteAppointment(id) => {
                 self.handle_calendar_message(CalendarMessage::DeleteEvent(id));
             }
-            ProjectsMessage::Routine(RoutineMessage::Save) => self.save_routine(now),
-            ProjectsMessage::Routine(RoutineMessage::Remove(title)) => {
-                self.remove_routine(&title, now);
-            }
+            ProjectsMessage::Routine(message) => self.handle_routine(message),
             msg => self.projects_state.update(msg, now),
-        }
-    }
-
-    /// Grava na Agenda os horários fixos preenchidos em `Minha rotina`.
-    fn save_routine(&mut self, now: chrono::DateTime<chrono::Utc>) {
-        let Some(events) = self.projects_state.take_routine_events(now) else {
-            return;
-        };
-        for event in events {
-            self.calendar_state
-                .update(CalendarMessage::RestoreEvent(event), now);
-        }
-    }
-
-    fn remove_routine(&mut self, title: &str, now: chrono::DateTime<chrono::Utc>) {
-        let ids: Vec<_> = self
-            .calendar_state
-            .events
-            .iter()
-            .filter(|event| event.title == title)
-            .filter(|event| {
-                event
-                    .tags
-                    .iter()
-                    .any(|tag| tag == estudy_domain::ROUTINE_TAG)
-            })
-            .map(|event| event.id)
-            .collect();
-        for id in ids {
-            self.calendar_state
-                .update(CalendarMessage::DeleteEvent(id), now);
         }
     }
 

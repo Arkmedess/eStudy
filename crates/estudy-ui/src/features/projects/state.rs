@@ -11,7 +11,7 @@ use estudy_ui_kit::Icon;
 use iced::widget::text_editor;
 use std::collections::BTreeSet;
 
-use super::routine::{RoutineDraft, RoutineMessage};
+use super::routine::{RoutineEditor, RoutineMessage};
 use crate::command_palette::{PaletteAction, PaletteCommand};
 
 /// Modo principal da tela `Tarefas` (`Semana | Calendário | Kanban`).
@@ -23,14 +23,17 @@ pub enum TasksViewMode {
     Calendar,
     /// Quadro Kanban em 4 colunas.
     Kanban,
+    /// Grade da semana que se repete.
+    Routine,
 }
 
 impl TasksViewMode {
     /// Opções exibidas no seletor segmentado principal de Tarefas.
-    pub const ALL: [(Self, &'static str); 3] = [
+    pub const ALL: [(Self, &'static str); 4] = [
         (Self::Week, "Semana"),
         (Self::Kanban, "Quadro"),
         (Self::Calendar, "Mês"),
+        (Self::Routine, "Rotina"),
     ];
 }
 
@@ -218,8 +221,8 @@ pub struct ProjectsState {
     pub day_peek_date: Option<NaiveDate>,
     /// Indica se o modal de criação rápida de projeto está aberto.
     pub create_project_modal_open: bool,
-    /// Formulário aberto de `Minha rotina`.
-    pub routine_draft: Option<RoutineDraft>,
+    /// Bloco em edição na aba `Rotina`.
+    pub routine: RoutineEditor,
     /// Tarefa esperando a escolha da duração antes de o foco começar.
     pub focus_request: Option<EntityId>,
     /// Nome temporário para o novo projeto em criação.
@@ -283,7 +286,7 @@ pub enum ProjectsMessage {
     DeleteTask(EntityId),
     /// Restaura uma tarefa recém-excluída (Desfazer).
     RestoreTask(Box<Task>),
-    /// Painel `Minha rotina`.
+    /// Aba `Rotina` (tratada pelo app, que grava na Agenda).
     Routine(RoutineMessage),
     /// Começa o foco pedido, na duração escolhida (tratado pelo app).
     ConfirmFocus(PomodoroPreset),
@@ -511,7 +514,7 @@ impl ProjectsState {
             task_modal: None,
             day_peek_date: None,
             create_project_modal_open: false,
-            routine_draft: None,
+            routine: RoutineEditor::default(),
             focus_request: None,
             new_project_title: String::new(),
             new_project_color_idx: 0,
@@ -728,9 +731,9 @@ impl ProjectsState {
                 }
                 self.context_menu = None;
             }
-            ProjectsMessage::Routine(message) => self.update_routine(message),
             ProjectsMessage::CancelFocus => self.focus_request = None,
-            ProjectsMessage::NewAppointment(_)
+            ProjectsMessage::Routine(_)
+            | ProjectsMessage::NewAppointment(_)
             | ProjectsMessage::EditAppointment(_)
             | ProjectsMessage::DeleteAppointment(_) => {}
             ProjectsMessage::BringOverdueToToday(today) => {

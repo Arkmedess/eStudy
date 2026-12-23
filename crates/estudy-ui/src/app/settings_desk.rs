@@ -13,7 +13,7 @@ use crate::command_palette::AppRoute;
 use crate::features::bookshelf::BookshelfMessage;
 use crate::features::focus::FocusMessage;
 use crate::features::home::{HomeBlock, HomeLoadState, LayoutMessage, Wallpaper};
-use crate::features::projects::{ProjectsMessage, RoutineMessage};
+use crate::features::projects::RoutineMessage;
 use crate::features::settings::{
     ModeChoice, PlanBlock, PlanDay, Preview, SettingsMessage, SettingsViewProps, Stored, WallArt,
     WallOption, view_settings,
@@ -90,8 +90,7 @@ impl EstudyApp {
             ),
             SettingsMessage::EditRoutine => {
                 self.route = AppRoute::Projects;
-                self.projects_state
-                    .update(ProjectsMessage::Routine(RoutineMessage::Open), now);
+                self.handle_routine(RoutineMessage::Open(None));
             }
             SettingsMessage::SetAutoBackup(every) => self.settings_state.auto_backup = every,
             SettingsMessage::AskRestore(index) => self.settings_state.restoring = Some(index),
@@ -303,9 +302,10 @@ const fn wall_art(wallpaper: Wallpaper, theme: EstudyTheme) -> WallArt {
 
 const fn plan_color(kind: Option<RoutineKind>) -> CategoryColor {
     match kind {
-        Some(RoutineKind::College) => CategoryColor::Slate,
-        Some(RoutineKind::Work) => CategoryColor::Ochre,
-        Some(RoutineKind::Study) => CategoryColor::Lavender,
+        Some(RoutineKind::College) => CategoryColor::Lavender,
+        Some(RoutineKind::Work) => CategoryColor::Slate,
+        Some(RoutineKind::Study) => CategoryColor::Ochre,
+        Some(RoutineKind::Exercise) => CategoryColor::Terracotta,
         None => CategoryColor::Coral,
     }
 }
@@ -314,6 +314,7 @@ fn plan_day(name: &'static str, busy: &[BusyBlock], focus_minutes: u16) -> PlanD
     let focus = fit_block(busy, FOCUS_FROM, focus_minutes);
     let mut items: Vec<PlanBlock> = busy
         .iter()
+        .filter(|block| !block.open)
         .map(|block| PlanBlock {
             label: block.title.clone(),
             start: block.start,
@@ -361,6 +362,7 @@ mod tests {
             start: start * 60,
             end: end * 60,
             kind: None,
+            open: false,
         };
         let day = plan_day(
             "Segunda",
@@ -380,6 +382,7 @@ mod tests {
             start: 7 * 60,
             end: 23 * 60,
             kind: None,
+            open: false,
         };
         let day = plan_day("Sábado", &[full], 60);
         assert_eq!((day.blocks.len(), day.free), (1, 0));

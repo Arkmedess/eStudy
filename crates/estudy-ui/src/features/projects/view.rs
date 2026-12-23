@@ -22,11 +22,11 @@ use super::modals::{
     view_task_context_menu, view_task_modal,
 };
 use super::month::view_month;
-use super::routine::view_routine_modal;
+use super::routine::{RoutineMessage, view_routine};
 use super::state::{
     DragTarget, ProjectsMessage, ProjectsState, TasksViewMode, project_color_index,
 };
-use super::week::{mini_progress, view_routine_button, view_week};
+use super::week::{label, mini_progress, view_week};
 use crate::shared::month_name_pt;
 use crate::shared::page::{entry_field, main_action, page_frame, page_title};
 
@@ -45,8 +45,6 @@ pub fn view_projects<'a, Message: Clone + 'a>(
     let today = now.date_naive();
     let page_header = view_page_header(state, today, window_size.0, theme, &map_msg);
 
-    let controls_bar = view_controls_bar(state, theme, map_msg.clone());
-
     let main_body: Element<'a, Message> = match state.view_mode {
         TasksViewMode::Week => view_week(state, events, now, window_size, theme, map_msg.clone()),
         TasksViewMode::Calendar => {
@@ -55,12 +53,15 @@ pub fn view_projects<'a, Message: Clone + 'a>(
         TasksViewMode::Kanban => {
             view_kanban_board(state, today, window_size.0, theme, map_msg.clone())
         }
+        TasksViewMode::Routine => view_routine(state, events, today, theme, map_msg.clone()),
     };
 
-    let page = page_frame(
-        column![page_header, controls_bar].spacing(SPACE_3),
-        main_body,
-    );
+    let mut header = column![page_header].spacing(SPACE_3);
+    // A rotina não tem projeto: os filtros sairiam do lugar.
+    if state.view_mode != TasksViewMode::Routine {
+        header = header.push(view_controls_bar(state, theme, map_msg.clone()));
+    }
+    let page = page_frame(header, main_body);
 
     let base: Element<'a, Message> = if state.dragging_task_id.is_some() {
         mouse_area(page)
@@ -84,9 +85,6 @@ pub fn view_projects<'a, Message: Clone + 'a>(
             theme,
             map_msg.clone(),
         ));
-    }
-    if let Some(draft) = &state.routine_draft {
-        layers.push(view_routine_modal(draft, events, theme, map_msg.clone()));
     }
     if state.create_project_modal_open {
         layers.push(view_create_project_modal(state, theme, map_msg.clone()));
@@ -123,7 +121,7 @@ fn view_page_header<'a, Message: Clone + 'a>(
         theme,
     );
     let on_quick = map_msg.clone();
-    page_title(
+    let title = page_title(
         Icon::CheckSquare,
         CategoryColor::Terracotta,
         "Tarefas",
@@ -131,29 +129,36 @@ fn view_page_header<'a, Message: Clone + 'a>(
     )
     .push(mode_switch)
     .push(view_period_navigation(state, today, theme, map_msg))
-    .push(space().width(Length::Fill))
-    // A data escrita no fim do texto vale mais que o dia atual.
-    .push(entry_field(
-        "+ Ex.: Lista 3 quinta, prazo sexta",
-        &state.quick_task_title,
-        window_width,
-        move |v| on_quick(ProjectsMessage::QuickTaskTitleChanged(v)),
-        map_msg(ProjectsMessage::CreateQuickTaskInTurn {
-            date: today,
-            turn: TaskTurn::Anytime,
-        }),
-        theme,
-    ))
-    .push(main_action(
-        Icon::Plus,
-        "Nova",
-        map_msg(ProjectsMessage::OpenCreateTaskModal {
-            date: Some(today),
-            turn: TaskTurn::Anytime,
-        }),
-        theme,
-    ))
-    .into()
+    .push(space().width(Length::Fill));
+    if state.view_mode == TasksViewMode::Routine {
+        let add = map_msg(ProjectsMessage::Routine(RoutineMessage::Add));
+        return title
+            .push(main_action(Icon::Plus, "Bloco", add, theme))
+            .into();
+    }
+    title
+        // A data escrita no fim do texto vale mais que o dia atual.
+        .push(entry_field(
+            "+ Ex.: Lista 3 quinta, prazo sexta",
+            &state.quick_task_title,
+            window_width,
+            move |v| on_quick(ProjectsMessage::QuickTaskTitleChanged(v)),
+            map_msg(ProjectsMessage::CreateQuickTaskInTurn {
+                date: today,
+                turn: TaskTurn::Anytime,
+            }),
+            theme,
+        ))
+        .push(main_action(
+            Icon::Plus,
+            "Nova",
+            map_msg(ProjectsMessage::OpenCreateTaskModal {
+                date: Some(today),
+                turn: TaskTurn::Anytime,
+            }),
+            theme,
+        ))
+        .into()
 }
 
 fn view_controls_bar<'a, Message: Clone + 'a>(
@@ -206,16 +211,7 @@ fn view_controls_bar<'a, Message: Clone + 'a>(
     );
 
     let filters = filters.wrap().vertical_spacing(SPACE_1);
-    if state.view_mode == TasksViewMode::Kanban {
-        return filters.into();
-    }
-    row![
-        container(filters).width(Length::Fill),
-        view_routine_button(theme, &map_msg)
-    ]
-    .spacing(SPACE_3)
-    .align_y(Alignment::Center)
-    .into()
+    filters.into()
 }
 
 /// Chip do projeto: cor, nome, barra e contagem `feitas/total`.
@@ -275,6 +271,7 @@ fn view_period_navigation<'a, Message: Clone + 'a>(
     theme: EstudyTheme,
     map_msg: &impl Fn(ProjectsMessage) -> Message,
 ) -> Element<'a, Message> {
+    let note = |text| label(text, theme.fs(FONT_SIZE_BASE), theme.text_muted);
     match state.view_mode {
         TasksViewMode::Week => {
             let end = state.week_start + Duration::days(6);
@@ -367,13 +364,8 @@ fn view_period_navigation<'a, Message: Clone + 'a>(
             }
             items.into()
         }
-        TasksViewMode::Kanban => shaped_text(
-            "Quadro por etapa",
-            theme.fs(FONT_SIZE_BASE),
-            FONT_SANS_MEDIUM,
-            theme.text_muted,
-        )
-        .into(),
+        TasksViewMode::Kanban => note("Quadro por etapa"),
+        TasksViewMode::Routine => note("Vale para toda semana"),
     }
 }
 

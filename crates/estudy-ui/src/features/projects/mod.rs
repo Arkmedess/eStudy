@@ -5,6 +5,7 @@ pub mod focus_request;
 pub mod modals;
 mod month;
 pub mod routine;
+mod routine_grid;
 pub mod state;
 pub mod view;
 mod week;

@@ -249,7 +249,7 @@ where
     fn week_block(&self) -> Element<'a, Message> {
         let theme = self.theme;
         let mut free = 0_u16;
-        let mut busy = [0_u16; 3];
+        let mut busy = [0_u16; RoutineKind::ALL.len()];
         let mut booked = 0_u16;
         for offset in 0..7 {
             let blocks = busy_blocks(self.events, self.day(offset));
@@ -759,7 +759,11 @@ where
         let mut target = mouse_area(lift(face, RADIUS_CHIP, theme));
         if routine {
             target = target
-                .on_press(self.send(ProjectsMessage::Routine(RoutineMessage::Open)))
+                .on_press(
+                    self.send(ProjectsMessage::Routine(RoutineMessage::Open(Some(
+                        block.title.clone(),
+                    )))),
+                )
                 .interaction(Interaction::Pointer);
         }
         let summary = Summary {
@@ -770,12 +774,16 @@ where
                 (Icon::Clock, range),
                 (
                     Icon::Timer,
-                    format!("{} ocupadas", hours(block.end - block.start)),
+                    if block.open {
+                        "Dá para estudar neste horário".to_string()
+                    } else {
+                        format!("{} ocupadas", hours(block.end - block.start))
+                    },
                 ),
             ],
             progress: None,
             hint: if routine {
-                "Clique para abrir Minha rotina"
+                "Clique para mudar na Rotina"
             } else {
                 "Compromisso da Agenda"
             },
@@ -1095,23 +1103,6 @@ pub(super) fn strong<'a, Message: 'a>(
     shaped_text(content.into(), size, FONT_SANS_SEMIBOLD, color).into()
 }
 
-/// Acesso à rotina, ao lado dos filtros; as cores são explicadas em `Sua semana`.
-pub(super) fn view_routine_button<'a, Message: Clone + 'a>(
-    theme: EstudyTheme,
-    map: &impl Fn(ProjectsMessage) -> Message,
-) -> Element<'a, Message> {
-    button(shaped_text(
-        "Minha rotina",
-        theme.fs(FONT_SIZE_SM),
-        FONT_SANS_SEMIBOLD,
-        theme.text_primary,
-    ))
-    .on_press(map(ProjectsMessage::Routine(RoutineMessage::Open)))
-    .padding(INSET_CHIP)
-    .style(move |_, status| theme.pill_button_style(false, status))
-    .into()
-}
-
 /// Itens que cabem na coluna: desconta cabeçalhos e considera a altura média de um cartão.
 fn capacity_for(window_height: f32) -> usize {
     let mut capacity = 0;
@@ -1205,6 +1196,7 @@ pub(super) const fn category_of(kind: Option<RoutineKind>) -> CategoryColor {
         Some(RoutineKind::College) => CategoryColor::Lavender,
         Some(RoutineKind::Work) => CategoryColor::Slate,
         Some(RoutineKind::Study) => CategoryColor::Ochre,
+        Some(RoutineKind::Exercise) => CategoryColor::Terracotta,
         None => CategoryColor::Coral,
     }
 }

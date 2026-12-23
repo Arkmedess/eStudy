@@ -5,6 +5,7 @@ use chrono::{DateTime, Duration, Months, NaiveDate, NaiveDateTime, Timelike, Utc
 use crate::error::DomainError;
 use crate::ids::EntityId;
 use crate::projects::{Task, TaskStatus};
+use crate::routine::skips_week_of;
 
 const DAY_START_MINUTE: u16 = 7 * 60;
 const DAY_END_MINUTE: u16 = 22 * 60;
@@ -288,7 +289,7 @@ fn append_event_occurrences(
             break;
         }
         let occ_end = occ_start + Duration::days(span_days);
-        if occ_end >= range_start {
+        if occ_end >= range_start && !skips_week_of(event, occ_start) {
             let mut cursor = occ_start.max(range_start);
             let last = occ_end.min(range_end);
             while cursor <= last {
