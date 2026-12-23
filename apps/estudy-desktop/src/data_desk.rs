@@ -19,7 +19,7 @@ pub fn refresh(app: &mut EstudyApp, paths: &AppPaths) {
     let today = Local::now().date_naive();
     let state = &mut app.settings_state;
     state.folder = paths.data_dir.display().to_string();
-    state.agent_command = agent_command(std::env::current_exe().ok().as_deref());
+    state.agents.command = agent_command(std::env::current_exe().ok().as_deref());
     state.copies = list_backups(&paths.backups_dir())
         .iter()
         .take(SHOWN)
@@ -42,7 +42,7 @@ fn entry(file: &BackupFile, today: NaiveDate) -> CopyEntry {
     }
 }
 
-fn when(at: chrono::NaiveDateTime, today: NaiveDate) -> String {
+pub(crate) fn when(at: chrono::NaiveDateTime, today: NaiveDate) -> String {
     let hour = at.format("%H:%M");
     match (today - at.date()).num_days() {
         0 => format!("Hoje, {hour}"),
@@ -60,7 +60,7 @@ fn size(bytes: u64) -> String {
     format!("{},{} MB", tenths / 10, tenths % 10)
 }
 
-/// Comando que registra o servidor de consulta; usa o que veio junto do app, se houver.
+/// Comando que registra o servidor MCP; usa o que veio junto do app, se houver.
 fn agent_command(app: Option<&Path>) -> String {
     let name = format!("estudy-mcp{}", std::env::consts::EXE_SUFFIX);
     let beside = app
@@ -119,7 +119,7 @@ impl DesktopShell {
     pub(crate) fn run_data_request(&mut self, request: DataRequest) -> iced::Task<ShellMessage> {
         if request == DataRequest::CopyAgentCommand {
             self.app.status_banner = Some("Comando copiado. Cole no terminal.".to_string());
-            return iced::clipboard::write(self.app.settings_state.agent_command.clone());
+            return iced::clipboard::write(self.app.settings_state.agents.command.clone());
         }
         let Some(paths) = self.app_paths.clone() else {
             return iced::Task::none();
@@ -183,10 +183,17 @@ impl DesktopShell {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use estudy_domain::EntityId;
     use estudy_ui::{AppMessage, AppRoute, SettingsMessage, SettingsTab};
+
+    /// App aberto em um banco novo, em pasta própria do teste.
+    pub(crate) fn sandbox_shell() -> (PathBuf, DesktopShell) {
+        let dir = std::env::temp_dir().join(format!("estudy_data_{}", EntityId::new_v7()));
+        let shell = DesktopShell::boot_from(Some(&dir), None);
+        (dir, shell)
+    }
 
     fn send(shell: &mut DesktopShell, message: SettingsMessage) {
         let _ = shell.update(ShellMessage::App(AppMessage::Settings(message)));
@@ -194,8 +201,7 @@ mod tests {
 
     #[test]
     fn restoring_brings_back_what_was_there_and_keeps_a_way_back() {
-        let dir = std::env::temp_dir().join(format!("estudy_data_{}", EntityId::new_v7()));
-        let mut shell = DesktopShell::boot_from(Some(&dir), None);
+        let (dir, mut shell) = sandbox_shell();
         send(&mut shell, SettingsMessage::NameChanged("Bia".to_string()));
         send(&mut shell, SettingsMessage::Data(DataRequest::CopyNow));
         assert_eq!(shell.app.settings_state.copies.len(), 1);

@@ -29,6 +29,17 @@ pub enum StorageError {
     #[error("verificação de integridade do banco falhou: {0}")]
     IntegrityCheckFailed(String),
 
+    /// O banco ainda não foi atualizado pelo app.
+    #[error(
+        "o banco está na versão {found} e este programa precisa da {expected}: abra o eStudy uma vez"
+    )]
+    OutdatedDatabase {
+        /// Versão gravada no banco.
+        found: u32,
+        /// Versão que este programa conhece.
+        expected: u32,
+    },
+
     /// Erro propagado das regras de domínio (ex.: adulteração HMAC ou saldo insuficiente).
     #[error(transparent)]
     Domain(#[from] DomainError),

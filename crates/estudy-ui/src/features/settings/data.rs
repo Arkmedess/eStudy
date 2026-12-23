@@ -4,13 +4,13 @@ use estudy_ui_kit::widgets::{card, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
     FONT_SERIF, FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_XL, FONT_SIZE_XS,
-    INSET_BLOCK, INSET_CARD, Icon, RADIUS_CARD, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_5,
+    INSET_BLOCK, INSET_CARD, Icon, RADIUS_CARD, RADIUS_CONTROL, SPACE_1, SPACE_3, SPACE_5,
 };
 use iced::widget::{column, container, row};
 use iced::{Alignment, Element, Length};
 
-use super::parts::{block, muted, pill, rows, setting};
-use super::state::{AutoBackup, DataRequest, SettingsMessage};
+use super::parts::{block, muted, pill, rows, setting, switch};
+use super::state::{AgentEntry, AutoBackup, DataRequest, SettingsMessage};
 use super::view::SettingsViewProps;
 use crate::shared::cards::filled;
 use crate::shared::hover::icon_tile;
@@ -160,25 +160,40 @@ fn agents_card<'a>(
     props: &SettingsViewProps<'a>,
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
-    let mut body = column![shaped_text(
-        "Um agente pode consultar tarefas, estudos e hábitos. Ele não altera nada.",
-        theme.fs(FONT_SIZE_BASE),
-        FONT_SANS,
-        theme.text_muted,
-    )]
-    .spacing(SPACE_2);
-    for question in QUESTIONS {
-        body = body.push(
-            container(shaped_text(
+    let agents = &props.state.agents;
+    let note = |text: &'static str| {
+        shaped_text(text, theme.fs(FONT_SIZE_BASE), FONT_SANS, theme.text_muted)
+    };
+    let mut body = column![
+        note("Ligado pelo comando abaixo, um agente consulta tarefas, estudos, hábitos e agenda."),
+        code(agents.command.clone(), theme),
+        setting(
+            "Deixar criar e mudar itens",
+            Some("Apagar, nunca. Cada pedido fica anotado aqui".to_string()),
+            switch(agents.may_write, SettingsMessage::SetAgentWrites, theme),
+            theme,
+        ),
+    ]
+    .spacing(SPACE_3);
+    if agents.log.is_empty() {
+        for question in QUESTIONS {
+            body = body.push(shaped_text(
                 question,
                 theme.fs(FONT_SIZE_MD),
                 FONT_SERIF,
                 theme.text_primary,
-            ))
-            .padding([SPACE_1, 0.0]),
-        );
+            ));
+        }
+    } else {
+        body = body.push(rows(
+            agents
+                .log
+                .iter()
+                .map(|entry| request(entry, theme))
+                .collect(),
+            theme,
+        ));
     }
-    body = body.push(code(props.state.agent_command.clone(), theme));
     block(
         (Icon::Zap, CategoryColor::Lavender, "Agentes de IA"),
         Some(pill(
@@ -190,6 +205,21 @@ fn agents_card<'a>(
         body,
         theme,
     )
+    .into()
+}
+
+/// Um pedido de agente: o que era e como terminou.
+fn request<'a>(entry: &AgentEntry, theme: EstudyTheme) -> Element<'a, SettingsMessage> {
+    column![
+        shaped_text(
+            entry.what.clone(),
+            theme.fs(FONT_SIZE_BASE),
+            FONT_SANS_MEDIUM,
+            theme.text_primary,
+        ),
+        muted(entry.detail.clone(), theme),
+    ]
+    .width(Length::Fill)
     .into()
 }
 

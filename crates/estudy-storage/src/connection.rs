@@ -4,6 +4,7 @@ use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 
 use crate::error::StorageError;
+use crate::migrations::{LATEST_SCHEMA_VERSION, read_current_version};
 
 const COMMON_PRAGMAS: &str = "
     PRAGMA foreign_keys = ON;
@@ -34,6 +35,27 @@ pub fn open_read_only(db_path: &Path) -> Result<Connection, StorageError> {
     let conn = Connection::open_with_flags(db_path, flags)?;
     conn.execute_batch(COMMON_PRAGMAS)?;
     Ok(conn)
+}
+
+/// Abre para escrita um banco que o app já criou e atualizou; nunca cria nem migra.
+pub fn open_existing(db_path: &Path) -> Result<Connection, StorageError> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(db_path, flags)?;
+    conn.execute_batch(COMMON_PRAGMAS)?;
+    let found = read_current_version(&conn)?;
+    // Banco mais novo passa, como no app: as migrações só acrescentam.
+    if found < LATEST_SCHEMA_VERSION {
+        return Err(StorageError::OutdatedDatabase {
+            found,
+            expected: LATEST_SCHEMA_VERSION,
+        });
+    }
+    Ok(conn)
+}
+
+/// Muda quando outra conexão grava no banco; as gravações da própria conexão não contam.
+pub fn data_version(conn: &Connection) -> Result<i64, StorageError> {
+    Ok(conn.query_row("PRAGMA data_version", [], |row| row.get(0))?)
 }
 
 /// Abre um banco `SQLite` em memória com as mesmas regras de integridade para testes rápidos.

@@ -11,7 +11,7 @@ graph TD
     User["Usuário (Estudante / Pesquisador)"]
     AI["Agente de IA Externo"]
     App["eStudy Desktop (Binário Rust + Iced wgpu)"]
-    MCP["estudy-mcp (stdio, somente leitura)"]
+    MCP["estudy-mcp (stdio)"]
     DB[("SQLite Local WAL + FTS5")]
     Audio["Saída de Áudio do SO (cpal, -24 LUFS)"]
     Cloud["Pasta de Nuvem do Usuário (Snapshot .db · Planejado v0.10.0)"]
@@ -20,7 +20,7 @@ graph TD
     App -->|"Lê e grava em transações WAL"| DB
     App -->|"Envia comandos atômicos lock-free"| Audio
     AI -->|"Invoca ferramentas via stdio"| MCP
-    MCP -->|"Lê sem escrever"| DB
+    MCP -->|"Lê; grava só com a permissão da pessoa"| DB
     App -.->|"Exporta snapshot limpo e Markdown"| Cloud
 ```
 
@@ -34,7 +34,7 @@ Os nove pacotes ativos no workspace (`Cargo.toml`) respeitam estritamente a inve
 flowchart TB
     Desktop["apps/estudy-desktop\n(Composition Root, SQLite Sync, Áudio, --screenshot)"]
     Preview["apps/estudy-preview\n(Sandbox de UI Kit + Telas Reais)"]
-    McpBin["apps/estudy-mcp\n(Servidor stdio somente leitura)"]
+    McpBin["apps/estudy-mcp\n(Servidor stdio, grava com permissão)"]
     Services["crates/estudy-app\n(Um serviço por módulo)"]
 
     UI["crates/estudy-ui\n(Shell, Shared, Fatias Donas com API Interna e Element::map)"]
@@ -71,6 +71,6 @@ flowchart TB
 1. **`estudy-domain` é puro:** zero dependências de `rusqlite`, rede, sistema de arquivos ou `Iced`. Recebe tempo via `ClockPort` e notifica efeitos pós-commit via `EventBusPort`.
 2. **`estudy-storage` depende apenas de `estudy-domain`:** encapsula SQLite em modo WAL, `FTS5` e migrações com backup automático sem vazar detalhes SQL para a UI.
 3. **`estudy-ui` depende apenas de `estudy-domain` e `estudy-ui-kit`:** toda a interface MVU (`EstudyApp`) roda em memória sem GPU ou banco aberto nos testes de fluxo.
-4. **`estudy-app` expõe um serviço por módulo** sobre `estudy-storage`; o `estudy-mcp` só chama esses serviços, com o banco aberto em modo somente leitura.
+4. **`estudy-app` expõe um serviço por módulo** sobre `estudy-storage`; o `estudy-mcp` só chama esses serviços, com o banco em modo somente leitura nas consultas. Gravar exige a preferência `agent.writes`, conferida a cada pedido, e deixa registro em `mcp_audit_log` (veja o [ADR-0005](../adr/0005-agent-writes.md)).
 5. **Horário de parede:** `ClockPort::now` entrega a hora local no tipo `DateTime<Utc>`, sem conversão de fuso.
 6. **`apps/estudy-desktop` é o *Composition Root* da interface:** sincroniza lotes pendentes (`take_dirty_*`) da UI para os repositórios SQLite e propaga estado de áudio para o `AudioController`.

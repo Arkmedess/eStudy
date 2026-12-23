@@ -3,6 +3,7 @@
 mod app_prefs;
 mod covers;
 mod data_desk;
+mod outside;
 mod screenshot_cli;
 mod spotify;
 mod weather;
@@ -18,15 +19,15 @@ use estudy_storage::{
     AppPaths, SearchEntityKind, SqliteBookshelfRepository, SqliteCalendarRepository,
     SqliteFocusRepository, SqliteHabitsRepository, SqliteProjectRepository, SqliteSearchRepository,
     SqliteSecondBrainRepository, SqliteStudiesRepository, StorageError, apply_migrations,
-    open_connection,
+    data_version, open_connection,
 };
 use estudy_ui::features::focus::{FREE_BLOCK, FocusLogEntry, FocusMessage};
 use estudy_ui::{
-    AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState, CalendarMessage,
-    CalendarState, CopyEntry, EstudyApp, GardenMessage, GardenTab, HabitsMessage, HabitsTab,
-    HomeDashboardData, HomeLoadState, HomeMessage, HomePopup, LayoutMessage, LibraryView,
-    ModeChoice, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState,
-    ReadingTab, RoutineMessage, SecondBrainMessage, SettingsMessage, SettingsTab,
+    AgentEntry, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState,
+    CalendarMessage, CalendarState, CopyEntry, EstudyApp, GardenMessage, GardenTab, HabitsMessage,
+    HabitsTab, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup, LayoutMessage,
+    LibraryView, ModeChoice, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage,
+    ProjectsState, ReadingTab, RoutineMessage, SecondBrainMessage, SettingsMessage, SettingsTab,
     StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, GardenSpan, GardenTouch, Icon, embedded_fonts};
@@ -51,6 +52,8 @@ enum ShellMessage {
     App(AppMessage),
     ScreenshotCaptured(iced::window::Screenshot),
     AutoCopied(Result<PathBuf, String>),
+    /// O arquivo do banco mudou, por este app ou por outro programa.
+    DatabaseTouched,
 }
 
 struct DesktopShell {
@@ -66,6 +69,8 @@ struct DesktopShell {
     screenshot_opts: Option<ScreenshotOptions>,
     /// Preferências como estão no banco; `None` quando não há o que gravar.
     saved_prefs: Option<AppPrefs>,
+    /// Última versão do banco já mostrada na tela.
+    seen_version: Option<i64>,
 }
 
 impl Drop for DesktopShell {
@@ -414,6 +419,17 @@ fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
             detail: "automática · 500 KB".to_string(),
         })
         .to_vec();
+    state.agents.may_write = true;
+    state.agents.log = [
+        ("Nova tarefa: Ler capítulo 3", "Feito · Hoje, 09:12"),
+        ("Cartões em Inglês: 12", "Feito · Hoje, 09:10"),
+        ("Novo compromisso: Dentista", "Não liberado · Ontem, 18:40"),
+    ]
+    .map(|(what, detail)| AgentEntry {
+        what: what.to_string(),
+        detail: detail.to_string(),
+    })
+    .to_vec();
     state.restoring = (subview == "settings-restore").then_some(1);
     state.texture = subview != "settings-plain";
 }
@@ -517,6 +533,7 @@ impl DesktopShell {
             log_guard: None,
             screenshot_opts: Some(opts),
             saved_prefs: None,
+            seen_version: None,
         }
     }
 
@@ -620,6 +637,7 @@ impl DesktopShell {
                     log_guard,
                     screenshot_opts,
                     saved_prefs: None,
+                    seen_version: None,
                 }
             }
         }
@@ -726,6 +744,8 @@ impl DesktopShell {
         if let Some(opts) = &screenshot_opts {
             apply_screenshot_overrides(&mut app, opts);
         }
+        outside::show_agent_log(&conn, &mut app);
+        let seen_version = data_version(&conn).ok();
         Self {
             app,
             conn: Some(conn),
@@ -737,6 +757,7 @@ impl DesktopShell {
             log_guard,
             screenshot_opts,
             saved_prefs,
+            seen_version,
         }
     }
 
@@ -782,6 +803,10 @@ impl DesktopShell {
                     eprintln!("erro ao salvar screenshot: {err}");
                 }
                 return iced::exit();
+            }
+            ShellMessage::DatabaseTouched => {
+                self.show_outside_changes();
+                return iced::Task::none();
             }
             ShellMessage::AutoCopied(result) => {
                 if let Err(error) = result {
@@ -1415,6 +1440,9 @@ impl DesktopShell {
                 iced::time::every(Duration::from_secs(1))
                     .map(|_| ShellMessage::App(AppMessage::Focus(FocusMessage::TickSeconds(1)))),
             );
+        }
+        if let Some(paths) = self.app_paths.as_ref().filter(|_| self.conn.is_some()) {
+            subs.push(outside::watch(paths.db_path()));
         }
         iced::Subscription::batch(subs)
     }

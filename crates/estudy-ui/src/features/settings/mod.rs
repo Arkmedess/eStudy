@@ -13,8 +13,8 @@ mod view;
 
 pub use pet::{PetMessage, PetPrefs};
 pub use state::{
-    AutoBackup, CopyEntry, DataRequest, ModeChoice, SettingsMessage, SettingsState, SettingsTab,
-    StartIn,
+    AgentEntry, AutoBackup, CopyEntry, DataRequest, ModeChoice, SettingsMessage, SettingsState,
+    SettingsTab, StartIn,
 };
 pub use view::{
     PlanBlock, PlanDay, Preview, SettingsViewProps, Stored, WallArt, WallOption, view_settings,

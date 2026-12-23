@@ -1,33 +1,15 @@
 //! Mensagens JSON-RPC do MCP: uma requisição por linha, uma resposta por requisição.
 
-use chrono::NaiveDate;
-use estudy_app::{Connection, HabitsService, StorageError, StudiesService, TasksService};
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
+use std::path::Path;
+
+use crate::tools;
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 
-/// Ferramentas expostas, todas somente leitura: `(nome, descrição)`.
-const TOOLS: [(&str, &str); 3] = [
-    (
-        "estudos_resumo",
-        "Matéria da vez no ciclo e revisões pendentes até hoje.",
-    ),
-    (
-        "tarefas_abertas",
-        "Tarefas ainda não concluídas, com prioridade e prazo.",
-    ),
-    (
-        "habitos_hoje",
-        "Hábitos marcados hoje e andamento da meta semanal.",
-    ),
-];
-
 /// Responde a uma linha recebida. Notificações (sem `id`) não têm resposta.
-pub fn respond(
-    line: &str,
-    today: NaiveDate,
-    open: &dyn Fn() -> Result<Connection, StorageError>,
-) -> Option<Value> {
+pub fn respond(line: &str, now: DateTime<Utc>, db_path: &Path) -> Option<Value> {
     let Ok(request) = serde_json::from_str::<Value>(line) else {
         return Some(failure(&Value::Null, -32700, "JSON inválido"));
     };
@@ -40,8 +22,8 @@ pub fn respond(
             "serverInfo": { "name": "estudy", "version": env!("CARGO_PKG_VERSION") },
         })),
         Some("ping") => Ok(json!({})),
-        Some("tools/list") => Ok(json!({ "tools": TOOLS.map(describe) })),
-        Some("tools/call") => call(params["name"].as_str().unwrap_or_default(), today, open),
+        Some("tools/list") => Ok(json!({ "tools": tools::describe() })),
+        Some("tools/call") => call(params, now, db_path),
         _ => Err((-32601, "método desconhecido".to_string())),
     };
     Some(match result {
@@ -50,95 +32,172 @@ pub fn respond(
     })
 }
 
-fn describe((name, description): (&str, &str)) -> Value {
-    json!({
-        "name": name,
-        "description": description,
-        "inputSchema": { "type": "object", "properties": {} },
-        "annotations": { "readOnlyHint": true },
-    })
-}
-
 fn failure(id: &Value, code: i32, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
-/// Falhas de leitura voltam como resultado com `isError`, para o cliente mostrar a causa.
-fn call(
-    name: &str,
-    today: NaiveDate,
-    open: &dyn Fn() -> Result<Connection, StorageError>,
-) -> Result<Value, (i32, String)> {
-    if !TOOLS.iter().any(|(tool, _)| *tool == name) {
-        return Err((-32602, format!("ferramenta desconhecida: {name}")));
-    }
-    let data = open().and_then(|conn| read(&conn, name, today));
-    Ok(match data {
-        Ok(data) => content(&data.to_string(), false),
-        Err(err) => content(
-            &format!("Não foi possível ler o banco do eStudy: {err}"),
-            true,
-        ),
-    })
-}
-
-fn content(text: &str, is_error: bool) -> Value {
-    json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
-}
-
-fn read(conn: &Connection, name: &str, today: NaiveDate) -> Result<Value, StorageError> {
-    Ok(match name {
-        "estudos_resumo" => json!(StudiesService::summary(conn, today)?),
-        "tarefas_abertas" => json!(TasksService::open_tasks(conn)?),
-        _ => json!(HabitsService::today(conn, today)?),
-    })
+/// Pedido recusado volta como resultado com `isError`, para o agente ler a causa.
+fn call(params: &Value, now: DateTime<Utc>, db_path: &Path) -> Result<Value, (i32, String)> {
+    let name = params["name"].as_str().unwrap_or_default();
+    let tool = tools::find(name).ok_or((-32602, format!("ferramenta desconhecida: {name}")))?;
+    let args = match &params["arguments"] {
+        Value::Null => json!({}),
+        args => args.clone(),
+    };
+    let (text, is_error) = match tools::run(tool, &args, now, db_path) {
+        Ok(data) => (data.to_string(), false),
+        Err(err) => (err.to_string(), true),
+    };
+    Ok(json!({ "content": [{ "type": "text", "text": text }], "isError": is_error }))
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use chrono::TimeZone;
+    use estudy_app::{AgentOutcome, open_existing};
+    use estudy_storage::{
+        AGENT_WRITES, AgentAction, SqliteAgentLogRepository, SqlitePreferencesRepository,
+        apply_migrations, open_connection,
+    };
+    use std::path::PathBuf;
+    use tempfile::TempDir;
 
-    fn ask(line: &str) -> Option<Value> {
-        let today = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap_or_default();
-        let missing = || estudy_app::open_read_only(std::path::Path::new("/nao/existe.db"));
-        respond(line, today, &missing)
+    fn now() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, 23, 12, 0, 0).unwrap()
+    }
+
+    fn ask(request: &Value, db: &Path) -> Value {
+        respond(&request.to_string(), now(), db).unwrap()
+    }
+
+    /// Chama a ferramenta e devolve o texto e se foi recusada.
+    fn use_tool(name: &str, args: &Value, db: &Path) -> (String, bool) {
+        let params = json!({ "name": name, "arguments": args });
+        let reply = ask(
+            &json!({ "id": 1, "method": "tools/call", "params": params }),
+            db,
+        );
+        let result = &reply["result"];
+        (
+            result["content"][0]["text"].as_str().unwrap().to_string(),
+            result["isError"].as_bool().unwrap(),
+        )
+    }
+
+    fn database(writes: &str) -> (TempDir, PathBuf) {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("estudy.db");
+        let mut conn = open_connection(&path).unwrap();
+        apply_migrations(&mut conn, None, now()).unwrap();
+        allow(&path, writes);
+        (dir, path)
+    }
+
+    fn allow(db: &Path, writes: &str) {
+        let conn = open_existing(db).unwrap();
+        SqlitePreferencesRepository::set(&conn, AGENT_WRITES, writes, now()).unwrap();
+    }
+
+    fn log(db: &Path) -> Vec<AgentAction> {
+        SqliteAgentLogRepository::recent(&open_existing(db).unwrap(), 10).unwrap()
     }
 
     #[test]
-    fn lists_only_read_only_tools() {
-        let reply = ask(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#).unwrap_or_default();
-        let tools = reply["result"]["tools"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        assert_eq!(tools.len(), 3);
-        assert!(
-            tools
-                .iter()
-                .all(|t| t["annotations"]["readOnlyHint"] == true)
-        );
+    fn every_tool_says_whether_it_writes_and_none_deletes() {
+        let reply = ask(&json!({ "id": 1, "method": "tools/list" }), Path::new("x"));
+        let tools = reply["result"]["tools"].as_array().unwrap();
+        let reads = tools
+            .iter()
+            .filter(|tool| tool["annotations"]["readOnlyHint"] == true);
+        assert_eq!((tools.len(), reads.count()), (12, 5));
+        for tool in tools {
+            assert_eq!(tool["annotations"]["destructiveHint"], false);
+            assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+        }
     }
 
     #[test]
     fn notifications_get_no_answer() {
-        assert!(ask(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
+        let line = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
+        assert!(respond(line, now(), Path::new("x")).is_none());
     }
 
     #[test]
     fn missing_database_is_reported_without_creating_it() {
-        let reply = ask(
-            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"tarefas_abertas"}}"#,
-        )
-        .unwrap_or_default();
-        assert_eq!(reply["result"]["isError"], true);
-        assert!(!std::path::Path::new("/nao/existe.db").exists());
+        let missing = Path::new("/nao/existe.db");
+        for tool in ["tarefas_abertas", "tarefa_criar"] {
+            assert!(use_tool(tool, &json!({ "titulo": "X" }), missing).1);
+        }
+        assert!(!missing.exists());
     }
 
     #[test]
     fn unknown_tool_is_rejected() {
-        let reply =
-            ask(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"apagar"}}"#)
-                .unwrap_or_default();
-        assert_eq!(reply["error"]["code"], -32602);
+        let request = json!({ "id": 3, "method": "tools/call", "params": { "name": "apagar" } });
+        assert_eq!(ask(&request, Path::new("x"))["error"]["code"], -32602);
+    }
+
+    #[test]
+    fn nothing_is_written_until_the_person_allows_it() {
+        let (_dir, db) = database("off");
+        let wanted = json!({ "titulo": "Ler capítulo 3", "dia": "2026-12-24" });
+        let (text, refused) = use_tool("tarefa_criar", &wanted, &db);
+        assert!(refused && text.contains("Ajustes"), "{text}");
+        assert_eq!(use_tool("tarefas_abertas", &json!({}), &db).0, "[]");
+        assert_eq!(log(&db)[0].outcome, AgentOutcome::Denied);
+
+        allow(&db, "on");
+        assert!(!use_tool("tarefa_criar", &wanted, &db).1);
+        assert!(
+            use_tool("tarefas_abertas", &json!({}), &db)
+                .0
+                .contains("Ler capítulo 3")
+        );
+        assert_eq!(log(&db)[0].outcome, AgentOutcome::Done);
+
+        allow(&db, "off");
+        assert!(use_tool("tarefa_criar", &wanted, &db).1);
+    }
+
+    #[test]
+    fn bad_arguments_change_nothing_and_are_logged() {
+        let (_dir, db) = database("on");
+        for args in [
+            json!({}),
+            json!({ "titulo": "X", "dia": "amanhã" }),
+            json!({ "titulo": "X", "prioridade": "máxima" }),
+            json!({ "titulo": "X", "prazo": "2026-12-24" }),
+        ] {
+            assert!(use_tool("tarefa_criar", &args, &db).1, "{args}");
+        }
+        assert_eq!(use_tool("tarefas_abertas", &json!({}), &db).0, "[]");
+        let log = log(&db);
+        assert_eq!(log.len(), 4);
+        assert!(log.iter().all(|a| a.outcome == AgentOutcome::Failed));
+    }
+
+    #[test]
+    fn a_task_is_finished_by_its_id_and_the_log_names_it() {
+        let (_dir, db) = database("on");
+        let (created, _) = use_tool("tarefa_criar", &json!({ "titulo": "Prova" }), &db);
+        let created: Value = serde_json::from_str(&created).unwrap();
+        let args = json!({ "id": created["id"], "situacao": "concluida" });
+        assert!(!use_tool("tarefa_atualizar", &args, &db).1);
+        assert_eq!(use_tool("tarefas_abertas", &json!({}), &db).0, "[]");
+        let named = log(&db)
+            .iter()
+            .filter(|action| action.args_json.contains("Prova"))
+            .count();
+        assert_eq!(named, 2);
+    }
+
+    #[test]
+    fn long_texts_are_kept_short_in_the_log() {
+        let (_dir, db) = database("on");
+        let args = json!({ "titulo": "Resumo", "texto": "a".repeat(5_000) });
+        assert!(!use_tool("anotacao_criar", &args, &db).1);
+        assert!(log(&db)[0].args_json.len() < 400);
     }
 }

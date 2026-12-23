@@ -35,7 +35,7 @@ pub use features::projects::{
 };
 pub use features::second_brain::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
 pub use features::settings::{
-    AutoBackup, CopyEntry, DataRequest, ModeChoice, PetMessage, PetPrefs, SettingsMessage,
-    SettingsState, SettingsTab, StartIn,
+    AgentEntry, AutoBackup, CopyEntry, DataRequest, ModeChoice, PetMessage, PetPrefs,
+    SettingsMessage, SettingsState, SettingsTab, StartIn,
 };
 pub use features::studies::{StudiesDirtyBatch, StudiesMessage, StudiesState, StudiesTab};

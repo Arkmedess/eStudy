@@ -259,7 +259,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - Cinco abas: `Aparência`, `Pet`, `Seu dia`, `Seus dados` e `Atalhos`. Toda mudança vale na hora, sem botão de salvar.
 - `Aparência`: temas em miniatura, claro, escuro ou automático pelo horário, tamanho do texto, animações e textura, com prévia ao lado.
 - `Pet`: nome, gato em quatro pelagens, acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
-- `Seus dados`: cópias locais, exportação e restauração. Restaurar sempre pede confirmação.
+- `Seus dados`: cópias locais, exportação e restauração. Restaurar sempre pede confirmação. `Agentes de IA` traz o comando, a chave que libera gravações (desligada de fábrica) e os três últimos pedidos.
 - Preferências ficam no banco (tabela chave e valor), então entram nas cópias.
 
 ---

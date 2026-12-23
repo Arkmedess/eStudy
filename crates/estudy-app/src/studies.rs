@@ -1,10 +1,18 @@
 //! Módulo de Estudos.
 
-use chrono::NaiveDate;
-use estudy_domain::current_cycle_subject;
+use chrono::{DateTime, NaiveDate, Utc};
+use estudy_domain::{
+    EntityId, Flashcard, ReviewAlgorithm, SpacedReview, StudySubject, current_cycle_subject,
+    same_topic,
+};
 use estudy_storage::{SqliteStudiesRepository, StorageError};
 use rusqlite::Connection;
 use serde::Serialize;
+
+use crate::Saved;
+use crate::error::{AppError, body, title};
+
+const MAX_CARDS: usize = 100;
 
 /// Matéria da vez no ciclo.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -15,6 +23,19 @@ pub struct SubjectProgress {
     pub completed_minutes: u16,
     /// Meta de minutos do giro.
     pub target_minutes: u16,
+}
+
+/// Matéria cadastrada.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SubjectSummary {
+    /// Nome.
+    pub name: String,
+    /// Está no ciclo de estudos.
+    pub in_cycle: bool,
+    /// Data da prova (`AAAA-MM-DD`), quando houver.
+    pub exam_date: Option<String>,
+    /// Cartões da matéria.
+    pub cards: usize,
 }
 
 /// Revisão vencida ou que vence hoje.
@@ -37,7 +58,7 @@ pub struct StudiesSummary {
     pub due_reviews: Vec<DueReview>,
 }
 
-/// Consultas do módulo de Estudos.
+/// Casos de uso de Estudos.
 pub struct StudiesService;
 
 impl StudiesService {
@@ -70,4 +91,131 @@ impl StudiesService {
             due_reviews,
         })
     }
+
+    /// Matérias cadastradas.
+    pub fn subjects(conn: &Connection) -> Result<Vec<SubjectSummary>, StorageError> {
+        let data = SqliteStudiesRepository::load_all(conn)?;
+        let cards_of = |id| {
+            data.flashcards
+                .iter()
+                .filter(|c| c.subject_id == id)
+                .count()
+        };
+        Ok(data
+            .subjects
+            .iter()
+            .map(|subject| SubjectSummary {
+                name: subject.name.clone(),
+                in_cycle: subject.active_in_cycle,
+                exam_date: subject.exam_date.map(|day| day.to_string()),
+                cards: cards_of(subject.id),
+            })
+            .collect())
+    }
+
+    /// Põe um assunto na fila de revisão; se já está nela, só antecipa a data.
+    pub fn add_review(
+        conn: &Connection,
+        subject: &str,
+        topic: &str,
+        due_date: NaiveDate,
+        now: DateTime<Utc>,
+    ) -> Result<Saved, AppError> {
+        let topic_title = title(topic, "assunto")?;
+        let data = SqliteStudiesRepository::load_all(conn)?;
+        let subject_id = find_subject(&data.subjects, subject)?.id;
+        let known = data.reviews.into_iter().find(|review| {
+            review.subject_id == subject_id && same_topic(&review.topic_title, &topic_title)
+        });
+        if let Some(mut review) = known {
+            if due_date < review.due_date {
+                review.due_date = due_date;
+                SqliteStudiesRepository::save_review(conn, &review, now)?;
+            }
+            return Ok(Saved::new(review.id, &review.topic_title, false));
+        }
+        let review = SpacedReview {
+            id: EntityId::new_v7(),
+            subject_id,
+            topic_title,
+            algorithm: ReviewAlgorithm::Fsrs,
+            interval_days: 1,
+            ease_factor: 2.5,
+            stability: 1.0,
+            difficulty: 5.0,
+            due_date,
+            completed_at: None,
+        };
+        SqliteStudiesRepository::save_review(conn, &review, now)?;
+        Ok(Saved::new(review.id, &review.topic_title, true))
+    }
+
+    /// Cria cartões para revisar hoje, todos ou nenhum; devolve quantos entraram.
+    ///
+    /// Frente que a matéria já tem fica de fora.
+    pub fn add_cards(
+        conn: &Connection,
+        subject: &str,
+        cards: &[(String, String)],
+        now: DateTime<Utc>,
+    ) -> Result<usize, AppError> {
+        if cards.is_empty() || cards.len() > MAX_CARDS {
+            return Err(AppError::Invalid(format!(
+                "cartões: mande de 1 a {MAX_CARDS} por vez"
+            )));
+        }
+        let data = SqliteStudiesRepository::load_all(conn)?;
+        let subject_id = find_subject(&data.subjects, subject)?.id;
+        let mut fronts: Vec<String> = data
+            .flashcards
+            .into_iter()
+            .filter(|card| card.subject_id == subject_id)
+            .map(|card| card.front_md)
+            .collect();
+        let known = fronts.len();
+        let tx = conn.unchecked_transaction().map_err(StorageError::from)?;
+        for (front, back) in cards {
+            let (front, back) = (body(front, "frente")?, body(back, "verso")?);
+            if front.is_empty() || back.is_empty() {
+                return Err(AppError::Invalid(
+                    "cartões: frente e verso são obrigatórios".to_string(),
+                ));
+            }
+            if fronts.iter().any(|other| same_topic(other, &front)) {
+                continue;
+            }
+            fronts.push(front.clone());
+            let card = Flashcard {
+                id: EntityId::new_v7(),
+                subject_id,
+                front_md: front,
+                back_md: back,
+                due_date: now.date_naive(),
+                interval_days: 1,
+                ease_factor: 2.5,
+                reps: 0,
+                lapses: 0,
+                last_rating: None,
+            };
+            SqliteStudiesRepository::save_flashcard(&tx, &card, now)?;
+        }
+        tx.commit().map_err(StorageError::from)?;
+        Ok(fronts.len() - known)
+    }
+}
+
+fn find_subject<'a>(
+    subjects: &'a [StudySubject],
+    name: &str,
+) -> Result<&'a StudySubject, AppError> {
+    subjects
+        .iter()
+        .find(|subject| same_topic(&subject.name, name))
+        .ok_or_else(|| {
+            let names: Vec<&str> = subjects.iter().map(|s| s.name.as_str()).collect();
+            AppError::NotFound(format!(
+                "matéria “{name}” não encontrada; existem: {}",
+                names.join(", ")
+            ))
+        })
 }

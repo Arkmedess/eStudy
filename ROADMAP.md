@@ -77,7 +77,7 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - Jardim interativo em desenho vetorial, que cresce com o uso, e o pet do app com vida própria.
 
 - **v0.10.0 — Escrita pelo MCP**
-  - Trilha `mcp_audit_log`, atualização da UI via `PRAGMA data_version` e modo Admin (`--admin`).
+  - Agentes criam e mudam tarefas, hábitos, compromissos, revisões, cartões e anotações, sem apagar nada. A permissão é uma chave em Ajustes › Seus dados (no lugar da opção `--admin`), cada pedido fica no `mcp_audit_log` e a tela se atualiza via `PRAGMA data_version`.
 
 - **v0.11.0 — Loja, Moedas por Uso e Check-in Diário**
   - Moedas ganhas ao usar o app, check-in diário, sequências, *Streak Freeze*, conquistas e loja modular via `manifest.toml`.

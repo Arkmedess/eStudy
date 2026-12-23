@@ -40,6 +40,7 @@ impl EstudyApp {
             SettingsMessage::SetFontScale(scale) => self.loadout.font_scale = scale,
             SettingsMessage::SetAnimations(on) => self.settings_state.animations = on,
             SettingsMessage::SetTexture(on) => self.settings_state.texture = on,
+            SettingsMessage::SetAgentWrites(on) => self.settings_state.agents.may_write = on,
             SettingsMessage::SetBookCovers(on) => {
                 self.settings_state.book_covers = on;
                 if on {

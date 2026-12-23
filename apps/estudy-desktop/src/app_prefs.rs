@@ -29,6 +29,7 @@ const FOCUS_VOLUME: &str = "focus.volume";
 const FOCUS_CONTINUE: &str = "focus.continue";
 const FOCUS_SEED: &str = "focus.seed";
 const STUDY_HOURS: &str = "studies.weekly_hours";
+const AGENT_MAY_WRITE: &str = estudy_storage::AGENT_WRITES;
 const AUTO_BACKUP: &str = "backup.every";
 
 const THEMES: [(ThemePreset, &str); 5] = [
@@ -119,6 +120,7 @@ impl AppPrefs {
                 (ANIMATIONS, id_of(&SWITCH, &settings.animations)),
                 (TEXTURE, id_of(&SWITCH, &settings.texture)),
                 (BOOK_COVERS, id_of(&SWITCH, &settings.book_covers)),
+                (AGENT_MAY_WRITE, id_of(&SWITCH, &settings.agents.may_write)),
                 (START_IN, id_of(&STARTS, &settings.start_in)),
                 (LAST_ROUTE, id_of(&ROUTES, &app.route)),
                 (HOME, Some(app.home_prefs.to_text())),
@@ -161,6 +163,11 @@ pub fn load(conn: &Connection, paths: &AppPaths, app: &mut EstudyApp) {
     pick(read(ANIMATIONS), &SWITCH, &mut settings.animations);
     pick(read(TEXTURE), &SWITCH, &mut settings.texture);
     pick(read(BOOK_COVERS), &SWITCH, &mut settings.book_covers);
+    pick(
+        read(AGENT_MAY_WRITE),
+        &SWITCH,
+        &mut settings.agents.may_write,
+    );
     pick(read(START_IN), &STARTS, &mut settings.start_in);
     pick(read(FOCUS_PRESET), &PRESETS, &mut settings.focus_preset);
     pick(read(AUTO_BACKUP), &BACKUPS, &mut settings.auto_backup);
@@ -256,6 +263,7 @@ mod tests {
             SettingsMessage::SetAnimations(false),
             SettingsMessage::SetTexture(false),
             SettingsMessage::SetBookCovers(false),
+            SettingsMessage::SetAgentWrites(true),
             SettingsMessage::SetStartIn(StartIn::LastScreen),
             SettingsMessage::PickWallpaper(1),
             SettingsMessage::ToggleHomeBlock(3),
@@ -283,6 +291,7 @@ mod tests {
 
         let shell = reopen(&dir);
         assert_eq!(AppPrefs::of(&shell.app), chosen);
+        assert!(shell.app.settings_state.agents.may_write);
         assert!(shell.app.focus_state.auto_continue);
         assert_eq!(shell.app.focus_state.seed, Species::Cactus);
         assert_eq!(chosen.name.as_deref(), Some("Bia"));

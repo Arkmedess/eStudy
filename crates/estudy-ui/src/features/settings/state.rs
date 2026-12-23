@@ -106,6 +106,36 @@ pub struct CopyEntry {
     pub detail: String,
 }
 
+/// Um pedido de gravação feito por um agente, já em palavras.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentEntry {
+    /// `Nova tarefa: Ler capítulo 3`.
+    pub what: String,
+    /// `Feito · Hoje, 09:12`.
+    pub detail: String,
+}
+
+/// Agentes de IA ligados ao app pelo MCP.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentSettings {
+    /// A pessoa liberou criar e mudar itens.
+    pub may_write: bool,
+    /// Comando que liga um agente ao app.
+    pub command: String,
+    /// Últimos pedidos, do mais novo para o mais antigo.
+    pub log: Vec<AgentEntry>,
+}
+
+impl Default for AgentSettings {
+    fn default() -> Self {
+        Self {
+            may_write: false,
+            command: "claude mcp add --scope user estudy -- estudy-mcp".to_string(),
+            log: Vec::new(),
+        }
+    }
+}
+
 /// O que só o app hospedeiro sabe fazer com os arquivos.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DataRequest {
@@ -142,6 +172,8 @@ pub enum SettingsMessage {
     SetTexture(bool),
     /// Liga ou desliga a busca de capas de livros.
     SetBookCovers(bool),
+    /// Libera ou proíbe as gravações de agentes.
+    SetAgentWrites(bool),
     /// Tela de abertura.
     SetStartIn(StartIn),
     /// Fundo do topo da Início, pela posição na lista.
@@ -203,8 +235,8 @@ pub struct SettingsState {
     pub folder: String,
     /// Cópias existentes, da mais nova para a mais antiga.
     pub copies: Vec<CopyEntry>,
-    /// Comando que liga um agente ao app.
-    pub agent_command: String,
+    /// Agentes de IA.
+    pub agents: AgentSettings,
     /// Cópia à espera de confirmação.
     pub restoring: Option<usize>,
 }
@@ -222,7 +254,7 @@ impl Default for SettingsState {
             auto_backup: AutoBackup::default(),
             folder: String::new(),
             copies: Vec::new(),
-            agent_command: "claude mcp add --scope user estudy -- estudy-mcp".to_string(),
+            agents: AgentSettings::default(),
             restoring: None,
         }
     }

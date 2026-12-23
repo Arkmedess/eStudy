@@ -27,7 +27,7 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 - `crates/estudy-domain` (regras puras), `estudy-storage` (SQLite), `estudy-audio` (DSP),
   `estudy-ui-kit` (design system) e `estudy-ui` (telas, MVU).
 - `crates/estudy-app` tem um serviço por módulo; `apps/estudy-mcp` expõe esses serviços por MCP
-  (stdio, somente leitura).
+  (stdio; grava só com a permissão de Ajustes, sempre por `estudy-app` e com registro em `mcp_audit_log`).
 - `apps/estudy-desktop` (composição e captura de tela) e `apps/estudy-preview` (sandbox visual).
 - Cada tela mora em `crates/estudy-ui/src/features/<modulo>/`, sem imports entre fatias irmãs.
 - Renderizador único: **wgpu** ([ADR-0004](docs/adr/0004-modular-ui-and-wgpu-only.md)).

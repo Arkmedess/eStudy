@@ -4,6 +4,7 @@
 //! migrações versionadas com backup prévio, snapshot limpo para nuvem e
 //! repositório auditável da carteira HMAC.
 
+pub mod agent_log_repo;
 pub mod backups;
 pub mod bookshelf_repo;
 pub mod calendar_repo;
@@ -21,13 +22,16 @@ pub mod snapshot;
 pub mod studies_repo;
 pub mod wallet_repo;
 
+pub use agent_log_repo::{AGENT_WRITES, AgentAction, AgentOutcome, SqliteAgentLogRepository};
 pub use backups::{
     BackupFile, BackupKind, MAX_AUTO_BACKUPS, auto_backup_due, create_backup, list_backups,
     restore_backup,
 };
 pub use bookshelf_repo::{BookshelfSnapshot, SqliteBookshelfRepository};
 pub use calendar_repo::SqliteCalendarRepository;
-pub use connection::{open_connection, open_in_memory, open_read_only};
+pub use connection::{
+    data_version, open_connection, open_existing, open_in_memory, open_read_only,
+};
 pub use error::StorageError;
 pub use focus_repo::{
     LoggedFocus, RecordedFocusOutcome, SqliteFocusRepository, StoredFocusSession,

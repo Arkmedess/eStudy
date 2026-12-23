@@ -6,6 +6,17 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Adicionado
+
+- Agentes de IA podem criar e mudar tarefas, marcar hábitos e criar compromissos, revisões, cartões e anotações pelo `estudy-mcp`. Nasce desligado: a chave fica em Ajustes › Seus dados, vale na hora e nunca permite apagar.
+- Ajustes › Seus dados mostra os últimos pedidos de agentes, inclusive os recusados.
+- O que um agente grava aparece no app aberto em cerca de um segundo, sem mexer no que está sendo digitado.
+- `estudy-mcp`: consultas `agenda_dia` e `materias_lista`, identificador nas tarefas e nos hábitos, `--help` e `--version`.
+
+### Alterado
+
+- `estudy-mcp`: opção desconhecida agora é recusada, em vez de abrir o banco padrão.
+
 ## [0.9.0] - 2026-12-23
 
 ### Adicionado

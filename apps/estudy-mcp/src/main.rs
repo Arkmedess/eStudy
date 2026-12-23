@@ -1,31 +1,97 @@
-//! Servidor MCP do eStudy por `stdio`: somente leitura, sem porta de rede.
+//! Servidor MCP do eStudy por `stdio`, sem porta de rede.
 //!
-//! Uso: `estudy-mcp [--data-dir PASTA]`. Sem a opção, lê o mesmo banco do aplicativo.
+//! Consulta sempre; grava somente se a pessoa liberou em Ajustes › Seus dados.
 
 mod protocol;
+mod tools;
 
+use estudy_app::AppPaths;
 use estudy_domain::{ClockPort, SystemClock};
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
-use estudy_app::{AppPaths, open_read_only};
+const HELP: &str = "\
+Uso: estudy-mcp [--data-dir PASTA]
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = std::env::args().skip(1);
-    let data_dir = match args.next().as_deref() {
-        Some("--data-dir") => args.next().map(PathBuf::from),
-        _ => None,
-    };
-    let db_path = AppPaths::resolve(data_dir.as_deref())?.db_path();
-    let open = || open_read_only(&db_path);
+Servidor MCP do eStudy: recebe um pedido JSON-RPC por linha na entrada padrão.
+Sem --data-dir, usa o mesmo banco do aplicativo.
 
+  --data-dir PASTA  pasta dos dados
+  --version         mostra a versão
+  --help            mostra esta ajuda";
+
+#[derive(Debug, PartialEq, Eq)]
+enum Start {
+    Serve(Option<PathBuf>),
+    Print(String),
+}
+
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Start, String> {
+    let mut data_dir = None;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--data-dir" => {
+                let dir = args.next().ok_or("--data-dir precisa de uma pasta")?;
+                data_dir = Some(PathBuf::from(dir));
+            }
+            "--version" | "-V" => {
+                return Ok(Start::Print(format!(
+                    "estudy-mcp {}",
+                    env!("CARGO_PKG_VERSION")
+                )));
+            }
+            "--help" | "-h" => return Ok(Start::Print(HELP.to_string())),
+            other => return Err(format!("opção desconhecida: {other}")),
+        }
+    }
+    Ok(Start::Serve(data_dir))
+}
+
+fn serve(data_dir: Option<&Path>) -> Result<(), Box<dyn std::error::Error>> {
+    let db_path = AppPaths::resolve(data_dir)?.db_path();
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
-        let today = SystemClock.now().date_naive();
-        if let Some(reply) = protocol::respond(&line?, today, &open) {
+        if let Some(reply) = protocol::respond(&line?, SystemClock.now(), &db_path) {
             writeln!(out, "{reply}")?;
             out.flush()?;
         }
     }
     Ok(())
+}
+
+fn main() -> ExitCode {
+    let started = match parse(std::env::args().skip(1)) {
+        Ok(Start::Print(text)) => writeln!(std::io::stdout(), "{text}").map_err(Into::into),
+        Ok(Start::Serve(data_dir)) => serve(data_dir.as_deref()),
+        Err(problem) => {
+            eprintln!("{problem}\n\n{HELP}");
+            return ExitCode::from(2);
+        }
+    };
+    match started {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("estudy-mcp: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_options_are_refused_instead_of_opening_the_real_database() {
+        let start = |args: &[&str]| parse(args.iter().map(ToString::to_string));
+        assert_eq!(start(&[]), Ok(Start::Serve(None)));
+        assert_eq!(
+            start(&["--data-dir", "/x"]),
+            Ok(Start::Serve(Some(PathBuf::from("/x"))))
+        );
+        assert!(start(&["--datadir", "/x"]).is_err());
+        assert!(start(&["--data-dir"]).is_err());
+        assert!(matches!(start(&["--help"]), Ok(Start::Print(_))));
+    }
 }
