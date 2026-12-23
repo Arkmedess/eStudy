@@ -6,6 +6,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-22
+
 ### Adicionado
 
 - Hábitos redesenhados: abas `Semana`, `Mês` e `Ritmo`, hoje em cartões de um clique, próximo passo em destaque, meta por semana e cadastro em uma linha (`Academia 3x`, `Ler — 10 páginas`).
@@ -15,7 +17,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 - Leitura redesenhada: livro aberto, estante de lombadas, calendário, diário, trechos e ritmo. O campo do topo aceita `p. 260`.
 - Leitura: um trecho vira nota do Segundo Cérebro ou cartão da matéria, e salvar a página marca o hábito de leitura.
-- Estudos: aba **Central** com o sumário de cada matéria (assuntos, partes, memória e próxima revisão), assunto digitado direto no sumário com a parte em fichas, ementa colada em uma caixa, anotação por assunto e revisão de um assunto só.
+- Estudos: aba **Caderno** com o sumário de cada matéria (assuntos, partes, memória e próxima revisão), assunto digitado direto no sumário com a parte em fichas, ementa colada em uma caixa, anotação por assunto e revisão de um assunto só.
 - Estudos: busca de assuntos (no painel e em `Ctrl+K`), renomear, mudar de parte e reordenar.
 - Estudos: cartões, erros e notas do Segundo Cérebro ligados a um assunto; nota que cita `[[assunto]]` aparece sozinha.
 - Estudos: acertos e erros de questões e de revisões por assunto, no marcador e em `Desempenho`.
@@ -33,13 +35,12 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 - Estante com mais acabamento: três encadernações, volume nas lombadas, sombra de apoio, veios na madeira e enfeites detalhados.
 - Entrada de tela por tipo de mudança: outro módulo sobe e aparece, outra aba só aparece e o Foco aparece devagar.
-- Foco: a barra lateral fica disponível, e escolher um módulo, `Sair do foco` ou `Esc` saem de fato.
 - Removido o arco de módulos (`Ctrl+M`); a barra lateral e a busca (`Ctrl+K`) fazem o mesmo.
 - Resposta visual: o clique ganhou cor própria, trocar de aba anima como trocar de módulo, o livro sobe aos poucos na estante e nuvens e pássaros do banner se movem sob o ponteiro.
 - Desenhos: o mapa do Caderno destaca o item sob o ponteiro; o calendário de 16 semanas ganhou cores opacas, nome dos meses e legenda.
 - Polimento: nome do autor legível na capa no tema escuro, notas soltas com título inteiro, cabeçalhos com o mesmo ícone, dicas do quadro só ao arrastar e textos de tema em Ajustes.
 - A tela separada do Segundo Cérebro (lista, filtros e grafo) saiu; as notas continuam, no caderno dos Estudos.
-- Estudos abre na `Central`: matérias, `Para hoje` e a semana à esquerda, o sumário no meio e o marcador do assunto à direita. O banner e os quatro indicadores saíram.
+- Estudos abre no `Caderno`: matérias, `Para hoje` e a semana à esquerda, o sumário no meio e o marcador do assunto à direita. O banner e os quatro indicadores saíram.
 - Um assunto registrado de novo antecipa a revisão que já existia, em vez de criar outra igual.
 - O cabeçalho de Estudos segue o de Tarefas: ícone, título, visões, registro rápido e `Registrar`.
 - O foco de uma matéria pergunta a duração antes de começar, como nas tarefas.
@@ -49,6 +50,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Corrigido
 
+- Foco: a barra lateral fica disponível, e escolher um módulo, `Sair do foco` ou `Esc` saem de fato.
 - A Leitura não mostra mais livros de exemplo a quem ainda não cadastrou nenhum, nem presume 250 páginas em livro novo.
 - Abrir e fechar a barra pela marca `e` levava à `Início`.
 - A meta semanal somava o histórico inteiro, e não a semana.
@@ -373,7 +375,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/Arkmedess/eStudy/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/Arkmedess/eStudy/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Arkmedess/eStudy/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/Arkmedess/eStudy/compare/v0.7.0...v0.7.1

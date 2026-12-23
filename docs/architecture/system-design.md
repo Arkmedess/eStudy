@@ -1,6 +1,6 @@
 # System Design (Projeto de Sistemas) — eStudy
 
-Especificação arquitetural completa do **eStudy (`v0.8.1`)**: fluxo de execução em tempo real, modelo de dados `SQLite WAL + FTS5`, concorrência lock-free de áudio, garantias de integridade e diagnóstico de coesão entre módulos.
+Especificação arquitetural completa do **eStudy (`v0.8.2`)**: fluxo de execução em tempo real, modelo de dados `SQLite WAL + FTS5`, concorrência lock-free de áudio, garantias de integridade e diagnóstico de coesão entre módulos.
 
 > Para tokens visuais, tipografia, catálogo de grafos e usabilidade de interface, consulte [DESIGN.md](../../DESIGN.md).
 
@@ -100,4 +100,4 @@ sequenceDiagram
    - *Dívida mapeada:* `HomeDashboardData` ainda mantém 5 campos legados da `v0.1.0` (`today_items`, `projects`, `focus_items`, `mood_week`, `pinboard`) para preservar testes históricos (`home_and_palette.rs`). Recomenda-se deprecar e remover esses campos em uma milestone de limpeza dedicada antes da `v1.0.0`.
 2. **Barra Superior nas Rotas Secundárias (`view_top_shell_bar`):** fora da `Início`, a barra superior exibe apenas uma pílula compacta antes dos controles de janela (`25:00 · Focar · Expandir`), abrindo o card completo sob demanda ou exibindo a pílula flutuante durante blocos em execução.
 3. **Descoberta MPRIS e Busca de Capas (`estudy-desktop`):** o módulo `spotify.rs` varre destinos ativos `org.mpris.MediaPlayer2.*` no barramento D-Bus e `EstudyApp::take_pending_book_cover_fetch` enfileira automaticamente a busca de capas para todos os livros sem imagem em cache.
-4. **Expansão `v0.8.1` (economia e `Jardim & Pets`):** o `estudy-mcp` hoje só lê; a escrita deve reutilizar as regras de `estudy-domain` e `estudy-storage`, registrar o que mudou e sinalizar a UI via `PRAGMA data_version` sem polling pesado.
+4. **Expansão `v0.9.0` (economia e `Jardim & Pets`):** o `estudy-mcp` hoje só lê; a escrita deve reutilizar as regras de `estudy-domain` e `estudy-storage`, registrar o que mudou e sinalizar a UI via `PRAGMA data_version` sem polling pesado.
