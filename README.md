@@ -2,7 +2,7 @@
 
 Aplicativo desktop local-first de produtividade pessoal em **Rust**, reunindo **Início Pessoal, Tarefas (Semana, Quadro e Mês), Hábitos, Estudos (com o Segundo Cérebro), Estante de Leituras, Foco/Áudio e Gamificação leve** em um único binário nativo com memória privada alvo abaixo de **45 MiB (`RssAnon`)** e aceleração **`wgpu` (`sRGB`)** ativa por padrão.
 
-> **Status atual:** `v0.8.3` — `Ajustes` e `Foco` redesenhados, `Leitura` com capas de frente, `Diário`, `Trechos` e `Ritmo`, e a mesma moldura em todas as telas; serviços por módulo em `estudy-app` expostos pelo MCP somente leitura `estudy-mcp`; renderizador único **`wgpu`** ([ADR-0004](./docs/adr/0004-modular-ui-and-wgpu-only.md)).
+> **Status atual:** `v0.9.0` — `Jardim`, em que cada bloco de foco vira uma planta, pet com vida própria, paisagens animadas, temas com identidade própria e Pomodoro em tela cheia; serviços por módulo em `estudy-app` expostos pelo MCP somente leitura `estudy-mcp`; renderizador único **`wgpu`** ([ADR-0004](./docs/adr/0004-modular-ui-and-wgpu-only.md)).
 
 ---
 
@@ -45,7 +45,7 @@ bash scripts/bench_and_validate.sh
 - `apps/estudy-desktop`: binário principal com backend único `wgpu` (`--version`), persistência SQLite v2 em lote, escrita seletiva (*dirty tracking* + *soft delete*), descoberta automática de players MPRIS (`org.mpris.MediaPlayer2.*`), captura de telas via `--screenshot` / `--subview` (usada por [scripts/estudy_ui_mcp.py](./scripts/estudy_ui_mcp.py)) e logs diários em JSON.
 - `apps/estudy-preview`: sandbox visual conectado diretamente às telas reais de `estudy-ui` (alternância `Telas Reais | UI Kit`, rotas, temas e viewports `Fluido`, `1360×840` e `950×960`).
 
-A linha `0.8` termina com Finanças. Depois vêm Jardim e Pet (`v0.9.0`), escrita pelo MCP (`v0.10.0`), Loja e moedas (`v0.11.0`) e backup na nuvem (`v0.12.0`). Veja o plano completo em [ROADMAP.md](./ROADMAP.md) e o guia visual em [DESIGN.md](./DESIGN.md).
+Próximos passos: escrita pelo MCP (`v0.10.0`), Loja e moedas (`v0.11.0`) e backup na nuvem (`v0.12.0`). Veja o plano completo em [ROADMAP.md](./ROADMAP.md) e o guia visual em [DESIGN.md](./DESIGN.md).
 
 ---
 
