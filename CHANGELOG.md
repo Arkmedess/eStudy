@@ -29,6 +29,13 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Alterado
 
+- Estante com mais acabamento: três encadernações, volume nas lombadas, sombra de apoio, veios na madeira e enfeites detalhados.
+- Entrada de tela por tipo de mudança: outro módulo sobe e aparece, outra aba só aparece e o Foco aparece devagar.
+- Foco: a barra lateral fica disponível, e escolher um módulo, `Sair do foco` ou `Esc` saem de fato.
+- Removido o arco de módulos (`Ctrl+M`); a barra lateral e a busca (`Ctrl+K`) fazem o mesmo.
+- Resposta visual: o clique ganhou cor própria, trocar de aba anima como trocar de módulo, o livro sobe aos poucos na estante e nuvens e pássaros do banner se movem sob o ponteiro.
+- Desenhos: o mapa do Caderno destaca o item sob o ponteiro; o calendário de 16 semanas ganhou cores opacas, nome dos meses e legenda.
+- Polimento: nome do autor legível na capa no tema escuro, notas soltas com título inteiro, cabeçalhos com o mesmo ícone, dicas do quadro só ao arrastar e textos de tema em Ajustes.
 - A tela separada do Segundo Cérebro (lista, filtros e grafo) saiu; as notas continuam, no caderno dos Estudos.
 - Estudos abre na `Central`: matérias, `Para hoje` e a semana à esquerda, o sumário no meio e o marcador do assunto à direita. O banner e os quatro indicadores saíram.
 - Um assunto registrado de novo antecipa a revisão que já existia, em vez de criar outra igual.

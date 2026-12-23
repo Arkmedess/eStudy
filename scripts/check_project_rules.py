@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Arte com paleta própria: não muda com o tema.
 ILLUSTRATIONS = {"crates/estudy-ui/src/features/home/plant_pot_canvas.rs"}
 
-UNSCALED_SIZE = re.compile(r"\.size\(\s*(FONT_SIZE_\w+|\d+\.\d+)\s*\)|^\s*FONT_SIZE_\w+,\s*$")
+UNSCALED_SIZE = re.compile(r"\.(?:text_)?size\(\s*(FONT_SIZE_\w+|\d+\.\d+)\s*\)|^\s*FONT_SIZE_\w+,\s*$")
 FIXED_COLOR = re.compile(r"Color::from_rgb|Color::BLACK|Color::WHITE|Color\s*\{\s*r:")
 
 

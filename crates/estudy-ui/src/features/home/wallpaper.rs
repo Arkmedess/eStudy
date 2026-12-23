@@ -3,11 +3,12 @@
 use std::cell::Cell;
 
 use estudy_ui_kit::{CategoryColor, EstudyTheme, RADIUS_CARD, ThemeMode, ThemePreset};
+use iced::time::{Duration, Instant};
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{Canvas, Space};
-use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme};
+use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, mouse, window};
 
-use super::hills::draw_hills;
+use super::hills::{draw_air, draw_hills};
 use super::layout::Wallpaper;
 use super::scenery::blend;
 
@@ -74,11 +75,39 @@ struct WallpaperCacheKey {
     height: u32,
 }
 
+/// Larguras que as nuvens andam por segundo.
+const WIND: f32 = 0.012;
+/// Quadros da brisa: 30 por segundo bastam para um movimento lento.
+const BREEZE_FRAME: Duration = Duration::from_millis(33);
+
+/// Vento sobre a paisagem: só sopra com o ponteiro em cima dela.
+#[derive(Default)]
+struct Breeze {
+    over: bool,
+    drift: f32,
+    last: Option<Instant>,
+}
+
+impl Breeze {
+    /// Avança até `now`; devolve quando pedir o próximo quadro, se ainda houver vento.
+    fn blow(&mut self, now: Instant) -> Option<Instant> {
+        if !self.over {
+            self.last = None;
+            return None;
+        }
+        let elapsed = self.last.map_or(Duration::ZERO, |last| now - last);
+        self.drift = (self.drift + elapsed.as_secs_f32().min(0.1) * WIND).rem_euclid(1.2);
+        self.last = Some(now);
+        Some(now + BREEZE_FRAME)
+    }
+}
+
 /// Cache de geometria do [`WallpaperProgram`], invalidado por variante, tema e tamanho.
 #[derive(Default)]
 pub(crate) struct WallpaperCache {
     cache: canvas::Cache,
     key: Cell<Option<WallpaperCacheKey>>,
+    breeze: Breeze,
 }
 
 const fn wallpaper_key_id(kind: Wallpaper) -> u8 {
@@ -92,13 +121,38 @@ const fn wallpaper_key_id(kind: Wallpaper) -> u8 {
 impl<Message> canvas::Program<Message> for WallpaperProgram {
     type State = WallpaperCache;
 
+    fn update(
+        &self,
+        state: &mut Self::State,
+        event: &canvas::Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<canvas::Action<Message>> {
+        if self.kind != Wallpaper::Hills {
+            return None;
+        }
+        match event {
+            canvas::Event::Mouse(mouse::Event::CursorMoved { .. } | mouse::Event::CursorLeft) => {
+                let over = cursor.is_over(bounds);
+                let arrived = over && !state.breeze.over;
+                state.breeze.over = over;
+                arrived.then(canvas::Action::request_redraw)
+            }
+            canvas::Event::Window(window::Event::RedrawRequested(now)) => state
+                .breeze
+                .blow(*now)
+                .map(canvas::Action::request_redraw_at),
+            _ => None,
+        }
+    }
+
     fn draw(
         &self,
         state: &Self::State,
         renderer: &Renderer,
         _theme: &Theme,
         bounds: Rectangle,
-        _cursor: iced::mouse::Cursor,
+        _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let key = WallpaperCacheKey {
             kind: wallpaper_key_id(self.kind),
@@ -119,7 +173,13 @@ impl<Message> canvas::Program<Message> for WallpaperProgram {
                 Wallpaper::Paper => draw_paper(frame, bounds.size(), self.theme),
                 Wallpaper::Plain => {}
             });
-        vec![geometry]
+        let mut layers = vec![geometry];
+        if self.kind == Wallpaper::Hills {
+            let mut air = Frame::new(renderer, bounds.size());
+            draw_air(&mut air, bounds.size(), state.breeze.drift, self.theme);
+            layers.push(air.into_geometry());
+        }
+        layers
     }
 }
 
@@ -191,6 +251,23 @@ fn draw_paper(frame: &mut Frame, size: Size, theme: EstudyTheme) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_breeze_only_blows_with_the_pointer_over_the_banner() {
+        let mut breeze = Breeze::default();
+        let start = Instant::now();
+        assert!(breeze.blow(start).is_none());
+
+        breeze.over = true;
+        assert!(breeze.blow(start).is_some());
+        assert!(breeze.blow(start + BREEZE_FRAME).is_some());
+        assert!(breeze.drift > 0.0);
+
+        breeze.over = false;
+        let parked = breeze.drift;
+        assert!(breeze.blow(start + BREEZE_FRAME * 2).is_none());
+        assert!((breeze.drift - parked).abs() < EPS);
+    }
 
     const EPS: f32 = 1e-4;
 

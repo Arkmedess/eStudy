@@ -2,6 +2,7 @@
 
 pub(crate) mod backdrop;
 pub(crate) mod focus_drawer;
+pub(crate) mod motion;
 pub(crate) mod overlays;
 pub(crate) mod sidebar;
 pub(crate) mod top_bar;

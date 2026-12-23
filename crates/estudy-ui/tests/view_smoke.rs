@@ -99,10 +99,6 @@ fn should_build_view_across_home_load_states_and_overlays() {
     assert!(app.is_notifications_open());
     let _ = app.view();
 
-    app.update(AppMessage::ToggleRadialLauncher);
-    assert!(app.is_radial_launcher_open());
-    let _ = app.view();
-
     app.update(AppMessage::ToggleNavSidebar);
     assert!(app.nav_sidebar_open);
     let _ = app.view();

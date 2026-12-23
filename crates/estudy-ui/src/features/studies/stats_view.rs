@@ -178,33 +178,69 @@ where
             cells = cells.push(cell(heat(minutes, day > today, theme)));
         }
         let first = start.checked_add_days(Days::new(week * 7));
-        let label = first
-            .filter(|d| d.day() <= 7)
-            .map_or_else(String::new, |d| d.format("%m").to_string());
-        grid = grid.push(cells.push(kit.muted(label)).align_x(Alignment::Center));
+        grid = grid.push(
+            cells
+                .push(kit.muted(month_label(first)))
+                .align_x(Alignment::Center),
+        );
     }
-    let body = column![
-        grid,
-        kit.muted("Segunda em cima, domingo embaixo. O número marca o começo de cada mês."),
-    ]
-    .spacing(SPACE_3);
+    let body = column![grid, legend(kit)].spacing(SPACE_3);
     kit.section(Icon::Flame, "Últimas 16 semanas", Vec::new(), body)
 }
 
+/// Nome do mês na primeira semana dele; vazio nas demais.
+fn month_label(monday: Option<NaiveDate>) -> &'static str {
+    const MONTHS: [&str; 12] = [
+        "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez",
+    ];
+    monday
+        .filter(|d| d.day() <= 7)
+        .and_then(|d| MONTHS.get(d.month0() as usize))
+        .copied()
+        .unwrap_or_default()
+}
+
+/// Escala de cores e a ordem dos dias da grade.
+fn legend<'a, Message, F>(kit: &Kit<F>) -> Element<'a, Message>
+where
+    Message: Clone + 'a,
+{
+    let theme = kit.theme;
+    let mut scale = row![kit.muted("Menos")]
+        .spacing(SPACE_1)
+        .align_y(Alignment::Center);
+    for minutes in [0, 30, 60, 120, 121] {
+        let tone = container(cell(heat(minutes, false, theme))).width(Length::Fixed(14.0));
+        scale = scale.push(tone);
+    }
+    row![
+        scale.push(kit.muted("Mais")),
+        space().width(Length::Fill),
+        kit.muted("Segunda em cima, domingo embaixo"),
+    ]
+    .align_y(Alignment::Center)
+    .into()
+}
+
+/// Tons opacos entre o fundo suave e o destaque: transparência lavava a cor.
 fn heat(minutes: u32, future: bool, theme: EstudyTheme) -> Color {
     if future {
         return Color::TRANSPARENT;
     }
-    let strength = match minutes {
+    let share = match minutes {
         0 => return theme.surface_soft,
-        1..=30 => 0.45,
-        31..=60 => 0.65,
-        61..=120 => 0.85,
+        1..=30 => 0.3,
+        31..=60 => 0.52,
+        61..=120 => 0.76,
         _ => 1.0,
     };
+    let mix = |from: f32, to: f32| from + (to - from) * share;
+    let (low, high) = (theme.surface_soft, theme.accent);
     Color {
-        a: strength,
-        ..theme.accent
+        r: mix(low.r, high.r),
+        g: mix(low.g, high.g),
+        b: mix(low.b, high.b),
+        ..high
     }
 }
 
@@ -308,4 +344,29 @@ fn details(
         line = format!("{line} · prova {}", exam.format("%d/%m"));
     }
     line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use estudy_ui_kit::{ThemeMode, ThemePreset};
+
+    #[test]
+    fn calendar_names_the_month_only_on_its_first_week() {
+        let day = |d| NaiveDate::from_ymd_opt(2026, 12, d);
+        assert_eq!(month_label(day(7)), "dez");
+        assert_eq!(month_label(day(14)), "");
+        assert_eq!(month_label(None), "");
+    }
+
+    #[test]
+    fn calendar_tones_are_opaque_and_change_with_time_studied() {
+        let theme = EstudyTheme::resolve(ThemePreset::OlivaOrganico, ThemeMode::Light);
+        let tones: Vec<Color> = [0, 20, 45, 90, 200]
+            .iter()
+            .map(|m| heat(*m, false, theme))
+            .collect();
+        assert!(tones.iter().all(|c| (c.a - 1.0).abs() < f32::EPSILON));
+        assert!(tones.windows(2).all(|pair| pair[0] != pair[1]));
+    }
 }

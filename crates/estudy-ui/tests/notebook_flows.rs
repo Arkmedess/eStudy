@@ -7,7 +7,7 @@ use std::sync::Arc;
 use chrono::DateTime;
 use estudy_domain::{FixedClock, NoteKind};
 use estudy_ui::features::second_brain::SecondBrainMessage;
-use estudy_ui::features::studies::{NotebookPlace, StudiesMessage, TopicMessage};
+use estudy_ui::features::studies::{NotebookPlace, StudiesMessage, StudiesTab, TopicMessage};
 use estudy_ui::{AppMessage, AppRoute, EstudyApp, HomeDashboardData, HomeLoadState};
 use iced::widget::text_editor;
 
@@ -139,4 +139,29 @@ fn an_idea_in_the_top_field_stays_loose_and_study_time_is_still_logged() {
 
     send(&mut app, "40min cálculo");
     assert_eq!(app.studies_state.sessions.len(), sessions + 1);
+}
+
+#[test]
+fn opening_the_loose_notes_leaves_the_subject_editor() {
+    let mut app = app();
+    let subject = app.studies_state.active_subject().expect("matéria").id;
+    app.update(AppMessage::Studies(StudiesMessage::EditSubject(Some(
+        subject,
+    ))));
+
+    topic(&mut app, TopicMessage::OpenInbox);
+
+    assert_eq!(app.studies_state.editing_subject_id, None);
+}
+
+#[test]
+fn switching_tabs_animates_like_switching_modules() {
+    let mut app = app();
+    app.snap_animations();
+
+    app.update(AppMessage::Studies(StudiesMessage::SetTab(
+        StudiesTab::Analytics,
+    )));
+
+    assert!(app.is_animating());
 }

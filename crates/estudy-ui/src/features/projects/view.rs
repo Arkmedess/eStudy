@@ -1,5 +1,6 @@
 //! Renderização fluida da tela `Tarefas` (`Semana | Calendário | Kanban`), bandeja `SEM DIA` e cartões táteis.
 
+use crate::shared::hover::icon_tile;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use estudy_domain::{CalendarEvent, Project, Task, TaskPriority, TaskStatus, TaskTurn};
 use estudy_ui_kit::widgets::{
@@ -137,18 +138,7 @@ fn view_page_header<'a, Message: Clone + 'a>(
     .padding([8.0, 14.0])
     .style(move |_, status| theme.pill_button_style(true, status));
 
-    let terracotta = CategoryColor::Terracotta;
-    let tile = container(icon_svg(Icon::CheckSquare, 21.0, terracotta.solid(theme)))
-        .center_x(Length::Fixed(34.0))
-        .center_y(Length::Fixed(34.0))
-        .style(move |_| container::Style {
-            background: Some(terracotta.chip(theme).into()),
-            border: Border {
-                radius: RADIUS_CONTROL.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+    let tile = icon_tile(Icon::CheckSquare, CategoryColor::Terracotta, 34.0, theme);
 
     row![
         tile,

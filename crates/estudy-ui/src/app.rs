@@ -13,7 +13,9 @@ use iced::{Element, Event, Length, Padding, Subscription, mouse};
 use std::sync::Arc;
 
 use crate::command_palette::{AppRoute, CommandPaletteState, PaletteAction, PaletteMessage};
-use crate::features::bookshelf::{BookshelfMessage, BookshelfState, ReadingLinks, view_bookshelf};
+use crate::features::bookshelf::{
+    BookshelfMessage, BookshelfState, ReadingLinks, ReadingTab, view_bookshelf,
+};
 use crate::features::calendar::{
     CalendarMessage, CalendarState, view_create_event_modal, view_today_drawer,
 };
@@ -38,6 +40,7 @@ use crate::features::studies::{
     TopicMessage, view_studies,
 };
 use crate::shared::focus_chooser::{ChooserText, view_focus_chooser};
+use crate::shell::motion::Motion;
 use crate::shell::{backdrop, overlays, sidebar, top_bar};
 
 /// Atalhos da revisão em andamento.
@@ -112,8 +115,6 @@ pub enum AppMessage {
     ToggleNotifications,
     /// Abre ou fecha o menu compacto de módulos.
     ToggleModulesMenu,
-    /// Abre ou fecha o seletor radial em arco de módulos (`Ctrl+M`).
-    ToggleRadialLauncher,
     /// Abre ou fecha o painel lateral direito retrátil de foco (`Ctrl+J`).
     ToggleFocusDrawer,
     /// Avança animações transitórias leves (apenas enquanto houver transição em andamento).
@@ -210,8 +211,6 @@ pub enum ActiveOverlay {
     Notifications,
     /// Menu compacto de módulos.
     ModulesMenu,
-    /// Seletor radial em arco (`Ctrl+M`).
-    RadialLauncher,
     /// Painel lateral direito retrátil de foco (`Ctrl+J`).
     FocusDrawer,
     /// Popup rápido contextual sobre a tela ativa.
@@ -221,8 +220,6 @@ pub enum ActiveOverlay {
 /// Altura reservada pela barra superior do shell.
 /// Avanço por quadro de 16ms: cerca de sete quadros por animação.
 const ANIMATION_STEP: f32 = 0.16;
-/// Quanto a tela recém-aberta sobe até o lugar.
-const PAGE_RISE: f32 = 10.0;
 
 /// Estado completo da interface do eStudy (testável sem janela nem GPU).
 pub struct EstudyApp {
@@ -283,6 +280,9 @@ pub struct EstudyApp {
     sidebar_progress: f32,
     /// Quanto a tela recém-aberta já subiu ao lugar (`0..=1`).
     page_progress: f32,
+    page_motion: Motion,
+    /// Onde a pessoa estava antes de abrir a tela de Foco.
+    focus_return: AppRoute,
 }
 
 impl EstudyApp {
@@ -354,6 +354,8 @@ impl EstudyApp {
             focus_drawer_progress: 0.0,
             sidebar_progress: 1.0,
             page_progress: 1.0,
+            page_motion: Motion::default(),
+            focus_return: AppRoute::Home,
         }
     }
 
@@ -421,12 +423,6 @@ impl EstudyApp {
         matches!(self.active_overlay, ActiveOverlay::ModulesMenu)
     }
 
-    /// Informa se o seletor radial de módulos (`Ctrl+M`) está aberto.
-    #[must_use]
-    pub const fn is_radial_launcher_open(&self) -> bool {
-        matches!(self.active_overlay, ActiveOverlay::RadialLauncher)
-    }
-
     /// Retorna o popup rápido ativo sobre a tela, se houver.
     #[must_use]
     pub const fn active_popup(&self) -> Option<&QuickPopup> {
@@ -473,16 +469,18 @@ impl EstudyApp {
     pub fn update_with_effects(&mut self, message: AppMessage) -> AppEffects {
         let effects = Self::effects_for(&message);
         let tasks_before = self.projects_state.tasks.len();
+        let screen_before = self.screen();
         match message {
             AppMessage::HomeLayout(message) => self.apply_home_layout(message),
             AppMessage::WeatherLoaded(result) => self.weather = Some(result),
             AppMessage::Navigate(route) => {
                 self.projects_state.flush_deferred();
                 self.projects_state.context_menu = None;
-                if self.route != route {
-                    self.page_progress = 0.0;
-                }
                 // A barra continua como a pessoa deixou: ela fecha no `‹`, fora ou com `Esc`.
+                if route == AppRoute::Focus && self.route != AppRoute::Focus {
+                    self.focus_return = self.route;
+                }
+                self.focus_state.fullscreen_active = false;
                 self.route = route;
                 self.palette.close();
                 self.active_overlay = ActiveOverlay::None;
@@ -520,7 +518,6 @@ impl EstudyApp {
             }
             AppMessage::ToggleNotifications
             | AppMessage::ToggleModulesMenu
-            | AppMessage::ToggleRadialLauncher
             | AppMessage::ToggleFocusDrawer
             | AppMessage::AnimationTick
             | AppMessage::ToggleMascotBubble
@@ -551,6 +548,12 @@ impl EstudyApp {
         self.sync_notebook_page();
         if self.projects_state.tasks.len() > tasks_before {
             self.link_tagged_tasks(tasks_before);
+        }
+        let screen = self.screen();
+        if screen != screen_before {
+            self.page_motion =
+                Motion::between(screen.4 != screen_before.4, screen.0 != screen_before.0);
+            self.page_progress = 0.0;
         }
         effects
     }
@@ -732,7 +735,6 @@ impl EstudyApp {
             | AppMessage::QuickFocusShortcut
             | AppMessage::ToggleNotifications
             | AppMessage::ToggleModulesMenu
-            | AppMessage::ToggleRadialLauncher
             | AppMessage::ToggleFocusDrawer
             | AppMessage::AnimationTick
             | AppMessage::ToggleMascotBubble
@@ -814,13 +816,6 @@ impl EstudyApp {
                     ActiveOverlay::None
                 } else {
                     ActiveOverlay::ModulesMenu
-                };
-            }
-            AppMessage::ToggleRadialLauncher => {
-                self.active_overlay = if self.is_radial_launcher_open() {
-                    ActiveOverlay::None
-                } else {
-                    ActiveOverlay::RadialLauncher
                 };
             }
             AppMessage::ToggleFocusDrawer => {
@@ -1019,7 +1014,22 @@ impl EstudyApp {
     }
 
     /// Aplica a mensagem de Foco e repassa cada bloco salvo aos módulos de origem.
+    /// Há duas formas de estar no Foco: a tela própria e o bloco aberto por cima.
+    fn in_focus(&self) -> bool {
+        self.focus_state.fullscreen_active || self.route == AppRoute::Focus
+    }
+
+    fn leave_focus(&mut self) {
+        self.focus_state.fullscreen_active = false;
+        if self.route == AppRoute::Focus {
+            self.route = self.focus_return;
+        }
+    }
+
     fn handle_focus_message(&mut self, msg: FocusMessage) {
+        if matches!(msg, FocusMessage::ExitFullscreen) {
+            self.leave_focus();
+        }
         let saved_before = self.focus_state.pending_sessions.len();
         self.focus_state.update(msg, self.clock.now());
         for block in self.focus_state.pending_sessions.iter().skip(saved_before) {
@@ -1326,13 +1336,24 @@ impl EstudyApp {
         drawer || self.sidebar_progress < 1.0 || self.page_progress < 1.0
     }
 
+    /// Tela e aba visíveis; quando mudam, o conteúdo sobe de leve.
+    fn screen(&self) -> (AppRoute, StudiesTab, ReadingTab, TasksViewMode, bool) {
+        (
+            self.route,
+            self.studies_state.active_tab,
+            self.bookshelf_state.tab,
+            self.projects_state.view_mode,
+            self.in_focus(),
+        )
+    }
+
     fn advance_animations(&mut self) {
         let step = |progress: f32| (progress + ANIMATION_STEP).min(1.0);
         if matches!(self.active_overlay, ActiveOverlay::FocusDrawer) {
             self.focus_drawer_progress = step(self.focus_drawer_progress);
         }
         self.sidebar_progress = step(self.sidebar_progress);
-        self.page_progress = step(self.page_progress);
+        self.page_progress = (self.page_progress + self.page_motion.step()).min(1.0);
     }
 
     fn toggle_nav_sidebar(&mut self) {
@@ -1349,8 +1370,6 @@ impl EstudyApp {
         }
         if self.palette.is_open {
             self.palette.close();
-        } else if self.is_radial_launcher_open() {
-            self.active_overlay = ActiveOverlay::None;
         } else if self.projects_state.context_menu.is_some() {
             self.projects_state.context_menu = None;
         } else if self.projects_state.dragging_task_id.is_some() {
@@ -1397,8 +1416,8 @@ impl EstudyApp {
             self.calendar_state.today_drawer_open = false;
         } else if self.nav_sidebar_open {
             self.nav_sidebar_open = false;
-        } else if self.focus_state.fullscreen_active {
-            self.focus_state.fullscreen_active = false;
+        } else if self.in_focus() {
+            self.leave_focus();
         }
     }
 
@@ -1443,29 +1462,9 @@ impl EstudyApp {
     #[must_use]
     pub fn view(&self) -> Element<'_, AppMessage> {
         let theme = self.active_theme();
-        if self.focus_state.fullscreen_active {
-            let pet_label = match &self.home_state {
-                HomeLoadState::Ready(data) => data.pet_badge_label.as_str(),
-                _ => "Mochi",
-            };
-            let focus_screen = view_focus_mode(
-                &self.focus_state,
-                pet_label,
-                self.window_size.1,
-                theme,
-                AppMessage::Focus,
-            );
-            let mut layers = vec![focus_screen];
-            if self.palette.is_open {
-                layers.push(self.palette.view(theme, AppMessage::Palette));
-            }
-            layers.push(top_bar::view_window_controls(theme));
-            return stack(layers).into();
-        }
-
         let sidebar_props = self.sidebar_props();
         let sidebar_rail = sidebar::view_sidebar_panel(&sidebar_props, false, theme);
-        let route_stage = self.view_route_body(theme);
+        let route_stage = self.view_page(theme);
 
         let shell_row: Element<'_, AppMessage> = row![sidebar_rail, route_stage]
             .width(Length::Fill)
@@ -1593,14 +1592,6 @@ impl EstudyApp {
             }
             ActiveOverlay::Notifications => {
                 layers.push(overlays::view_notifications_popover(theme));
-            }
-            ActiveOverlay::RadialLauncher => {
-                layers.push(crate::radial_launcher::view_radial_module_launcher(
-                    self.route,
-                    theme,
-                    AppMessage::Navigate,
-                    AppMessage::ToggleRadialLauncher,
-                ));
             }
             ActiveOverlay::FocusDrawer => {
                 let drawer_props = crate::shell::focus_drawer::FocusDrawerProps {
@@ -2221,11 +2212,35 @@ impl EstudyApp {
         }
     }
 
+    /// A tela atual com o movimento de entrada. O véu existe sempre, para a árvore de
+    /// widgets não mudar e a rolagem e o texto digitado continuarem onde estavam.
+    fn view_page(&self, theme: EstudyTheme) -> Element<'_, AppMessage> {
+        let body = container(self.view_route_body(theme))
+            .padding(Padding::ZERO.top(self.page_motion.rise(self.page_progress)))
+            .width(Length::Fill)
+            .height(Length::Fill);
+        let color = iced::Color {
+            a: self.page_motion.veil(self.page_progress),
+            ..theme.bg
+        };
+        let veil = container(iced::widget::space())
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(color.into()),
+                ..container::Style::default()
+            });
+        stack![body, veil]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
     fn view_route_body(&self, theme: EstudyTheme) -> Element<'_, AppMessage> {
         let today = self.clock.now().date_naive();
         let content_width = self.effective_content_width();
 
-        if self.route == AppRoute::Focus {
+        if self.in_focus() {
             let pet_label = match &self.home_state {
                 HomeLoadState::Ready(data) => data.pet_badge_label.as_str(),
                 _ => "Mochi",
@@ -2310,11 +2325,6 @@ impl EstudyApp {
             Some(self.next_commitment()),
             theme,
         );
-        let rise = PAGE_RISE * (1.0 - ease_out(self.page_progress));
-        let route_body = container(route_body)
-            .padding(Padding::ZERO.top(rise))
-            .width(Length::Fill)
-            .height(Length::Fill);
         column![top_bar, route_body]
             .width(Length::Fill)
             .height(Length::Fill)
@@ -2416,9 +2426,6 @@ fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
         if ch.eq_ignore_ascii_case("d") {
             return Some(AppMessage::ToggleThemeMode);
         }
-        if ch.eq_ignore_ascii_case("m") {
-            return Some(AppMessage::ToggleRadialLauncher);
-        }
         if ch.eq_ignore_ascii_case("j") {
             return Some(AppMessage::ToggleFocusDrawer);
         }
@@ -2472,7 +2479,6 @@ fn home_event(event: HomeDeskEvent) -> AppMessage {
         HomeDeskEvent::OpenFocusPopup => AppMessage::OpenQuickPopup(QuickPopup::FocusQuick),
         HomeDeskEvent::OpenFocusFullscreen => AppMessage::QuickFocusShortcut,
         HomeDeskEvent::OpenPalette => AppMessage::Palette(PaletteMessage::Toggle),
-        HomeDeskEvent::OpenModules => AppMessage::ToggleRadialLauncher,
         HomeDeskEvent::Calendar(m) => AppMessage::Calendar(m),
     }
 }

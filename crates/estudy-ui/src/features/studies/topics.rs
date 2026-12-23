@@ -145,7 +145,10 @@ impl StudiesState {
                 }
             }
             // A nota é criada pelo aplicativo, que conhece o Segundo Cérebro.
-            TopicMessage::OpenInbox => self.notebook = NotebookPlace::Inbox,
+            TopicMessage::OpenInbox => {
+                self.notebook = NotebookPlace::Inbox;
+                self.editing_subject_id = None;
+            }
             TopicMessage::CreateNote(_)
             | TopicMessage::OpenNote(_)
             | TopicMessage::StartPage(..)

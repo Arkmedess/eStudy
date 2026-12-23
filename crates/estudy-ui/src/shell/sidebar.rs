@@ -187,19 +187,12 @@ pub(crate) fn view_sidebar_panel<'a>(
 }
 
 fn view_sidebar_quick_actions<'a>(expanded: bool, theme: EstudyTheme) -> Element<'a, AppMessage> {
-    let search = sidebar_tool(
+    sidebar_tool(
         (Icon::Search, "Buscar", "Buscar  ·  Ctrl+K"),
         AppMessage::Palette(PaletteMessage::Toggle),
         expanded,
         theme,
-    );
-    let radial = sidebar_tool(
-        (Icon::LayoutGrid, "Módulos", "Arco de módulos  ·  Ctrl+M"),
-        AppMessage::ToggleRadialLauncher,
-        expanded,
-        theme,
-    );
-    column![search, radial].spacing(GAP).into()
+    )
 }
 
 /// Ação da barra: só o ícone quando recolhida, ícone e nome quando aberta.

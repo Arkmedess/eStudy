@@ -94,7 +94,7 @@ fn view_column<'a>(
     if hovered {
         cards = cards.push(view_drop_slot(theme));
     } else if tasks.is_empty() {
-        cards = cards.push(view_empty_hint(status, theme));
+        cards = cards.push(view_empty_hint(status, dragging, theme));
     }
 
     let body: Element<'a, HomeDeskEvent> = if height == Length::Shrink {
@@ -210,10 +210,17 @@ fn column_header<'a>(
 }
 
 /// Convite discreto numa coluna sem cartões.
-fn view_empty_hint<'a>(status: TaskStatus, theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
+fn view_empty_hint<'a>(
+    status: TaskStatus,
+    dragging: bool,
+    theme: EstudyTheme,
+) -> Element<'a, HomeDeskEvent> {
+    // A instrução de arraste só aparece com um cartão na mão.
     let message = match status {
-        TaskStatus::Done => "Arraste aqui o que terminar",
-        TaskStatus::InProgress => "Arraste aqui o que começar",
+        TaskStatus::Done if dragging => "Arraste aqui o que terminar",
+        TaskStatus::InProgress if dragging => "Arraste aqui o que começar",
+        TaskStatus::Done => "Nada concluído",
+        TaskStatus::InProgress => "Nada em andamento",
         TaskStatus::Backlog | TaskStatus::Todo => "Nada pendente",
     };
     let body = column![

@@ -126,11 +126,7 @@ where
                 StudiesMessage::NewSubjectNameChanged,
                 Some(StudiesMessage::CreateSubject),
             ),
-            self.button(
-                "Criar",
-                ActionKind::Secondary,
-                StudiesMessage::CreateSubject
-            ),
+            self.button("Criar", ActionKind::Primary, StudiesMessage::CreateSubject),
         ]
         .spacing(SPACE_2)
         .align_y(Alignment::Center)

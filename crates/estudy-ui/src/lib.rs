@@ -6,7 +6,6 @@
 pub mod app;
 pub mod command_palette;
 pub mod features;
-pub mod radial_launcher;
 pub(crate) mod shared;
 pub(crate) mod shell;
 

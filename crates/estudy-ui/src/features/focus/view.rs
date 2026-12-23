@@ -372,7 +372,7 @@ fn view_pomodoro_sound_dropdown_row<'a, Message: Clone + 'a>(
     let track_picker = pick_list(&DspTrack::ALL[..], Some(state.dsp_track), move |track| {
         map_track(FocusMessage::SelectDspTrack(track))
     })
-    .text_size(FONT_SIZE_XS)
+    .text_size(theme.fs(FONT_SIZE_XS))
     .padding([4.0, 10.0])
     .width(Length::Fixed(134.0))
     .style(move |_, status| theme.pick_list_style(status))

@@ -818,8 +818,12 @@ impl EstudyTheme {
     #[must_use]
     pub fn primary_button_style(&self, status: button::Status) -> button::Style {
         let bg = match status {
-            button::Status::Hovered | button::Status::Pressed => Color {
+            button::Status::Hovered => Color {
                 a: 0.90,
+                ..self.accent
+            },
+            button::Status::Pressed => Color {
+                a: 0.76,
                 ..self.accent
             },
             _ => self.accent,
@@ -884,8 +888,12 @@ impl EstudyTheme {
     pub fn pill_button_style(&self, active: bool, status: button::Status) -> button::Style {
         if active {
             let bg = match status {
-                button::Status::Hovered | button::Status::Pressed => Color {
+                button::Status::Hovered => Color {
                     a: 0.92,
+                    ..self.accent
+                },
+                button::Status::Pressed => Color {
+                    a: 0.78,
                     ..self.accent
                 },
                 _ => self.accent,
@@ -926,8 +934,12 @@ impl EstudyTheme {
     pub fn soft_pill_button_style(&self, active: bool, status: button::Status) -> button::Style {
         if active {
             let bg = match status {
-                button::Status::Hovered | button::Status::Pressed => Color {
+                button::Status::Hovered => Color {
                     a: (self.accent_subtle.a + 0.07).min(0.32),
+                    ..self.accent_subtle
+                },
+                button::Status::Pressed => Color {
+                    a: (self.accent_subtle.a + 0.16).min(0.42),
                     ..self.accent_subtle
                 },
                 _ => self.accent_subtle,

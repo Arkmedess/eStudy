@@ -17,112 +17,9 @@ pub enum BrainEditorTab {
     Preview,
 }
 
-/// Motivo da conexão entre duas notas no grafo do Segundo Cérebro.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NoteLinkReason {
-    /// Referência explícita por `[[Título da Nota]]`.
-    Wikilink,
-    /// Tag compartilhada entre as notas.
-    SharedTag,
-}
-
-/// Resumo de uma nota conectada exibido como backlink/conexão rápida no editor.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConnectedNoteSummary {
-    /// Identificador da nota conectada.
-    pub id: EntityId,
-    /// Título exibido no chip de navegação.
-    pub title: String,
-    /// Tipo da nota para coloração semântica.
-    pub kind: NoteKind,
-    /// Motivo principal do vínculo (`Wikilink` tem prioridade sobre `SharedTag`).
-    pub reason: NoteLinkReason,
-}
-
-/// Calcula pares de índices `(a, b)` conectados por `[[wikilink]]` ou tags compartilhadas.
-#[must_use]
-pub fn compute_note_connections(notes: &[KnowledgeNote]) -> Vec<(usize, usize)> {
-    let mut edges = Vec::new();
-    let lower_titles: Vec<String> = notes
-        .iter()
-        .map(|n| format!("[[{}]]", n.title.trim().to_lowercase()))
-        .collect();
-    let lower_bodies: Vec<String> = notes.iter().map(|n| n.body_md.to_lowercase()).collect();
-
-    for i in 0..notes.len() {
-        for j in (i + 1)..notes.len() {
-            let linked_ij =
-                !notes[j].title.trim().is_empty() && lower_bodies[i].contains(&lower_titles[j]);
-            let linked_ji =
-                !notes[i].title.trim().is_empty() && lower_bodies[j].contains(&lower_titles[i]);
-            let shared_tag = notes[i]
-                .tags
-                .iter()
-                .any(|ti| notes[j].tags.iter().any(|tj| ti.eq_ignore_ascii_case(tj)));
-            if linked_ij || linked_ji || shared_tag {
-                edges.push((i, j));
-            }
-        }
-    }
-    edges
-}
-
-/// Lista notas conectadas à `target_id` por `[[wikilink]]` ou tag compartilhada.
-#[must_use]
-pub fn connected_notes_for(
-    notes: &[KnowledgeNote],
-    target_id: &EntityId,
-) -> Vec<ConnectedNoteSummary> {
-    let Some(target_idx) = notes.iter().position(|n| &n.id == target_id) else {
-        return Vec::new();
-    };
-    let target = &notes[target_idx];
-    let target_link = format!("[[{}]]", target.title.trim().to_lowercase());
-    let target_body_lower = target.body_md.to_lowercase();
-
-    let mut out = Vec::new();
-    for (idx, other) in notes.iter().enumerate() {
-        if idx == target_idx {
-            continue;
-        }
-        let other_link = format!("[[{}]]", other.title.trim().to_lowercase());
-        let linked = (!other.title.trim().is_empty() && target_body_lower.contains(&other_link))
-            || (!target.title.trim().is_empty()
-                && other.body_md.to_lowercase().contains(&target_link));
-        let shared_tag = target
-            .tags
-            .iter()
-            .any(|ti| other.tags.iter().any(|tj| ti.eq_ignore_ascii_case(tj)));
-        let reason = if linked {
-            NoteLinkReason::Wikilink
-        } else if shared_tag {
-            NoteLinkReason::SharedTag
-        } else {
-            continue;
-        };
-        out.push(ConnectedNoteSummary {
-            id: other.id,
-            title: other.title.clone(),
-            kind: other.kind,
-            reason,
-        });
-    }
-    out.sort_by_key(|item| match item.reason {
-        NoteLinkReason::Wikilink => 0,
-        NoteLinkReason::SharedTag => 1,
-    });
-    out
-}
-
 /// Mensagens da fatia Segundo Cérebro.
 #[derive(Debug, Clone)]
 pub enum SecondBrainMessage {
-    /// Filtra por tipo de artefato (`None` = Tudo).
-    SetKindFilter(Option<NoteKind>),
-    /// Filtra por tag (`None` = Todas).
-    ToggleTagFilter(Option<String>),
-    /// Atualiza o termo de busca instantânea.
-    SearchChanged(String),
     /// Seleciona uma nota para visualização/edição.
     SelectNote(EntityId),
     /// Cria uma nova nota em branco pronta para escrita.
@@ -162,12 +59,6 @@ pub enum SecondBrainMessage {
 pub struct SecondBrainState {
     /// Notas armazenadas.
     pub notes: Vec<KnowledgeNote>,
-    /// Filtro por tipo (`None` = Tudo).
-    pub kind_filter: Option<NoteKind>,
-    /// Filtro por tag ativa.
-    pub tag_filter: Option<String>,
-    /// Texto de busca instantânea.
-    pub search_query: String,
     /// Nota atualmente selecionada.
     pub selected_note_id: Option<EntityId>,
     /// Indica se o modal amplo de leitura/edição está aberto.
@@ -186,9 +77,6 @@ impl Clone for SecondBrainState {
     fn clone(&self) -> Self {
         Self {
             notes: self.notes.clone(),
-            kind_filter: self.kind_filter,
-            tag_filter: self.tag_filter.clone(),
-            search_query: self.search_query.clone(),
             selected_note_id: self.selected_note_id,
             note_modal_open: self.note_modal_open,
             body_editor: text_editor::Content::with_text(&self.body_editor.text()),
@@ -257,9 +145,6 @@ impl SecondBrainState {
 
         Self {
             notes,
-            kind_filter: None,
-            tag_filter: None,
-            search_query: String::new(),
             selected_note_id: Some(first_id),
             note_modal_open: false,
             body_editor,
@@ -277,36 +162,6 @@ impl SecondBrainState {
         self.dirty_note_ids.clear();
         self.deleted_note_ids.clear();
         (dirty, deleted)
-    }
-
-    /// Lista ordenada de todas as tags únicas presentes nas notas.
-    #[must_use]
-    pub fn available_tags(&self) -> Vec<String> {
-        let mut set = BTreeSet::new();
-        for note in &self.notes {
-            for tag in &note.tags {
-                set.insert(tag.clone());
-            }
-        }
-        set.into_iter().collect()
-    }
-
-    /// Retorna as notas filtradas com notas fixadas primeiro.
-    #[must_use]
-    pub fn filtered_notes(&self) -> Vec<&KnowledgeNote> {
-        let mut list: Vec<&KnowledgeNote> = self
-            .notes
-            .iter()
-            .filter(|note| {
-                note.matches_filter(
-                    self.kind_filter,
-                    self.tag_filter.as_deref(),
-                    &self.search_query,
-                )
-            })
-            .collect();
-        list.sort_by_key(|note| !note.pinned);
-        list
     }
 
     /// Retorna a nota selecionada atualmente para o painel de edição/leitura.
@@ -332,9 +187,6 @@ impl SecondBrainState {
     /// Processa uma mensagem MVU atualizando o estado do Segundo Cérebro.
     pub fn update(&mut self, message: SecondBrainMessage, now_utc: DateTime<Utc>) {
         match message {
-            SecondBrainMessage::SetKindFilter(kind) => self.kind_filter = kind,
-            SecondBrainMessage::ToggleTagFilter(tag) => self.tag_filter = tag,
-            SecondBrainMessage::SearchChanged(query) => self.search_query = query,
             SecondBrainMessage::SelectNote(id) => {
                 if let Some(note) = self.notes.iter().find(|n| n.id == id) {
                     self.body_editor = text_editor::Content::with_text(&note.body_md);
@@ -413,13 +265,12 @@ impl SecondBrainState {
 
     fn create_new_note(&mut self, now_utc: DateTime<Utc>) {
         let id = EntityId::new_v7();
-        let kind = self.kind_filter.unwrap_or(NoteKind::Note);
         self.notes.insert(
             0,
             KnowledgeNote {
                 id,
                 title: "Nova nota".to_string(),
-                kind,
+                kind: NoteKind::Note,
                 body_md: String::new(),
                 source_url: None,
                 tags: Vec::new(),

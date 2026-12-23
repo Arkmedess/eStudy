@@ -55,8 +55,6 @@ pub enum HomeDeskEvent {
     OpenFocusFullscreen,
     /// Abre a paleta de comandos (`Ctrl+K`).
     OpenPalette,
-    /// Abre o lançador radial de módulos (`Ctrl+M`).
-    OpenModules,
     /// Cria ou edita compromissos sem sair da Início.
     Calendar(CalendarMessage),
 }

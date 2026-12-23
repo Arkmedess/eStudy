@@ -1,14 +1,15 @@
 //! Interface do módulo de Estudos em abas: Central, Cartões, Erros e Desempenho.
 
+use crate::shared::hover::icon_tile;
 use chrono::NaiveDate;
 use estudy_domain::StudyModality;
 use estudy_ui_kit::widgets::{icon_svg, pill_chip, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_XS, Icon, RADIUS_CONTROL, SPACE_2, SPACE_3, SPACE_4,
+    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_XS, Icon, SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{button, column, container, row, scrollable, space, text_input};
-use iced::{Alignment, Border, Element, Length, Padding};
+use iced::{Alignment, Element, Length, Padding};
 
 use super::blocks::Kit;
 use super::cards_view::view_cards;
@@ -122,18 +123,7 @@ fn view_page_header<'a, Message: Clone + 'a>(
         move |tab| on_tab(StudiesMessage::SetTab(tab)),
         theme,
     );
-    let ochre = CategoryColor::Ochre;
-    let tile = container(icon_svg(Icon::GraduationCap, 21.0, ochre.solid(theme)))
-        .center_x(Length::Fixed(34.0))
-        .center_y(Length::Fixed(34.0))
-        .style(move |_| container::Style {
-            background: Some(ochre.chip(theme).into()),
-            border: Border {
-                radius: RADIUS_CONTROL.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+    let tile = icon_tile(Icon::GraduationCap, CategoryColor::Ochre, 34.0, theme);
     let mut line = row![
         tile,
         shaped_text(

@@ -330,27 +330,6 @@ fn should_manage_spotify_track_and_last_read_book_state_on_home() {
 }
 
 #[test]
-fn should_toggle_radial_module_launcher_and_close_on_esc_or_navigate() {
-    let mut app = make_app(
-        10,
-        HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur"))),
-    );
-
-    assert!(!app.is_radial_launcher_open());
-    app.update(AppMessage::ToggleRadialLauncher);
-    assert!(app.is_radial_launcher_open());
-
-    app.update(AppMessage::CloseOverlays);
-    assert!(!app.is_radial_launcher_open());
-
-    app.update(AppMessage::ToggleRadialLauncher);
-    assert!(app.is_radial_launcher_open());
-    app.update(AppMessage::Navigate(AppRoute::Studies));
-    assert!(!app.is_radial_launcher_open());
-    assert_eq!(app.route, AppRoute::Studies);
-}
-
-#[test]
 fn should_update_font_scale_from_settings_message() {
     use estudy_ui_kit::FontScale;
 

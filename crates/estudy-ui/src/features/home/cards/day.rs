@@ -112,7 +112,11 @@ fn view_timeline<'a>(props: &HomeViewProps<'a>, theme: EstudyTheme) -> Element<'
         ),
         badge(
             format!("{} livres", span_label(0, free)),
-            CategoryColor::Sage,
+            if free == 0 {
+                CategoryColor::Slate
+            } else {
+                CategoryColor::Sage
+            },
             theme
         ),
     ]

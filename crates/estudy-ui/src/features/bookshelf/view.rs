@@ -1,11 +1,12 @@
 //! Tela de Leitura: cabeçalho padrão, livro aberto, estante, calendário e diário.
 
+use crate::shared::hover::icon_tile;
 use chrono::{Duration, NaiveDate};
 use estudy_domain::{Book, BookStatus, pages_on};
 use estudy_ui_kit::widgets::{card, icon_svg, pill_chip, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_CONTROL, SPACE_2, SPACE_3, SPACE_4,
+    FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, Icon, SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{button, column, container, row, scrollable, space, text_input};
 use iced::{Alignment, Element, Length, Padding, Size};
@@ -16,7 +17,7 @@ use super::hero::view_hero;
 use super::pages::{view_diary_page, view_pace_page, view_quotes_page};
 use super::side::{view_calendar, view_diary};
 use super::state::{BookshelfMessage, BookshelfState, ReadingTab};
-use crate::shared::cards::{filled, tile_heading};
+use crate::shared::cards::tile_heading;
 
 const TABS: [(ReadingTab, &str); 4] = [
     (ReadingTab::Shelf, "Estante"),
@@ -87,11 +88,7 @@ fn page_header<'a, Message: Clone + 'a>(
     theme: EstudyTheme,
     map_msg: &(impl Fn(BookshelfMessage) -> Message + Clone + 'a),
 ) -> Element<'a, Message> {
-    let lavender = CategoryColor::Lavender;
-    let tile = container(icon_svg(Icon::BookOpen, 21.0, lavender.solid(theme)))
-        .center_x(Length::Fixed(34.0))
-        .center_y(Length::Fixed(34.0))
-        .style(move |_| filled(lavender.chip(theme), RADIUS_CONTROL));
+    let tile = icon_tile(Icon::BookOpen, CategoryColor::Lavender, 34.0, theme);
     let on_tab = map_msg.clone();
     let typed = map_msg.clone();
     let width = if content_width < 920.0 { 220.0 } else { 340.0 };

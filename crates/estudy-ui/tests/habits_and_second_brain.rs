@@ -94,16 +94,6 @@ fn should_create_filter_edit_and_open_second_brain_notes_from_home() {
     assert_eq!(selected.title, "Resumo de Rust");
     assert_eq!(selected.kind, NoteKind::Idea);
     assert!(selected.tags.iter().any(|t| t == "sistemas"));
-
-    app.update(AppMessage::SecondBrain(SecondBrainMessage::SetKindFilter(
-        Some(NoteKind::Idea),
-    )));
-    assert!(
-        app.second_brain_state
-            .filtered_notes()
-            .iter()
-            .all(|n| n.kind == NoteKind::Idea)
-    );
 }
 
 #[test]
@@ -144,30 +134,5 @@ fn should_sync_body_editor_when_loading_deleting_or_restoring_notes() {
             .text()
             .trim_end_matches('\n'),
         first.body_md
-    );
-}
-
-#[test]
-fn should_list_connected_notes_with_their_reason() {
-    use estudy_ui::features::second_brain::{NoteLinkReason, connected_notes_for};
-
-    let mut app = make_app();
-    app.update(AppMessage::SecondBrain(
-        SecondBrainMessage::QuickCaptureNote("Rust Async".to_string()),
-    ));
-    let target_id = app.second_brain_state.notes[1].id;
-    app.update(AppMessage::SecondBrain(SecondBrainMessage::SelectNote(
-        target_id,
-    )));
-    app.update(AppMessage::SecondBrain(SecondBrainMessage::BodyChanged(
-        "Veja também [[Rust Async]].".to_string(),
-    )));
-
-    let links = connected_notes_for(&app.second_brain_state.notes, &target_id);
-    assert!(
-        links
-            .iter()
-            .any(|item| item.title == "Rust Async" && item.reason == NoteLinkReason::Wikilink),
-        "deve expor backlinks/conexões por wikilink na nota selecionada"
     );
 }

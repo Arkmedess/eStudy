@@ -215,12 +215,17 @@ where
             .on_press(self.send(message))
             .padding(INSET_CARD)
             .width(Length::Fill)
-            .style(move |_, _| button::Style {
+            .style(move |_, status| button::Style {
                 background: Some(category.chip(theme).into()),
                 text_color: category.solid(theme),
                 border: Border {
+                    color: category.solid(theme),
+                    width: if status == button::Status::Active {
+                        0.0
+                    } else {
+                        1.5
+                    },
                     radius: RADIUS_CONTROL.into(),
-                    ..Border::default()
                 },
                 ..button::Style::default()
             })

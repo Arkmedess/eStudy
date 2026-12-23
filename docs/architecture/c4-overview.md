@@ -16,7 +16,7 @@ graph TD
     Audio["Saída de Áudio do SO (cpal -16 LUFS)"]
     Cloud["Pasta de Nuvem do Usuário (Snapshot .db · Planejado v0.10.0)"]
 
-    User -->|"Usa interface Iced, Ctrl+K e Ctrl+M"| App
+    User -->|"Usa interface Iced, Ctrl+K"| App
     App -->|"Lê e grava em transações WAL"| DB
     App -->|"Envia comandos atômicos lock-free"| Audio
     AI -->|"Invoca ferramentas via stdio"| MCP

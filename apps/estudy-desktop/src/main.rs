@@ -19,11 +19,11 @@ use estudy_storage::{
 };
 use estudy_ui::features::focus::FocusMessage;
 use estudy_ui::{
-    ActiveOverlay, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState,
-    CalendarMessage, CalendarState, EstudyApp, HomeDashboardData, HomeLoadState, HomeMessage,
-    HomePopup, LayoutMessage, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage,
-    ProjectsState, ReadingTab, RoutineMessage, SecondBrainMessage, StudiesDirtyBatch, StudiesState,
-    StudiesTab, TasksViewMode,
+    AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState, CalendarMessage,
+    CalendarState, EstudyApp, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
+    LayoutMessage, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState,
+    ReadingTab, RoutineMessage, SecondBrainMessage, StudiesDirtyBatch, StudiesState, StudiesTab,
+    TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -184,9 +184,6 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         name if name.starts_with("reading-") => apply_reading_subview(app, name),
         name if name.starts_with("studies-") => seed_studies(app, name),
         "focus-request" | "focus-capsule" => seed_focus_request(app, subview),
-        "radial" => {
-            app.active_overlay = ActiveOverlay::RadialLauncher;
-        }
         other => apply_home_subview(app, other),
     }
 }

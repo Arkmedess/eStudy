@@ -265,15 +265,21 @@ fn view_project_color_picker<'a, Message: Clone + 'a>(
             .width(Length::Fixed(28.0))
             .height(Length::Fixed(28.0))
             .padding(0.0)
-            .style(move |_, _| button::Style {
+            .style(move |_, status| button::Style {
                 background: Some(solid.into()),
                 border: Border {
                     color: if selected {
                         theme.text_primary
-                    } else {
+                    } else if status == button::Status::Active {
                         Color::TRANSPARENT
+                    } else {
+                        theme.text_muted
                     },
-                    width: if selected { 2.0 } else { 0.0 },
+                    width: if selected || status != button::Status::Active {
+                        2.0
+                    } else {
+                        0.0
+                    },
                     radius: RADIUS_PILL.into(),
                 },
                 ..button::Style::default()

@@ -4,12 +4,15 @@ use std::cell::Cell;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use estudy_ui_kit::{EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SERIF, RADIUS_CARD, RADIUS_CHIP};
+use iced::time::{Duration, Instant};
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::text::Alignment as TextAlignment;
 use iced::{
     Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, Vector, alignment, mouse,
+    window,
 };
 
+use super::binding::{Binding, contact_shadow, dress_spine, wood_grain};
 use super::drawings::{Decor, draw_decor, mix};
 
 /// Altura de um vão, com a tábua.
@@ -22,6 +25,53 @@ const FLOOR: f32 = 135.0;
 const PAD: f32 = 10.0;
 /// Capa do livro aberto, virada de frente.
 const FACE: Size = Size::new(86.0, 124.0);
+
+/// Altura que o livro apontado sobe.
+const LIFT: f32 = 7.0;
+/// Tempo de subir ou descer por inteiro.
+const RISE: f32 = 0.14;
+/// Passo do primeiro quadro, antes de haver um anterior.
+const FIRST_STEP: Duration = Duration::from_millis(16);
+
+/// Livros subindo e descendo conforme o ponteiro passa.
+#[derive(Default)]
+struct Lift {
+    up: Option<(usize, f32)>,
+    down: Option<(usize, f32)>,
+}
+
+impl Lift {
+    fn aim(&mut self, target: Option<usize>) {
+        if self.up.map(|(index, _)| index) == target {
+            return;
+        }
+        let resume = self.down.filter(|(index, _)| Some(*index) == target);
+        self.down = self.up.take().or(self.down.filter(|_| resume.is_none()));
+        self.up = target.map(|index| (index, resume.map_or(0.0, |(_, p)| p)));
+    }
+
+    /// Avança `seconds`; `true` enquanto algum livro ainda se mexe.
+    fn step(&mut self, seconds: f32) -> bool {
+        let delta = seconds / RISE;
+        if let Some((_, progress)) = &mut self.up {
+            *progress = (*progress + delta).min(1.0);
+        }
+        self.down = self
+            .down
+            .map(|(index, progress)| (index, progress - delta))
+            .filter(|(_, progress)| *progress > 0.0);
+        self.down.is_some() || self.up.is_some_and(|(_, progress)| progress < 1.0)
+    }
+
+    fn height(&self, index: usize) -> f32 {
+        let progress = [self.up, self.down]
+            .into_iter()
+            .flatten()
+            .find(|(book, _)| *book == index)
+            .map_or(0.0, |(_, progress)| progress);
+        LIFT * progress * (2.0 - progress)
+    }
+}
 
 /// Trecho da estante a que um livro pertence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -241,6 +291,8 @@ struct Bookcase<F> {
 #[derive(Default)]
 struct Pointer {
     hovered: Option<usize>,
+    lift: Lift,
+    last_frame: Option<Instant>,
     cache: canvas::Cache,
     key: Cell<u64>,
 }
@@ -259,9 +311,11 @@ impl<F> Bookcase<F> {
     }
 
     /// Muda sempre que o desenho mudaria.
-    fn fingerprint(&self, hovered: Option<usize>, size: Size) -> u64 {
+    fn fingerprint(&self, lift: &Lift, size: Size) -> u64 {
         let mut hasher = DefaultHasher::new();
-        hovered.hash(&mut hasher);
+        for (index, progress) in [lift.up, lift.down].into_iter().flatten() {
+            (index, progress.to_bits()).hash(&mut hasher);
+        }
         (self.theme.preset as u8, self.theme.mode as u8).hash(&mut hasher);
         self.theme.font_scale.to_bits().hash(&mut hasher);
         (size.width.to_bits(), self.zoom.to_bits()).hash(&mut hasher);
@@ -302,7 +356,14 @@ where
                 if over != state.hovered =>
             {
                 state.hovered = over;
+                state.lift.aim(over);
                 Some(canvas::Action::request_redraw())
+            }
+            iced::Event::Window(window::Event::RedrawRequested(now)) => {
+                let elapsed = state.last_frame.map_or(FIRST_STEP, |last| *now - last);
+                let moving = state.lift.step(elapsed.as_secs_f32().min(RISE));
+                state.last_frame = moving.then_some(*now);
+                moving.then(canvas::Action::request_redraw)
             }
             iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 over.map(|index| canvas::Action::publish((self.on_open)(index)).and_capture())
@@ -319,7 +380,7 @@ where
         bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
-        let key = self.fingerprint(state.hovered, bounds.size());
+        let key = self.fingerprint(&state.lift, bounds.size());
         if state.key.get() != key {
             state.cache.clear();
             state.key.set(key);
@@ -327,7 +388,7 @@ where
         vec![state.cache.draw(renderer, bounds.size(), |frame| {
             let size = Size::new(frame.width() / self.zoom, frame.height() / self.zoom);
             frame.scale(self.zoom);
-            self.paint(frame, size, state.hovered);
+            self.paint(frame, size, &state.lift);
         })]
     }
 
@@ -347,7 +408,7 @@ where
 
 impl<F> Bookcase<F> {
     #[allow(clippy::cast_precision_loss)]
-    fn paint(&self, frame: &mut Frame, size: Size, hovered: Option<usize>) {
+    fn paint(&self, frame: &mut Frame, size: Size, lift: &Lift) {
         let wood = self.theme.landscape().wood;
         let case = Path::rounded_rectangle(Point::ORIGIN, size, RADIUS_CARD.into());
         frame.fill(&case, wood);
@@ -367,12 +428,15 @@ impl<F> Bookcase<F> {
                 Size::new(board.width, 4.0),
                 wood,
             );
+            let bay = Rectangle::new(Point::new(FRAME, top), inside);
+            wood_grain(frame, bay, self.theme);
         }
         for piece in &self.shelving.pieces {
             match piece.kind {
                 Kind::Spine(index) => {
-                    let lift = if hovered == Some(index) { 7.0 } else { 0.0 };
-                    let bounds = piece.bounds - Vector::new(0.0, lift);
+                    let floor = piece.bounds.y + piece.bounds.height;
+                    contact_shadow(frame, piece.bounds, floor, self.theme);
+                    let bounds = piece.bounds - Vector::new(0.0, lift.height(index));
                     self.spine(frame, &self.volumes[index], bounds);
                 }
                 Kind::Face(index) => {
@@ -394,22 +458,9 @@ impl<F> Bookcase<F> {
     fn spine(&self, frame: &mut Frame, volume: &Volume, bounds: Rectangle) {
         let cloth = self.theme.book_cloth(volume.cloth);
         let ink = self.theme.book_ink();
-        let body = Path::rounded_rectangle(bounds.position(), bounds.size(), RADIUS_CHIP.into());
-        frame.fill(&body, cloth);
+        let binding = Binding::of(&volume.title);
+        dress_spine(frame, bounds, cloth, binding, self.theme);
         let height = bounds.height;
-        frame.fill_rectangle(
-            bounds.position() + Vector::new(3.0, 2.0),
-            Size::new(2.0, height - 4.0),
-            Color { a: 0.18, ..ink },
-        );
-        let gilt = Color {
-            a: 0.85,
-            ..self.theme.sun_color()
-        };
-        for y in [bounds.y + 9.0, bounds.y + height - 11.0] {
-            let at = Point::new(bounds.x, y);
-            frame.fill_rectangle(at, Size::new(bounds.width, 2.0), gilt);
-        }
         let size = self.theme.fs(10.5);
         let room = ((height - 30.0) / (size * 0.52)).max(3.0) as usize;
         frame.with_save(|turned| {
@@ -508,7 +559,7 @@ fn paint_cover(frame: &mut Frame, volume: &Volume, bounds: Rectangle, theme: Est
         volume.author.as_str()
     };
     let author = spine_title(author, 13);
-    label(frame, author, foot, gilt, theme.fs(8.0) * scale, FONT_SERIF);
+    label(frame, author, foot, ink, theme.fs(9.0) * scale, FONT_SERIF);
 }
 
 fn label(frame: &mut Frame, content: String, at: Point, color: Color, size: f32, font: iced::Font) {
@@ -672,5 +723,25 @@ mod tests {
         assert_eq!(spine_title("Duna: Messias", 20), "Duna");
         assert_eq!(spine_title("O Nome da Rosa", 12), "Nome da Rosa");
         assert_eq!(spine_title("Dom Casmurro", 6), "Dom C…");
+    }
+}
+
+#[cfg(test)]
+mod lift_tests {
+    use super::*;
+
+    #[test]
+    fn a_pointed_book_rises_gradually_and_settles() {
+        let mut lift = Lift::default();
+        lift.aim(Some(2));
+        assert!(lift.step(RISE / 2.0));
+        let half = lift.height(2);
+        assert!(half > 0.0 && half < LIFT);
+        assert!(!lift.step(RISE));
+        assert!((lift.height(2) - LIFT).abs() < 0.001);
+
+        lift.aim(None);
+        assert!(!lift.step(RISE));
+        assert!(lift.height(2).abs() < 0.001);
     }
 }

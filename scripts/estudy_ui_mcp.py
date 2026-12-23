@@ -35,7 +35,7 @@ MODES = ["light", "dark"]
 SUBVIEWS = [
     "week", "calendar", "kanban", "list", "task-modal", "day-peek", "note-modal",
     "today-drawer", "focus-drawer", "palette", "focus-running", "flashcards",
-    "errors", "analytics", "graph", "radial",
+    "errors", "analytics",
 ]
 # `None` = tela cheia no monitor atual.
 PRESETS: dict[str, tuple[int, int] | None] = {

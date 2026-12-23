@@ -3,8 +3,5 @@
 mod state;
 mod view;
 
-pub use state::{
-    BrainEditorTab, ConnectedNoteSummary, NoteLinkReason, SecondBrainMessage, SecondBrainState,
-    compute_note_connections, connected_notes_for,
-};
+pub use state::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
 pub use view::{view_note_editor_modal, view_note_page};

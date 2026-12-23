@@ -1,5 +1,6 @@
 //! Enfeites da estante, anel do dia e trilha de progresso.
 
+use super::binding::shade;
 use estudy_ui_kit::{CategoryColor, EstudyTheme, IllustratedIcon, RADIUS_PILL};
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, Path, Stroke};
 use iced::{
@@ -61,6 +62,16 @@ pub(super) fn draw_decor(frame: &mut Frame, decor: Decor, area: Rectangle, theme
                 6.0,
                 blue,
             );
+            let stripe = at + Vector::new(2.0, 27.0);
+            frame.fill_rectangle(stripe, Size::new(28.0, 4.0), theme.book_ink());
+            let saucer = Size::new(36.0, 3.0);
+            round(
+                frame,
+                at + Vector::new(-2.0, 44.0),
+                saucer,
+                1.5,
+                shade(blue, 0.8),
+            );
             let handle = Path::circle(at + Vector::new(31.0, 30.0), 7.0);
             frame.stroke(&handle, Stroke::default().with_width(3.5).with_color(blue));
             for x in [11.0, 21.0] {
@@ -93,6 +104,14 @@ pub(super) fn draw_decor(frame: &mut Frame, decor: Decor, area: Rectangle, theme
             frame.fill(&Path::circle(sun, 8.0), theme.sun_color());
             hill(frame, inner, size, (0.62, 0.36, 0.70), colors.far);
             hill(frame, inner, size, (0.86, 0.62, 0.80), colors.near);
+            for (x, radius) in [(20.0, 7.0), (31.0, 5.0)] {
+                let crown = inner + Vector::new(x, size.height - 18.0);
+                frame.fill_rectangle(crown, Size::new(1.5, 11.0), colors.wood);
+                frame.fill(&Path::circle(crown, radius), colors.leaf);
+            }
+            let mat = Path::rectangle(inner, size);
+            let line = Stroke::default().with_width(2.0).with_color(theme.card);
+            frame.stroke(&mat, line);
         }
         Decor::Stack => {
             let books = [
@@ -187,6 +206,8 @@ fn plant(frame: &mut Frame, area: Rectangle, growth: u8, theme: EstudyTheme) {
         2.0,
         coral,
     );
+    let under_rim = at + Vector::new(12.5, 77.0);
+    frame.fill_rectangle(under_rim, Size::new(33.0, 2.5), shade(coral, 0.8));
 }
 
 fn lamp(frame: &mut Frame, area: Rectangle, theme: EstudyTheme) {
@@ -211,14 +232,24 @@ fn lamp(frame: &mut Frame, area: Rectangle, theme: EstudyTheme) {
         4.0,
         brass,
     );
-    let shade = Path::new(|path| {
+    let dome = Path::new(|path| {
         path.move_to(at + Vector::new(15.0, 12.0));
         path.line_to(at + Vector::new(43.0, 12.0));
         path.line_to(at + Vector::new(52.0, 42.0));
         path.line_to(at + Vector::new(6.0, 42.0));
         path.close();
     });
-    frame.fill(&shade, light);
+    frame.fill(&dome, light);
+    let trim = at + Vector::new(6.0, 39.0);
+    frame.fill_rectangle(trim, Size::new(46.0, 3.0), shade(light, 0.82));
+    let beam = Path::new(|path| {
+        path.move_to(at + Vector::new(8.0, 42.0));
+        path.line_to(at + Vector::new(50.0, 42.0));
+        path.line_to(at + Vector::new(64.0, 104.0));
+        path.line_to(at + Vector::new(-6.0, 104.0));
+        path.close();
+    });
+    frame.fill(&beam, Color { a: 0.07, ..light });
 }
 
 /// Anel com a parte do melhor dia já lida hoje.

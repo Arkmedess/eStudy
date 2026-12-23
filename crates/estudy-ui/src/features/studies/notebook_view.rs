@@ -183,10 +183,40 @@ where
         .spacing(SPACE_2);
         for note in self.loose_notes() {
             let message = StudiesMessage::Topic(TopicMessage::OpenNote(note.id));
-            let label = format!("{} · {}", note.kind, short(&note.title));
-            list = list.push(self.chip(&label, open == Some(note.id), message));
+            list = list.push(self.loose_row(note, open == Some(note.id), message));
         }
         list.into()
+    }
+
+    fn loose_row(
+        &self,
+        note: &super::links::NoteLink,
+        chosen: bool,
+        message: StudiesMessage,
+    ) -> Element<'a, Message> {
+        let theme = self.theme;
+        let face = column![
+            shaped_text(
+                note.title.clone(),
+                theme.fs(FONT_SIZE_SM),
+                FONT_SANS_SEMIBOLD,
+                theme.text_primary,
+            ),
+            self.label(note.kind),
+        ]
+        .spacing(SPACE_1);
+        button(face)
+            .on_press(self.send(message))
+            .padding(INSET_CHIP)
+            .width(Length::Fill)
+            .style(move |_, status| {
+                let mut style = theme.subtle_button_style(status);
+                if chosen {
+                    style.background = Some(theme.surface_soft.into());
+                }
+                style
+            })
+            .into()
     }
 
     /// Folha da direita nas soltas: a anotação e para onde guardá-la.
@@ -243,7 +273,7 @@ where
             ),
             self.button(
                 "Anotar erro",
-                ActionKind::Quiet,
+                ActionKind::Secondary,
                 StudiesMessage::SetTab(StudiesTab::ErrorNotebook),
             ),
         ]

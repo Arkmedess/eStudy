@@ -196,17 +196,29 @@ fn draw_sky(frame: &mut Frame, size: Size, card: &Path, theme: EstudyTheme) {
     frame.fill(card, vertical(0.0, h * 0.68, sky, horizon(theme)));
     draw_stars(frame, w, h, theme);
     draw_orb(frame, sun_center(w, h), sun_radius(h), theme);
-    for (x, y, scale) in CLOUDS {
-        draw_cloud(frame, Point::new(w * x, h * y), h * scale, theme);
-    }
-    draw_birds(frame, size, theme);
 }
 
-fn draw_birds(frame: &mut Frame, size: Size, theme: EstudyTheme) {
+/// Nuvens e pássaros, a camada que se move: `drift` é quanto já andaram, em larguras.
+pub(super) fn draw_air(frame: &mut Frame, size: Size, drift: f32, theme: EstudyTheme) {
+    let (w, h) = (size.width, size.height);
+    for (x, y, scale) in CLOUDS {
+        let center = Point::new(w * carried(x, drift), h * y);
+        draw_cloud(frame, center, h * scale, theme);
+    }
+    draw_birds(frame, size, drift, theme);
+}
+
+/// Anda para a direita e volta pela esquerda, já fora da vista.
+fn carried(x: f32, drift: f32) -> f32 {
+    (x + drift + 0.1).rem_euclid(1.2) - 0.1
+}
+
+fn draw_birds(frame: &mut Frame, size: Size, drift: f32, theme: EstudyTheme) {
     let (w, h) = (size.width, size.height);
     let ink = blend(theme.landscape().sky, theme.text_muted, 0.70);
     for (x, y, span) in BIRDS {
-        let center = Point::new(w * x, h * y);
+        let bob = (drift * 260.0 + x * 40.0).sin() - (x * 40.0).sin();
+        let center = Point::new(w * carried(x, drift * 1.8), h * y + bob * 2.0);
         let wings = Path::new(|path| {
             path.move_to(Point::new(center.x - span, center.y));
             path.quadratic_curve_to(

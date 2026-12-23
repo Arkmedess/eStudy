@@ -222,11 +222,15 @@ fn view_workspace_header_fields<'a, Message: Clone + 'a>(
             )
             .on_press(map_msg(SecondBrainMessage::RemoveTag(tag.clone())))
             .padding([3.0, 8.0])
-            .style(move |_, _| button::Style {
+            .style(move |_, status| button::Style {
                 background: Some(bg.into()),
                 text_color: fg,
                 border: Border {
-                    color: border_c,
+                    color: if status == button::Status::Active {
+                        border_c
+                    } else {
+                        fg
+                    },
                     width: 1.0,
                     radius: RADIUS_PILL.into(),
                 },
@@ -359,11 +363,15 @@ fn view_note_removable_tags<'a, Message: Clone + 'a>(
             )
             .on_press(map_msg(SecondBrainMessage::RemoveTag(tag.clone())))
             .padding([3.0, 9.0])
-            .style(move |_, _| button::Style {
+            .style(move |_, status| button::Style {
                 background: Some(bg.into()),
                 text_color: fg,
                 border: Border {
-                    color: border_c,
+                    color: if status == button::Status::Active {
+                        border_c
+                    } else {
+                        fg
+                    },
                     width: 1.0,
                     radius: RADIUS_PILL.into(),
                 },

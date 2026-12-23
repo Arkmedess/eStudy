@@ -33,11 +33,11 @@ where
             let topic = self.state.topic(subject.id, &entry.title);
             side = side
                 .push(self.hero(subject, entry))
+                .push(self.panel(self.links_of(subject, entry, topic)))
                 .push(self.panel(self.bookmark(entry)));
             if let Some(score) = topic.and_then(|t| self.score(t)) {
                 side = side.push(self.panel(score));
             }
-            side = side.push(self.panel(self.links_of(subject, entry, topic)));
         }
         side.push(self.panel(self.material(subject))).into()
     }
@@ -126,7 +126,7 @@ where
                     TopicMessage::OpenRename(title())
                 ),
                 self.button(
-                    "Tirar",
+                    "Remover",
                     ActionKind::Quiet,
                     StudiesMessage::RemoveTopic(title()),
                 ),

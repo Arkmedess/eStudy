@@ -53,8 +53,8 @@ pub fn view_settings<'a>(
     let preset_row = view_theme_presets_row(props.active_preset, props.active_mode, theme);
     let font_scale_row = view_font_scale_row(props.active_font_scale, theme);
     let mode_label = match props.active_mode {
-        ThemeMode::Light => "Modo Claro ativo · alternar para Escuro",
-        ThemeMode::Dark => "Modo Escuro ativo · alternar para Claro",
+        ThemeMode::Light => "Tema claro · trocar para escuro",
+        ThemeMode::Dark => "Tema escuro · trocar para claro",
     };
     let mode_icon = match props.active_mode {
         ThemeMode::Light => Icon::Moon,
@@ -71,7 +71,7 @@ pub fn view_settings<'a>(
 
     let appearance_card = card(
         column![
-            section_header(Icon::Palette, "Temas WCAG AA & Tipografia", theme),
+            section_header(Icon::Palette, "Tema e tipografia", theme),
             preset_row,
             hairline_divider(theme),
             font_scale_row,

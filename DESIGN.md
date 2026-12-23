@@ -82,7 +82,7 @@ Todas as combinações preservam contraste mínimo `>= 4.5:1` verificado por `cr
 
 ### 2.5 Componentes de Tela (`crates/estudy-ui-kit/src/layout.rs`)
 
-`page_shell`, `section_card`, `action_button` (`Primary`, `Secondary`, `Quiet`), `list_row` e `empty_state`, com a densidade escolhida pela largura (`Density::for_width`). Cartões têm a altura do conteúdo, sem borda e com sombra suave. Na barra lateral estreita há só ícones (o nome aparece na dica) e o fundo é o da janela.
+O kit oferece `page_shell`, `section_card`, `action_button` (`Primary`, `Secondary`, `Quiet`), `list_row` e `empty_state` (as telas atuais ainda montam moldura e estado vazio próprios), com a densidade escolhida pela largura (`Density::for_width`). Cartões têm a altura do conteúdo, sem borda e com sombra suave. Na barra lateral estreita há só ícones (o nome aparece na dica) e o fundo é o da janela.
 
 ---
 
@@ -99,7 +99,6 @@ Toda visualização de dados no eStudy é desenhada em `iced::widget::canvas` co
 | **Relógio da Início** | `home/dial.rs` | `Início` → `Relógio` (`260px` a `324px`) | Mostrador com 60 marcas, arco de progresso com ponta arredondada e halo enquanto o foco corre. O vaso, o tempo e o alvo ficam no miolo. |
 | **Vasos do Jardim** | `home/plant_pot_canvas.rs` | `Relógio` e `Jardim` (`72px`) | Um vaso por ciclo da meta diária (até 6); cresce quando o ciclo é concluído. |
 | **Papel de parede** | `home/wallpaper.rs` | Faixa superior da `Início` | `Colinas` (`home/hills.rs`) com sol (lua, estrelas e vaga-lumes no escuro), nuvens, pássaros, duas serras, mata, lago, arvoredo e flores, ou `Papel` pautado, só com cores do tema. |
-| **Seletor Radial de Módulos** | `RadialArcProgram` (`radial_launcher.rs`) | Overlay global (`Ctrl+M` ou trilho lateral) | Anel circular em 7 setores anulares (`76px..194px`) com `IllustratedIcon`s ao redor de um núcleo central informativo e atalhos `Ctrl+1..7`. |
 | **Heatmap Anual (365d)** | `HeatmapGrid` (`estudy-ui-kit/src/heatmap.rs`) | Resumo anual de atividade (`53 × 7`) | Grade vetorial em lote com 5 níveis de intensidade (`0..=4`), cantos suaves e `canvas::Cache` por hash de dias, preset, modo e tamanho para manter renderização em 60–144 FPS. |
 | **Barras por Matéria** | `SubjectStudyBarsCanvas` (`studies/analytics_canvas.rs`) | `Estudos -> Desempenho` | Barras horizontais proporcionais com trilho `surface_soft`, preenchimento por `CategoryColor` da matéria e rótulos tabulares em `JetBrains Mono`. |
 
@@ -207,18 +206,30 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ---
 
+## 4.4 Práticas de desenho no Iced 0.14
+
+- **Altura em rolagem:** `Length::Fill` dentro de um `scrollable` colapsa. Cada coluna rola por conta própria.
+- **Canvas:** desenho parado vai em `canvas::Cache`, que só redesenha quando o tamanho muda ou o cache é limpo. Só o que se mexe é redesenhado a cada quadro.
+- **Animação:** quadros extras só enquanto algo se mexe. Em repouso, nenhum temporizador. Entradas de tela ficam em `shell/motion.rs`: outro módulo sobe e aparece, outra aba só aparece e o Foco aparece devagar; um desenho que se move sozinho pede o próximo quadro pelo próprio `Canvas` (`request_redraw_at`), como o livro da estante e a brisa do banner (30 quadros por segundo, só com o ponteiro em cima).
+- **Clique:** o estado pressionado tem cor própria, diferente do ponteiro parado em cima.
+- **Estilos:** funções reaproveitáveis que tratam todos os estados do botão (ativo, ponteiro, pressionado, desabilitado) e recebem o tema.
+- **Texto:** todo tamanho passa por `theme.fs`, inclusive `text_size` de campos e listas.
+- **Ícones de cabeçalho:** `shared::hover::icon_tile`, sem copiar o bloco em cada tela.
+- **Captura:** um `text_editor` pode sair vazio em `--screenshot`, porque a ferramenta força um novo layout antes de fotografar. Confirme no app antes de tratar como erro.
+
+---
+
 ## 5. Pilha de Camadas (`Z-Index`) e Os 5 Estados de UI
 
 ### 5.1 Ordem de Sobreposição em `EstudyApp::view`
 
 1. **Base (`row![trilho 58px, palco]`):** nunca sofre reflow.
 2. **Toast `Desfazer`:** canto inferior esquerdo com margem fixa a partir do trilho `58px`.
-3. **Barra lateral expandida (`216px`):** abre por cima da tela, com fundo esmaecido (`0.16` alpha), sem empurrar o conteúdo. Traz marca e botão de recolher, busca e arco de módulos, áreas em três grupos (`Hoje`, `Estudar`, `Cuidar`) com ícone na cor de cada uma e contadores, o cartão do relógio (abre o `Foco`), `Painel`, claro/escuro e `Ajustes`. Fecha ao clicar fora, com `Esc` ou ao navegar. O trilho recolhido usa a mesma ordem.
+3. **Barra lateral expandida (`216px`):** abre por cima da tela, com fundo esmaecido (`0.16` alpha), sem empurrar o conteúdo. Traz marca e botão de recolher, busca, áreas em três grupos (`Hoje`, `Estudar`, `Cuidar`) com ícone na cor de cada uma e contadores, o cartão do relógio (abre o `Foco`), `Painel`, claro/escuro e `Ajustes`. Fecha ao clicar fora, com `Esc` ou ao navegar. O trilho recolhido usa a mesma ordem.
 4. **Balão contextual do Mochi:** canto inferior esquerdo quando a barra lateral está recolhida.
 5. **Gaveta `Hoje`:** painel direito com foco em agenda do dia.
 6. **Popups rápidos (`QuickPopup`):** Nota rápida da Home, Hábitos ou Foco rápido.
-7. **Seletor Radial de Módulos (`Ctrl+M`):** anel circular em overlay com fechamento externo.
-8. **Notificações** e **Paleta de Comandos (`Ctrl+K`)** no topo absoluto.
+7. **Notificações** e **Paleta de Comandos (`Ctrl+K`)** no topo absoluto.
 
 ### 5.2 Cobertura dos 5 Estados Obrigatórios
 

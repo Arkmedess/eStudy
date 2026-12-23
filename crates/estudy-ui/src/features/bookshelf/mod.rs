@@ -1,5 +1,6 @@
 //! Fatia vertical da Leitura: livro aberto, estante, diário, trechos e ritmo.
 
+mod binding;
 mod bookcase;
 mod details;
 mod drawings;
