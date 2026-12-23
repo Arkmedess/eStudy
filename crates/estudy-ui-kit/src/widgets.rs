@@ -16,7 +16,8 @@ use crate::fonts::{
     FONT_SIZE_LG, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS,
 };
 use crate::icons::{Icon, IllustratedIcon};
-use crate::pet::{PetPlace, PetPose, view_pet};
+use crate::pet::{PetPlace, PetPose};
+use crate::pet_motion::view_pet;
 use crate::theme::{
     CategoryColor, EstudyTheme, RADIUS_CHIP, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2,
     SPACE_3, SPACE_4, SPACE_5,

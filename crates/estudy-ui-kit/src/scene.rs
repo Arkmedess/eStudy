@@ -1,12 +1,18 @@
 //! Cenas da faixa da Início que acompanham os temas, montadas em SVG na largura pedida.
+//!
+//! O fundo é um desenho só; nuvens, ondas, barco, luminárias e pétalas são peças à parte, que a
+//! brisa move.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
+use iced::advanced::svg::Svg;
+use iced::widget::canvas::{self, Event, Frame, Geometry};
 use iced::widget::svg;
-use iced::{Color, Element, Length};
+use iced::{Color, Element, Length, Rectangle, Renderer, Theme, mouse};
 
+use crate::motion::{Actor, Breeze, Motion, Sprite};
 use crate::theme::{EstudyTheme, RADIUS_CARD, ThemeMode};
 
 /// Altura das cenas nas medidas em que foram desenhadas.
@@ -37,6 +43,8 @@ struct Brush {
     width: f32,
     dark: bool,
     art: String,
+    /// Peças móveis, de trás para a frente, sempre por cima de `art`.
+    actors: Vec<Actor>,
 }
 
 impl Brush {
@@ -50,12 +58,18 @@ impl Brush {
         self.width - distance
     }
 
+    /// Largura do fundo com uma sobra: o arredondamento do tamanho na tela deixaria a última
+    /// coluna meio transparente.
+    const fn bleed(&self) -> f32 {
+        self.width + 4.0
+    }
+
     /// Relevo desenhado em 1800 de largura, esticado até a borda.
     fn land(&mut self, path: &str, fill: &str) {
         let _ = write!(
             self.art,
             "<path d=\"{path}\" fill=\"{fill}\" transform=\"scale({} 1)\"/>",
-            self.width / 1800.0
+            self.bleed() / 1800.0
         );
     }
 
@@ -64,17 +78,48 @@ impl Brush {
         let _ = write!(
             self.art,
             "<linearGradient id=\"sky\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{top}\"/><stop offset=\"1\" stop-color=\"{bottom}\"/></linearGradient><rect width=\"{}\" height=\"{H}\" fill=\"url(#sky)\"/>",
-            self.width
+            self.bleed()
         );
     }
 
+    /// Peça de uma cor só.
+    fn actor(
+        &mut self,
+        art: String,
+        at: (f32, f32),
+        frame: [f32; 4],
+        (tint, motion): (&str, Motion),
+    ) {
+        self.actors.push(Actor {
+            art,
+            frame,
+            at,
+            turn: 0.0,
+            tint: tint.parse().ok(),
+            motion,
+        });
+    }
+
+    /// Uma em cada seis estrelas pisca, longe da lua e dos relevos.
     fn stars(&mut self, count: u16) {
         for i in 0..count {
+            let (x, y) = (noise(i) * self.width, noise(i + 50) * 105.0);
+            let away = (x - self.width * 0.66).abs() > 60.0 && y < 60.0;
+            if i % 6 == 0 && away {
+                let pace = 1.0 + noise(i + 7) * 1.5;
+                self.actor(
+                    "<circle r=\"2\" fill=\"#fdf3d0\" opacity=\".85\"/>".into(),
+                    (x, y),
+                    [-3.0, -3.0, 6.0, 6.0],
+                    ("#fdf3d0", Motion::Twinkle(pace)),
+                );
+                continue;
+            }
             let _ = write!(
                 self.art,
                 "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"#fdf3d0\" opacity=\"{}\"/>",
-                noise(i) * self.width,
-                noise(i + 50) * 105.0,
+                x,
+                y,
                 1.0 + noise(i + 9) * 1.4,
                 0.35 + noise(i + 3) * 0.5,
             );
@@ -82,9 +127,14 @@ impl Brush {
     }
 
     fn cloud(&mut self, x: f32, y: f32, scale: f32) {
-        let _ = write!(
-            self.art,
-            "<path transform=\"translate({x} {y}) scale({scale})\" d=\"M0 20a12 12 0 0 1 14-12a17 17 0 0 1 31 1a12 12 0 0 1 15 11Z\" fill=\"#fff\" opacity=\".9\"/>"
+        let art = format!(
+            "<path transform=\"scale({scale})\" d=\"M0 20a12 12 0 0 1 14-12a17 17 0 0 1 31 1a12 12 0 0 1 15 11Z\" fill=\"#fff\" opacity=\".9\"/>"
+        );
+        self.actor(
+            art,
+            (x, y),
+            [-2.0, -4.0, 62.0 * scale + 4.0, 21.0 * scale + 6.0],
+            ("#ffffff", Motion::Wander(70.0 * scale)),
         );
     }
 
@@ -191,16 +241,36 @@ fn draw_cherry(b: &mut Brush) {
     }
     for i in 0..26_u16 {
         let (x, y) = (noise(i + 2) * b.width, 40.0 + noise(i + 11) * 145.0);
-        let _ = write!(
-            b.art,
-            "<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"5.4\" ry=\"3\" fill=\"#f59cb4\" opacity=\".7\" transform=\"rotate({} {x} {y})\"/>",
-            noise(i + 90) * 160.0
-        );
+        b.actors.push(Actor {
+            art: "<ellipse rx=\"5.4\" ry=\"3\" fill=\"#f59cb4\" opacity=\".7\"/>".into(),
+            frame: [-6.0, -6.0, 12.0, 12.0],
+            at: (x, y),
+            turn: noise(i + 90) * 160.0,
+            tint: "#f59cb4".parse().ok(),
+            motion: Motion::Fall(H),
+        });
     }
 }
 
-/// Uma fileira de prédios; `tall` é a altura extra máxima.
-fn skyline(b: &mut Brush, seed: u16, (low, tall): (f32, f32), wall: [&str; 2], lit: &str) {
+/// Uma fileira de prédios.
+struct Skyline<'a> {
+    seed: u16,
+    /// Altura mínima e a extra máxima.
+    rise: (f32, f32),
+    wall: [&'a str; 2],
+    lit: &'a str,
+    /// Algumas janelas apagam e acendem.
+    blinks: bool,
+}
+
+fn skyline(b: &mut Brush, row: &Skyline<'_>) {
+    let Skyline {
+        seed,
+        rise: (low, tall),
+        wall,
+        lit,
+        blinks,
+    } = *row;
     let mut x = -14.0 - noise(seed) * 30.0;
     let mut index = 0_u16;
     while x < b.width {
@@ -226,7 +296,15 @@ fn skyline(b: &mut Brush, seed: u16, (low, tall): (f32, f32), wall: [&str; 2], l
         while y < H - 8.0 {
             let mut left = x + 9.0;
             while left < x + wide - 12.0 {
-                if noise(seed + index * 31 + cell) > 0.58 {
+                let chance = noise(seed + index * 31 + cell);
+                if blinks && chance > 0.94 {
+                    b.actor(
+                        format!("<rect width=\"7\" height=\"9\" rx=\"1.5\" fill=\"{lit}\"/>"),
+                        (left, y),
+                        [0.0, 0.0, 7.0, 9.0],
+                        (lit, Motion::Twinkle(0.5 + (chance - 0.94) * 12.0)),
+                    );
+                } else if chance > 0.58 {
                     let _ = write!(
                         b.art,
                         "<rect x=\"{left}\" y=\"{y}\" width=\"7\" height=\"9\" rx=\"1.5\" fill=\"{lit}\"/>"
@@ -253,10 +331,28 @@ fn draw_city(b: &mut Brush) {
     b.orb("#fff3d2", "#f4ead0");
     let far = [b.tone("#b9c6e6", "#1a2447"), b.tone("#b1bfe2", "#1d294f")];
     let glow = b.tone("#dfe6f7", "#5c6796");
-    skyline(b, 400, (62.0, 44.0), far, glow);
+    skyline(
+        b,
+        &Skyline {
+            seed: 400,
+            rise: (62.0, 44.0),
+            wall: far,
+            lit: glow,
+            blinks: false,
+        },
+    );
     let near = [b.tone("#8c9cc6", "#101833"), b.tone("#97a6cf", "#141d3c")];
     let lamp = b.tone("#fdf0c4", "#f4cf7e");
-    skyline(b, 90, (26.0, 46.0), near, lamp);
+    skyline(
+        b,
+        &Skyline {
+            seed: 90,
+            rise: (26.0, 46.0),
+            wall: near,
+            lit: lamp,
+            blinks: true,
+        },
+    );
 }
 
 fn draw_cafe(b: &mut Brush) {
@@ -281,21 +377,33 @@ fn draw_cafe(b: &mut Brush) {
         b.tone("#f2c27d", "#e9dfc0"),
     );
     // Luminárias penduradas sobre o meio da faixa.
-    for share in [0.30, 0.45, 0.60] {
-        let x = b.width * share;
-        let _ = write!(
-            b.art,
-            "<path d=\"M{x} 0v16\" stroke=\"{frame}\" stroke-width=\"3\"/><circle cx=\"{x}\" cy=\"36\" r=\"26\" fill=\"#f7d58c\" opacity=\"{}\"/><path d=\"M{} 34a17 17 0 0 1 34 0Z\" fill=\"{}\"/><circle cx=\"{x}\" cy=\"36\" r=\"5\" fill=\"#fff3cf\"/>",
-            b.tone(".28", ".16"),
-            x - 17.0,
+    for (share, pace) in [(0.30, 1.3), (0.45, 1.5), (0.60, 1.4)] {
+        let at = (b.width * share, 0.0);
+        // O halo fica no próprio quadro, de uma cor só; o fio e a cúpula, em outro.
+        let glow = format!(
+            "<circle cy=\"36\" r=\"26\" fill=\"#f7d58c\" opacity=\"{}\"/>",
+            b.tone(".28", ".16")
+        );
+        let around = [-64.0, -64.0, 128.0, 128.0];
+        b.actor(glow, at, around, ("#f7d58c", Motion::Sway(pace)));
+        let art = format!(
+            "<path d=\"M0-6V16\" stroke=\"{frame}\" stroke-width=\"3\"/><path d=\"M-17 34a17 17 0 0 1 34 0Z\" fill=\"{}\"/><circle cy=\"36\" r=\"5\" fill=\"#fff3cf\"/>",
             b.tone("#a8563f", "#8d4a38"),
         );
+        b.actors.push(Actor {
+            art,
+            frame: around,
+            at,
+            turn: 0.0,
+            tint: None,
+            motion: Motion::Sway(pace),
+        });
     }
     let (top, front) = (b.tone("#d9b384", "#63462c"), b.tone("#c09668", "#4b3421"));
     let _ = write!(
         b.art,
         "<rect y=\"156\" width=\"{w}\" height=\"44\" fill=\"{front}\"/><rect y=\"156\" width=\"{w}\" height=\"8\" fill=\"{top}\"/>",
-        w = b.width
+        w = b.bleed()
     );
     for (dx, color, tall) in [
         (330.0, "#a8564a", 66.0),
@@ -316,7 +424,15 @@ fn draw_cafe(b: &mut Brush) {
     for (x, color) in [(b.right(150.0), "#c96a52"), (b.width * 0.31, "#5f8f8b")] {
         let _ = write!(
             b.art,
-            "<g transform=\"translate({x} 118) scale(.82)\"><path d=\"M0 0h48v28a18 18 0 0 1-18 18H18A18 18 0 0 1 0 28Z\" fill=\"{color}\"/><path d=\"M48 8a13 13 0 0 1 0 24\" fill=\"none\" stroke=\"{color}\" stroke-width=\"7\"/><path d=\"M14-10q-9-12 0-24M32-10q-9-12 0-24\" fill=\"none\" stroke=\"{steam}\" stroke-width=\"4\" stroke-linecap=\"round\"/></g>"
+            "<g transform=\"translate({x} 118) scale(.82)\"><path d=\"M0 0h48v28a18 18 0 0 1-18 18H18A18 18 0 0 1 0 28Z\" fill=\"{color}\"/><path d=\"M48 8a13 13 0 0 1 0 24\" fill=\"none\" stroke=\"{color}\" stroke-width=\"7\"/></g>"
+        );
+        b.actor(
+            format!(
+                "<path transform=\"scale(.82)\" d=\"M14-10q-9-12 0-24M32-10q-9-12 0-24\" fill=\"none\" stroke=\"{steam}\" stroke-width=\"4\" stroke-linecap=\"round\"/>"
+            ),
+            (x, 118.0),
+            [0.0, -34.0, 40.0, 34.0],
+            (steam, Motion::Rise),
         );
     }
 }
@@ -347,54 +463,75 @@ fn draw_sea(b: &mut Brush) {
         x + 1.5,
     );
     let sail = b.width * 0.86;
-    let _ = write!(
-        b.art,
-        "<g transform=\"translate({sail} 84) scale(.9)\"><path d=\"M0 30h78l-12 18H14Z\" fill=\"#a8564a\"/><path d=\"M40 28V-34l34 54Z\" fill=\"{}\"/><path d=\"M36 28V-18L12 24Z\" fill=\"{}\"/></g>",
+    let boat = format!(
+        "<g transform=\"translate(-35 -27) scale(.9)\"><path d=\"M0 30h78l-12 18H14Z\" fill=\"#a8564a\"/><path d=\"M40 28V-34l34 54Z\" fill=\"{}\"/><path d=\"M36 28V-18L12 24Z\" fill=\"{}\"/></g>",
         b.tone("#fdf6e8", "#c9c3b2"),
         b.tone("#f3d9b0", "#a08f70"),
     );
+    b.actors.push(Actor {
+        art: boat,
+        frame: [-40.0, -60.0, 80.0, 120.0],
+        at: (sail + 35.0, 111.0),
+        turn: 0.0,
+        tint: None,
+        motion: Motion::Bob,
+    });
     for (row, (y, light, dark)) in (0_u16..).zip([
         (114.0, "#a9d3d2", "#285868"),
         (134.0, "#86bdbf", "#1f4a5a"),
         (156.0, "#66a4a9", "#173c4b"),
         (178.0, "#4d8a92", "#10303d"),
     ]) {
-        let mut path = format!("M{} {y}", f32::from(row) * -23.0);
-        let mut x = f32::from(row) * -23.0;
-        while x < b.width {
+        // Sobra dos dois lados para a fileira deslizar sem mostrar a ponta.
+        let start = f32::from(row) * -23.0 - 40.0;
+        let mut path = format!("M{start} {y}");
+        let mut x = start;
+        while x < b.width + 40.0 {
             path += "q25 -10 50 0t50 0";
             x += 100.0;
         }
         let fill = b.tone(light, dark);
-        let _ = write!(
-            b.art,
-            "<path d=\"{path}V{H}H-80Z\" fill=\"{fill}\"/><path d=\"{path}\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\"{}\" stroke-width=\"1.6\"/>",
+        let water = format!("<path d=\"{path}V{H}H{start}Z\" fill=\"{fill}\"/>");
+        let crest = format!(
+            "<path d=\"{path}\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\"{}\" stroke-width=\"1.6\"/>",
             b.tone(".45", ".12"),
+        );
+        let reach = if row % 2 == 0 { 22.0 } else { -22.0 };
+        let wide = b.width + 60.0;
+        b.actor(
+            water,
+            (0.0, 0.0),
+            [-30.0, y - 8.0, wide, H - y + 8.0],
+            (fill, Motion::Slide(reach)),
+        );
+        b.actor(
+            crest,
+            (0.0, 0.0),
+            [-30.0, y - 8.0, wide, 16.0],
+            ("#ffffff", Motion::Slide(reach)),
         );
     }
     let gull = b.tone("#6f8f94", "#5f7f88");
     for (share, y) in [(0.33, 58.0), (0.35, 46.0), (0.72, 32.0)] {
-        let _ = write!(
-            b.art,
-            "<path d=\"M{} {y}q5-7 9 0q4-7 9 0\" fill=\"none\" stroke=\"{gull}\" stroke-width=\"1.8\"/>",
-            b.width * share
+        b.actor(
+            format!(
+                "<path d=\"M0 0q5-7 9 0q4-7 9 0\" fill=\"none\" stroke=\"{gull}\" stroke-width=\"1.8\"/>"
+            ),
+            (b.width * share, y),
+            [-2.0, -7.0, 22.0, 10.0],
+            (gull, Motion::Fly(46.0)),
         );
     }
 }
 
-/// Documento SVG da cena com a proporção dada e cantos arredondados.
-#[must_use]
-pub fn scene_svg(
-    (scene, mode): (Scene, ThemeMode),
-    (width, height): (f32, f32),
-    radius: f32,
-    behind: Color,
-) -> String {
+/// Desenha a cena para a proporção dada; devolve também a escala entre a tela e o desenho.
+fn paint((scene, mode): (Scene, ThemeMode), (width, height): (f32, f32)) -> (Brush, f32) {
     let scale = H / height.max(1.0);
     let mut brush = Brush {
         width: (width * scale).max(H),
         dark: mode == ThemeMode::Dark,
         art: String::with_capacity(16 * 1024),
+        actors: Vec::new(),
     };
     match scene {
         Scene::Sea => draw_sea(&mut brush),
@@ -402,12 +539,22 @@ pub fn scene_svg(
         Scene::Cafe => draw_cafe(&mut brush),
         Scene::Cherry => draw_cherry(&mut brush),
     }
-    format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {H}\">{}{}</svg>",
-        brush.art,
-        covered_corners((brush.width, H), radius * scale, behind),
-        w = brush.width,
-    )
+    (brush, scale)
+}
+
+fn document(width: f32, art: &str) -> String {
+    format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {H}\">{art}</svg>")
+}
+
+/// Documento SVG da cena inteira, parada, com a proporção dada e cantos arredondados.
+#[must_use]
+pub fn scene_svg(look: (Scene, ThemeMode), size: (f32, f32), radius: f32, behind: Color) -> String {
+    let (mut brush, scale) = paint(look, size);
+    for actor in &brush.actors {
+        brush.art += &actor.still();
+    }
+    brush.art += &covered_corners((brush.width, H), radius * scale, behind);
+    document(brush.width, &brush.art)
 }
 
 /// Cor no formato do SVG, sem a transparência.
@@ -421,9 +568,11 @@ pub(crate) fn hex(color: Color) -> String {
 /// Recortar o desenho deixaria pontos translúcidos na curva, que o renderizador escurece.
 pub(crate) fn covered_corners((w, h): (f32, f32), radius: f32, behind: Color) -> String {
     format!(
-        "<path d=\"M0 0H{r}A{r} {r} 0 0 0 0 {r}ZM{w} 0V{r}A{r} {r} 0 0 0 {right} 0ZM{w} {h}H{right}A{r} {r} 0 0 0 {w} {low}ZM0 {h}V{low}A{r} {r} 0 0 0 {r} {h}Z\" fill=\"{}\"/>",
+        "<path d=\"M0 0H{r}A{r} {r} 0 0 0 0 {r}ZM{far} 0V{r}H{w}A{r} {r} 0 0 0 {right} 0ZM{far} {h}H{right}A{r} {r} 0 0 0 {w} {low}H{far}ZM0 {h}V{low}A{r} {r} 0 0 0 {r} {h}Z\" fill=\"{}\"/>",
         hex(behind),
         r = radius,
+        // Sobra para a última coluna, que o arredondamento da largura pode deixar pela metade.
+        far = w + 4.0,
         right = w - radius,
         low = h - radius,
     )
@@ -462,18 +611,95 @@ pub fn scene_handle(
         .clone()
 }
 
-/// A cena como faixa de cantos arredondados.
+/// Cena separada em fundo, peças móveis e cantos.
+struct Staged {
+    backdrop: svg::Handle,
+    sprites: Vec<Sprite>,
+    corners: svg::Handle,
+}
+
+type StageKey = (Scene, ThemeMode, [u32; 2]);
+
+static STAGED: LazyLock<Mutex<HashMap<StageKey, Arc<Staged>>>> = LazyLock::new(Mutex::default);
+
+/// A cena pronta para mexer no tamanho dado, reaproveitada entre quadros.
+fn staged(look: (Scene, ThemeMode), (width, height): (f32, f32)) -> Arc<Staged> {
+    let (width, height) = (width.round(), height.round());
+    let key = (look.0, look.1, [width.to_bits(), height.to_bits()]);
+    let mut kept = STAGED.lock().unwrap_or_else(PoisonError::into_inner);
+    if kept.len() >= KEPT && !kept.contains_key(&key) {
+        kept.clear();
+    }
+    let stage = kept.entry(key).or_insert_with(|| {
+        let (brush, scale) = paint(look, (width, height));
+        let corners = covered_corners((brush.width, H), RADIUS_CARD * scale, Color::BLACK);
+        Arc::new(Staged {
+            backdrop: svg::Handle::from_memory(document(brush.width, &brush.art).into_bytes()),
+            sprites: brush.actors.into_iter().map(Sprite::new).collect(),
+            corners: svg::Handle::from_memory(document(brush.width, &corners).into_bytes()),
+        })
+    });
+    Arc::clone(stage)
+}
+
+struct Banner {
+    stage: Arc<Staged>,
+    behind: Color,
+    breeze: bool,
+}
+
+impl<Message> canvas::Program<Message> for Banner {
+    type State = Breeze;
+
+    fn update(
+        &self,
+        breeze: &mut Breeze,
+        event: &Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<canvas::Action<Message>> {
+        self.breeze
+            .then(|| breeze.update(event, bounds, cursor))
+            .flatten()
+    }
+
+    fn draw(
+        &self,
+        breeze: &Breeze,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let area = Rectangle::with_size(bounds.size());
+        frame.draw_svg(area, &self.stage.backdrop);
+        for sprite in &self.stage.sprites {
+            sprite.draw(&mut frame, breeze.time(), bounds.height / H);
+        }
+        let corners = Svg::new(self.stage.corners.clone()).color(self.behind);
+        frame.draw_svg(area, corners);
+        vec![frame.into_geometry()]
+    }
+}
+
+/// A cena como faixa de cantos arredondados; com `breeze`, ela se mexe ao abrir e com o ponteiro
+/// em cima.
 #[must_use]
 pub fn view_scene<'a, Message: 'a>(
     scene: Scene,
+    breeze: bool,
     theme: EstudyTheme,
     (width, height): (f32, f32),
 ) -> Element<'a, Message> {
-    let art = scene_handle((scene, theme.mode), (width, height), RADIUS_CARD, theme.bg);
-    svg(art)
-        .width(Length::Fixed(width))
-        .height(Length::Fixed(height))
-        .into()
+    canvas::Canvas::new(Banner {
+        stage: staged((scene, theme.mode), (width, height)),
+        behind: theme.bg,
+        breeze,
+    })
+    .width(Length::Fixed(width))
+    .height(Length::Fixed(height))
+    .into()
 }
 
 #[cfg(test)]
@@ -490,6 +716,23 @@ mod tests {
                     assert_eq!(opened, art.matches("</g>").count(), "{scene:?} {width}");
                     assert!(art.len() < 120 * 1024, "{scene:?} pesa {}", art.len());
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn every_scene_has_moving_pieces_inside_their_frames() {
+        for scene in [Scene::Sea, Scene::City, Scene::Cafe, Scene::Cherry] {
+            for mode in ThemeMode::ALL {
+                let (brush, _) = paint((scene, mode), (1260.0, 192.0));
+                let count = brush.actors.len();
+                assert!((5..=60).contains(&count), "{scene:?} {mode:?}: {count}");
+                assert!(
+                    brush
+                        .actors
+                        .iter()
+                        .all(|a| a.frame[2] > 0.0 && a.frame[3] > 0.0)
+                );
             }
         }
     }

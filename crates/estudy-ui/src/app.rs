@@ -422,7 +422,7 @@ impl EstudyApp {
         if let Some(clock) = self.loadout.clock {
             theme.clock = clock;
         }
-        theme.companion = self.pet.companion();
+        theme.companion = self.pet.companion().moving(self.settings_state.animations);
         theme
     }
 

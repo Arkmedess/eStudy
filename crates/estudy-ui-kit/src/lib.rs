@@ -8,7 +8,9 @@ pub mod heatmap;
 pub mod icons;
 pub mod layout;
 mod motif;
+mod motion;
 mod pet;
+mod pet_motion;
 mod plants;
 mod room;
 mod scene;
@@ -33,7 +35,9 @@ pub use layout::{
     ActionKind, Density, SectionHeading, action_button, empty_state, list_row, section_card,
 };
 pub use motif::{Motif, draw_motif, view_garnish};
-pub use pet::{Companion, Neckwear, PetCoat, PetLook, PetPlace, PetPose, pet_svg, view_pet};
+pub use motion::Breeze;
+pub use pet::{Companion, Neckwear, PetCoat, PetLook, PetPlace, PetPose, pet_svg};
+pub use pet_motion::{Lids, Moment, view_pet};
 pub use room::{room_svg, view_room};
 pub use scene::{Scene, scene_handle, scene_svg, view_scene};
 pub use sparkline::{SparklineCanvas, SparklineData};

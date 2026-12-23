@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use estudy_domain::{Species, Stage};
 use iced::Color;
 
+use crate::motion::{Actor, Motion};
 use crate::plants::{Pen, at, mix};
 use crate::scene::{covered_corners, hex};
 use crate::theme::ThemeMode;
@@ -485,22 +486,6 @@ fn meadow(light: GardenLight, (w, h): (f32, f32), horizon: f32) -> String {
     let hz = horizon;
     let ([_, low], [far, near]) = (light.sky(), light.grass());
     let mut pen = Pen::default();
-    let puff = if light.is_night() {
-        "#8796ad"
-    } else {
-        "#ffffff"
-    };
-    cloud(&mut pen, (w * 0.36, hz * 0.34), 1.0, puff);
-    cloud(&mut pen, (w * 0.62, hz * 0.2), 0.65, puff);
-    cloud(&mut pen, (w * 0.9, hz * 0.55), 0.8, puff);
-    let birds = format!(
-        "M{:.0} {:.0}q6 -6 12 0q6 -6 12 0M{:.0} {:.0}q5 -5 10 0q5 -5 10 0",
-        w * 0.47,
-        hz * 0.3,
-        w * 0.51,
-        hz * 0.45
-    );
-    pen.line(&birds, "#5d6b6a", 1.6);
     let hills = format!(
         "M0 {}C{:.0} {} {:.0} {} {:.0} {}C{:.0} {} {:.0} {} {:.0} {}C{:.0} {} {:.0} {} {w} {}V{}H0Z",
         hz - 16.0,
@@ -630,8 +615,6 @@ fn props(pen: &mut Pen, (w, h): (f32, f32), hz: f32, k: f32, seedlings: &[Specie
     bench(pen, (w - (80.0 * k).max(w * 0.065), h * 0.47), k * 0.9);
     bush(pen, (w * 0.022, h * 0.9), 1.5 * k, "#6a9658");
     bush(pen, (w * 0.055, h * 0.95), 1.1 * k, "#7fae6c");
-    butterfly(pen, (w * 0.16, h * 0.55), k, "#f2c27d");
-    butterfly(pen, (w * 0.83, h * 0.66), k * 0.8, "#b7a2d8");
 }
 
 pub(crate) fn nursery_center((w, h): (f32, f32), k: f32) -> (f32, f32) {
@@ -665,6 +648,63 @@ fn air(light: GardenLight, (w, h): (f32, f32), hz: f32) -> String {
         }
     }
     pen.0
+}
+
+/// Nuvens, pássaros e borboletas: o que a brisa move por cima da cena.
+pub(crate) fn airborne(light: GardenLight, (w, h): (f32, f32), k: f32) -> Vec<Actor> {
+    let hz = horizon(h);
+    let puff = light.tint(if light.is_night() {
+        "#8796ad"
+    } else {
+        "#ffffff"
+    });
+    let mut actors = Vec::new();
+    for (at, scale) in [
+        ((w * 0.36, hz * 0.34), 1.0),
+        ((w * 0.62, hz * 0.2), 0.65),
+        ((w * 0.9, hz * 0.55), 0.8),
+    ] {
+        let mut pen = Pen::default();
+        cloud(&mut pen, (0.0, 0.0), scale, &puff);
+        actors.push(Actor {
+            art: pen.0,
+            frame: [-48.0, -30.0, 96.0, 42.0].map(|side| side * scale),
+            at,
+            turn: 0.0,
+            tint: puff.parse().ok(),
+            motion: Motion::Wander(80.0 * scale),
+        });
+    }
+    let ink = light.tint("#5d6b6a");
+    for (at, wing) in [((w * 0.47, hz * 0.3), 6), ((w * 0.51, hz * 0.45), 5)] {
+        let mut pen = Pen::default();
+        let bird = format!("M0 0q{wing} -{wing} {0} 0q{wing} -{wing} {0} 0", wing * 2);
+        pen.line(&bird, &ink, 1.6);
+        actors.push(Actor {
+            art: pen.0,
+            frame: [-2.0, -8.0, 28.0, 11.0],
+            at,
+            turn: 0.0,
+            tint: ink.parse().ok(),
+            motion: Motion::Fly(60.0),
+        });
+    }
+    for (at, scale, color) in [
+        ((w * 0.16, h * 0.55), k, "#f2c27d"),
+        ((w * 0.83, h * 0.66), k * 0.8, "#b7a2d8"),
+    ] {
+        let mut pen = Pen::default();
+        butterfly(&mut pen, (0.0, 0.0), scale, &light.tint(color));
+        actors.push(Actor {
+            art: pen.0,
+            frame: [-15.0, -15.0, 30.0, 30.0].map(|side| side * scale),
+            at,
+            turn: 0.0,
+            tint: None,
+            motion: Motion::Fly(34.0 * k),
+        });
+    }
+    actors
 }
 
 /// Cena completa; `beds` recebe os canteiros já desenhados.

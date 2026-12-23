@@ -234,7 +234,8 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 - **Altura em rolagem:** `Length::Fill` dentro de um `scrollable` colapsa. Cada coluna rola por conta própria.
 - **Canvas:** desenho parado vai em `canvas::Cache`, que só redesenha quando o tamanho muda ou o cache é limpo. Só o que se mexe é redesenhado a cada quadro.
-- **Animação:** quadros extras só enquanto algo se mexe. Em repouso, nenhum temporizador. Entradas de tela ficam em `shell/motion.rs`: outro módulo sobe e aparece, outra aba só aparece e o Foco aparece devagar; um desenho que se move sozinho pede o próximo quadro pelo próprio `Canvas` (`request_redraw_at`), como o livro da estante e a brisa do banner (30 quadros por segundo, só com o ponteiro em cima).
+- **Animação:** quadros extras só enquanto algo se mexe. Em repouso, nenhum temporizador. Entradas de tela ficam em `shell/motion.rs`: outro módulo sobe e aparece, outra aba só aparece e o Foco aparece devagar; um desenho que se move sozinho pede o próximo quadro pelo próprio `Canvas` (`request_redraw_at`), como o livro da estante, o pet e a brisa das paisagens.
+- **Desligar animações** (Ajustes › Aparência) para também o pet e as paisagens.
 - **Clique:** o estado pressionado tem cor própria, diferente do ponteiro parado em cima.
 - **Estilos:** funções reaproveitáveis que tratam todos os estados do botão (ativo, ponteiro, pressionado, desabilitado) e recebem o tema.
 - **Texto:** todo tamanho passa por `theme.fs`, inclusive `text_size` de campos e listas.
@@ -282,6 +283,18 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - `Herbário`: 13 espécies, cada uma conquistada por uma regra de estudo. Semente não se compra.
 - `Ritmo`: melhores horários, tempo por assunto, o ano dia a dia, as mais plantadas e a maior.
 - Abaixo de `1060px` as colunas empilham com rolagem. Nome que não cabe termina em reticências (`garden/parts.rs::one_line`).
+
+---
+
+## 4.9 Movimento do pet e das paisagens
+
+- **Pet (`estudy-ui-kit/src/pet_motion.rs`):** uma linha do tempo por pose, igual para qualquer pelagem. O tempo vira um `Moment` (passo, pálpebras, rabo, olhar, orelhas, lado) e o pet só sabe se desenhar nele; um pet novo ganha todos os movimentos de graça. Entre dois momentos nada é redesenhado.
+- **Sozinho:** pisca, respira dormindo, boceja, lê de um lado para o outro, comemora com as patas e anda até a planta escolhida no Jardim.
+- **Com o ponteiro:** abana o rabo, levanta as orelhas, dá um pulinho, vira a folha do livro, espia de olho entreaberto se estava dormindo e olha para o ponteiro quando ele passa perto.
+- **Paisagens (`estudy-ui-kit/src/motion.rs`):** a brisa sopra por `5s` ao abrir a tela e volta com o ponteiro em cima, a 30 quadros por segundo; parada, não pede quadros. Nuvens, pássaros, ondas, barco, estrelas, janelas, luminárias, fumaça, pétalas e borboletas são peças (`Actor`) sobre um fundo fixo.
+- **Peça de uma cor só usa `tint`:** sem ela, a borda clara escurece na mistura com o fundo.
+- **Só lugar, giro e opacidade mudam.** Mudar o tamanho faria o SVG ser desenhado de novo a cada quadro.
+- **Janela sem foco:** o pet espera.
 
 ---
 

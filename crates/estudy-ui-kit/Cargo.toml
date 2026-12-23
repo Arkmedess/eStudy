@@ -9,7 +9,8 @@ description = "Design System do eStudy em Iced: 5 presets WCAG 2.2 AA, 89 ícone
 
 [dependencies]
 estudy-domain = { path = "../estudy-domain" }
-iced.workspace = true
+# `advanced` expõe o `Svg` com giro e opacidade para o `Canvas`; não traz dependências.
+iced = { workspace = true, features = ["advanced"] }
 
 [lints]
 workspace = true

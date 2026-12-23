@@ -55,7 +55,7 @@ fn room_card<'a>(props: &SettingsViewProps<'a>, width: f32, theme: EstudyTheme) 
     };
     let scene = stack![
         view_room(theme, inner, height),
-        container(view_pet(pet.choice.look, pose, ROOM_PET))
+        container(view_pet(chosen(pet, theme), pose, ROOM_PET))
             .center_x(Length::Fixed(inner))
             .align_bottom(Length::Fixed(height))
             .padding(iced::Padding::ZERO.bottom(height * 0.09)),
@@ -143,6 +143,14 @@ fn since(pet: &PetPrefs) -> String {
     })
 }
 
+/// A aparência escolhida, parada quando as animações estão desligadas.
+const fn chosen(pet: &PetPrefs, theme: EstudyTheme) -> PetLook {
+    PetLook {
+        still: theme.companion.look.still,
+        ..pet.choice.look
+    }
+}
+
 /// O gato com aquela aparência e o nome da opção.
 fn sample<'a>(
     look: PetLook,
@@ -167,7 +175,7 @@ fn sample<'a>(
 }
 
 fn coats_card<'a>(pet: &PetPrefs, theme: EstudyTheme) -> View<'a> {
-    let look = pet.choice.look;
+    let look = chosen(pet, theme);
     let mut line = row![].spacing(SPACE_2);
     for coat in PetCoat::ALL {
         line = line.push(sample(
@@ -188,7 +196,7 @@ fn coats_card<'a>(pet: &PetPrefs, theme: EstudyTheme) -> View<'a> {
 }
 
 fn accessories_card<'a>(pet: &PetPrefs, theme: EstudyTheme) -> View<'a> {
-    let look = pet.choice.look;
+    let look = chosen(pet, theme);
     let mut line = row![].spacing(SPACE_2);
     for neck in Neckwear::ALL {
         line = line.push(sample(

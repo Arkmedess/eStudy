@@ -5,12 +5,13 @@ use std::fmt::Write as _;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use iced::widget::svg;
-use iced::{Element, Length};
+
+use crate::pet_motion::{Lids, Moment};
 
 const INK: &str = "#3b2c25";
 const NAP_INK: &str = "#8a7d96";
 /// Desenhos guardados; além disso o cofre recomeça, para trocas de roupa não acumularem memória.
-const KEPT: usize = 48;
+const KEPT: usize = 96;
 
 /// Pelagem do gato.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -49,6 +50,8 @@ pub struct PetLook {
     pub neck: Neckwear,
     /// Óculos de leitura.
     pub glasses: bool,
+    /// Fica parado: animações desligadas.
+    pub still: bool,
 }
 
 /// O que o pet está fazendo.
@@ -74,6 +77,8 @@ pub enum PetPose {
     Look,
     /// Só a cabeça e as patas.
     Peek,
+    /// Andando, de lado.
+    Walk,
 }
 
 /// Onde o pet pode aparecer.
@@ -114,6 +119,7 @@ impl Companion {
             coat: PetCoat::Calico,
             neck: Neckwear::Collar,
             glasses: false,
+            still: false,
         },
         places: u8::MAX,
     };
@@ -136,6 +142,13 @@ impl Companion {
         } else {
             self.places &= !place.bit();
         }
+        self
+    }
+
+    /// Liga ou desliga os movimentos.
+    #[must_use]
+    pub const fn moving(mut self, moving: bool) -> Self {
+        self.look.still = !moving;
         self
     }
 
@@ -312,6 +325,7 @@ enum Mouth {
 }
 
 /// Como a cabeça está em cada pose.
+#[derive(Clone, Copy)]
 struct Head {
     transform: &'static str,
     eyes: Eyes,
@@ -319,6 +333,8 @@ struct Head {
     /// Desvio da pupila.
     gaze: (f32, f32),
     ears: f32,
+    /// Quanto a boca do bocejo está aberta.
+    gape: f32,
 }
 
 impl Head {
@@ -328,6 +344,7 @@ impl Head {
         mouth: Mouth::Smile,
         gaze: (0.0, 0.0),
         ears: 0.0,
+        gape: 1.0,
     };
     const CURIOUS: Self = Self {
         transform: "rotate(11 60 68)",
@@ -335,6 +352,24 @@ impl Head {
         ears: -3.0,
         ..Self::REST
     };
+
+    /// A mesma cabeça no instante `m`.
+    fn at(self, m: Moment) -> Self {
+        let eyes = match (m.lids, self.eyes) {
+            (Lids::Shut, Eyes::Open) => Eyes::Closed,
+            (Lids::Peek, Eyes::Closed) => Eyes::Half,
+            (_, eyes) => eyes,
+        };
+        Self {
+            eyes,
+            gaze: (
+                self.gaze.0 + f32::from(m.gaze.0) * 1.8,
+                self.gaze.1 + f32::from(m.gaze.1) * 1.5,
+            ),
+            ears: self.ears - if m.perk { 4.0 } else { 0.0 },
+            ..self
+        }
+    }
 }
 
 fn line(width: f32, color: &str) -> String {
@@ -458,7 +493,9 @@ fn features(fur: &Fur, head: &Head) -> String {
             line(2.0, INK)
         ),
         Mouth::Yawn => format!(
-            "<ellipse cx=\"60\" cy=\"63.5\" rx=\"4.6\" ry=\"5.8\" fill=\"#a94c48\" {}/>",
+            "<ellipse cx=\"60\" cy=\"63.5\" rx=\"{}\" ry=\"{}\" fill=\"#a94c48\" {}/>",
+            2.2 + 2.4 * head.gape,
+            1.4 + 4.4 * head.gape,
             line(2.0, INK)
         ),
     };
@@ -478,7 +515,7 @@ fn glasses() -> String {
     )
 }
 
-fn head(look: PetLook, head: &Head) -> String {
+fn head(look: PetLook, head: Head) -> String {
     let fur = look.coat.fur();
     format!(
         "<g transform=\"{}\">{}<clipPath id=\"face\"><path d=\"{FACE}\"/></clipPath><path d=\"{FACE}\" fill=\"{}\"/><g clip-path=\"url(#face)\">{}</g><path d=\"{FACE}\" fill=\"none\" {}/>{}{}</g>",
@@ -487,7 +524,7 @@ fn head(look: PetLook, head: &Head) -> String {
         fur.base,
         face_marks(&fur),
         outline(),
-        features(&fur, head),
+        features(&fur, &head),
         if look.glasses {
             glasses()
         } else {
@@ -554,34 +591,75 @@ fn spark((x, y): (f32, f32), r: f32, color: &str) -> String {
     )
 }
 
-/// Corpo sentado com o rabo na posição da pose.
-fn seated(fur: &Fur, tail: &str) -> String {
-    format!("{GROUND}{}{}", limb(tail, fur.right, 9.5), body(fur))
+/// Corpo sentado, com o rabo na posição do instante.
+fn seated(fur: &Fur, tail: [&str; 3], m: Moment) -> String {
+    format!(
+        "{GROUND}{}{}",
+        limb(swing(tail, m), fur.right, 9.5),
+        body(fur)
+    )
+}
+
+/// Caminho do rabo: para dentro, parado ou para fora.
+const fn swing(tail: [&str; 3], m: Moment) -> &str {
+    match m.tail {
+        ..0 => tail[0],
+        0 => tail[1],
+        1.. => tail[2],
+    }
 }
 
 fn front_paws(fur: &Fur) -> String {
     paw(48.0, 108.0, fur.belly, (9.0, 6.0)) + &paw(72.0, 108.0, fur.belly, (9.0, 6.0))
 }
 
-const TAIL: &str = "M82 104C101 108 111 93 101 82C96 76 98 70 104 68";
+const TAIL: [&str; 3] = [
+    "M82 104C98 108 104 92 94 82C89 76 89 69 94 66",
+    "M82 104C101 108 111 93 101 82C96 76 98 70 104 68",
+    "M82 104C102 108 116 96 108 84C104 77 107 71 113 70",
+];
+const CURIOUS_TAIL: [&str; 3] = [
+    "M82 104C101 108 107 91 102 78",
+    "M82 104C104 108 112 90 108 76",
+    "M82 104C106 107 115 93 110 79",
+];
+const CHEER_TAIL: [&str; 3] = [
+    "M82 102C98 100 103 83 95 68",
+    "M82 102C102 100 108 82 100 66",
+    "M82 102C104 101 113 84 106 68",
+];
+const LOW_TAIL: [&str; 3] = [
+    "M82 106C96 112 107 104 104 95",
+    "M82 106C98 112 110 106 108 98",
+    "M82 106C100 111 113 108 113 101",
+];
+const HANGING_TAIL: [&str; 3] = [
+    "M80 105C98 107 99 118 92 126C87 133 92 139 98 137",
+    "M80 105C100 106 104 118 98 126C93 133 100 138 106 134",
+    "M80 105C102 105 109 116 105 125C101 132 107 136 113 131",
+];
+const ASLEEP_TAIL: [&str; 3] = [
+    "M112 100C104 112 80 112 58 109",
+    "M112 100C104 112 80 112 58 107",
+    "M112 100C104 111 80 110 58 103",
+];
 
-fn on_ledge(look: PetLook, pose: &Head) -> String {
+fn on_ledge(look: PetLook, pose: Head, m: Moment) -> String {
     let fur = look.coat.fur();
-    let mut art = limb(
-        "M80 105C100 106 104 118 98 126C93 133 100 138 106 134",
-        fur.right,
-        9.5,
-    ) + &body(&fur)
-        + &head(look, pose)
+    let mut art = limb(swing(HANGING_TAIL, m), fur.right, 9.5)
+        + &body(&fur)
+        + &head(look, pose.at(m))
         + &neck(look.neck);
-    for x in [47.0, 73.0] {
-        art += &limb(&format!("M{x} 103V119"), fur.base, 10.0);
-        art += &paw(x, 120.0, fur.belly, (8.5, 6.0));
+    // As patas balançam no ritmo do rabo, uma para cada lado.
+    for (x, side) in [(47.0, -1.0), (73.0, 1.0)] {
+        let foot = x + side * f32::from(m.tail) * 2.0;
+        art += &limb(&format!("M{x} 103L{foot} 119"), fur.base, 10.0);
+        art += &paw(foot, 120.0, fur.belly, (8.5, 6.0));
     }
     art
 }
 
-fn asleep(look: PetLook) -> String {
+fn asleep(look: PetLook, m: Moment) -> String {
     let fur = look.coat.fur();
     let marks = match fur.pattern {
         Pattern::Patches => format!(
@@ -600,33 +678,48 @@ fn asleep(look: PetLook) -> String {
         ears: 6.0,
         ..Head::REST
     };
+    // O peito sobe a partir do chão.
+    let breath = f32::from(m.step);
+    let swell = breath.mul_add(0.022, 1.0);
     format!(
-        "<ellipse cx=\"68\" cy=\"112\" rx=\"56\" ry=\"4.5\" fill=\"#000\" opacity=\".13\"/><clipPath id=\"loaf\"><path d=\"{LOAF}\"/></clipPath><path d=\"{LOAF}\" fill=\"{}\"/><g clip-path=\"url(#loaf)\">{marks}</g><path d=\"{LOAF}\" fill=\"none\" {}/>{}{}{}{}{}",
+        "<ellipse cx=\"68\" cy=\"112\" rx=\"56\" ry=\"4.5\" fill=\"#000\" opacity=\".13\"/><clipPath id=\"loaf\"><path d=\"{LOAF}\"/></clipPath><g transform=\"translate(0 {}) scale(1 {swell})\"><path d=\"{LOAF}\" fill=\"{}\"/><g clip-path=\"url(#loaf)\">{marks}</g><path d=\"{LOAF}\" fill=\"none\" {}/></g><g transform=\"translate(0 {})\">{}</g>{}{}{}{}",
+        112.0 * (1.0 - swell),
         fur.base,
         outline(),
-        head(look, &pose),
-        limb("M112 100C104 114 80 114 58 108", fur.right, 9.5),
+        breath * -0.8,
+        head(look, pose.at(m)),
+        limb(swing(ASLEEP_TAIL, m), fur.right, 9.5),
         paw(46.0, 107.0, fur.belly, (10.0, 5.5)),
-        snore((92.0, 38.0), 9.0),
-        snore((106.0, 28.0), 6.0),
+        snore((92.0 + breath, 38.0 - breath * 1.6), 9.0),
+        snore((106.0 + breath * 1.4, 28.0 - breath * 2.2), 6.0),
     )
 }
 
-fn cheering(look: PetLook) -> String {
+fn cheering(look: PetLook, m: Moment) -> String {
     let fur = look.coat.fur();
-    let mut art = seated(&fur, "M82 102C102 100 108 82 100 66");
+    let mut art = seated(&fur, CHEER_TAIL, m);
     art += &paw(46.0, 109.0, fur.belly, (9.0, 6.0));
     art += &paw(74.0, 109.0, fur.belly, (9.0, 6.0));
-    art += &limb("M40 80C30 76 22 68 19 56", fur.base, 10.0);
-    art += &limb("M80 80C90 76 98 68 101 56", fur.base, 10.0);
-    art += &paw(19.0, 54.0, fur.belly, (8.0, 7.5));
-    art += &paw(101.0, 54.0, fur.belly, (8.0, 7.5));
+    let wave = f32::from(m.step) * 5.0;
+    let (left, right) = (54.0 + wave, 59.0 - wave);
+    art += &limb(
+        &format!("M40 80C30 76 22 68 19 {}", left + 2.0),
+        fur.base,
+        10.0,
+    );
+    art += &limb(
+        &format!("M80 80C90 76 98 68 101 {}", right + 2.0),
+        fur.base,
+        10.0,
+    );
+    art += &paw(19.0, left, fur.belly, (8.0, 7.5));
+    art += &paw(101.0, right, fur.belly, (8.0, 7.5));
     let pose = Head {
         eyes: Eyes::Happy,
         mouth: Mouth::Laugh,
         ..Head::REST
     };
-    art += &head(look, &pose);
+    art += &head(look, pose.at(m));
     art += &neck(look.neck);
     for (at, r, color) in [
         ((12.0, 26.0), 7.0, "#e9a94b"),
@@ -639,14 +732,29 @@ fn cheering(look: PetLook) -> String {
     art
 }
 
-fn reading(look: PetLook) -> String {
+/// Folha virando, do lado direito para o esquerdo.
+fn leaf(step: u8) -> String {
+    let (x, y) = match step {
+        1 => (84.0, 72.0),
+        2 => (68.0, 70.0),
+        3 => (36.0, 72.0),
+        _ => return String::new(),
+    };
+    format!(
+        "<path d=\"M60 89L{x} {y}V{}L60 109Z\" fill=\"#fffaf0\" {}/>",
+        y + 20.0,
+        line(1.8, INK)
+    )
+}
+
+fn reading(look: PetLook, m: Moment) -> String {
     let fur = look.coat.fur();
     let pose = Head {
         transform: "translate(0 2)",
         gaze: (0.0, 3.0),
         ..Head::REST
     };
-    let mut art = seated(&fur, TAIL) + &head(look, &pose) + &neck(look.neck);
+    let mut art = seated(&fur, TAIL, m) + &head(look, pose.at(m)) + &neck(look.neck);
     let _ = write!(
         art,
         "<path d=\"M24 84C38 79 52 81 60 88C68 81 82 79 96 84V111C82 107 68 108 60 114C52 108 38 107 24 111Z\" fill=\"#5a78a0\" {}/><path d=\"M29 84C41 81 53 83 60 89V109C52 104 41 103 29 106ZM91 84C79 81 67 83 60 89V109C68 104 79 103 91 106Z\" fill=\"#fdf8ee\" {}/><path d=\"M35 90q9-1 18 3M35 96q9-1 18 3M85 90q-9-1-18 3M85 96q-9-1-18 3\" fill=\"none\" {}/>",
@@ -654,22 +762,92 @@ fn reading(look: PetLook) -> String {
         line(1.8, INK),
         line(1.4, "#b9a795"),
     );
+    art += &leaf(m.leaf);
     art + &paw(26.0, 97.0, fur.belly, (8.0, 6.5)) + &paw(94.0, 97.0, fur.belly, (8.0, 6.5))
 }
 
-fn sitting(look: PetLook, tail: &str, pose: &Head) -> String {
+fn sitting(look: PetLook, tail: [&str; 3], pose: Head, m: Moment) -> String {
     let fur = look.coat.fur();
-    seated(&fur, tail) + &front_paws(&fur) + &neck(look.neck) + &head(look, pose)
+    seated(&fur, tail, m) + &front_paws(&fur) + &neck(look.neck) + &head(look, pose.at(m))
 }
 
-fn peeking(look: PetLook) -> String {
+const FLANK: &str =
+    "M30 80C30 62 46 57 68 57H92C110 57 118 66 118 80C118 94 108 99 92 99H54C38 99 30 94 30 80Z";
+
+/// De lado, indo para a direita; as patas alternam em quatro passos.
+fn walking(look: PetLook, m: Moment) -> String {
     let fur = look.coat.fur();
-    head(look, &Head::REST)
-        + &paw(34.0, 74.0, fur.belly, (11.0, 7.0))
-        + &paw(86.0, 74.0, fur.belly, (11.0, 7.0))
+    let (swing, rise) = match m.step {
+        0 => (7.0, 0.0),
+        1 => (0.0, 3.0),
+        2 => (-7.0, 0.0),
+        _ => (0.0, -3.0),
+    };
+    let leg = |x: f32, side: f32, fill: &str| {
+        let foot = x + swing * side;
+        let up = (rise * side).max(0.0);
+        limb(&format!("M{x} 90Q{x} 100 {foot} {}", 106.0 - up), fill, 9.0)
+    };
+    let bob = if m.step % 2 == 1 { -1.6 } else { 0.0 };
+    let marks = match fur.pattern {
+        Pattern::Patches => format!(
+            "<ellipse cx=\"48\" cy=\"66\" rx=\"17\" ry=\"14\" fill=\"{}\"/><ellipse cx=\"84\" cy=\"60\" rx=\"12\" ry=\"9\" fill=\"{}\"/>",
+            fur.left, fur.right,
+        ),
+        Pattern::Stripes => format!(
+            "<path d=\"M48 58q3 9 0 15M62 57q3 9 0 16M76 57q3 9 0 14\" fill=\"none\" {}/>",
+            line(4.4, fur.left),
+        ),
+        Pattern::Muzzle => String::new(),
+    };
+    let tail = if m.step < 2 {
+        "M36 74C20 72 12 58 20 44"
+    } else {
+        "M36 74C18 74 8 62 14 47"
+    };
+    let art = format!(
+        "<ellipse cx=\"76\" cy=\"110\" rx=\"50\" ry=\"4\" fill=\"#000\" opacity=\".13\"/>{far}<g transform=\"translate(0 {bob})\">{tail}<clipPath id=\"flank\"><path d=\"{FLANK}\"/></clipPath><path d=\"{FLANK}\" fill=\"{base}\"/><g clip-path=\"url(#flank)\">{marks}</g><path d=\"{FLANK}\" fill=\"none\" {o}/></g>{near}<g transform=\"translate(52 {head_y}) scale(.84)\">{neck}{head}</g>",
+        far = leg(54.0, -1.0, fur.right) + &leg(104.0, 1.0, fur.right),
+        tail = limb(tail, fur.right, 9.5),
+        base = fur.base,
+        o = outline(),
+        near = leg(44.0, 1.0, fur.base) + &leg(92.0, -1.0, fur.base),
+        head_y = 4.0 + bob,
+        neck = neck(look.neck),
+        head = head(look, Head::REST.at(m)),
+    );
+    if m.flip {
+        format!("<g transform=\"translate(146 0) scale(-1 1)\">{art}</g>")
+    } else {
+        art
+    }
+}
+
+fn peeking(look: PetLook, m: Moment) -> String {
+    let fur = look.coat.fur();
+    // Chamando a atenção, bate uma pata de cada vez.
+    let tap = f32::from(m.tail) * 2.5;
+    head(look, Head::REST.at(m))
+        + &paw(34.0, 74.0 - tap.max(0.0), fur.belly, (11.0, 7.0))
+        + &paw(86.0, 74.0 + tap.min(0.0), fur.belly, (11.0, 7.0))
 }
 
 impl PetPose {
+    /// Todas as poses.
+    pub const ALL: [Self; 11] = [
+        Self::Sit,
+        Self::Ledge,
+        Self::LedgeLook,
+        Self::Read,
+        Self::Sleep,
+        Self::Nap,
+        Self::Cheer,
+        Self::Yawn,
+        Self::Look,
+        Self::Peek,
+        Self::Walk,
+    ];
+
     /// Recorte do desenho: `x`, `y`, largura e altura.
     const fn frame(self) -> [f32; 4] {
         match self {
@@ -677,6 +855,7 @@ impl PetPose {
             Self::Peek => [0.0, 0.0, 120.0, 82.0],
             Self::Sleep => [0.0, 20.0, 130.0, 97.0],
             Self::Nap => [-6.0, 20.0, 142.0, 108.0],
+            Self::Walk => [0.0, 0.0, 146.0, 116.0],
             Self::Sit | Self::Read | Self::Cheer | Self::Yawn | Self::Look => {
                 [0.0, 0.0, 120.0, 120.0]
             }
@@ -701,85 +880,66 @@ impl PetPose {
         width * seat / w
     }
 
-    fn art(self, look: PetLook) -> String {
+    fn art(self, look: PetLook, m: Moment) -> String {
         match self {
-            Self::Sit => sitting(look, TAIL, &Head::REST),
-            Self::Look => sitting(look, "M82 104C104 108 112 90 108 76", &Head::CURIOUS),
+            Self::Sit => sitting(look, TAIL, Head::REST, m),
+            Self::Look => sitting(look, CURIOUS_TAIL, Head::CURIOUS, m),
             Self::Yawn => {
                 let pose = Head {
                     transform: "translate(0 3) rotate(-7 60 68)",
                     eyes: Eyes::Half,
                     mouth: Mouth::Yawn,
                     ears: 9.0,
+                    gape: 1.0 - f32::from(m.step) * 0.5,
                     ..Head::REST
                 };
-                sitting(look, "M82 106C98 112 110 106 108 98", &pose)
+                sitting(look, LOW_TAIL, pose, m)
                     + &snore((96.0, 22.0), 8.0)
                     + &snore((108.0, 6.0), 6.0)
             }
-            Self::Ledge => on_ledge(look, &Head::REST),
-            Self::LedgeLook => on_ledge(look, &Head::CURIOUS),
-            Self::Read => reading(look),
-            Self::Sleep => asleep(look),
+            Self::Ledge => on_ledge(look, Head::REST, m),
+            Self::LedgeLook => on_ledge(look, Head::CURIOUS, m),
+            Self::Read => reading(look, m),
+            Self::Sleep => asleep(look, m),
             Self::Nap => format!(
                 "<ellipse cx=\"66\" cy=\"114\" rx=\"70\" ry=\"13\" fill=\"#8fabc9\"/><ellipse cx=\"66\" cy=\"111\" rx=\"63\" ry=\"9\" fill=\"#b9cde2\"/>{}",
-                asleep(look)
+                asleep(look, m)
             ),
-            Self::Cheer => cheering(look),
-            Self::Peek => peeking(look),
+            Self::Cheer => cheering(look, m),
+            Self::Peek => peeking(look, m),
+            Self::Walk => walking(look, m),
         }
     }
 }
 
-/// Documento SVG completo da pose.
+/// Documento SVG completo da pose no instante `moment`.
 #[must_use]
-pub fn pet_svg(look: PetLook, pose: PetPose) -> String {
+pub fn pet_svg(look: PetLook, pose: PetPose, moment: Moment) -> String {
     let [x, y, w, h] = pose.frame();
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{x} {y} {w} {h}\">{}</svg>",
-        pose.art(look)
+        pose.art(look, moment)
     )
 }
 
-static DRAWN: LazyLock<Mutex<HashMap<(PetLook, PetPose), svg::Handle>>> =
-    LazyLock::new(Mutex::default);
+type Drawn = HashMap<(PetLook, PetPose, Moment), svg::Handle>;
 
-pub(crate) fn pet_handle(look: PetLook, pose: PetPose) -> svg::Handle {
+static DRAWN: LazyLock<Mutex<Drawn>> = LazyLock::new(Mutex::default);
+
+pub(crate) fn pet_handle(look: PetLook, pose: PetPose, m: Moment) -> svg::Handle {
     let mut drawn = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
-    if drawn.len() >= KEPT && !drawn.contains_key(&(look, pose)) {
+    if drawn.len() >= KEPT && !drawn.contains_key(&(look, pose, m)) {
         drawn.clear();
     }
     drawn
-        .entry((look, pose))
-        .or_insert_with(|| svg::Handle::from_memory(pet_svg(look, pose).into_bytes()))
+        .entry((look, pose, m))
+        .or_insert_with(|| svg::Handle::from_memory(pet_svg(look, pose, m).into_bytes()))
         .clone()
-}
-
-/// O pet na largura dada; a altura acompanha a pose.
-#[must_use]
-pub fn view_pet<'a, Message: 'a>(look: PetLook, pose: PetPose, width: f32) -> Element<'a, Message> {
-    svg(pet_handle(look, pose))
-        .width(Length::Fixed(width))
-        .height(Length::Fixed(pose.height(width)))
-        .into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const POSES: [PetPose; 10] = [
-        PetPose::Sit,
-        PetPose::Ledge,
-        PetPose::LedgeLook,
-        PetPose::Read,
-        PetPose::Sleep,
-        PetPose::Nap,
-        PetPose::Cheer,
-        PetPose::Yawn,
-        PetPose::Look,
-        PetPose::Peek,
-    ];
 
     #[test]
     fn every_look_and_pose_is_a_balanced_document() {
@@ -789,9 +949,22 @@ mod tests {
                     coat,
                     neck,
                     glasses: true,
+                    still: false,
                 };
-                for pose in POSES {
-                    let art = pet_svg(look, pose);
+                let busy = Moment {
+                    step: 1,
+                    leaf: 2,
+                    lids: Lids::Shut,
+                    tail: 1,
+                    gaze: (1, -1),
+                    perk: true,
+                    flip: true,
+                };
+                let frames = PetPose::ALL
+                    .into_iter()
+                    .flat_map(|pose| [(pose, Moment::default()), (pose, busy)]);
+                for (pose, moment) in frames {
+                    let art = pet_svg(look, pose, moment);
                     let opened = art.matches("<g").count();
                     assert_eq!(opened, art.matches("</g>").count(), "{coat:?} {pose:?}");
                     assert_eq!(art.matches('"').count() % 2, 0, "{coat:?} {pose:?}");

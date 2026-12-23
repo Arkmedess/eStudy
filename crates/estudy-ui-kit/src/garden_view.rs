@@ -16,10 +16,12 @@ use iced::{
 
 use crate::fonts::{FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM};
 use crate::garden_art::{
-    GardenLight, Iso, PLANT_FRAME, Plot, Soil, bed, horizon, lone_plant, next_spot, nursery_center,
-    patio, portrait, scenery, tag,
+    GardenLight, Iso, PLANT_FRAME, Plot, Soil, airborne, bed, horizon, lone_plant, next_spot,
+    nursery_center, patio, portrait, scenery, tag,
 };
+use crate::motion::{Breeze, Sprite, redraw};
 use crate::pet::{PetLook, PetPose, pet_handle};
+use crate::pet_motion::{Moment, PetClock};
 use crate::plants::{Pen, at};
 use crate::scene::hex;
 use crate::theme::{CategoryColor, EstudyTheme, RADIUS_CARD, RADIUS_CHIP, RADIUS_PILL, ThemeMode};
@@ -501,6 +503,8 @@ struct Stroll {
     size: Size,
     since: Option<Instant>,
     share: f32,
+    clock: PetClock,
+    breeze: Breeze,
 }
 
 impl Stroll {
@@ -516,6 +520,30 @@ impl Stroll {
     const fn walking(&self) -> bool {
         self.since.is_some()
     }
+
+    /// Se o destino fica à esquerda.
+    fn leftwards(&self) -> bool {
+        self.from.is_some_and(|from| self.to.0 < from.0)
+    }
+
+    const fn pose(&self) -> PetPose {
+        if self.walking() {
+            PetPose::Walk
+        } else {
+            PetPose::Sit
+        }
+    }
+}
+
+/// Lugar do pet com as patas em `spot`.
+fn pet_area(pose: PetPose, (x, y): (f32, f32), props: f32) -> Rectangle {
+    // O quadro de andar é mais largo; a escala do desenho fica igual à de sentado.
+    let width = if pose == PetPose::Walk { 75.0 } else { 62.0 } * props;
+    let height = pose.height(width);
+    Rectangle::new(
+        Point::new(x - width / 2.0, y - height),
+        Size::new(width, height),
+    )
 }
 
 /// Planta destacada e o pet, por cima do fundo.
@@ -542,20 +570,35 @@ impl<Message> canvas::Program<Message> for Front {
         stroll: &mut Stroll,
         event: &Event,
         bounds: Rectangle,
-        _cursor: mouse::Cursor,
+        cursor: mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
-        let Event::Window(window::Event::RedrawRequested(now)) = event else {
-            return None;
+        let map = self.0.map(bounds.size());
+        let goal = self.goal(&map);
+        let pose = stroll.pose();
+        let area = pet_area(pose, stroll.spot(), map.props) + (bounds.position() - Point::ORIGIN);
+        let next = if self.0.animated {
+            let pet = self
+                .0
+                .companion
+                .and_then(|_| stroll.clock.update(event, (pose, area), cursor));
+            let air = stroll.breeze.request(event, bounds, cursor);
+            pet.into_iter().chain(air).min().map(redraw)
+        } else {
+            None
         };
-        let goal = self.goal(&self.0.map(bounds.size()));
+        let Event::Window(window::Event::RedrawRequested(now)) = event else {
+            return next;
+        };
         if stroll.from.is_none() || stroll.size != bounds.size() || !self.0.animated {
             *stroll = Stroll {
                 from: Some(goal),
                 to: goal,
                 size: bounds.size(),
+                clock: std::mem::take(&mut stroll.clock),
+                breeze: std::mem::take(&mut stroll.breeze),
                 ..Stroll::default()
             };
-            return None;
+            return next;
         }
         if stroll.to != goal {
             stroll.from = Some(stroll.spot());
@@ -563,7 +606,9 @@ impl<Message> canvas::Program<Message> for Front {
             stroll.since = Some(*now);
             stroll.share = 0.0;
         }
-        let since = stroll.since?;
+        let Some(since) = stroll.since else {
+            return next;
+        };
         stroll.share = (now.duration_since(since).as_secs_f32() / WALK.as_secs_f32()).min(1.0);
         if stroll.share >= 1.0 {
             stroll.since = None;
@@ -582,6 +627,10 @@ impl<Message> canvas::Program<Message> for Front {
         let garden = &self.0;
         let map = garden.map(bounds.size());
         let mut frame = Frame::new(renderer, bounds.size());
+        let size = (bounds.width, bounds.height);
+        for actor in airborne(garden.view.light, size, map.props) {
+            Sprite::new(actor).draw(&mut frame, stroll.breeze.time(), 1.0);
+        }
         if let Some(spot) = map
             .spots()
             .find(|spot| Some(spot.plant.id) == garden.view.selected)
@@ -589,28 +638,24 @@ impl<Message> canvas::Program<Message> for Front {
             draw_chosen(&mut frame, spot, garden.view.light);
         }
         if let Some(look) = garden.companion {
-            let (x, y) = if stroll.from.is_some() {
+            let spot = if stroll.from.is_some() {
                 stroll.spot()
             } else {
                 self.goal(&map)
             };
-            let width = 62.0 * map.props;
-            let hop = if stroll.walking() {
-                (stroll.share * 34.0).sin().abs() * 5.0 * map.props
+            let pose = stroll.pose();
+            let mut area = pet_area(pose, spot, map.props);
+            let (moment, lift) = if garden.animated {
+                stroll.clock.now(pose)
             } else {
-                0.0
+                (Moment::default(), 0.0)
             };
-            let pose = if stroll.walking() {
-                PetPose::Look
-            } else {
-                PetPose::Sit
+            area.y -= lift * area.width;
+            let moment = Moment {
+                flip: stroll.walking() && stroll.leftwards(),
+                ..moment
             };
-            let height = pose.height(width);
-            let area = Rectangle::new(
-                Point::new(x - width / 2.0, y - height - hop),
-                Size::new(width, height),
-            );
-            frame.draw_svg(area, &pet_handle(look, pose));
+            frame.draw_svg(area, &pet_handle(look, pose, moment));
         }
         vec![frame.into_geometry()]
     }

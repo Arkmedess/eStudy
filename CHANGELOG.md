@@ -14,6 +14,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Início: `Pomodoro` abre em tela cheia pelo botão do cartão ou clicando no relógio; Tarefas, Seu dia e Leitura ganham o mesmo botão.
 - Foco: sons `Mar`, `Lareira` e `Ruído marrom`.
 - Pet: um gato que aparece na faixa da Início, na estante, ao lado do relógio do Foco, nas telas vazias e ao concluir tarefas e blocos. Em Ajustes › Pet dá para escolher nome, pelagem, acessório e onde ele aparece.
+- Pet: pisca, respira, boceja, lê, comemora e passeia pelo Jardim. Com o ponteiro em cima, abana o rabo, pula ou espia, se estava dormindo.
+- Paisagens da Início e do Jardim se mexem ao abrir a tela e com o ponteiro em cima. Ajustes › Aparência desliga todos os movimentos.
 - Temas: cada um tem cena na Início, relógio, forma dos ícones e enfeite próprios nos títulos, nas barras e no fundo.
 - Ajustes › Aparência: escolha do relógio do foco e oito fundos para a Início.
 
