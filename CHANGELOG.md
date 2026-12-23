@@ -6,6 +6,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-23
+
 ### Adicionado
 
 - Agentes de IA podem criar e mudar tarefas, marcar hábitos e criar compromissos, revisões, cartões e anotações pelo `estudy-mcp`. Nasce desligado: a chave fica em Ajustes › Seus dados, vale na hora e nunca permite apagar.
@@ -458,7 +460,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Arkmedess/eStudy/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Arkmedess/eStudy/compare/v0.8.3...v0.9.0
 [0.8.3]: https://github.com/Arkmedess/eStudy/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/Arkmedess/eStudy/compare/v0.8.1...v0.8.2

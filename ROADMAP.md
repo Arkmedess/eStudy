@@ -76,7 +76,7 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
 - **v0.9.0** *(Concluído)*
   - Jardim interativo em desenho vetorial, que cresce com o uso, e o pet do app com vida própria.
 
-- **v0.10.0**
+- **v0.10.0** *(Concluído)*
   - Agentes criam e mudam tarefas, hábitos, compromissos, revisões, cartões e anotações, sem apagar nada. A permissão é uma chave em Ajustes › Seus dados (no lugar da opção `--admin`), cada pedido fica no `mcp_audit_log` e a tela se atualiza via `PRAGMA data_version`.
   - Anotações com texto formatado, `[[links]]` clicáveis e página do dia.
   - Dia de fazer separado do prazo, rotina em grade da semana, fechamento do dia e revisão da semana.
