@@ -14,7 +14,7 @@ use iced::widget::{button, column, container, row, space, text_editor};
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::blocks::{badge, filled, hours, tile_heading};
-use super::state::StudiesMessage;
+use super::state::{PartChoice, StudiesMessage};
 use super::today::ReviewItem;
 use super::today_view::{Today, exam_label, short};
 use super::topics::TopicMessage;
@@ -348,6 +348,7 @@ where
         if let Some(draft) = &self.state.syllabus_draft {
             body = body.push(self.syllabus_form(draft));
         } else {
+            body = body.push(self.composer(subject, entries));
             let mut part = "";
             for entry in entries {
                 if entry.part != part {
@@ -359,20 +360,11 @@ where
                 body = body.push(self.line(subject, entry, chosen));
             }
             if entries.is_empty() {
-                body = body.push(container(self.label(
-                    "Esta página está em branco. Cole a ementa do curso ou escreva o primeiro assunto.",
-                ))
-                .center_x(Length::Fill));
+                body = body.push(space().height(SPACE_2)).push(
+                    container(self.label("Os assuntos aparecem aqui, na ordem em que entrarem."))
+                        .center_x(Length::Fill),
+                );
             }
-            let (label, kind) = if entries.is_empty() {
-                ("Montar o sumário", ActionKind::Primary)
-            } else {
-                ("+ assunto · colar ementa", ActionKind::Quiet)
-            };
-            body = body.push(space().height(SPACE_3)).push(
-                container(self.button(label, kind, StudiesMessage::OpenSyllabus))
-                    .center_x(Length::Fill),
-            );
         }
         card(body, theme)
             .padding([SPACE_4, SPACE_4])
@@ -569,11 +561,85 @@ where
         line.into()
     }
 
+    /// Cadastro de assuntos: um campo, a parte escolhida e a opção de colar a ementa.
+    fn composer(&self, subject: &StudySubject, entries: &[SyllabusEntry]) -> Element<'a, Message> {
+        let add = row![
+            self.input(
+                "Novo assunto (Enter adiciona)",
+                &self.state.topic_draft,
+                StudiesMessage::TopicDraftChanged,
+                Some(StudiesMessage::SubmitTopicDraft),
+            ),
+            self.button(
+                "Adicionar",
+                ActionKind::Primary,
+                StudiesMessage::SubmitTopicDraft
+            ),
+            self.button(
+                "Colar ementa",
+                ActionKind::Quiet,
+                StudiesMessage::OpenSyllabus
+            ),
+        ]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center);
+        let mut body = column![add, self.part_picker(subject, entries)].spacing(SPACE_2);
+        if let PartChoice::Naming(name) = &self.state.part_choice {
+            body = body.push(self.input(
+                "Nome da parte nova",
+                name,
+                StudiesMessage::PartDraftChanged,
+                None,
+            ));
+        }
+        body.into()
+    }
+
+    /// Fichas com as partes do sumário; a marcada recebe o próximo assunto.
+    fn part_picker(
+        &self,
+        subject: &StudySubject,
+        entries: &[SyllabusEntry],
+    ) -> Element<'a, Message> {
+        let mut parts: Vec<&str> = vec![""];
+        for entry in entries {
+            if !parts.contains(&entry.part.as_str()) {
+                parts.push(&entry.part);
+            }
+        }
+        let target = self.state.target_part(subject.id);
+        let naming = matches!(self.state.part_choice, PartChoice::Naming(_));
+        let mut chips = row![self.label("Entra em:")]
+            .spacing(SPACE_1)
+            .align_y(Alignment::Center);
+        for part in parts {
+            let name = if part.is_empty() { "Sem parte" } else { part };
+            let message = StudiesMessage::PickPart(part.to_string());
+            chips = chips.push(self.chip(name, !naming && target == part, message));
+        }
+        chips = chips.push(self.chip("+ parte", naming, StudiesMessage::NewPart));
+        chips.wrap().into()
+    }
+
+    fn chip(&self, label: &str, chosen: bool, message: StudiesMessage) -> Element<'a, Message> {
+        let theme = self.theme;
+        button(shaped_text(
+            label.to_string(),
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS_SEMIBOLD,
+            theme.text_primary,
+        ))
+        .on_press(self.send(message))
+        .padding(INSET_CHIP)
+        .style(move |_, status| theme.soft_pill_button_style(chosen, status))
+        .into()
+    }
+
     fn syllabus_form(&self, draft: &'a text_editor::Content) -> Element<'a, Message> {
         let theme = self.theme;
         let map = self.map.clone();
         column![
-            self.label("Um assunto por linha. Linha terminada em \":\" vira uma parte."),
+            self.label("Um assunto por linha. Uma linha como \"Grafos:\" abre a parte Grafos."),
             text_editor(draft)
                 .placeholder("Ordenação:\nMerge sort\nQuick sort")
                 .on_action(move |action| map(StudiesMessage::SyllabusAction(action)))

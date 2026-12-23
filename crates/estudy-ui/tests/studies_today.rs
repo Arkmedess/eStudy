@@ -383,3 +383,40 @@ fn reviewing_one_topic_opens_a_queue_with_only_it() {
     let session = app.studies_state.review.as_ref().expect("revisão");
     assert_eq!(session.queue, [ReviewItem::Topic(id)]);
 }
+
+#[test]
+fn topics_are_typed_one_at_a_time_into_the_chosen_part() {
+    let mut app = app();
+    let subject = app.studies_state.active_subject().expect("matéria").id;
+    let add = |app: &mut EstudyApp, title: &str| {
+        send(app, StudiesMessage::TopicDraftChanged(title.to_string()));
+        send(app, StudiesMessage::SubmitTopicDraft);
+    };
+    let part_of = |app: &EstudyApp, title: &str| {
+        let entries = app.studies_state.syllabus_of(subject);
+        entries
+            .into_iter()
+            .find(|e| e.title == title)
+            .map(|e| e.part)
+    };
+
+    send(&mut app, StudiesMessage::NewPart);
+    send(
+        &mut app,
+        StudiesMessage::PartDraftChanged("Grafos".to_string()),
+    );
+    add(&mut app, "  Dijkstra ");
+    add(&mut app, "Kruskal");
+
+    assert_eq!(part_of(&app, "Dijkstra").as_deref(), Some("Grafos"));
+    assert_eq!(part_of(&app, "Kruskal").as_deref(), Some("Grafos"));
+    assert_eq!(app.studies_state.topic_draft, "");
+
+    send(&mut app, StudiesMessage::PickPart(String::new()));
+    add(&mut app, "Tries");
+    assert_eq!(part_of(&app, "Tries").as_deref(), Some(""));
+
+    let before = app.studies_state.syllabus_of(subject).len();
+    add(&mut app, "   ");
+    assert_eq!(app.studies_state.syllabus_of(subject).len(), before);
+}

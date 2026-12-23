@@ -226,6 +226,16 @@ pub enum StudiesMessage {
     AdjustWeeklyGoal(i8),
     /// Marca um assunto no sumário, na matéria dona dele.
     SelectTopic(EntityId, String),
+    /// Nome do assunto em digitação no sumário.
+    TopicDraftChanged(String),
+    /// Adiciona o assunto digitado.
+    SubmitTopicDraft,
+    /// Escolhe a parte que recebe o próximo assunto; vazio é sem parte.
+    PickPart(String),
+    /// Começa uma parte nova.
+    NewPart,
+    /// Nome da parte nova.
+    PartDraftChanged(String),
     /// Abre a caixa para colar a ementa.
     OpenSyllabus,
     /// Digitação na ementa.
@@ -295,6 +305,18 @@ pub enum StudiesMessage {
     QuickQuestionsRightChanged(String),
     /// Salva a sessão rápida preenchida no formulário inline.
     LogQuickSession,
+}
+
+/// Onde entra o próximo assunto digitado no sumário.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum PartChoice {
+    /// Na parte do último assunto.
+    #[default]
+    Last,
+    /// Numa parte já escolhida; vazio é sem parte.
+    Existing(String),
+    /// Numa parte nova, com o nome ainda em digitação.
+    Naming(String),
 }
 
 /// Estado completo da fatia de Estudos.
@@ -371,6 +393,10 @@ pub struct StudiesState {
     pub topics: Vec<StudyTopic>,
     /// Assunto marcado no sumário.
     pub selected_topic: Option<String>,
+    /// Assunto sendo digitado no sumário.
+    pub topic_draft: String,
+    /// Parte que recebe o próximo assunto.
+    pub part_choice: PartChoice,
     /// Ementa sendo colada; `None` é caixa fechada.
     pub syllabus_draft: Option<text_editor::Content>,
     /// Busca de assuntos em todas as matérias.
@@ -469,6 +495,8 @@ impl StudiesState {
             session_topic: String::new(),
             topics,
             selected_topic: None,
+            topic_draft: String::new(),
+            part_choice: PartChoice::Last,
             syllabus_draft: None,
             topic_search: String::new(),
             rename: None,
@@ -516,7 +544,7 @@ impl StudiesState {
         self.selected_error_id = self.error_notes.first().map(|e| e.id);
         self.review = None;
         self.selected_topic = None;
-        self.syllabus_draft = None;
+        self.clear_syllabus_drafts();
         self.editing_subject_id = None;
         self.error_filter = None;
         self.clear_dirty_flags();
@@ -650,6 +678,11 @@ impl StudiesState {
             | StudiesMessage::SetStatsRange(_)
             | StudiesMessage::RemoveSession(_)) => self.update_library(message, now_utc),
             message @ (StudiesMessage::SelectTopic(..)
+            | StudiesMessage::TopicDraftChanged(_)
+            | StudiesMessage::SubmitTopicDraft
+            | StudiesMessage::PickPart(_)
+            | StudiesMessage::NewPart
+            | StudiesMessage::PartDraftChanged(_)
             | StudiesMessage::OpenSyllabus
             | StudiesMessage::SyllabusAction(_)
             | StudiesMessage::CancelSyllabus
@@ -753,6 +786,11 @@ impl StudiesState {
             | StudiesMessage::CreateSubjectTask
             | StudiesMessage::AdjustWeeklyGoal(_)
             | StudiesMessage::SelectTopic(..)
+            | StudiesMessage::TopicDraftChanged(_)
+            | StudiesMessage::SubmitTopicDraft
+            | StudiesMessage::PickPart(_)
+            | StudiesMessage::NewPart
+            | StudiesMessage::PartDraftChanged(_)
             | StudiesMessage::OpenSyllabus
             | StudiesMessage::SyllabusAction(_)
             | StudiesMessage::CancelSyllabus

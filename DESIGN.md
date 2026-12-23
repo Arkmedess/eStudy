@@ -173,7 +173,10 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - Mesmas peças das outras telas: cada cartão lateral tem ícone em quadrado pastel, título e contador; `Para hoje` usa blocos pastel na cor da matéria; a próxima ação é um destaque em `accent`, como o `Focar` das Tarefas.
 - A página é um índice de livro: título serifado centrado, partes, e em cada linha o nome, o pontilhado, cinco pontos de memória e a próxima revisão. A cor da matéria marca as partes, os pontos e a linha escolhida, sempre em tom pastel; `hoje` é uma etiqueta terracota.
 - Os pontos seguem o intervalo da revisão: menos de 7 dias `1`, depois 7, 14, 30 e 60. Assunto sem revisão é `não visto`.
-- `+ assunto · colar ementa`: um assunto por linha; linha terminada em `:` abre uma parte.
+- Cadastro no alto do sumário: campo `Novo assunto` (Enter adiciona e o campo segue aberto) e
+  as fichas `Entra em`, que escolhem a parte (`+ parte` cria uma). Sem escolha, o assunto entra
+  na última parte.
+- `Colar ementa`: um assunto por linha; uma linha como `Grafos:` abre a parte Grafos.
 - A coluna direita leva a ação do assunto (`Revisar` quando vence, `▶ Estudar` nos demais), a anotação com `↑` `↓` `Renomear`, o placar, o que está ligado e o material da matéria.
 - Nada solta direto sobre o fundo texturizado: cada grupo ao lado da página é um cartão.
 - Placar é uma barra dividida: `success` para acerto, `danger` para erro, sempre com os números escritos ao lado.

@@ -6,7 +6,7 @@ use estudy_domain::{
 };
 use iced::widget::text_editor;
 
-use super::state::{StudiesMessage, StudiesState};
+use super::state::{PartChoice, StudiesMessage, StudiesState};
 use super::today::{ReviewItem, ReviewSession};
 
 impl StudiesState {
@@ -27,9 +27,26 @@ impl StudiesState {
         if self.selected_subject_id != Some(id) {
             self.rename = None;
             self.selected_topic = None;
-            self.syllabus_draft = None;
+            self.clear_syllabus_drafts();
         }
         self.selected_subject_id = Some(id);
+    }
+
+    pub(super) fn clear_syllabus_drafts(&mut self) {
+        self.topic_draft.clear();
+        self.part_choice = PartChoice::Last;
+        self.syllabus_draft = None;
+    }
+
+    /// Parte que recebe o próximo assunto digitado.
+    pub(super) fn target_part(&self, subject_id: EntityId) -> String {
+        match &self.part_choice {
+            PartChoice::Existing(name) | PartChoice::Naming(name) => name.clone(),
+            PartChoice::Last => {
+                let mut entries = self.syllabus_of(subject_id);
+                entries.pop().map(|e| e.part).unwrap_or_default()
+            }
+        }
     }
 
     pub(super) fn update_syllabus(&mut self, message: StudiesMessage, today: NaiveDate) {
@@ -57,6 +74,13 @@ impl StudiesState {
             return;
         };
         match message {
+            StudiesMessage::TopicDraftChanged(text) => self.topic_draft = text,
+            StudiesMessage::SubmitTopicDraft => self.submit_topic_draft(subject_id),
+            StudiesMessage::PickPart(part) => self.part_choice = PartChoice::Existing(part),
+            StudiesMessage::NewPart => self.part_choice = PartChoice::Naming(String::new()),
+            StudiesMessage::PartDraftChanged(name) => {
+                self.part_choice = PartChoice::Naming(name);
+            }
             StudiesMessage::OpenSyllabus => {
                 self.syllabus_draft = Some(text_editor::Content::new());
             }
@@ -127,15 +151,31 @@ impl StudiesState {
             return;
         };
         for (part, title) in parse_syllabus(&draft.text()) {
-            let id = self.ensure_topic(subject_id, &title, &part);
-            let moved = self
-                .topics
-                .iter_mut()
-                .find(|t| t.id == id && !part.is_empty() && t.part != part);
-            if let Some(topic) = moved {
-                topic.part = part;
-                self.dirty_topic_ids.insert(id);
-            }
+            self.add_topic(subject_id, &title, &part);
+        }
+    }
+
+    fn submit_topic_draft(&mut self, subject_id: EntityId) {
+        let title = self.topic_draft.trim().to_string();
+        if title.is_empty() {
+            return;
+        }
+        let part = self.target_part(subject_id).trim().to_string();
+        self.add_topic(subject_id, &title, &part);
+        self.part_choice = PartChoice::Existing(part);
+        self.topic_draft.clear();
+    }
+
+    /// Grava o assunto na parte; um nome repetido só muda de parte.
+    fn add_topic(&mut self, subject_id: EntityId, title: &str, part: &str) {
+        let id = self.ensure_topic(subject_id, title, part);
+        let moved = self
+            .topics
+            .iter_mut()
+            .find(|t| t.id == id && !part.is_empty() && t.part != part);
+        if let Some(topic) = moved {
+            topic.part = part.to_string();
+            self.dirty_topic_ids.insert(id);
         }
     }
 
