@@ -248,7 +248,7 @@ where
             let name = &error.question_summary;
             body = body.extend(self.link_row("Erro", name, (linking, linked), toggle, open));
         }
-        for note in &self.links.notes {
+        for note in self.links.notes.iter().filter(|note| !note.day) {
             let cited = note.cites.iter().any(|cite| same_topic(&cite.name, &title));
             let linked = cited || topic.is_some_and(|t| t.note_ids.contains(&note.id));
             let toggle = TopicMessage::ToggleNote(title.clone(), note.id);

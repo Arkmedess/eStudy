@@ -1,6 +1,6 @@
 //! Regras puras do Segundo Cérebro (notas, ideias, referências e links).
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 
 use crate::ids::EntityId;
 
@@ -61,6 +61,8 @@ pub struct KnowledgeNote {
     pub tags: Vec<String>,
     /// Fixada no topo da grade.
     pub pinned: bool,
+    /// Dia desta página, quando ela é a página de um dia e não uma anotação comum.
+    pub day: Option<NaiveDate>,
     /// Data de criação UTC.
     pub created_at: DateTime<Utc>,
     /// Última atualização UTC.

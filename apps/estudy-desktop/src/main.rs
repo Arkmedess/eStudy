@@ -236,6 +236,7 @@ fn seed_studies(app: &mut EstudyApp, subview: &str) {
             send(app, StudiesMessage::EditSubject(None));
             send(app, StudiesMessage::OpenSyllabus);
         }
+        "studies-day" => seed_days(app),
         "studies-note" | "studies-cited" => {
             use estudy_ui::features::studies::TopicMessage;
             send(app, StudiesMessage::EditSubject(None));
@@ -318,6 +319,43 @@ fn seed_focus_day(app: &mut EstudyApp, capture: bool) {
         app.update(AppMessage::Focus(FocusMessage::Start));
         app.update(AppMessage::Focus(FocusMessage::TickSeconds(25 * 60)));
     }
+}
+
+/// Páginas de dias para as capturas.
+fn seed_days(app: &mut EstudyApp) {
+    use estudy_ui::features::days::DaysMessage;
+    use estudy_ui::features::studies::StudiesMessage;
+    let send = |app: &mut EstudyApp, message| app.update(AppMessage::Studies(message));
+    let write = |app: &mut EstudyApp, day: chrono::NaiveDate, body: &str| {
+        app.update(AppMessage::Days(DaysMessage::Open(day)));
+        app.update(AppMessage::SecondBrain(SecondBrainMessage::BodyChanged(
+            body.to_string(),
+        )));
+    };
+    let today = SystemClock.now().date_naive();
+    send(app, StudiesMessage::EditSubject(None));
+    send(app, StudiesMessage::SetTab(StudiesTab::Days));
+    let past = [
+        (31, "Primeira prova. Fui melhor do que achava."),
+        (6, "Li deitado e dormi no meio do capítulo."),
+        (2, "Entendi o **porquê** das folhas ligadas"),
+        (1, "Cálculo, simulado de jacobiano"),
+    ];
+    for (back, body) in past {
+        write(app, today - chrono::Duration::days(back), body);
+    }
+    write(
+        app,
+        today,
+        "Dia bom. A parte de dividir o nó finalmente fez sentido depois de desenhar.\n\
+         Ver [[Heaps]].\n\n\
+         ## Para não esquecer\n\
+         - [ ] Perguntar ao professor sobre a prova\n\
+         - [ ] Devolver o livro na biblioteca @sexta\n\
+         - [x] Mandar o trabalho\n\n\
+         > Estudar de manhã rendeu mais do que ontem à noite.",
+    );
+    app.second_brain_state.editor_tab = BrainEditorTab::Preview;
 }
 
 /// Um ano de blocos inventados, os de hoje com nome e anotação, e a aba ou o período pedidos.

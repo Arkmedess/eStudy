@@ -7,4 +7,4 @@ mod view;
 
 pub use editing::NoteMark;
 pub use state::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
-pub use view::{view_note_editor_modal, view_note_page};
+pub use view::{view_note_body, view_note_editor_modal, view_note_page};

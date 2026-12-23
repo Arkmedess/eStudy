@@ -197,6 +197,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - O campo do topo guarda em `Soltas` o que não tiver tempo, questões nem nome de matéria.
   Uma anotação solta vai para um assunto em `Guardar em`.
 - A anotação abre formatada e um clique nela vira escrita; `Pronto` ou `Esc` volta à leitura. Citação tem barra na lateral, não fundo.
+- **Dias**, aba dos Estudos: calendário e últimos dias (`276px`), a folha do dia no meio e, a partir de `1080px`, `O que aconteceu` e `Notas mexidas` ao lado (`330px`); em telas menores esses blocos descem para a coluna do calendário. A folha é uma anotação com data: não aparece em `Soltas` e só é gravada quando tem texto.
 - A rota `Segundo Cérebro` (`Ctrl+4`) abre o caderno em `Soltas`.
 - Mesmas peças das outras telas: cada cartão lateral tem ícone em quadrado pastel, título e contador; `Para hoje` usa blocos pastel na cor da matéria; a próxima ação é um destaque em `accent`, como o `Focar` das Tarefas.
 - A página é um índice de livro: título serifado centrado, partes, e em cada linha o nome, o pontilhado, cinco pontos de memória e a próxima revisão. A cor da matéria marca as partes, os pontos e a linha escolhida, sempre em tom pastel; `hoje` é uma etiqueta terracota.

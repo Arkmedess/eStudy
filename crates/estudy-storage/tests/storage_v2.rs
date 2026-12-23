@@ -80,6 +80,34 @@ fn should_persist_habits_and_logs_and_soft_delete() -> Result<(), StorageError> 
 }
 
 #[test]
+fn the_page_of_a_day_keeps_its_date_and_can_be_rewritten() -> Result<(), StorageError> {
+    let mut conn = open_in_memory()?;
+    apply_migrations(&mut conn, None, fixed_now())?;
+    let page = |body: &str| KnowledgeNote {
+        id: EntityId::new_v7(),
+        title: "23 de dezembro de 2026".to_string(),
+        kind: NoteKind::Note,
+        body_md: body.to_string(),
+        source_url: None,
+        tags: Vec::new(),
+        pinned: false,
+        day: NaiveDate::from_ymd_opt(2026, 12, 23),
+        created_at: fixed_now(),
+        updated_at: fixed_now(),
+    };
+    let first = page("Dia bom.");
+    SqliteSecondBrainRepository::save_note(&conn, &first)?;
+    SqliteSecondBrainRepository::delete_note(&conn, &first.id, fixed_now())?;
+    SqliteSecondBrainRepository::save_note(&conn, &page("De novo."))?;
+
+    let loaded = SqliteSecondBrainRepository::list_notes(&conn)?;
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0].day, NaiveDate::from_ymd_opt(2026, 12, 23));
+    assert_eq!(loaded[0].body_md, "De novo.");
+    Ok(())
+}
+
+#[test]
 fn should_persist_second_brain_notes_and_index_in_fts5() -> Result<(), StorageError> {
     let mut conn = open_in_memory()?;
     apply_migrations(&mut conn, None, fixed_now())?;
@@ -92,6 +120,7 @@ fn should_persist_second_brain_notes_and_index_in_fts5() -> Result<(), StorageEr
         source_url: Some("https://sqlite.org/fts5.html".to_string()),
         tags: vec!["rust".to_string(), "sqlite".to_string()],
         pinned: true,
+        day: None,
         created_at: fixed_now(),
         updated_at: fixed_now(),
     };

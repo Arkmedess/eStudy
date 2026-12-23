@@ -33,6 +33,8 @@ pub struct NoteLink {
     pub title: String,
     /// Tipo da anotação, já no rótulo da tela.
     pub kind: &'static str,
+    /// É a página de um dia, e não uma anotação de assunto.
+    pub day: bool,
     /// Nomes citados como `[[nome]]`.
     pub cites: Vec<Citation>,
 }

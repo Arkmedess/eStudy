@@ -1,5 +1,6 @@
 //! Shell principal do aplicativo **eStudy** (MVU puro, sem Topbar global nem segunda sidebar).
 
+mod day_desk;
 mod focus_desk;
 mod garden_desk;
 mod pet_desk;
@@ -25,6 +26,7 @@ use crate::features::bookshelf::{
 use crate::features::calendar::{
     CalendarMessage, CalendarState, view_create_event_modal, view_today_drawer,
 };
+use crate::features::days::{DaysMessage, DaysState};
 use crate::features::focus::{FocusDeskEvent, FocusMessage, FocusState, view_focus_mode};
 use crate::features::garden::{GardenMessage, GardenState, GardenTab, view_garden_page};
 use crate::features::habits::{HabitsMessage, HabitsState, HabitsTab, view_habits};
@@ -116,6 +118,8 @@ pub enum AppMessage {
     UndoLastAction,
     /// Mensagem destinada ao Jardim.
     Garden(GardenMessage),
+    /// Mensagem destinada à página do dia.
+    Days(DaysMessage),
     /// Mensagem destinada a Ajustes.
     Settings(SettingsMessage),
     /// Passou um minuto; só chega com o modo automático ligado.
@@ -266,6 +270,8 @@ pub struct EstudyApp {
     pub studies_state: StudiesState,
     /// Estado da fatia Estante de Leituras.
     pub bookshelf_state: BookshelfState,
+    /// Página do dia: data aberta, mês visto e busca.
+    pub days_state: DaysState,
     /// Mensagem de feedback transitório da ação mais recente.
     pub status_banner: Option<String>,
     /// Última ação destrutiva reversível via botão `Desfazer`.
@@ -363,6 +369,7 @@ impl EstudyApp {
             second_brain_state,
             studies_state,
             bookshelf_state,
+            days_state: DaysState::default(),
             status_banner: None,
             undo_action: None,
             window_size: (1360.0, 840.0),
@@ -565,6 +572,7 @@ impl EstudyApp {
             AppMessage::Focus(msg) => self.handle_focus_message(msg),
             AppMessage::FocusDesk(event) => self.handle_focus_desk(event),
             AppMessage::Garden(msg) => self.handle_garden_message(msg),
+            AppMessage::Days(msg) => self.handle_days_message(msg),
             AppMessage::Habits(msg) => self.handle_habits_message(msg),
             AppMessage::SecondBrain(msg) => self.handle_second_brain_message(msg),
             AppMessage::Studies(msg) => self.handle_studies_message(msg),
@@ -613,10 +621,15 @@ impl EstudyApp {
 
     /// Mantém no editor uma anotação da página que o caderno está mostrando.
     fn sync_notebook_page(&mut self) {
+        if self.on_day_page() {
+            return self.sync_day_page();
+        }
+        self.second_brain_state.drop_blank_days(None);
         if self.route != AppRoute::Studies {
             return;
         }
-        let existing: Vec<EntityId> = self.second_brain_state.notes.iter().map(|n| n.id).collect();
+        let notes = self.second_brain_state.notes.iter();
+        let existing: Vec<EntityId> = notes.filter(|n| n.day.is_none()).map(|n| n.id).collect();
         let page = self.studies_state.page_notes(&existing);
         let selected = self.second_brain_state.selected_note_id;
         if !selected.is_some_and(|id| page.contains(&id))
@@ -635,6 +648,10 @@ impl EstudyApp {
 
     /// Abre a anotação na página onde ela está guardada.
     fn open_note_in_notebook(&mut self, id: EntityId) {
+        let mut notes = self.second_brain_state.notes.iter();
+        if let Some(day) = notes.find(|n| n.id == id).and_then(|n| n.day) {
+            return self.open_day(day);
+        }
         self.route = AppRoute::Studies;
         let now = self.clock.now();
         self.studies_state
@@ -1115,7 +1132,8 @@ impl EstudyApp {
         let Some(typed) = self.second_brain_state.typed_link() else {
             return Vec::new();
         };
-        let notes = self.second_brain_state.notes.iter().map(|n| &n.title);
+        let notes = self.second_brain_state.notes.iter();
+        let notes = notes.filter(|n| n.day.is_none()).map(|n| &n.title);
         let topics = self.studies_state.topics.iter().map(|t| &t.title);
         let names: Vec<String> = notes.chain(topics).cloned().collect();
         link_suggestions(&typed, &names, SHOWN)
@@ -1312,6 +1330,7 @@ impl EstudyApp {
             id: note.id,
             title: note.title.clone(),
             kind: note.kind.label(),
+            day: note.day.is_some(),
             cites: citations(&note.body_md),
         });
         StudyLinks {
@@ -2483,6 +2502,9 @@ impl EstudyApp {
                         AppMessage::SecondBrain,
                     ),
                     open: self.second_brain_state.selected_note_id,
+                    days: self
+                        .on_day_page()
+                        .then(|| self.day_slot(content_width, theme)),
                 },
                 today,
                 content_width,

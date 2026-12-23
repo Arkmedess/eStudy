@@ -51,22 +51,7 @@ pub fn view_note_page<'a, Message: Clone + 'a>(
             theme,
         ));
     }
-    let body: Element<'a, Message> = if state.editor_tab == BrainEditorTab::Write {
-        view_writing(state, suggestions, theme, map_msg.clone())
-    } else {
-        let page = container(view_note_text(note, theme, map_msg.clone()))
-            .width(Length::Fill)
-            .height(Length::Shrink);
-        let write = map_msg(SecondBrainMessage::SetEditorTab(BrainEditorTab::Write));
-        mouse_area(
-            scrollable(page)
-                .style(move |_, status| theme.subtle_scrollbar_style(status))
-                .height(Length::Fill),
-        )
-        .on_press(write)
-        .interaction(mouse::Interaction::Text)
-        .into()
-    };
+    let body = view_note_body(state, suggestions, theme, map_msg.clone());
     column![
         kinds.wrap().vertical_spacing(SPACE_1),
         view_workspace_header_fields(state, note, theme, map_msg.clone()),
@@ -77,6 +62,33 @@ pub fn view_note_page<'a, Message: Clone + 'a>(
     .spacing(SPACE_2)
     .width(Length::Fill)
     .height(Length::Fill)
+    .into()
+}
+
+/// O texto da nota aberta: formatado, ou o editor enquanto a pessoa escreve.
+pub fn view_note_body<'a, Message: Clone + 'a>(
+    state: &'a SecondBrainState,
+    suggestions: Vec<String>,
+    theme: EstudyTheme,
+    map_msg: impl Fn(SecondBrainMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    if state.editor_tab == BrainEditorTab::Write {
+        return view_writing(state, suggestions, theme, map_msg);
+    }
+    let Some(note) = state.selected_note() else {
+        return container(text("")).into();
+    };
+    let write = map_msg(SecondBrainMessage::SetEditorTab(BrainEditorTab::Write));
+    let page = container(view_note_text(note, theme, map_msg))
+        .width(Length::Fill)
+        .height(Length::Shrink);
+    mouse_area(
+        scrollable(page)
+            .style(move |_, status| theme.subtle_scrollbar_style(status))
+            .height(Length::Fill),
+    )
+    .on_press(write)
+    .interaction(mouse::Interaction::Text)
     .into()
 }
 

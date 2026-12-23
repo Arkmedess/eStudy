@@ -21,7 +21,7 @@ pub mod view;
 
 pub use links::{LinkItem, NoteLink, StudyLinks};
 pub use notebook::NotebookPlace;
-pub use notebook_view::NotebookSlot;
+pub use notebook_view::{DaysSlot, NotebookSlot};
 pub use state::{StatsRange, StudiesDirtyBatch, StudiesMessage, StudiesState, StudiesTab};
 pub use today::{ReviewItem, ReviewSession};
 pub use topics::{RenameDraft, TopicMessage};

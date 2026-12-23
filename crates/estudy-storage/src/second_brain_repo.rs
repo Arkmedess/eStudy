@@ -1,6 +1,6 @@
 //! Repositório `SQLite` para o Segundo Cérebro reaproveitando `notes` + `notes_fts` (`FTS5`).
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use estudy_domain::{EntityId, KnowledgeNote, NoteKind};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -21,12 +21,12 @@ struct BrainExtra {
 pub struct SqliteSecondBrainRepository;
 
 impl SqliteSecondBrainRepository {
-    /// Carrega notas ativas do Segundo Cérebro ordenadas por fixadas e mais recentes.
+    /// Carrega as notas ativas e as páginas dos dias, ordenadas por fixadas e mais recentes.
     pub fn list_notes(conn: &Connection) -> Result<Vec<KnowledgeNote>, StorageError> {
         let mut stmt = conn.prepare(
-            "SELECT id, title, body_md, pinned, extra_json, created_at, updated_at
+            "SELECT id, title, body_md, pinned, extra_json, created_at, updated_at, note_date
              FROM notes
-             WHERE deleted_at IS NULL AND kind = 'free'
+             WHERE deleted_at IS NULL AND kind IN ('free', 'daily')
              ORDER BY pinned DESC, updated_at DESC",
         )?;
 
@@ -39,12 +39,13 @@ impl SqliteSecondBrainRepository {
                 row.get::<_, String>(4)?,
                 row.get::<_, String>(5)?,
                 row.get::<_, String>(6)?,
+                row.get::<_, Option<String>>(7)?,
             ))
         })?;
 
         let mut notes = Vec::new();
         for row in rows {
-            let (raw_id, title, body_md, pinned, extra_raw, created_raw, updated_raw) = row?;
+            let (raw_id, title, body_md, pinned, extra_raw, created_raw, updated_raw, day) = row?;
             let id = EntityId::parse(&raw_id)?;
             let extra: BrainExtra = serde_json::from_str(&extra_raw).unwrap_or_default();
             let kind = parse_note_kind(extra.brain_kind.as_deref());
@@ -61,6 +62,7 @@ impl SqliteSecondBrainRepository {
                 source_url: extra.source_url,
                 tags: extra.tags,
                 pinned: pinned != 0,
+                day: day.and_then(|raw| raw.parse::<NaiveDate>().ok()),
                 created_at,
                 updated_at,
             });
@@ -83,10 +85,12 @@ impl SqliteSecondBrainRepository {
         let created_iso = note.created_at.to_rfc3339_opts(SecondsFormat::Secs, true);
         let updated_iso = note.updated_at.to_rfc3339_opts(SecondsFormat::Secs, true);
         let pinned_i64 = i64::from(note.pinned);
+        let kind = if note.day.is_some() { "daily" } else { "free" };
+        let day = note.day.map(|day| day.to_string());
 
         conn.execute(
-            "INSERT INTO notes (id, slug, title, kind, summary, body_md, pinned, extra_json, created_at, updated_at)
-             VALUES (?1, ?2, ?3, 'free', ?4, ?5, ?6, ?7, ?8, ?9)
+            "INSERT INTO notes (id, slug, title, summary, body_md, pinned, extra_json, created_at, updated_at, kind, note_date)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 summary = excluded.summary,
@@ -104,7 +108,9 @@ impl SqliteSecondBrainRepository {
                 pinned_i64,
                 extra_json,
                 created_iso,
-                updated_iso
+                updated_iso,
+                kind,
+                day
             ],
         )?;
         Ok(())

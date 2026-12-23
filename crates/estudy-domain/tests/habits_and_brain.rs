@@ -48,6 +48,7 @@ fn should_filter_second_brain_notes_and_build_clean_excerpt() {
         source_url: Some("https://example.org/local-first".to_string()),
         tags: vec!["rust".to_string(), "arquitetura".to_string()],
         pinned: true,
+        day: None,
         created_at: now,
         updated_at: now,
     };

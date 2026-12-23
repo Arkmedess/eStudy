@@ -44,6 +44,7 @@ impl NotesService {
             source_url: None,
             tags,
             pinned: false,
+            day: None,
             created_at: now,
             updated_at: now,
         };

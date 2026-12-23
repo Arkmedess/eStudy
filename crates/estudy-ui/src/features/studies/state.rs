@@ -25,6 +25,8 @@ pub enum StudiesTab {
     /// Ciclo contínuo de matérias e fila de revisões espaçadas.
     #[default]
     CycleAndReviews,
+    /// Uma página por dia, com o que aconteceu nele.
+    Days,
     /// Sessão de flashcards com *Active Recall*.
     Flashcards,
     /// Caderno de erros em modo lista + detalhe inline.
@@ -35,8 +37,9 @@ pub enum StudiesTab {
 
 impl StudiesTab {
     /// Lista ordenada das abas do módulo.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::CycleAndReviews,
+        Self::Days,
         Self::Flashcards,
         Self::ErrorNotebook,
         Self::Analytics,
@@ -47,6 +50,7 @@ impl StudiesTab {
     pub const fn label(self) -> &'static str {
         match self {
             Self::CycleAndReviews => "Central",
+            Self::Days => "Dias",
             Self::Flashcards => "Cartões",
             Self::ErrorNotebook => "Erros",
             Self::Analytics => "Desempenho",

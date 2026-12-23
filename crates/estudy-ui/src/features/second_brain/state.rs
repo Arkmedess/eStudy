@@ -1,6 +1,6 @@
 //! Estado e transições do Segundo Cérebro.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use estudy_domain::{EntityId, KnowledgeNote, NoteKind, toggle_note_task};
 use estudy_ui_kit::Icon;
 use iced::widget::text_editor;
@@ -111,6 +111,7 @@ impl SecondBrainState {
                 source_url: None,
                 tags: vec!["design".to_string(), "estudy".to_string()],
                 pinned: true,
+                day: None,
                 created_at: now_utc,
                 updated_at: now_utc,
             },
@@ -122,6 +123,7 @@ impl SecondBrainState {
                 source_url: None,
                 tags: vec!["estudos".to_string(), "memoria".to_string()],
                 pinned: false,
+                day: None,
                 created_at: now_utc,
                 updated_at: now_utc,
             },
@@ -133,6 +135,7 @@ impl SecondBrainState {
                 source_url: None,
                 tags: vec!["estudy".to_string(), "produto".to_string()],
                 pinned: false,
+                day: None,
                 created_at: now_utc,
                 updated_at: now_utc,
             },
@@ -144,6 +147,7 @@ impl SecondBrainState {
                 source_url: Some("https://docs.rs/iced".to_string()),
                 tags: vec!["rust".to_string(), "iced".to_string()],
                 pinned: false,
+                day: None,
                 created_at: now_utc,
                 updated_at: now_utc,
             },
@@ -325,6 +329,7 @@ impl SecondBrainState {
                 source_url: None,
                 tags: Vec::new(),
                 pinned: false,
+                day: None,
                 created_at: now_utc,
                 updated_at: now_utc,
             },
@@ -334,6 +339,44 @@ impl SecondBrainState {
         self.body_editor = text_editor::Content::new();
         self.note_modal_open = false;
         self.editor_tab = BrainEditorTab::Write;
+    }
+
+    /// Abre a página do dia; sem uma, prepara a folha em branco, que só é gravada ao escrever.
+    pub(crate) fn open_day(&mut self, day: NaiveDate, title: String, now_utc: DateTime<Utc>) {
+        self.drop_blank_days(Some(day));
+        let known = self.notes.iter().find(|note| note.day == Some(day));
+        let id = known.map_or_else(EntityId::new_v7, |note| note.id);
+        if known.is_none() {
+            self.notes.push(KnowledgeNote {
+                id,
+                title,
+                kind: NoteKind::Note,
+                body_md: String::new(),
+                source_url: None,
+                tags: Vec::new(),
+                pinned: false,
+                day: Some(day),
+                created_at: now_utc,
+                updated_at: now_utc,
+            });
+        }
+        self.update(SecondBrainMessage::SelectNote(id), now_utc);
+    }
+
+    /// Página de dia sem texto não fica guardada.
+    pub(crate) fn drop_blank_days(&mut self, keep: Option<NaiveDate>) {
+        let blank = |note: &KnowledgeNote| {
+            note.day.is_some() && note.day != keep && note.body_md.trim().is_empty()
+        };
+        let gone: Vec<EntityId> = self
+            .notes
+            .iter()
+            .filter(|note| blank(note))
+            .map(|note| note.id)
+            .collect();
+        for id in gone {
+            self.update(SecondBrainMessage::DeleteNote(id), DateTime::default());
+        }
     }
 
     fn quick_capture_note(&mut self, raw_title: &str, now_utc: DateTime<Utc>) {
@@ -352,6 +395,7 @@ impl SecondBrainState {
                 source_url: None,
                 tags: Vec::new(),
                 pinned: false,
+                day: None,
                 created_at: now_utc,
                 updated_at: now_utc,
             },
@@ -415,7 +459,11 @@ impl SecondBrainState {
             .map(|note| PaletteCommand {
                 id: format!("note:{}", note.id),
                 label: note.title.clone(),
-                hint: format!("Segundo cérebro · {}", note.kind.label()),
+                hint: if note.day.is_some() {
+                    "Página do dia".to_string()
+                } else {
+                    format!("Segundo cérebro · {}", note.kind.label())
+                },
                 shortcut: None,
                 icon: Icon::Brain,
                 action: PaletteAction::OpenNote(note.id),

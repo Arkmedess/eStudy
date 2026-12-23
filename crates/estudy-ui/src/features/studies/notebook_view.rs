@@ -24,6 +24,16 @@ pub struct NotebookSlot<'a, Message> {
     pub note: Element<'a, Message>,
     /// Identificador da anotação aberta, se houver.
     pub open: Option<EntityId>,
+    /// Aba `Dias`, montada só quando está aberta.
+    pub days: Option<DaysSlot<'a, Message>>,
+}
+
+/// A página do dia, desenhada por outra fatia.
+pub struct DaysSlot<'a, Message> {
+    /// Ações do cabeçalho.
+    pub actions: Element<'a, Message>,
+    /// Corpo da aba.
+    pub body: Element<'a, Message>,
 }
 
 /// Larguras das colunas do caderno.
@@ -166,7 +176,7 @@ where
 
     fn loose_notes(&self) -> impl Iterator<Item = &super::links::NoteLink> {
         let notes = self.links.notes.iter();
-        notes.filter(|n| self.state.is_loose(n.id))
+        notes.filter(|n| !n.day && self.state.is_loose(n.id))
     }
 
     /// Lista das anotações sem assunto, na folha da esquerda.
@@ -436,11 +446,13 @@ where
             self.theme,
         );
         let mut list = column![head].spacing(SPACE_1);
-        for note in self.links.notes.iter().take(RECENT) {
+        let mut notes = self.links.notes.iter().filter(|n| !n.day).peekable();
+        let blank = notes.peek().is_none();
+        for note in notes.take(RECENT) {
             let message = StudiesMessage::Topic(TopicMessage::OpenNote(note.id));
             list = list.push(self.flat_row(short(&note.title), message));
         }
-        if self.links.notes.is_empty() {
+        if blank {
             list = list.push(self.label("Nada anotado ainda."));
         }
         list.push(self.label("Ctrl+K busca notas e assuntos"))

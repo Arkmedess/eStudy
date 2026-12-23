@@ -8,7 +8,7 @@ use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SIZE_XS, Icon, SPACE_2, SPACE_3,
     SPACE_4,
 };
-use iced::widget::{column, container, row, space};
+use iced::widget::{Row, column, container, row, space};
 use iced::{Alignment, Element, Length};
 
 use super::blocks::Kit;
@@ -21,8 +21,9 @@ use super::state::{StudiesMessage, StudiesState, StudiesTab};
 use super::stats_view::view_stats;
 use super::today_view::Today;
 
-const TAB_SWITCH_ITEMS: [(StudiesTab, &str); 4] = [
+const TAB_SWITCH_ITEMS: [(StudiesTab, &str); 5] = [
     (StudiesTab::CycleAndReviews, "Caderno"),
+    (StudiesTab::Days, "Dias"),
     (StudiesTab::Flashcards, "Cartões"),
     (StudiesTab::ErrorNotebook, "Erros"),
     (StudiesTab::Analytics, "Desempenho"),
@@ -44,6 +45,13 @@ pub fn view_studies<'a, Message: Clone + 'a>(
     theme: EstudyTheme,
     map_msg: impl Fn(StudiesMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
+    if let Some(days) = slot.days {
+        let on_tab = map_msg;
+        let header = page_tabs(state, theme, on_tab)
+            .push(space().width(Length::Fill))
+            .push(days.actions);
+        return page_frame(header, days.body);
+    }
     let mut header =
         column![view_page_header(state, content_width, theme, &map_msg)].spacing(SPACE_2);
     if let Some(preview) = state.entry_preview() {
@@ -78,6 +86,8 @@ pub fn view_studies<'a, Message: Clone + 'a>(
                 None => page.first_use(),
             }
         }
+        // Sem a página do dia montada pelo aplicativo não há o que desenhar.
+        StudiesTab::Days => space().into(),
         StudiesTab::Flashcards => {
             let kit = Kit::new(content_width, theme, map_msg.clone());
             with_subjects(state, theme, map_msg, view_cards(state, today, &kit))
@@ -94,6 +104,20 @@ pub fn view_studies<'a, Message: Clone + 'a>(
     page_frame(header, body)
 }
 
+/// Emblema e abas do módulo.
+fn page_tabs<'a, Message: Clone + 'a>(
+    state: &StudiesState,
+    theme: EstudyTheme,
+    map_msg: impl Fn(StudiesMessage) -> Message + 'a,
+) -> Row<'a, Message> {
+    page_title(Icon::GraduationCap, CategoryColor::Ochre, "Estudos", theme).push(segmented_switch(
+        &TAB_SWITCH_ITEMS,
+        state.active_tab,
+        move |tab| map_msg(StudiesMessage::SetTab(tab)),
+        theme,
+    ))
+}
+
 /// Emblema, visões, captura e ação principal.
 fn view_page_header<'a, Message: Clone + 'a>(
     state: &'a StudiesState,
@@ -101,15 +125,8 @@ fn view_page_header<'a, Message: Clone + 'a>(
     theme: EstudyTheme,
     map_msg: &(impl Fn(StudiesMessage) -> Message + Clone + 'a),
 ) -> Element<'a, Message> {
-    let on_tab = map_msg.clone();
     let on_quick = map_msg.clone();
-    let line = page_title(Icon::GraduationCap, CategoryColor::Ochre, "Estudos", theme)
-        .push(segmented_switch(
-            &TAB_SWITCH_ITEMS,
-            state.active_tab,
-            move |tab| on_tab(StudiesMessage::SetTab(tab)),
-            theme,
-        ))
+    let line = page_tabs(state, theme, map_msg.clone())
         .push(space().width(Length::Fill))
         .push(entry_field(
             "Ideia, link ou 40min cálculo",
