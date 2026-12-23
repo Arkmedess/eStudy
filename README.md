@@ -2,7 +2,7 @@
 
 Aplicativo desktop local-first de produtividade pessoal em **Rust**, reunindo **Início Pessoal, Tarefas (Semana, Quadro e Mês), Hábitos, Estudos (com o Segundo Cérebro), Estante de Leituras, Foco/Áudio e Gamificação leve** em um único binário nativo com memória privada alvo abaixo de **45 MiB (`RssAnon`)** e aceleração **`wgpu` (`sRGB`)** ativa por padrão.
 
-> **Status atual:** `v0.8.2` — `Estudos` num caderno junto do Segundo Cérebro, `Leitura` com estante, `Hábitos` em `Semana`, `Mês` e `Ritmo` e entradas de tela suaves; serviços por módulo em `estudy-app` expostos pelo MCP somente leitura `estudy-mcp`; renderizador único **`wgpu`** ([ADR-0004](./docs/adr/0004-modular-ui-and-wgpu-only.md)).
+> **Status atual:** `v0.8.3` — `Ajustes` e `Foco` redesenhados, `Leitura` com capas de frente, `Diário`, `Trechos` e `Ritmo`, e a mesma moldura em todas as telas; serviços por módulo em `estudy-app` expostos pelo MCP somente leitura `estudy-mcp`; renderizador único **`wgpu`** ([ADR-0004](./docs/adr/0004-modular-ui-and-wgpu-only.md)).
 
 ---
 

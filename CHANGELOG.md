@@ -6,6 +6,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-23
+
 ### Adicionado
 
 - Ajustes redesenhado em `Aparência`, `Seu dia`, `Seus dados` e `Atalhos`, com prévia do tema, modo automático pelo horário, e opções de animação, textura e tela inicial.
@@ -400,7 +402,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.8.3...HEAD
+[0.8.3]: https://github.com/Arkmedess/eStudy/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/Arkmedess/eStudy/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/Arkmedess/eStudy/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Arkmedess/eStudy/compare/v0.7.1...v0.8.0
