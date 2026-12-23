@@ -1,11 +1,12 @@
 //! Estado e transições do Segundo Cérebro.
 
 use chrono::{DateTime, Utc};
-use estudy_domain::{EntityId, KnowledgeNote, NoteKind};
+use estudy_domain::{EntityId, KnowledgeNote, NoteKind, toggle_note_task};
 use estudy_ui_kit::Icon;
 use iced::widget::text_editor;
 use std::collections::BTreeSet;
 
+use super::editing::{self, NoteMark};
 use crate::command_palette::{PaletteAction, PaletteCommand};
 
 /// Aba ativa do painel lateral de edição/leitura de nota.
@@ -52,6 +53,14 @@ pub enum SecondBrainMessage {
     DeleteNote(EntityId),
     /// Restaura uma nota recém-excluída (Desfazer).
     RestoreNote(KnowledgeNote),
+    /// Abre a página citada como `[[nome]]`; quem sabe onde ela mora é o aplicativo.
+    OpenLink(String),
+    /// Marca ou desmarca a tarefa desta linha da nota.
+    ToggleTask(usize),
+    /// Insere uma marca no cursor.
+    Mark(NoteMark),
+    /// Fecha a ligação que está sendo digitada com este nome.
+    CompleteLink(String),
 }
 
 /// Estado completo do Segundo Cérebro.
@@ -194,6 +203,7 @@ impl SecondBrainState {
                 self.selected_note_id = Some(id);
                 self.note_modal_open = false;
                 self.new_tag_input.clear();
+                self.editor_tab = self.resting_tab();
             }
             SecondBrainMessage::CreateNote => self.create_new_note(now_utc),
             SecondBrainMessage::QuickCaptureNote(raw_title) => {
@@ -204,9 +214,23 @@ impl SecondBrainState {
             }
             SecondBrainMessage::BodyEditorAction(action) => {
                 self.body_editor.perform(action);
-                let updated = self.body_editor.text().trim_end_matches('\n').to_string();
-                self.mutate_selected_note(now_utc, |note| note.body_md = updated);
+                self.save_editor(now_utc);
             }
+            SecondBrainMessage::Mark(mark) => {
+                editing::insert_mark(&mut self.body_editor, mark);
+                self.save_editor(now_utc);
+            }
+            SecondBrainMessage::CompleteLink(name) => {
+                editing::complete_link(&mut self.body_editor, &name);
+                self.save_editor(now_utc);
+            }
+            SecondBrainMessage::ToggleTask(line) => {
+                self.mutate_selected_note(now_utc, |note| {
+                    note.body_md = toggle_note_task(&note.body_md, line);
+                });
+                self.sync_body_editor_to_selection();
+            }
+            SecondBrainMessage::OpenLink(_) => {}
             SecondBrainMessage::SetEditorTab(tab) => self.editor_tab = tab,
             SecondBrainMessage::TitleChanged(title) => {
                 self.mutate_selected_note(now_utc, |note| note.title = title);
@@ -261,6 +285,32 @@ impl SecondBrainState {
                 self.dirty_note_ids.insert(id);
             }
         }
+    }
+
+    fn save_editor(&mut self, now_utc: DateTime<Utc>) {
+        let updated = self.body_editor.text().trim_end_matches('\n').to_string();
+        self.mutate_selected_note(now_utc, |note| note.body_md = updated);
+    }
+
+    /// Nota com texto abre para ler; em branco, pronta para escrever.
+    fn resting_tab(&self) -> BrainEditorTab {
+        let blank = self
+            .selected_note()
+            .is_none_or(|note| note.body_md.trim().is_empty());
+        if blank {
+            BrainEditorTab::Write
+        } else {
+            BrainEditorTab::Preview
+        }
+    }
+
+    /// O que já foi digitado de uma ligação ainda aberta.
+    #[must_use]
+    pub(crate) fn typed_link(&self) -> Option<String> {
+        if self.editor_tab == BrainEditorTab::Preview {
+            return None;
+        }
+        editing::typed_link(&self.body_editor)
     }
 
     fn create_new_note(&mut self, now_utc: DateTime<Utc>) {

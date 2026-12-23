@@ -9,7 +9,8 @@ use crate::features::projects::modals::{view_drag_ghost, view_task_modal};
 use chrono::Timelike;
 use estudy_domain::{
     BookStatus, ClockPort, EntityId, HabitActivity, NoteKind, PomodoroPreset, RecallRating,
-    TaskStatus, TaskTurn, parse_quick_entry, parse_study_entry, parse_study_tag, wikilinks,
+    TaskStatus, TaskTurn, citations, dated_tasks, link_suggestions, parse_quick_entry,
+    parse_study_entry, parse_study_tag, same_topic,
 };
 use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, PetPlace, SIDEBAR_COMPACT_WIDTH, ThemePreset};
 use iced::keyboard::{self, Key, Modifiers};
@@ -39,7 +40,9 @@ use crate::features::projects::{
     ProjectsMessage, ProjectsState, RoutineMessage, TasksViewMode, view_focus_request,
     view_projects,
 };
-use crate::features::second_brain::{SecondBrainMessage, SecondBrainState, view_note_page};
+use crate::features::second_brain::{
+    BrainEditorTab, SecondBrainMessage, SecondBrainState, view_note_page,
+};
 use crate::features::settings::{
     DataRequest, ModeChoice, PetPrefs, SettingsMessage, SettingsState, SettingsTab,
 };
@@ -571,7 +574,9 @@ impl EstudyApp {
         self.open_agenda_in_tasks();
         self.open_brain_in_notebook();
         self.sync_notebook_page();
+        self.finish_note_when_leaving();
         if self.projects_state.tasks.len() > tasks_before {
+            effects.persist_dirty = true;
             self.link_tagged_tasks(tasks_before);
         }
         effects.persist_dirty |= self.credit_focus(focus_before);
@@ -622,6 +627,7 @@ impl EstudyApp {
     }
 
     fn select_note(&mut self, id: EntityId) {
+        self.tasks_from_note();
         let now = self.clock.now();
         self.second_brain_state
             .update(SecondBrainMessage::SelectNote(id), now);
@@ -1032,9 +1038,87 @@ impl EstudyApp {
                     self.active_overlay = ActiveOverlay::None;
                 }
             }
+            SecondBrainMessage::SetEditorTab(BrainEditorTab::Preview)
+            | SecondBrainMessage::SelectNote(_) => self.tasks_from_note(),
+            SecondBrainMessage::OpenLink(name) => self.follow_link(name),
             _ => {}
         }
         self.second_brain_state.update(msg, now);
+    }
+
+    /// Item de nota com dia (`- [ ] Lista 3 @sexta`) vira tarefa quando a escrita termina.
+    ///
+    /// O título é o que liga os dois: com o mesmo nome já em Tarefas, nada é criado.
+    fn tasks_from_note(&mut self) {
+        if self.second_brain_state.editor_tab != BrainEditorTab::Write {
+            return;
+        }
+        let Some(note) = self.second_brain_state.selected_note() else {
+            return;
+        };
+        let now = self.clock.now();
+        let mut created = 0;
+        for line in dated_tasks(&note.body_md) {
+            let title = parse_quick_entry(&line, now.date_naive()).title;
+            let tasks = &self.projects_state.tasks;
+            if !tasks.iter().any(|task| same_topic(&task.title, &title))
+                && self.projects_state.add_task_titled(&line, now).is_some()
+            {
+                created += 1;
+            }
+        }
+        if created > 0 {
+            let unit = if created == 1 {
+                "tarefa criada"
+            } else {
+                "tarefas criadas"
+            };
+            self.status_banner = Some(format!("{created} {unit} a partir da nota."));
+        }
+    }
+
+    /// Sair dos Estudos também termina a escrita.
+    fn finish_note_when_leaving(&mut self) {
+        let popup = matches!(
+            self.active_overlay,
+            ActiveOverlay::QuickPopup(QuickPopup::Note(_))
+        );
+        if self.route != AppRoute::Studies && !popup {
+            self.tasks_from_note();
+            self.second_brain_state.editor_tab = BrainEditorTab::Preview;
+        }
+    }
+
+    /// Abre a página citada: a do assunto, a da nota, ou uma nova com esse nome.
+    fn follow_link(&mut self, name: &str) {
+        let note = self.second_brain_state.notes.iter();
+        let note = note
+            .clone()
+            .find(|n| same_topic(&n.title, name))
+            .map(|n| n.id);
+        let topic = self.studies_state.topics.iter();
+        let topic = topic.clone().find(|t| same_topic(&t.title, name));
+        self.active_overlay = ActiveOverlay::None;
+        if let Some(id) = note {
+            self.open_note_in_notebook(id);
+        } else if let Some((subject, title)) = topic.map(|t| (t.subject_id, t.title.clone())) {
+            self.open_studies(StudiesMessage::SelectTopic(subject, title));
+        } else if let Some(id) = self.add_note(name) {
+            self.open_note_in_notebook(id);
+            self.status_banner = Some(format!("Página \"{name}\" criada em Soltas."));
+        }
+    }
+
+    /// Nomes que completam a ligação que está sendo digitada.
+    fn link_names(&self) -> Vec<String> {
+        const SHOWN: usize = 5;
+        let Some(typed) = self.second_brain_state.typed_link() else {
+            return Vec::new();
+        };
+        let notes = self.second_brain_state.notes.iter().map(|n| &n.title);
+        let topics = self.studies_state.topics.iter().map(|t| &t.title);
+        let names: Vec<String> = notes.chain(topics).cloned().collect();
+        link_suggestions(&typed, &names, SHOWN)
     }
 
     /// Aplica a mensagem de Foco e repassa cada bloco salvo aos módulos de origem.
@@ -1156,6 +1240,7 @@ impl EstudyApp {
             self.second_brain_state
                 .update(SecondBrainMessage::BodyChanged(body.to_string()), now);
         }
+        self.second_brain_state.editor_tab = BrainEditorTab::Write;
     }
 
     /// Começa o foco da matéria que esperava a escolha da duração.
@@ -1227,7 +1312,7 @@ impl EstudyApp {
             id: note.id,
             title: note.title.clone(),
             kind: note.kind.label(),
-            cites: wikilinks(&note.body_md),
+            cites: citations(&note.body_md),
         });
         StudyLinks {
             books: books.collect(),
@@ -1487,6 +1572,13 @@ impl EstudyApp {
         {
             self.projects_state.focus_request = None;
             self.studies_state.focus_request = None;
+        } else if self.route == AppRoute::Studies
+            && self.studies_state.review.is_none()
+            && self.second_brain_state.editor_tab == BrainEditorTab::Write
+        {
+            self.handle_second_brain_message(SecondBrainMessage::SetEditorTab(
+                BrainEditorTab::Preview,
+            ));
         } else if self.route == AppRoute::Studies && self.studies_state.review.is_some() {
             self.studies_state.review = None;
         } else if self.projects_state.routine_draft.is_some() {
@@ -2384,7 +2476,12 @@ impl EstudyApp {
                 &self.studies_state,
                 self.study_links(),
                 NotebookSlot {
-                    note: view_note_page(&self.second_brain_state, theme, AppMessage::SecondBrain),
+                    note: view_note_page(
+                        &self.second_brain_state,
+                        self.link_names(),
+                        theme,
+                        AppMessage::SecondBrain,
+                    ),
                     open: self.second_brain_state.selected_note_id,
                 },
                 today,

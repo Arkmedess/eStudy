@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use chrono::DateTime;
 use estudy_domain::{FixedClock, NoteKind};
-use estudy_ui::features::second_brain::SecondBrainMessage;
+use estudy_ui::features::second_brain::{BrainEditorTab, SecondBrainMessage};
 use estudy_ui::features::studies::{NotebookPlace, StudiesMessage, StudiesTab, TopicMessage};
 use estudy_ui::{AppMessage, AppRoute, EstudyApp, HomeDashboardData, HomeLoadState};
 use iced::widget::text_editor;
@@ -164,4 +164,72 @@ fn switching_tabs_animates_like_switching_modules() {
     )));
 
     assert!(app.is_animating());
+}
+
+fn brain(app: &mut EstudyApp, message: SecondBrainMessage) {
+    app.update(AppMessage::SecondBrain(message));
+}
+
+/// Abre um assunto em branco e deixa `body` na página dele.
+fn write_page(app: &mut EstudyApp, title: &str, body: &str) {
+    mark(app, title);
+    topic(app, TopicMessage::StartPage(title.into(), body.into()));
+}
+
+#[test]
+fn a_link_opens_the_cited_page_and_the_other_side_knows_it() {
+    let mut app = app();
+    write_page(&mut app, "Tries", "Parecida com [[Heaps]]");
+    write_page(&mut app, "Heaps", "vetor");
+    brain(&mut app, SecondBrainMessage::OpenLink("tries".into()));
+    assert_eq!(open_title(&app).as_deref(), Some("Tries"));
+    assert_eq!(app.second_brain_state.editor_tab, BrainEditorTab::Preview);
+}
+
+#[test]
+fn a_link_to_nothing_creates_a_loose_page() {
+    let mut app = app();
+    brain(
+        &mut app,
+        SecondBrainMessage::OpenLink("Assunto novo".into()),
+    );
+    assert_eq!(open_title(&app).as_deref(), Some("Assunto novo"));
+    assert_eq!(app.studies_state.notebook, NotebookPlace::Inbox);
+    assert_eq!(app.second_brain_state.editor_tab, BrainEditorTab::Write);
+}
+
+#[test]
+fn an_item_with_a_day_becomes_one_task_when_writing_ends() {
+    let mut app = app();
+    let before = app.projects_state.tasks.len();
+    write_page(&mut app, "Tries", "- [ ] Resolver a lista 9 @sexta");
+    for tab in [
+        BrainEditorTab::Preview,
+        BrainEditorTab::Write,
+        BrainEditorTab::Preview,
+    ] {
+        brain(&mut app, SecondBrainMessage::SetEditorTab(tab));
+    }
+    assert_eq!(app.projects_state.tasks.len(), before + 1);
+    let task = app.projects_state.tasks.last().expect("tarefa");
+    assert_eq!(task.title, "Resolver a lista 9");
+    assert!(task.start_at.is_some());
+}
+
+#[test]
+fn ticking_an_item_changes_the_saved_note() {
+    let mut app = app();
+    write_page(&mut app, "Tries", "- [ ] um\n- [ ] dois");
+    brain(&mut app, SecondBrainMessage::ToggleTask(1));
+    let note = app.second_brain_state.selected_note().expect("nota");
+    assert_eq!(note.body_md, "- [ ] um\n- [x] dois");
+}
+
+#[test]
+fn leaving_the_studies_keeps_what_the_note_asked() {
+    let mut app = app();
+    let before = app.projects_state.tasks.len();
+    write_page(&mut app, "Tries", "- [ ] Devolver o livro @sexta");
+    app.update(AppMessage::Navigate(AppRoute::Projects));
+    assert_eq!(app.projects_state.tasks.len(), before + 1);
 }

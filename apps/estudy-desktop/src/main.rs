@@ -236,17 +236,35 @@ fn seed_studies(app: &mut EstudyApp, subview: &str) {
             send(app, StudiesMessage::EditSubject(None));
             send(app, StudiesMessage::OpenSyllabus);
         }
-        "studies-note" => {
+        "studies-note" | "studies-cited" => {
             use estudy_ui::features::studies::TopicMessage;
             send(app, StudiesMessage::EditSubject(None));
             let Some(title) = app.studies_state.current_topic() else {
                 return;
             };
-            let body = "Só as folhas guardam os dados; os nós internos guardam chaves.\n\
-                        As folhas formam uma lista ligada: busca por intervalo não volta à raiz.\n\n\
-                        Comparar com [[Heaps]].";
+            let body = "Só as folhas guardam os dados; os nós internos guardam **chaves**.\n\n\
+                        ## Por que as folhas são ligadas\n\
+                        A busca por intervalo *não volta à raiz*.\n\n\
+                        > Uma árvore de ordem 100 acha um registro entre um milhão em 3 leituras.\n\n\
+                        ## Balanceamento\n\
+                        1. Inserir na folha certa\n\
+                        2. Se passar do limite, dividir ao meio\n\
+                        3. Subir a chave do meio para o pai\n\n\
+                        - [x] Refazer a inserção no papel\n\
+                        - [ ] Comparar com [[Heaps]]\n\
+                        - [ ] Resolver a lista 3 @sexta\n\n\
+                        `altura = log(n) / log(ordem)`";
             let page = TopicMessage::StartPage(title, body.to_string());
             send(app, StudiesMessage::Topic(page));
+            if subview == "studies-cited" {
+                let vector = "Árvore guardada em **vetor**.".to_string();
+                send(
+                    app,
+                    StudiesMessage::SelectTopic(subject, "Heaps".to_string()),
+                );
+                let page = TopicMessage::StartPage("Heaps".to_string(), vector);
+                send(app, StudiesMessage::Topic(page));
+            }
             // O editor sai vazio nas capturas; a leitura mostra o texto.
             app.second_brain_state.editor_tab = BrainEditorTab::Preview;
         }

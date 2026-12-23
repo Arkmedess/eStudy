@@ -373,9 +373,58 @@ where
                 .into();
         }
         if let Some(subject) = subject {
+            if let Some(entry) = marked {
+                side = side.extend(self.citing(&entry.title));
+            }
             side = side.push(self.marker(subject, marked));
         }
         side.push(self.panel(self.recent())).into()
+    }
+
+    /// Quem cita a página aberta, com a frase da citação.
+    fn citing(&self, title: &str) -> Option<Element<'a, Message>> {
+        let theme = self.theme;
+        let found: Vec<_> = self
+            .links
+            .notes
+            .iter()
+            .filter(|note| !same_topic(&note.title, title))
+            .filter_map(|note| {
+                let cite = note.cites.iter().find(|c| same_topic(&c.name, title))?;
+                Some((note, cite))
+            })
+            .collect();
+        if found.is_empty() {
+            return None;
+        }
+        let head = tile_heading(
+            Icon::Quote,
+            CategoryColor::Slate,
+            "Citada em",
+            Some(found.len()),
+            theme,
+        );
+        let mut list = column![head].spacing(SPACE_1);
+        for (note, cite) in found.into_iter().take(RECENT) {
+            let face = column![
+                shaped_text(
+                    note.title.clone(),
+                    theme.fs(FONT_SIZE_SM),
+                    FONT_SANS_SEMIBOLD,
+                    theme.text_primary,
+                ),
+                self.label(cite.line.clone()),
+            ];
+            let open = StudiesMessage::Topic(TopicMessage::OpenNote(note.id));
+            list = list.push(
+                button(face)
+                    .on_press(self.send(open))
+                    .padding(INSET_CHIP)
+                    .width(Length::Fill)
+                    .style(move |_, status| theme.subtle_button_style(status)),
+            );
+        }
+        Some(self.panel(list))
     }
 
     fn recent(&self) -> Element<'a, Message> {
@@ -414,7 +463,7 @@ where
         let mut nodes = Vec::new();
         let own = |id: &EntityId| topic.is_some_and(|t| t.note_ids.contains(id));
         let cited = self.links.notes.iter().filter(|n| own(&n.id));
-        for name in cited.flat_map(|n| &n.cites) {
+        for name in cited.flat_map(|n| &n.cites).map(|cite| &cite.name) {
             let message = StudiesMessage::SelectTopic(subject.id, name.clone());
             nodes.push(node(short_label(name), CategoryColor::Slate, message));
         }

@@ -249,7 +249,7 @@ where
             body = body.extend(self.link_row("Erro", name, (linking, linked), toggle, open));
         }
         for note in &self.links.notes {
-            let cited = note.cites.iter().any(|name| same_topic(name, &title));
+            let cited = note.cites.iter().any(|cite| same_topic(&cite.name, &title));
             let linked = cited || topic.is_some_and(|t| t.note_ids.contains(&note.id));
             let toggle = TopicMessage::ToggleNote(title.clone(), note.id);
             let open = StudiesMessage::Topic(TopicMessage::OpenNote(note.id));

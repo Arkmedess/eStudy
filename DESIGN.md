@@ -196,6 +196,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
   Cada coluna rola sozinha. Abaixo de `1080px` as folhas empilham e o lado desce.
 - O campo do topo guarda em `Soltas` o que não tiver tempo, questões nem nome de matéria.
   Uma anotação solta vai para um assunto em `Guardar em`.
+- A anotação abre formatada e um clique nela vira escrita; `Pronto` ou `Esc` volta à leitura. Citação tem barra na lateral, não fundo.
 - A rota `Segundo Cérebro` (`Ctrl+4`) abre o caderno em `Soltas`.
 - Mesmas peças das outras telas: cada cartão lateral tem ícone em quadrado pastel, título e contador; `Para hoje` usa blocos pastel na cor da matéria; a próxima ação é um destaque em `accent`, como o `Focar` das Tarefas.
 - A página é um índice de livro: título serifado centrado, partes, e em cada linha o nome, o pontilhado, cinco pontos de memória e a próxima revisão. A cor da matéria marca as partes, os pontos e a linha escolhida, sempre em tom pastel; `hoje` é uma etiqueta terracota.
@@ -328,6 +329,6 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ### Pontos de Atenção e Evolução Concluída / Planejada
 1. **Barra superior em repouso nas rotas secundárias (`view_top_shell_bar`):** entregue na `v0.7.1` como gatilho discreto à esquerda dos controles de janela (`25:00 · Focar · Expandir`) com abertura sob demanda e ativação automática da pílula flutuante durante ciclos em andamento.
-2. **Autocomplete de `[[wikilink]]`:** ao digitar `[[` no editor do caderno, oferecer sugestão inline dos títulos existentes para acelerar a ligação entre páginas.
+2. **Sugestão de `[[página]]`:** entregue; ao digitar `[[` a escrita oferece os títulos existentes, e a página citada mostra quem a cita.
 3. **Limpeza dos campos legados em `HomeDashboardData`:** remover os 5 campos herdados da `v0.1.0` (`today_items`, `projects`, `focus_items`, `mood_week`, `pinboard`) em uma entrega dedicada após atualizar os testes legados.
 4. **Economia da Loja (`v0.11.0`):** moedas por uso, inventário e itens para personalizar o app.

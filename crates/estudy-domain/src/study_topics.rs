@@ -69,17 +69,6 @@ pub fn topic_score(topic_id: EntityId, sessions: &[StudySessionRecord]) -> (u32,
         })
 }
 
-/// Nomes citados como `[[nome]]` no texto de uma nota.
-#[must_use]
-pub fn wikilinks(body: &str) -> Vec<String> {
-    body.split("[[")
-        .skip(1)
-        .filter_map(|rest| rest.split_once("]]"))
-        .map(|(name, _)| name.trim().to_string())
-        .filter(|name| !name.is_empty())
-        .collect()
-}
-
 /// Uma linha do sumário.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyllabusEntry {

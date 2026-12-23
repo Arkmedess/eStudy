@@ -12,6 +12,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Ajustes › Seus dados mostra os últimos pedidos de agentes, inclusive os recusados.
 - O que um agente grava aparece no app aberto em cerca de um segundo, sem mexer no que está sendo digitado.
 - `estudy-mcp`: consultas `agenda_dia` e `materias_lista`, identificador nas tarefas e nos hábitos, `--help` e `--version`.
+- Anotações: o texto aparece formatado (títulos, listas, tarefas, citações, destaques e fórmulas) e um clique abre a escrita. `[[nome]]` abre a página citada, com sugestões enquanto se digita, e a lateral mostra onde a página é citada.
+- Anotações: `- [ ] Resolver a lista @sexta` cria a tarefa naquele dia.
 
 ### Alterado
 

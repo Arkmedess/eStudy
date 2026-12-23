@@ -1,6 +1,6 @@
 //! O que os Estudos sabem dos livros e das tarefas, montado pelo aplicativo.
 
-use estudy_domain::EntityId;
+use estudy_domain::{Citation, EntityId};
 
 /// Livro ou tarefa que pode pertencer a uma matéria.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,5 +34,5 @@ pub struct NoteLink {
     /// Tipo da anotação, já no rótulo da tela.
     pub kind: &'static str,
     /// Nomes citados como `[[nome]]`.
-    pub cites: Vec<String>,
+    pub cites: Vec<Citation>,
 }

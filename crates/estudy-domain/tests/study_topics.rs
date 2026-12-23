@@ -5,7 +5,6 @@
 use chrono::NaiveDate;
 use estudy_domain::{
     EntityId, ReviewAlgorithm, SpacedReview, StudyTopic, memory_level, parse_syllabus, syllabus,
-    wikilinks,
 };
 
 fn review(subject_id: EntityId, title: &str, interval_days: u16, day: u32) -> SpacedReview {
@@ -79,10 +78,4 @@ fn summary_joins_topics_and_reviews_without_repeating_or_losing_any() {
     );
     assert_eq!(entries[1].review_id, Some(reviews[1].id));
     assert_eq!(entries[2].due, None);
-}
-
-#[test]
-fn wikilinks_list_the_names_a_note_cites() {
-    let cited = wikilinks("ver [[Árvores AVL]] e [[ Heaps ]], não árvores nem [[]] nem [[aberto");
-    assert_eq!(cited, ["Árvores AVL", "Heaps"]);
 }

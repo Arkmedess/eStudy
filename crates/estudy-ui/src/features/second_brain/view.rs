@@ -2,19 +2,23 @@
 
 use estudy_domain::{KnowledgeNote, NoteKind};
 use estudy_ui_kit::widgets::{
-    color_dot, hairline_divider, icon_svg, modal_surface, pill_chip, segmented_switch, shaped_text,
+    hairline_divider, icon_svg, modal_surface, pill_chip, segmented_switch, shaped_text,
     soft_surface,
 };
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SERIF, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_MD,
-    FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2,
-    SPACE_3, SPACE_4,
+    ActionKind, CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM,
+    FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM,
+    FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
+    SPACE_4, action_button,
 };
-use iced::widget::{button, column, container, row, scrollable, text, text_editor, text_input};
-use iced::{Alignment, Border, Color, Element, Length};
+use iced::widget::{
+    button, column, container, mouse_area, row, scrollable, text, text_editor, text_input,
+};
+use iced::{Alignment, Border, Color, Element, Length, mouse};
 
+use super::editing::{MarkColors, MarkHighlighter, NoteMark};
 use super::state::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
+use super::text_view::view_note_text;
 use crate::shared::editor_soft_style;
 
 pub(crate) fn note_kind_color(kind: NoteKind) -> CategoryColor {
@@ -29,6 +33,7 @@ pub(crate) fn note_kind_color(kind: NoteKind) -> CategoryColor {
 /// Página de anotação do caderno: tipo, título, tags e o texto ocupando a folha.
 pub fn view_note_page<'a, Message: Clone + 'a>(
     state: &'a SecondBrainState,
+    suggestions: Vec<String>,
     theme: EstudyTheme,
     map_msg: impl Fn(SecondBrainMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
@@ -47,21 +52,20 @@ pub fn view_note_page<'a, Message: Clone + 'a>(
         ));
     }
     let body: Element<'a, Message> = if state.editor_tab == BrainEditorTab::Write {
-        let on_editor = map_msg.clone();
-        text_editor(&state.body_editor)
-            .placeholder("Escreva o que entendeu. [[Assunto]] liga a outra página.")
-            .on_action(move |action| on_editor(SecondBrainMessage::BodyEditorAction(action)))
-            .height(Length::Fill)
-            .padding([SPACE_2, SPACE_1])
-            .size(theme.fs(FONT_SIZE_MD))
-            .font(FONT_SANS)
-            .style(move |_, status| editorial_body_style(theme, status))
-            .into()
+        view_writing(state, suggestions, theme, map_msg.clone())
     } else {
-        scrollable(container(view_note_markdown_blocks(note, theme)).width(Length::Fill))
-            .style(move |_, status| theme.subtle_scrollbar_style(status))
-            .height(Length::Fill)
-            .into()
+        let page = container(view_note_text(note, theme, map_msg.clone()))
+            .width(Length::Fill)
+            .height(Length::Shrink);
+        let write = map_msg(SecondBrainMessage::SetEditorTab(BrainEditorTab::Write));
+        mouse_area(
+            scrollable(page)
+                .style(move |_, status| theme.subtle_scrollbar_style(status))
+                .height(Length::Fill),
+        )
+        .on_press(write)
+        .interaction(mouse::Interaction::Text)
+        .into()
     };
     column![
         kinds.wrap().vertical_spacing(SPACE_1),
@@ -76,24 +80,79 @@ pub fn view_note_page<'a, Message: Clone + 'a>(
     .into()
 }
 
-/// Escrever ou ler, contagem de palavras, fixar e apagar.
+/// Barra de marcas, ligações sugeridas e o editor.
+fn view_writing<'a, Message: Clone + 'a>(
+    state: &'a SecondBrainState,
+    suggestions: Vec<String>,
+    theme: EstudyTheme,
+    map_msg: impl Fn(SecondBrainMessage) -> Message + Clone + 'a,
+) -> Element<'a, Message> {
+    let chip = |label: String, active, message| {
+        pill_chip(label, None, None, active, map_msg(message), theme)
+    };
+    let linking = !suggestions.is_empty();
+    let mut bar = row![].spacing(SPACE_1).align_y(Alignment::Center);
+    if linking {
+        bar = bar.push(shaped_text(
+            "Ligar a:",
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS,
+            theme.text_muted,
+        ));
+    }
+    for (index, name) in suggestions.into_iter().enumerate() {
+        let message = SecondBrainMessage::CompleteLink(name.clone());
+        bar = bar.push(chip(name, index == 0, message));
+    }
+    if !linking {
+        for (mark, label) in NoteMark::BAR {
+            bar = bar.push(chip(
+                label.to_string(),
+                false,
+                SecondBrainMessage::Mark(mark),
+            ));
+        }
+    }
+    let on_editor = map_msg.clone();
+    let editor = text_editor(&state.body_editor)
+        .placeholder("Escreva o que entendeu. [[ liga a outra página.")
+        .on_action(move |action| on_editor(SecondBrainMessage::BodyEditorAction(action)))
+        .height(Length::Fill)
+        .padding([SPACE_2, SPACE_1])
+        .size(theme.fs(FONT_SIZE_MD))
+        .font(FONT_SANS)
+        .highlight_with::<MarkHighlighter>(MarkColors::of(theme), |format, _| *format)
+        .style(move |_, status| editorial_body_style(theme, status));
+    column![bar.wrap().vertical_spacing(SPACE_1), editor]
+        .spacing(SPACE_2)
+        .height(Length::Fill)
+        .into()
+}
+
+/// Como sair da escrita, contagem de palavras, fixar e apagar.
 fn view_page_footer<'a, Message: Clone + 'a>(
     active_tab: BrainEditorTab,
     note: &'a KnowledgeNote,
     theme: EstudyTheme,
     map_msg: impl Fn(SecondBrainMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    const TABS: [(BrainEditorTab, &str); 2] = [
-        (BrainEditorTab::Write, "Escrever"),
-        (BrainEditorTab::Preview, "Ler"),
-    ];
-    let on_tab = map_msg.clone();
-    let switch = segmented_switch(
-        &TABS,
-        active_tab,
-        move |tab| on_tab(SecondBrainMessage::SetEditorTab(tab)),
-        theme,
-    );
+    let state: Element<'a, Message> = if active_tab == BrainEditorTab::Write {
+        action_button(
+            "Pronto",
+            Some(Icon::Check),
+            ActionKind::Primary,
+            map_msg(SecondBrainMessage::SetEditorTab(BrainEditorTab::Preview)),
+            theme,
+        )
+    } else {
+        shaped_text(
+            "Clique no texto para escrever",
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS,
+            theme.text_muted,
+        )
+        .into()
+    };
     let words = note.body_md.split_whitespace().count();
     let unit = if words == 1 { "palavra" } else { "palavras" };
     let icon = |icon, color, message| {
@@ -108,7 +167,7 @@ fn view_page_footer<'a, Message: Clone + 'a>(
         theme.text_muted
     };
     row![
-        switch,
+        state,
         container(shaped_text(
             format!("{words} {unit}"),
             theme.fs(FONT_SIZE_XS),
@@ -485,91 +544,11 @@ fn view_note_modal_body<'a, Message: Clone + 'a>(
             col.into()
         }
         BrainEditorTab::Preview => soft_surface(
-            scrollable(view_note_markdown_blocks(note, theme)).height(Length::Fixed(270.0)),
+            scrollable(view_note_text(note, theme, map_msg)).height(Length::Fixed(270.0)),
             theme,
         )
         .padding(SPACE_4)
         .width(Length::Fill)
         .into(),
     }
-}
-
-fn view_note_markdown_blocks<'a, Message: 'a>(
-    note: &'a KnowledgeNote,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    let mut blocks = column![
-        text(&note.title)
-            .size(theme.fs(FONT_SIZE_2XL))
-            .font(FONT_SERIF)
-            .color(theme.text_primary)
-            .shaping(text::Shaping::Advanced),
-    ]
-    .spacing(SPACE_2);
-
-    if let Some(url) = note.source_url.as_deref().filter(|u| !u.trim().is_empty()) {
-        blocks = blocks.push(shaped_text(
-            url,
-            theme.fs(FONT_SIZE_SM),
-            FONT_MONO,
-            CategoryColor::Sage.solid(theme),
-        ));
-    }
-
-    if note.body_md.trim().is_empty() {
-        blocks = blocks.push(shaped_text(
-            "Nota em branco. Alterne para Escrever para capturar ideias.",
-            theme.fs(FONT_SIZE_MD),
-            FONT_SANS,
-            theme.text_muted,
-        ));
-    } else {
-        for raw_line in note.body_md.lines() {
-            let trimmed = raw_line.trim();
-            if trimmed.is_empty() {
-                blocks = blocks.push(container(text("").size(1)).height(Length::Fixed(4.0)));
-            } else if let Some(h1) = trimmed.strip_prefix("# ") {
-                blocks = blocks.push(
-                    text(h1)
-                        .size(theme.fs(FONT_SIZE_XL))
-                        .font(FONT_SERIF_MEDIUM)
-                        .color(theme.text_primary)
-                        .shaping(text::Shaping::Advanced),
-                );
-            } else if let Some(h2) = trimmed.strip_prefix("## ") {
-                blocks = blocks.push(shaped_text(
-                    h2,
-                    theme.fs(FONT_SIZE_LG),
-                    FONT_SANS_SEMIBOLD,
-                    theme.text_primary,
-                ));
-            } else if let Some(bullet) = trimmed
-                .strip_prefix("- ")
-                .or_else(|| trimmed.strip_prefix("* "))
-            {
-                blocks = blocks.push(
-                    row![
-                        color_dot(theme.accent),
-                        shaped_text(
-                            bullet,
-                            theme.fs(FONT_SIZE_MD),
-                            FONT_SANS,
-                            theme.text_primary
-                        ),
-                    ]
-                    .spacing(SPACE_2)
-                    .align_y(Alignment::Center),
-                );
-            } else {
-                blocks = blocks.push(shaped_text(
-                    trimmed,
-                    theme.fs(FONT_SIZE_MD),
-                    FONT_SANS,
-                    theme.text_primary,
-                ));
-            }
-        }
-    }
-
-    blocks.into()
 }

@@ -14,6 +14,7 @@ pub mod focus;
 pub mod garden;
 pub mod habits;
 pub mod ids;
+pub mod note_text;
 pub mod projects;
 pub mod quick_entry;
 pub mod reading;
@@ -50,6 +51,10 @@ pub use habits::{
     parse_habit_entry,
 };
 pub use ids::EntityId;
+pub use note_text::{
+    Citation, LineKind, NoteLine, NoteSpan, SpanStyle, citations, dated_tasks, line_mark,
+    link_suggestions, note_lines, note_spans, open_link, plain_text, toggle_note_task,
+};
 pub use projects::{
     EisenhowerQuadrant, MAX_FOCUS_PINNED_TASKS, MAX_TASK_CHECKLIST_ITEMS, Project,
     ProjectFramework, ProjectStatus, Task, TaskChecklistItem, TaskPriority, TaskProjectLink,
@@ -78,7 +83,7 @@ pub use study_stats::{
 };
 pub use study_topics::{
     REDO_PREFIX, StudyTopic, SyllabusEntry, memory_level, parse_syllabus, same_topic, syllabus,
-    topic_score, wikilinks,
+    topic_score,
 };
 pub use wallet::{
     DAILY_COIN_CAP, GENESIS_PREV_HASH, LedgerEntryType, SignedWalletEntry, WalletChain,
