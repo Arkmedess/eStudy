@@ -1,8 +1,8 @@
 //! O gato e as suas cinco pelagens.
 
 use super::parts::{
-    Build, EyeSpot, Fur, Head, INK, Part, Pattern, TailAt, blush, limb, line, mouth, outline,
-    shape, swing,
+    Build, EyeSpot, Fur, Gait, Head, INK, Part, Pattern, Stance, TailAt, blush, limb, line, mouth,
+    outline, shape, swing,
 };
 use crate::pet_motion::Moment;
 
@@ -67,7 +67,14 @@ pub(super) const BUILD: Build = Build {
     scale: None,
     body: BODY,
     loaf: LOAF,
-    flank: FLANK,
+    stance: Stance {
+        torso: TORSO,
+        head: (107.0, 50.0),
+        turn: 6.0,
+        legs: (45.0, 92.0),
+        thick: 11.0,
+        gait: Gait::Step,
+    },
     eyes: EyeSpot {
         apart: 13.5,
         y: 47.0,
@@ -85,8 +92,8 @@ pub(super) const BODY: &str =
     "M60 58C40 58 31 80 31 96C31 109 41 112 60 112S89 109 89 96C89 80 80 58 60 58Z";
 pub(super) const LOAF: &str =
     "M32 88C32 66 52 56 76 58C104 60 118 76 118 92C118 108 102 112 74 112S32 108 32 88Z";
-pub(super) const FLANK: &str =
-    "M30 80C30 62 46 57 68 57H92C110 57 118 66 118 80C118 94 108 99 92 99H54C38 99 30 94 30 80Z";
+/// De quatro patas: anca redonda, dorso levemente baixo e barriga recolhida.
+pub(super) const TORSO: &str = "M31 82C29 66 40 59 53 60C66 61 74 64 88 60C104 57 112 68 109 82C107 95 96 97 86 95C76 93 68 93 58 96C44 100 33 96 31 82Z";
 
 const TAIL: [&str; 3] = [
     "M82 104C98 108 104 92 94 82C89 76 89 69 94 66",
@@ -178,7 +185,7 @@ fn marks(fur: &Fur, part: Part) -> String {
 }
 
 fn skull(fur: &Fur, head: &Head) -> String {
-    ears(fur, head.ears) + &shape("face", FACE, fur, &marks(fur, Part::Face))
+    ears(fur, head.ears) + &shape("face", FACE, fur, &head.turned(marks(fur, Part::Face)))
 }
 
 fn snout(fur: &Fur, head: &Head) -> String {
@@ -209,8 +216,8 @@ fn tail(fur: &Fur, at: TailAt, m: Moment) -> String {
         TailAt::Low => swing(LOW_TAIL, m),
         TailAt::Hanging => swing(HANGING_TAIL, m),
         TailAt::Asleep => swing(ASLEEP_TAIL, m),
-        TailAt::Walk if m.step < 2 => "M36 74C20 72 12 58 20 44",
-        TailAt::Walk => "M36 74C18 74 8 62 14 47",
+        TailAt::Walk if m.step < 2 => "M37 74C22 74 14 60 22 46C24 42 22 37 18 36",
+        TailAt::Walk => "M37 74C20 76 9 64 16 49C18 45 16 40 12 40",
     };
     limb(path, fur.right, 9.5, fur.contour)
 }

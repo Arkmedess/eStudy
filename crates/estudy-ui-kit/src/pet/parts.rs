@@ -65,13 +65,36 @@ pub(super) struct EyeSpot {
     pub(super) size: f32,
 }
 
+/// Como o bicho fica de quatro patas, de lado.
+pub(super) struct Stance {
+    pub(super) torso: &'static str,
+    /// Centro da cabeça.
+    pub(super) head: (f32, f32),
+    /// Quanto a cara vira para a frente do caminho.
+    pub(super) turn: f32,
+    /// Onde nascem as patas de trás e da frente.
+    pub(super) legs: (f32, f32),
+    /// Grossura das patas.
+    pub(super) thick: f32,
+    pub(super) gait: Gait,
+}
+
+/// Jeito de andar.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Gait {
+    /// Uma pata de cada lado por vez.
+    Step,
+    /// Aos pulos, com as patas de trás juntas.
+    Hop,
+}
+
 /// O molde de uma espécie; as poses só conhecem isto.
 pub(super) struct Build {
     /// Quanto encolhe no quadro, para sobrar altura para orelhas compridas.
     pub(super) scale: Option<f32>,
     pub(super) body: &'static str,
     pub(super) loaf: &'static str,
-    pub(super) flank: &'static str,
+    pub(super) stance: Stance,
     pub(super) eyes: EyeSpot,
     /// Quanto o acessório desce e alarga para assentar no pescoço.
     pub(super) neck: Option<(f32, f32)>,
@@ -121,6 +144,8 @@ pub(super) struct Head {
     pub(super) laid: bool,
     /// O abano do rabo, para quem abana as orelhas.
     pub(super) sway: f32,
+    /// Quanto a cara está virada para o lado.
+    pub(super) turn: f32,
 }
 
 impl Head {
@@ -133,6 +158,7 @@ impl Head {
         gape: 1.0,
         laid: false,
         sway: 0.0,
+        turn: 0.0,
     };
     pub(super) const CURIOUS: Self = Self {
         transform: "rotate(11 60 68)",
@@ -140,6 +166,14 @@ impl Head {
         ears: -3.0,
         ..Self::REST
     };
+
+    /// Leva um desenho da cara para o lado em que ela está virada.
+    pub(super) fn turned(&self, art: String) -> String {
+        if self.turn == 0.0 {
+            return art;
+        }
+        format!("<g transform=\"translate({} 0)\">{art}</g>", self.turn)
+    }
 
     /// A mesma cabeça no instante `m`.
     pub(super) fn at(self, m: Moment) -> Self {
@@ -354,18 +388,17 @@ impl Pet {
 
     pub(super) fn head(&self, head: Head) -> String {
         let (fur, spot) = (&self.fur, &self.build.eyes);
+        let mut face = eye(60.0 - spot.apart, fur, &head, spot)
+            + &eye(60.0 + spot.apart, fur, &head, spot)
+            + &(self.build.snout)(fur, &head);
+        if self.look.glasses {
+            face += &glasses(fur, spot);
+        }
         format!(
-            "<g transform=\"{}\">{}{}{}{}{}</g>",
+            "<g transform=\"{}\">{}{}</g>",
             head.transform,
             (self.build.skull)(fur, &head),
-            eye(60.0 - spot.apart, fur, &head, spot),
-            eye(60.0 + spot.apart, fur, &head, spot),
-            (self.build.snout)(fur, &head),
-            if self.look.glasses {
-                glasses(fur, spot)
-            } else {
-                String::new()
-            },
+            head.turned(face),
         )
     }
 

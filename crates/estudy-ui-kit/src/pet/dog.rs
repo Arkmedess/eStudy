@@ -2,8 +2,8 @@
 
 use super::cat;
 use super::parts::{
-    Build, EyeSpot, Fur, Head, INK, Mouth, Pattern, TailAt, blush, limb, line, mirrored, mouth,
-    outline, shape, swing,
+    Build, EyeSpot, Fur, Gait, Head, INK, Mouth, Pattern, Stance, TailAt, blush, limb, line,
+    mirrored, mouth, outline, shape, swing,
 };
 use crate::pet_motion::Moment;
 
@@ -23,7 +23,14 @@ pub(super) const BUILD: Build = Build {
     scale: None,
     body: cat::BODY,
     loaf: cat::LOAF,
-    flank: cat::FLANK,
+    stance: Stance {
+        torso: cat::TORSO,
+        head: (107.0, 47.0),
+        turn: 5.0,
+        legs: (45.0, 92.0),
+        thick: 12.0,
+        gait: Gait::Step,
+    },
     eyes: EyeSpot {
         apart: 14.0,
         y: 44.0,
@@ -51,7 +58,7 @@ fn skull(fur: &Fur, head: &Head) -> String {
         )
     };
     let blaze = format!("{BLAZE}{}\"/>", fur.belly);
-    shape("face", FACE, fur, &blaze)
+    shape("face", FACE, fur, &head.turned(blaze))
         + &mirrored(&ear(open + head.sway * 3.0), &ear(open - head.sway * 3.0))
 }
 
