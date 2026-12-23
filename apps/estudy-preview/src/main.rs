@@ -113,7 +113,9 @@ impl PreviewApp {
             }
             PreviewMessage::SelectPreset(preset) => {
                 self.preset = preset;
-                self.real_app.update(AppMessage::SelectThemePreset(preset));
+                self.real_app.update(AppMessage::Settings(
+                    estudy_ui::SettingsMessage::SelectThemePreset(preset),
+                ));
             }
             PreviewMessage::ToggleMode => {
                 self.mode = self.mode.toggle();

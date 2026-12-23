@@ -2,20 +2,19 @@
 
 use chrono::NaiveDate;
 use estudy_domain::{Habit, parse_habit_entry};
-use estudy_ui_kit::widgets::{card, icon_svg, segmented_switch, shaped_text};
+use estudy_ui_kit::widgets::{card, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_2,
-    SPACE_3, SPACE_4,
+    FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_PILL, SPACE_2, SPACE_3, SPACE_4,
 };
-use iced::widget::{Space, button, column, container, row, scrollable, space, text_input};
-use iced::{Alignment, Border, Element, Length, Padding, Size};
+use iced::widget::{Space, button, column, container, row, space};
+use iced::{Alignment, Border, Element, Length, Size};
 
 use super::history::{view_constancy, view_month_tab, view_rhythm_tab};
 use super::side::{view_links, view_mini_month, view_next};
 use super::state::{HabitsMessage, HabitsState, HabitsTab};
-use super::week::{view_today, view_week};
-use crate::shared::cards::filled;
+use super::week::{Scale, view_today, view_week};
+use crate::shared::page::{entry_field, main_action, page_frame, page_title, thin_scroll};
 
 const TABS: [(HabitsTab, &str); 3] = [
     (HabitsTab::Week, "Semana"),
@@ -47,87 +46,49 @@ pub fn view_habits<'a, Message: Clone + 'a>(
             HabitsTab::Rhythm => view_rhythm_tab(state, today, inner, theme),
         }
     };
-    let mut page = column![page_header(state, area.width, theme, &map_msg)].spacing(SPACE_3);
+    let mut header = column![page_header(state, area.width, theme, &map_msg)].spacing(SPACE_2);
     if !state.new_title.trim().is_empty() || state.editing.is_some() {
-        page = page.push(entry_hint(state, theme, &map_msg));
+        header = header.push(entry_hint(state, theme, &map_msg));
     }
-    let page = page.push(
-        scrollable(container(body).padding(Padding::ZERO.right(SPACE_3)))
-            .direction(scrollable::Direction::Vertical(
-                scrollable::Scrollbar::new().width(5).scroller_width(5),
-            ))
-            .style(move |_, status| theme.subtle_scrollbar_style(status))
-            .height(Length::Fill),
-    );
-    container(page)
-        .padding([SPACE_3, SPACE_4])
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    page_frame(header, thin_scroll(body, theme))
 }
 
-/// Mesmo cabeçalho de `Estudos` e `Leitura`.
 fn page_header<'a, Message: Clone + 'a>(
     state: &'a HabitsState,
     content_width: f32,
     theme: EstudyTheme,
     map_msg: &(impl Fn(HabitsMessage) -> Message + Clone + 'a),
 ) -> Element<'a, Message> {
-    let coral = CategoryColor::Coral;
-    let tile = container(icon_svg(Icon::Flame, 21.0, coral.solid(theme)))
-        .center_x(Length::Fixed(34.0))
-        .center_y(Length::Fixed(34.0))
-        .style(move |_| filled(coral.chip(theme), RADIUS_CONTROL));
     let on_tab = map_msg.clone();
     let typed = map_msg.clone();
-    let width = if content_width < 920.0 { 220.0 } else { 340.0 };
-    let action = if state.editing.is_some() {
+    let (icon, label) = if state.editing.is_some() {
         (Icon::Check, "Salvar")
     } else {
         (Icon::Plus, "Criar")
     };
-    row![
-        tile,
-        shaped_text(
-            "Hábitos",
-            theme.fs(FONT_SIZE_2XL),
-            FONT_SERIF_MEDIUM,
-            theme.text_primary,
-        ),
-        segmented_switch(
+    page_title(Icon::Flame, CategoryColor::Coral, "Hábitos", theme)
+        .push(segmented_switch(
             &TABS,
             state.tab,
             move |tab| on_tab(HabitsMessage::SetTab(tab)),
             theme,
-        ),
-        space().width(Length::Fill),
-        text_input("+ “Academia 3x” ou “Ler — 10 páginas”", &state.new_title)
-            .on_input(move |v| typed(HabitsMessage::NewTitleChanged(v)))
-            .on_submit(map_msg(HabitsMessage::CreateHabit))
-            .padding([SPACE_2, SPACE_3])
-            .size(theme.fs(FONT_SIZE_BASE))
-            .width(Length::Fixed(width))
-            .style(move |_, status| theme.soft_input_style(status)),
-        button(
-            row![
-                icon_svg(action.0, 15.0, theme.on_accent),
-                shaped_text(
-                    action.1,
-                    theme.fs(FONT_SIZE_BASE),
-                    FONT_SANS_SEMIBOLD,
-                    theme.on_accent,
-                ),
-            ]
-            .spacing(5.0)
-            .align_y(Alignment::Center),
-        )
-        .on_press(map_msg(HabitsMessage::CreateHabit))
-        .padding([SPACE_2, SPACE_4])
-        .style(move |_, status| theme.pill_button_style(true, status)),
-    ]
-    .spacing(SPACE_3)
-    .align_y(Alignment::Center)
-    .into()
+        ))
+        .push(space().width(Length::Fill))
+        .push(entry_field(
+            "+ “Academia 3x” ou “Ler — 10 páginas”",
+            &state.new_title,
+            content_width,
+            move |v| typed(HabitsMessage::NewTitleChanged(v)),
+            map_msg(HabitsMessage::CreateHabit),
+            theme,
+        ))
+        .push(main_action(
+            icon,
+            label,
+            map_msg(HabitsMessage::CreateHabit),
+            theme,
+        ))
+        .into()
 }
 
 /// Meta por semana em palavras.
@@ -257,10 +218,11 @@ fn week_tab<'a, Message: Clone + 'a>(
     } else {
         area.width
     };
+    let scale = Scale::for_height(area.height, state.habits.len());
     let left = column![
-        view_today(state, today, main, theme, map_msg),
-        view_week(state, today, main, theme, map_msg),
-        view_constancy(&state.habits, today, theme),
+        view_today(state, today, (main, scale), theme, map_msg),
+        view_week(state, today, (main, scale), theme, map_msg),
+        view_constancy(&state.habits, today, scale.is_roomy(), theme),
     ]
     .spacing(SPACE_3);
     let next = view_next(state, today, theme, map_msg);

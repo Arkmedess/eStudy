@@ -1,11 +1,13 @@
 //! Binário desktop principal do **eStudy** (Composition Root).
 
-mod home_prefs;
+mod app_prefs;
+mod covers;
+mod data_desk;
 mod screenshot_cli;
 mod spotify;
-mod studies_prefs;
 mod weather;
 
+use app_prefs::AppPrefs;
 use chrono::{Datelike, SecondsFormat, Utc};
 use estudy_audio::AudioController;
 use estudy_domain::{
@@ -17,13 +19,14 @@ use estudy_storage::{
     SqliteSecondBrainRepository, SqliteStudiesRepository, StorageError, apply_migrations,
     open_connection,
 };
-use estudy_ui::features::focus::FocusMessage;
+use estudy_ui::features::focus::{FREE_BLOCK, FocusLogEntry, FocusMessage};
 use estudy_ui::{
     AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState, CalendarMessage,
-    CalendarState, EstudyApp, HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState,
-    HomeMessage, HomePopup, LayoutMessage, PaletteAction, PaletteCommand, PaletteMessage,
-    ProjectsMessage, ProjectsState, ReadingTab, RoutineMessage, SecondBrainMessage,
-    StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
+    CalendarState, CopyEntry, EstudyApp, HabitsMessage, HabitsTab, HomeDashboardData,
+    HomeLoadState, HomeMessage, HomePopup, LayoutMessage, LibraryView, ModeChoice, PaletteAction,
+    PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState, ReadingTab, RoutineMessage,
+    SecondBrainMessage, SettingsMessage, SettingsTab, StudiesDirtyBatch, StudiesState, StudiesTab,
+    TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -36,12 +39,17 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
+/// Captura da Leitura com capas reais, baixadas antes em outra captura.
+const COVERS_DEMO: &str = "reading-covers";
+/// A mesma demonstração com a troca de capa aberta.
+const COVER_PICKER_DEMO: &str = "reading-covers-pick";
 const LOCAL_WALLET_SECRET: &[u8] = b"estudy-local-wallet-v1";
 
 #[derive(Debug, Clone)]
 enum ShellMessage {
     App(AppMessage),
     ScreenshotCaptured(iced::window::Screenshot),
+    AutoCopied(Result<PathBuf, String>),
 }
 
 struct DesktopShell {
@@ -52,8 +60,11 @@ struct DesktopShell {
     audio: Option<AudioController>,
     last_focus_tick: Option<Instant>,
     last_fts_query: Option<String>,
-    _log_guard: Option<WorkerGuard>,
+    /// Enquanto existir, o registro em arquivo continua sendo gravado.
+    log_guard: Option<WorkerGuard>,
     screenshot_opts: Option<ScreenshotOptions>,
+    /// Preferências como estão no banco; `None` quando não há o que gravar.
+    saved_prefs: Option<AppPrefs>,
 }
 
 impl Drop for DesktopShell {
@@ -94,7 +105,8 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
     // A captura mostra a tela já parada.
     app.snap_animations();
     app.loadout.theme_preset = opts.preset;
-    app.loadout.theme_mode = opts.mode;
+    app.settings_state.mode = ModeChoice::fixed(opts.mode);
+    app.apply_mode();
     app.loadout.font_scale = opts.font_scale;
     app.nav_sidebar_open = opts.sidebar_open;
     app.window_size = (opts.width, opts.height);
@@ -162,6 +174,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "palette" => {
             app.update(AppMessage::Palette(PaletteMessage::Toggle));
         }
+        "focus-day" | "focus-capture" => seed_focus_day(app, subview == "focus-capture"),
         "focus-running" => {
             app.update(AppMessage::Focus(FocusMessage::SelectPreset(
                 PomodoroPreset::Classic25_5,
@@ -183,10 +196,12 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         }
         name if name.starts_with("habits-") => apply_habits_subview(app, name),
         name if name.starts_with("reading-") => apply_reading_subview(app, name),
+        name if name.starts_with("settings-") => apply_settings_subview(app, name),
         name if name.starts_with("studies-") => seed_studies(app, name),
         "focus-request" | "focus-capsule" => seed_focus_request(app, subview),
         other => apply_home_subview(app, other),
     }
+    app.snap_animations();
 }
 
 /// Estados da tela de Estudos, já com um livro e uma tarefa ligados à matéria da vez.
@@ -246,6 +261,38 @@ fn seed_studies(app: &mut EstudyApp, subview: &str) {
     }
 }
 
+/// Semana com blocos registrados e passos na tarefa atual.
+fn seed_focus_day(app: &mut EstudyApp, capture: bool) {
+    let now = SystemClock.now();
+    let focus = &mut app.focus_state;
+    for (days, hour, title, minutes) in [
+        (2, 9, "Integrais múltiplas", 75),
+        (1, 10, "Árvores B+ e AVL", 100),
+        (0, 9, "Integrais múltiplas", 25),
+        (0, 10, "Inglês Técnico", 25),
+    ] {
+        let date = now.date_naive() - chrono::Days::new(days);
+        if let Some(start) = date.and_hms_opt(hour, 5, 0) {
+            focus.log.push(FocusLogEntry {
+                title: title.to_string(),
+                started_at: start.and_utc(),
+                minutes,
+            });
+        }
+    }
+    focus.completed_cycles_today = 2;
+    focus.today_focused_minutes = 50;
+    if let Some(task) = app.projects_state.tasks.first_mut() {
+        for step in ["Exercícios 1 a 4", "Exercícios 5 a 8", "Conferir gabarito"] {
+            let _ = task.add_checklist_item(step);
+        }
+    }
+    if capture {
+        app.update(AppMessage::Focus(FocusMessage::Start));
+        app.update(AppMessage::Focus(FocusMessage::FinishEarly));
+    }
+}
+
 /// Play numa tarefa: a escolha da duração ou, em `focus-capsule`, o foco já em andamento.
 fn seed_focus_request(app: &mut EstudyApp, subview: &str) {
     seed_tasks_demo(app);
@@ -268,6 +315,17 @@ fn apply_reading_subview(app: &mut EstudyApp, subview: &str) {
         "reading-diary" => ReadingTab::Diary,
         "reading-quotes" => ReadingTab::Quotes,
         "reading-pace" => ReadingTab::Pace,
+        "reading-list" => {
+            app.update(AppMessage::Bookshelf(BookshelfMessage::SetLibraryView(
+                LibraryView::List,
+            )));
+            return;
+        }
+        COVERS_DEMO => return,
+        COVER_PICKER_DEMO => {
+            app.update(AppMessage::Bookshelf(BookshelfMessage::OpenCoverPicker));
+            return;
+        }
         "reading-empty" => {
             app.bookshelf_state.logs.clear();
             app.bookshelf_state
@@ -282,7 +340,29 @@ fn apply_reading_subview(app: &mut EstudyApp, subview: &str) {
     app.update(AppMessage::Bookshelf(BookshelfMessage::SetTab(tab)));
 }
 
-/// Estados da Início que os dados de exemplo não mostram sozinhos.
+/// Abas de Ajustes, com rotina e cópias de exemplo.
+fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
+    let tab = match subview {
+        "settings-day" => SettingsTab::Day,
+        "settings-shortcuts" => SettingsTab::Shortcuts,
+        "settings-plain" => SettingsTab::Appearance,
+        _ => SettingsTab::Data,
+    };
+    seed_tasks_demo(app);
+    app.update(AppMessage::Settings(SettingsMessage::SetTab(tab)));
+    let state = &mut app.settings_state;
+    state.folder = "/home/voce/.local/share/estudy".to_string();
+    state.copies = ["Hoje, 09:12", "Ontem, 08:47", "Anteontem, 10:05"]
+        .map(|when| CopyEntry {
+            path: String::new(),
+            when: when.to_string(),
+            detail: "automática · 500 KB".to_string(),
+        })
+        .to_vec();
+    state.restoring = (subview == "settings-restore").then_some(1);
+    state.texture = subview != "settings-plain";
+}
+
 /// Estados da tela de Hábitos.
 fn apply_habits_subview(app: &mut EstudyApp, subview: &str) {
     match subview {
@@ -346,8 +426,8 @@ fn apply_home_subview(app: &mut EstudyApp, subview: &str) {
 
 /// Lê o tamanho real da janela antes de capturar: o compositor pode ignorar `--size`,
 /// e em tela cheia o layout depende do monitor.
-fn capture_task() -> iced::Task<ShellMessage> {
-    let relayout = iced::Task::future(sleep_background(Duration::from_millis(550)))
+fn capture_task(wait: Duration) -> iced::Task<ShellMessage> {
+    let relayout = iced::Task::future(sleep_background(wait))
         .then(|()| iced::window::oldest().and_then(iced::window::size))
         .map(|size| ShellMessage::App(AppMessage::WindowResized(size.width, size.height)));
     let capture = iced::Task::future(sleep_background(Duration::from_millis(250)))
@@ -376,8 +456,9 @@ impl DesktopShell {
             audio: None,
             last_focus_tick: None,
             last_fts_query: None,
-            _log_guard: None,
+            log_guard: None,
             screenshot_opts: Some(opts),
+            saved_prefs: None,
         }
     }
 
@@ -387,22 +468,39 @@ impl DesktopShell {
         let capture = screenshot_opts.is_some();
         let mut shell = Self::boot(screenshot_opts);
         let task = if capture {
-            capture_task()
+            // Só a captura das capas reais usa a rede.
+            let covers = iced::Task::batch(shell.cover_tasks());
+            iced::Task::batch([covers, capture_task(shell.capture_wait())])
         } else {
             shell.app.pending_spotify_sync = true;
-            shell.drain_home_background_tasks()
+            let copy = shell.app_paths.as_ref().and_then(|paths| {
+                data_desk::auto_copy(paths, shell.app.settings_state.auto_backup)
+            });
+            iced::Task::batch([
+                shell.drain_home_background_tasks(),
+                copy.unwrap_or_else(iced::Task::none),
+            ])
         };
         (shell, task)
     }
 
+    /// Tempo até a tela da captura ficar pronta.
+    fn capture_wait(&self) -> Duration {
+        let demo = self.covers_dir().is_some();
+        Duration::from_millis(if demo { 45_000 } else { 550 })
+    }
+
     fn boot(screenshot_opts: Option<ScreenshotOptions>) -> Self {
+        Self::boot_from(parse_data_dir_arg().as_deref(), screenshot_opts)
+    }
+
+    fn boot_from(cli_dir: Option<&Path>, screenshot_opts: Option<ScreenshotOptions>) -> Self {
         let boot_started = Instant::now();
         let clock = Arc::new(SystemClock);
         let now = SystemClock.now();
         let projects_state = ProjectsState::sample(now.date_naive(), now);
         let calendar_state = CalendarState::sample(now.date_naive(), now, &projects_state.projects);
 
-        let cli_dir = parse_data_dir_arg();
         if let Some(opts) = screenshot_opts.as_ref().filter(|_| cli_dir.is_none()) {
             return Self::boot_sample_screenshot(
                 clock,
@@ -412,7 +510,7 @@ impl DesktopShell {
             );
         }
 
-        let paths_res = AppPaths::resolve(cli_dir.as_deref()).and_then(|paths| {
+        let paths_res = AppPaths::resolve(cli_dir).and_then(|paths| {
             paths.ensure_dirs()?;
             Ok(paths)
         });
@@ -461,8 +559,9 @@ impl DesktopShell {
                     audio: None,
                     last_focus_tick: None,
                     last_fts_query: None,
-                    _log_guard: log_guard,
+                    log_guard,
                     screenshot_opts,
+                    saved_prefs: None,
                 }
             }
         }
@@ -522,12 +621,34 @@ impl DesktopShell {
                 shelf.annual_goal_books,
                 today.year(),
             );
+            let books = app.bookshelf_state.books.iter();
+            let used: Vec<_> = books.filter_map(estudy_domain::Book::cover_ref).collect();
+            // Estante vazia pode ser um banco que não abriu; as capas ficam.
+            if !used.is_empty() {
+                covers::prune(&app_paths.covers_cache_dir(), &used);
+            }
         }
         app.focus_state.today_focused_minutes = today_focus;
-        app.home_prefs = home_prefs::load_home_prefs(&app_paths);
-        if let Some(hours) = studies_prefs::load_weekly_goal(&app_paths) {
-            app.studies_state.weekly_goal_hours = hours;
-        }
+        let monday = today - chrono::Days::new(u64::from(today.weekday().num_days_from_monday()));
+        app.focus_state.log = SqliteFocusRepository::list_since(&conn, monday)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|block| FocusLogEntry {
+                title: block.title.unwrap_or_else(|| FREE_BLOCK.to_string()),
+                started_at: block.started_at,
+                minutes: block.minutes,
+            })
+            .collect();
+        let blocks_today = app.focus_state.log.iter();
+        app.focus_state.completed_cycles_today = u32::try_from(
+            blocks_today
+                .filter(|block| block.started_at.date_naive() == today)
+                .count(),
+        )
+        .unwrap_or(0);
+        app_prefs::load(&conn, &app_paths, &mut app);
+        data_desk::refresh(&mut app, &app_paths);
+        let saved_prefs = screenshot_opts.is_none().then(|| AppPrefs::of(&app));
         // A captura de tela não consulta a rede.
         if screenshot_opts.is_none() {
             app.pending_weather_city =
@@ -552,9 +673,42 @@ impl DesktopShell {
             audio: None,
             last_focus_tick: None,
             last_fts_query: None,
-            _log_guard: log_guard,
+            log_guard,
             screenshot_opts,
+            saved_prefs,
         }
+    }
+
+    /// Remonta o app com o que está no banco agora, na mesma tela.
+    fn reload(&mut self) -> Result<(), StorageError> {
+        let (Some(conn), Some(paths)) = (&self.conn, self.app_paths.clone()) else {
+            return Ok(());
+        };
+        let (profile_id, name) = ensure_default_profile(conn)?;
+        // Sem a conexão, descartar o estado antigo não grava nada por cima do restaurado.
+        let Some(conn) = self.conn.take() else {
+            return Ok(());
+        };
+        let now = SystemClock.now();
+        let projects = ProjectsState::sample(now.date_naive(), now);
+        let calendar = CalendarState::sample(now.date_naive(), now, &projects.projects);
+        let mut fresh = Self::boot_loaded_shell(
+            Arc::new(SystemClock),
+            projects,
+            calendar,
+            conn,
+            profile_id,
+            name,
+            paths,
+            Instant::now(),
+            self.log_guard.take(),
+            self.screenshot_opts.clone(),
+        );
+        fresh.app.window_size = self.app.window_size;
+        fresh.app.route = self.app.route;
+        fresh.app.settings_state.tab = self.app.settings_state.tab;
+        *self = fresh;
+        Ok(())
     }
 
     fn update(&mut self, message: ShellMessage) -> iced::Task<ShellMessage> {
@@ -567,6 +721,15 @@ impl DesktopShell {
                     eprintln!("erro ao salvar screenshot: {err}");
                 }
                 return iced::exit();
+            }
+            ShellMessage::AutoCopied(result) => {
+                if let Err(error) = result {
+                    tracing::warn!(target: "estudy.desktop", error, "cópia automática falhou");
+                }
+                if let Some(paths) = &self.app_paths {
+                    data_desk::refresh(&mut self.app, paths);
+                }
+                return iced::Task::none();
             }
         };
 
@@ -604,7 +767,15 @@ impl DesktopShell {
             _ => None,
         };
 
+        // O ponteiro e a animação não mudam escolhas; comparar a cada quadro seria à toa.
+        let may_choose = !matches!(
+            message,
+            AppMessage::AnimationTick | AppMessage::Projects(ProjectsMessage::CursorMoved(_, _))
+        );
         let effects = self.app.update_with_effects(message);
+        if may_choose {
+            self.persist_preferences();
+        }
         if effects.sync_audio {
             self.sync_audio_engine();
         }
@@ -622,6 +793,9 @@ impl DesktopShell {
         if effects.persist_dirty {
             self.persist_dirty_changes();
         }
+        if let Some(request) = self.app.pending_data.take() {
+            return self.run_data_request(request);
+        }
         let bg_task = if effects.drain_background {
             self.drain_home_background_tasks()
         } else {
@@ -638,12 +812,6 @@ impl DesktopShell {
             && let Some(paths) = &self.app_paths
         {
             spotify::save_spotify_track(paths, &track);
-        }
-
-        if std::mem::take(&mut self.app.pending_prefs_persist)
-            && let Some(paths) = &self.app_paths
-        {
-            home_prefs::save_home_prefs(paths, &self.app.home_prefs);
         }
 
         let mut tasks: Vec<iced::Task<ShellMessage>> = Vec::new();
@@ -668,32 +836,55 @@ impl DesktopShell {
             ));
         }
 
-        if let Some((book_id, cover_url)) = self.app.take_pending_book_cover_fetch() {
-            let covers_dir = self
-                .app_paths
-                .as_ref()
-                .map_or_else(std::env::temp_dir, AppPaths::covers_cache_dir);
-            tasks.push(iced::Task::perform(
-                async move {
-                    let bytes =
-                        spotify::load_or_fetch_book_cover(&covers_dir, &book_id, &cover_url)
-                            .unwrap_or_default();
-                    (book_id, bytes)
-                },
-                |(book_id, bytes)| {
-                    ShellMessage::App(AppMessage::Home(HomeMessage::BookCoverLoaded {
-                        book_id,
-                        bytes,
-                    }))
-                },
-            ));
-        }
+        tasks.extend(self.cover_tasks());
 
         if tasks.is_empty() {
             iced::Task::none()
         } else {
             iced::Task::batch(tasks)
         }
+    }
+
+    /// Próxima rodada de capas e a busca da troca manual.
+    fn cover_tasks(&mut self) -> Vec<iced::Task<ShellMessage>> {
+        let reply = |message| ShellMessage::App(AppMessage::Bookshelf(message));
+        let mut tasks = Vec::new();
+        let Some(folder) = self.covers_dir() else {
+            return tasks;
+        };
+        let library = &mut self.app.bookshelf_state;
+        if let Some(query) = library.take_cover_search() {
+            tasks.push(iced::Task::perform(
+                async move {
+                    let found = covers::options(&query, &covers::curl).ok();
+                    (query, found)
+                },
+                move |(query, found)| reply(BookshelfMessage::CoverOptionsLoaded { query, found }),
+            ));
+        }
+        let online = self.app.settings_state.book_covers && !library.covers_offline();
+        let waiting = library.take_cover_jobs();
+        if !waiting.is_empty() {
+            let today = SystemClock.now().date_naive();
+            tasks.push(iced::Task::perform(
+                async move { covers::resolve(&folder, waiting, online, today, &covers::curl) },
+                move |batch| reply(BookshelfMessage::CoversLoaded(batch)),
+            ));
+        }
+        tasks
+    }
+
+    /// Pasta das capas; em captura com dados de exemplo, uma pasta temporária.
+    fn covers_dir(&self) -> Option<PathBuf> {
+        if let Some(paths) = &self.app_paths {
+            return Some(paths.covers_cache_dir());
+        }
+        let opts = self.screenshot_opts.as_ref()?;
+        matches!(
+            opts.subview.as_deref(),
+            Some(COVERS_DEMO | COVER_PICKER_DEMO)
+        )
+        .then(|| std::env::temp_dir().join("estudy_capas_demo"))
     }
 
     fn sync_audio_engine(&mut self) {
@@ -908,6 +1099,27 @@ impl DesktopShell {
         persisted
     }
 
+    /// Grava as escolhas assim que mudam.
+    fn persist_preferences(&mut self) {
+        let (Some(conn), Some(profile_id), Some(saved)) =
+            (&self.conn, self.profile_id, &self.saved_prefs)
+        else {
+            return;
+        };
+        let current = AppPrefs::of(&self.app);
+        if current == *saved {
+            return;
+        }
+        match app_prefs::save(conn, profile_id, saved, &current, SystemClock.now()) {
+            Ok(()) => self.saved_prefs = Some(current),
+            Err(err) => tracing::warn!(
+                target: "estudy.desktop",
+                error = %err,
+                "falha ao gravar preferências"
+            ),
+        }
+    }
+
     fn persist_dirty_changes(&mut self) {
         let Some(conn) = &mut self.conn else {
             return;
@@ -951,11 +1163,6 @@ impl DesktopShell {
         );
         persisted +=
             Self::persist_studies_changes(conn, &self.app.studies_state, &studies_batch, now_del);
-        if let Some(hours) = studies_batch.weekly_goal_hours
-            && let Some(paths) = &self.app_paths
-        {
-            studies_prefs::save_weekly_goal(paths, hours);
-        }
         persisted += Self::persist_bookshelf_changes(
             conn,
             &self.app.bookshelf_state,

@@ -340,7 +340,9 @@ fn should_update_font_scale_from_settings_message() {
     assert_eq!(app.loadout.font_scale, FontScale::Comfortable);
     assert!((app.active_theme().font_scale - 1.0).abs() < f32::EPSILON);
 
-    app.update(AppMessage::SetFontScale(FontScale::Large));
+    app.update(AppMessage::Settings(
+        estudy_ui::SettingsMessage::SetFontScale(FontScale::Large),
+    ));
     assert_eq!(app.loadout.font_scale, FontScale::Large);
     assert!((app.active_theme().font_scale - FontScale::Large.multiplier()).abs() < f32::EPSILON);
     assert!(app.active_theme().fs(14.5) > 15.0);
@@ -398,21 +400,12 @@ fn should_advance_botanical_garden_stage_with_focus_cycles_and_toggle_ornaments(
 }
 
 #[test]
-fn should_fetch_covers_for_all_books_and_exclude_tasks_from_home_fixed_schedule() {
+fn should_exclude_tasks_from_home_fixed_schedule() {
     use estudy_ui::features::home::home_fixed_schedule_slots;
 
-    let mut app = make_app(
+    let app = make_app(
         10,
         HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur"))),
-    );
-
-    let first = app.take_pending_book_cover_fetch();
-    let second = app.take_pending_book_cover_fetch();
-    assert!(first.is_some());
-    assert!(second.is_some());
-    assert_ne!(
-        first.as_ref().map(|(id, _)| id),
-        second.as_ref().map(|(id, _)| id)
     );
 
     let slots = home_fixed_schedule_slots(

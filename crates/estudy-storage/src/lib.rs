@@ -4,6 +4,7 @@
 //! migrações versionadas com backup prévio, snapshot limpo para nuvem e
 //! repositório auditável da carteira HMAC.
 
+pub mod backups;
 pub mod bookshelf_repo;
 pub mod calendar_repo;
 pub mod connection;
@@ -12,6 +13,7 @@ pub mod focus_repo;
 pub mod habits_repo;
 pub mod migrations;
 pub mod paths;
+pub mod preferences_repo;
 pub mod project_repo;
 pub mod search_repo;
 pub mod second_brain_repo;
@@ -19,14 +21,21 @@ pub mod snapshot;
 pub mod studies_repo;
 pub mod wallet_repo;
 
+pub use backups::{
+    BackupFile, BackupKind, MAX_AUTO_BACKUPS, auto_backup_due, create_backup, list_backups,
+    restore_backup,
+};
 pub use bookshelf_repo::{BookshelfSnapshot, SqliteBookshelfRepository};
 pub use calendar_repo::SqliteCalendarRepository;
 pub use connection::{open_connection, open_in_memory, open_read_only};
 pub use error::StorageError;
-pub use focus_repo::{RecordedFocusOutcome, SqliteFocusRepository, StoredFocusSession};
+pub use focus_repo::{
+    LoggedFocus, RecordedFocusOutcome, SqliteFocusRepository, StoredFocusSession,
+};
 pub use habits_repo::SqliteHabitsRepository;
 pub use migrations::{LATEST_SCHEMA_VERSION, MigrationReport, apply_migrations};
 pub use paths::AppPaths;
+pub use preferences_repo::SqlitePreferencesRepository;
 pub use project_repo::SqliteProjectRepository;
 pub use search_repo::{GlobalSearchHit, SearchEntityKind, SqliteSearchRepository};
 pub use second_brain_repo::SqliteSecondBrainRepository;

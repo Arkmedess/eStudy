@@ -1,276 +1,201 @@
-//! Calendário de leitura e diário.
+//! Coluna da direita da Estante: hoje, o próximo da fila, um trecho e a reação do dia.
 
-use chrono::{Datelike, Months, NaiveDate};
-use estudy_domain::{READING_MOODS, ReadingLog};
-use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
-use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_CHIP, SPACE_2,
+use chrono::Datelike;
+use chrono::{Duration, NaiveDate};
+use estudy_domain::{
+    Book, BookQuote, BookStatus, READING_MOODS, days_left, pages_by_day, pages_on, reading_pace,
+    reading_streaks,
 };
-use iced::widget::{Column, button, column, container, row, space};
-use iced::{Alignment, Border, Element, Length};
+use estudy_ui_kit::widgets::{card, pill_chip, shaped_text};
+use estudy_ui_kit::{
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
+    FONT_SIZE_DISPLAY, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, Icon, SPACE_1, SPACE_2, SPACE_3,
+};
+use iced::widget::{column, container, row, text_input};
+use iced::{Alignment, Color, Length};
 
+use super::pieces::{View, bars, cover, days_text, faint, link, one_line, spotlight};
 use super::state::{BookshelfMessage, BookshelfState};
-use crate::shared::cards::{filled, tile_heading};
+use crate::shared::cards::tile_heading;
 use crate::shared::weekday_full_pt;
 
-/// Mês com inicial maiúscula, como título de cartão.
-const fn month_title(month: u32) -> &'static str {
-    const MONTHS: [&str; 12] = [
-        "Janeiro",
-        "Fevereiro",
-        "Março",
-        "Abril",
-        "Maio",
-        "Junho",
-        "Julho",
-        "Agosto",
-        "Setembro",
-        "Outubro",
-        "Novembro",
-        "Dezembro",
-    ];
-    MONTHS[(month.saturating_sub(1) % 12) as usize]
-}
-
-/// Título cortado em `room` letras, para caber em uma linha do diário.
-fn short(title: &str, room: usize) -> String {
-    if title.chars().count() <= room {
-        return title.to_string();
-    }
-    let cut: String = title.chars().take(room.saturating_sub(1)).collect();
-    format!("{}…", cut.trim_end())
-}
-
-const WEEK: [&str; 7] = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
-
-pub(super) fn view_calendar<'a, Message: Clone + 'a>(
+pub(super) fn view_today<'a>(
     state: &BookshelfState,
     today: NaiveDate,
     theme: EstudyTheme,
-    map: &(impl Fn(BookshelfMessage) -> Message + Clone + 'a),
-) -> Element<'a, Message> {
-    let back = Months::new(state.month_shift.unsigned_abs());
-    let first = today.with_day(1).unwrap_or(today);
-    let first = first.checked_sub_months(back).unwrap_or(first);
-    let arrow = |icon, delta| {
-        button(icon_svg(icon, 14.0, theme.text_muted))
-            .on_press(map(BookshelfMessage::ShiftMonth(delta)))
-            .padding(4.0)
-            .style(move |_, status| theme.subtle_button_style(status))
+) -> View<'a> {
+    let ink = theme.on_accent;
+    let week: Vec<NaiveDate> = (0..7)
+        .rev()
+        .map(|ago| today - Duration::days(ago))
+        .collect();
+    let pages: Vec<u32> = week.iter().map(|day| pages_on(&state.logs, *day)).collect();
+    let now = pages.last().copied().unwrap_or(0);
+    let (streak, _) = reading_streaks(&pages_by_day(&state.logs), today);
+    let small = |content: String| shaped_text(content, theme.fs(FONT_SIZE_XS), FONT_SANS, ink);
+    let mut names = row![].spacing(SPACE_1);
+    for day in &week {
+        let letter: String = weekday_full_pt(day.weekday()).chars().take(1).collect();
+        names = names.push(container(small(letter)).center_x(Length::FillPortion(1)));
+    }
+    let run = match streak {
+        0 => "comece hoje".to_string(),
+        1 => "1 dia de sequência".to_string(),
+        n => format!("{n} dias seguidos"),
     };
-    let head = row![
-        container(tile_heading(
-            Icon::Calendar,
-            CategoryColor::Slate,
-            month_title(first.month()),
-            None,
-            theme,
-        ))
-        .width(Length::Fill),
-        arrow(Icon::ChevronLeft, -1),
-        arrow(Icon::ChevronRight, 1),
-    ]
-    .align_y(Alignment::Center);
-
-    let mut names = row![].spacing(3.0);
-    for name in WEEK {
-        names = names.push(
-            container(shaped_text(
-                name,
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS,
-                theme.text_muted,
-            ))
-            .center_x(Length::FillPortion(1)),
-        );
-    }
-    let lead = first.weekday().num_days_from_monday();
-    let days = first
-        .checked_add_months(Months::new(1))
-        .map_or(31, |next| (next - first).num_days());
-    let mut grid = column![names].spacing(3.0);
-    let mut cells = i64::from(lead) + days;
-    cells += (7 - cells % 7) % 7;
-    let mut line = row![].spacing(3.0);
-    for cell in 0..cells {
-        let number = cell - i64::from(lead) + 1;
-        let day = (number >= 1 && number <= days)
-            .then(|| first.with_day(u32::try_from(number).unwrap_or(1)))
-            .flatten();
-        line = line.push(day_cell(state, day, today, theme));
-        if cell % 7 == 6 {
-            grid = grid.push(line);
-            line = row![].spacing(3.0);
-        }
-    }
-    card(column![head, grid].spacing(SPACE_2), theme)
-        .width(Length::Fill)
-        .into()
-}
-
-/// Cor do pano de um livro, para o calendário e o diário falarem a mesma língua da estante.
-fn cloth_of(state: &BookshelfState, log: &ReadingLog, theme: EstudyTheme) -> iced::Color {
-    let book = state.books.iter().find(|b| b.id == log.book_id);
-    theme.book_cloth(book.map_or(0, |b| b.color_index))
-}
-
-fn day_cell<'a, Message: 'a>(
-    state: &BookshelfState,
-    day: Option<NaiveDate>,
-    today: NaiveDate,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    let Some(day) = day else {
-        return space().width(Length::FillPortion(1)).into();
-    };
-    let mut books = Vec::new();
-    let mut marks = row![].spacing(2.0);
-    for log in &state.logs {
-        if log.logged_at.date_naive() == day && !books.contains(&log.book_id) && books.len() < 2 {
-            books.push(log.book_id);
-            let cloth = cloth_of(state, log, theme);
-            marks = marks.push(
-                container(space().width(9.0).height(15.0)).style(move |_| filled(cloth, 2.0)),
-            );
-        }
-    }
-    let current = day == today;
-    container(
+    spotlight(
         column![
-            shaped_text(
-                day.day().to_string(),
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS,
-                theme.text_muted,
-            ),
-            container(marks).height(Length::Fixed(15.0)),
-        ]
-        .align_x(Alignment::Center),
-    )
-    .padding([1.0, 0.0])
-    .center_x(Length::FillPortion(1))
-    .style(move |_| container::Style {
-        border: Border {
-            color: theme.accent,
-            width: if current { 1.5 } else { 0.0 },
-            radius: RADIUS_CHIP.into(),
-        },
-        ..filled(theme.surface_soft, RADIUS_CHIP)
-    })
-    .into()
-}
-
-pub(super) fn view_diary<'a, Message: Clone + 'a>(
-    state: &BookshelfState,
-    limit: usize,
-    theme: EstudyTheme,
-    map: &(impl Fn(BookshelfMessage) -> Message + Clone + 'a),
-) -> Element<'a, Message> {
-    let mut moods = row![shaped_text(
-        "Hoje foi:",
-        theme.fs(FONT_SIZE_XS),
-        FONT_SANS,
-        theme.text_muted,
-    )]
-    .spacing(6.0)
-    .align_y(Alignment::Center);
-    for mood in READING_MOODS {
-        let chosen = state.mood == Some(mood);
-        moods = moods.push(
-            button(shaped_text(
-                mood,
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS_SEMIBOLD,
-                theme.text_primary,
-            ))
-            .on_press(map(BookshelfMessage::SetMood(mood)))
-            .padding([3.0, 10.0])
-            .style(move |_, status| theme.pill_button_style(chosen, status)),
-        );
-    }
-    card(
-        column![
-            tile_heading(
-                Icon::Pencil,
-                CategoryColor::Ochre,
-                "Diário de leitura",
-                None,
-                theme
-            ),
-            moods,
-            entries(state, (limit, 26), theme),
-        ]
-        .spacing(SPACE_2),
-        theme,
-    )
-    .width(Length::Fill)
-    .into()
-}
-
-/// Os registros mais recentes, do mais novo ao mais antigo.
-pub(super) fn entries<'a, Message: 'a>(
-    state: &BookshelfState,
-    (limit, room): (usize, usize),
-    theme: EstudyTheme,
-) -> Column<'a, Message> {
-    let mut list = column![].spacing(SPACE_2);
-    if state.logs.is_empty() {
-        return list.push(shaped_text(
-            "Cada página salva vira uma linha aqui.",
-            theme.fs(FONT_SIZE_SM),
-            FONT_SANS,
-            theme.text_muted,
-        ));
-    }
-    for log in state.logs.iter().rev().take(limit) {
-        let day = log.logged_at.date_naive();
-        let title = state
-            .books
-            .iter()
-            .find(|b| b.id == log.book_id)
-            .map_or_else(|| "Livro removido".to_string(), |b| b.title.clone());
-        let mut note = format!("p. {} · +{}", log.current_units, log.delta_units);
-        if !log.comment.is_empty() {
-            note = format!("{note} · {}", log.comment);
-        }
-        let weekday: String = weekday_full_pt(day.weekday()).chars().take(3).collect();
-        let cloth = cloth_of(state, log, theme);
-        list = list.push(
+            small("Hoje".to_string()),
             row![
-                column![
-                    shaped_text(
-                        day.day().to_string(),
-                        theme.fs(FONT_SIZE_LG),
-                        FONT_SERIF_MEDIUM,
-                        theme.text_primary,
-                    ),
-                    shaped_text(
-                        weekday.to_lowercase(),
-                        theme.fs(FONT_SIZE_XS),
-                        FONT_SANS,
-                        theme.text_muted,
-                    ),
-                ]
-                .align_x(Alignment::Center)
-                .width(Length::Fixed(30.0)),
-                container(space().width(24.0).height(34.0)).style(move |_| filled(cloth, 3.0)),
-                container(column![
-                    shaped_text(
-                        short(&title, room),
-                        theme.fs(FONT_SIZE_BASE),
-                        FONT_SANS_SEMIBOLD,
-                        theme.text_primary,
-                    ),
-                    shaped_text(note, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
-                ])
-                .height(Length::Fixed(36.0))
-                .clip(true)
+                shaped_text(
+                    now.to_string(),
+                    theme.fs(FONT_SIZE_DISPLAY),
+                    FONT_SERIF_MEDIUM,
+                    ink,
+                ),
+                container(small(
+                    if now == 1 { "página" } else { "páginas" }.to_string()
+                ))
                 .width(Length::Fill),
+                small(run),
             ]
             .spacing(SPACE_2)
             .align_y(Alignment::Center),
-        );
+            bars(&pages, 44.0, SPACE_1, |i, _| Color {
+                a: if i == 6 { 1.0 } else { 0.4 },
+                ..ink
+            }),
+            names,
+        ]
+        .spacing(SPACE_1),
+        theme,
+    )
+}
+
+/// Próximo livro: o último sorteado ou o primeiro da fila que não está aberto.
+pub(super) fn view_next(
+    state: &BookshelfState,
+    today: NaiveDate,
+    theme: EstudyTheme,
+) -> Option<View<'_>> {
+    let queue = |b: &&Book| b.status == BookStatus::WantToRead;
+    let drawn = state
+        .next_pick
+        .and_then(|id| state.books.iter().find(|b| b.id == id));
+    let book = drawn
+        .filter(queue)
+        .or_else(|| state.books.iter().find(queue))?;
+    let mut size = format!("{} páginas", book.total_units);
+    if let Some(days) = days_left(book, reading_pace(&state.logs, today)) {
+        size = format!("{size} · ~{}", days_text(days));
     }
-    list
+    if book.total_units == 0 {
+        size = "sem total de páginas".to_string();
+    }
+    let start = BookshelfMessage::StartBook(book.id);
+    let text = column![
+        one_line(book.title.clone(), FONT_SIZE_BASE, theme),
+        faint(book.author.clone(), theme),
+        faint(size, theme),
+        row![
+            link("Começar", start, theme),
+            link("Sortear outro", BookshelfMessage::PickRandomTbr, theme),
+        ],
+    ]
+    .spacing(3.0);
+    let body = row![cover(state, book, 66.0, theme), text]
+        .spacing(SPACE_3)
+        .align_y(Alignment::Center);
+    let title = tile_heading(
+        Icon::Bookmark,
+        CategoryColor::Ochre,
+        "Próximo da fila",
+        None,
+        theme,
+    );
+    let block = card(column![title, body].spacing(SPACE_3), theme);
+    Some(block.width(Length::Fill).into())
+}
+
+/// Trecho da vez: muda a cada dia e a cada pedido.
+pub(super) fn quote_of_the_day(
+    state: &BookshelfState,
+    today: NaiveDate,
+) -> Option<(&Book, &BookQuote)> {
+    let all: Vec<(&Book, &BookQuote)> = state
+        .books
+        .iter()
+        .flat_map(|book| book.quotes.iter().map(move |quote| (book, quote)))
+        .collect();
+    let turn = today.ordinal() as usize + state.quote_turn;
+    (!all.is_empty()).then(|| all[turn % all.len()])
+}
+
+pub(super) fn view_reread(
+    state: &BookshelfState,
+    today: NaiveDate,
+    theme: EstudyTheme,
+) -> Option<View<'_>> {
+    let (book, quote) = quote_of_the_day(state, today)?;
+    let mut source = book.title.clone();
+    if !quote.page_ref.is_empty() {
+        source = format!("{source} · {}", quote.page_ref);
+    }
+    let block = card(
+        column![
+            row![
+                container(tile_heading(
+                    Icon::Quote,
+                    CategoryColor::Coral,
+                    "Para reler",
+                    None,
+                    theme
+                ))
+                .width(Length::Fill),
+                link("Outro", BookshelfMessage::NextQuote, theme),
+            ]
+            .align_y(Alignment::Center),
+            shaped_text(
+                format!("“{}”", quote.quote_text),
+                theme.fs(FONT_SIZE_LG),
+                FONT_SERIF,
+                theme.text_primary,
+            ),
+            faint(source, theme),
+        ]
+        .spacing(SPACE_2),
+        theme,
+    );
+    Some(block.width(Length::Fill).into())
+}
+
+pub(super) fn view_mood(state: &BookshelfState, today: NaiveDate, theme: EstudyTheme) -> View<'_> {
+    let mut chips = row![].spacing(6.0);
+    let chosen = state.mood_of(today);
+    for mood in READING_MOODS {
+        chips = chips.push(pill_chip(
+            mood,
+            None,
+            None,
+            chosen == Some(mood),
+            BookshelfMessage::SetMood(mood),
+            theme,
+        ));
+    }
+    let line = text_input("Uma linha sobre a leitura de hoje", &state.day_note)
+        .on_input(BookshelfMessage::DayNoteChanged)
+        .on_submit(BookshelfMessage::SaveDayNote)
+        .padding([7.0, 10.0])
+        .size(theme.fs(FONT_SIZE_SM))
+        .style(move |_, status| theme.soft_input_style(status));
+    let title = tile_heading(
+        Icon::Smile,
+        CategoryColor::Lavender,
+        "Como foi hoje?",
+        None,
+        theme,
+    );
+    card(column![title, chips.wrap(), line].spacing(SPACE_3), theme)
+        .width(Length::Fill)
+        .into()
 }

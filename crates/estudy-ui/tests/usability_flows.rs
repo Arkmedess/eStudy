@@ -9,7 +9,7 @@ use estudy_ui::features::calendar::CalendarMessage;
 use estudy_ui::features::home::{HomeDashboardData, HomeLoadState, HomeMessage, QuickCaptureKind};
 use estudy_ui::features::projects::{DragTarget, ProjectsMessage, TasksViewMode};
 use estudy_ui::features::second_brain::SecondBrainMessage;
-use estudy_ui::{AppMessage, EstudyApp, QuickPopup};
+use estudy_ui::{AppMessage, EstudyApp, QuickPopup, SettingsMessage};
 use estudy_ui_kit::{ThemeMode, ThemePreset};
 use iced::widget::text_editor;
 
@@ -250,7 +250,9 @@ fn uf06_should_edit_multiline_note_in_second_brain_modal_and_switch_themes() {
     }
 
     app.update(AppMessage::Navigate(AppRoute::Settings));
-    app.update(AppMessage::SelectThemePreset(ThemePreset::VelvetSakura));
+    app.update(AppMessage::Settings(SettingsMessage::SelectThemePreset(
+        ThemePreset::VelvetSakura,
+    )));
     app.update(AppMessage::ToggleThemeMode);
     assert_eq!(app.loadout.theme_preset, ThemePreset::VelvetSakura);
     assert_eq!(app.loadout.theme_mode, ThemeMode::Dark);
@@ -451,8 +453,9 @@ fn uf12_should_track_window_resize_update_profile_name_and_close_new_layers_with
     app.update(AppMessage::WindowResized(948.0, 1064.0));
     assert!((app.window_size.0 - 948.0).abs() < f32::EPSILON);
 
-    app.update(AppMessage::DisplayNameChanged("Karolayne".to_string()));
-    app.update(AppMessage::SaveDisplayName);
+    app.update(AppMessage::Settings(SettingsMessage::NameChanged(
+        "Karolayne".to_string(),
+    )));
     if let HomeLoadState::Ready(data) = &app.home_state {
         assert_eq!(data.profile.display_name, "Karolayne");
     }

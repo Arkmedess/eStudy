@@ -26,6 +26,7 @@ cpal = "0.18.2"
 directories = "6.0.0"
 hex = "0.4.3"
 hmac = "0.13.0"
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 iced = { version = "0.14.0", default-features = false, features = ["wgpu", "x11", "wayland", "thread-pool", "svg", "image", "canvas", "tokio", "linux-theme-detection"] }
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 serde = { version = "1.0.229", features = ["derive"] }

@@ -9,6 +9,7 @@ mod map;
 mod marker_view;
 mod notebook;
 mod notebook_view;
+mod paper;
 pub mod state;
 mod stats_view;
 mod syllabus;

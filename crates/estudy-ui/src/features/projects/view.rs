@@ -1,6 +1,5 @@
 //! Renderização fluida da tela `Tarefas` (`Semana | Calendário | Kanban`), bandeja `SEM DIA` e cartões táteis.
 
-use crate::shared::hover::icon_tile;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use estudy_domain::{CalendarEvent, Project, Task, TaskPriority, TaskStatus, TaskTurn};
 use estudy_ui_kit::widgets::{
@@ -8,11 +7,13 @@ use estudy_ui_kit::widgets::{
     segmented_switch, shaped_text, soft_surface, strikethrough_text,
 };
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, Icon, IllustratedIcon,
-    RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
+    CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE,
+    FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, Icon, IllustratedIcon, RADIUS_CARD, RADIUS_CONTROL,
+    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
 };
-use iced::widget::{button, column, container, mouse_area, row, scrollable, stack, text_input};
+use iced::widget::{
+    button, column, container, mouse_area, row, scrollable, space, stack, text_input,
+};
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::modals::{
@@ -27,6 +28,7 @@ use super::state::{
 };
 use super::week::{mini_progress, view_routine_button, view_week};
 use crate::shared::month_name_pt;
+use crate::shared::page::{entry_field, main_action, page_frame, page_title};
 
 /// Largura mantida como constante pública de compatibilidade.
 pub const CONTEXT_SIDEBAR_WIDTH: f32 = 264.0;
@@ -55,22 +57,17 @@ pub fn view_projects<'a, Message: Clone + 'a>(
         }
     };
 
-    let page_shell = container(
-        column![page_header, controls_bar, main_body]
-            .spacing(SPACE_3)
-            .width(Length::Fill)
-            .height(Length::Fill),
-    )
-    .padding([SPACE_3, SPACE_4])
-    .width(Length::Fill)
-    .height(Length::Fill);
+    let page = page_frame(
+        column![page_header, controls_bar].spacing(SPACE_3),
+        main_body,
+    );
 
     let base: Element<'a, Message> = if state.dragging_task_id.is_some() {
-        mouse_area(page_shell)
+        mouse_area(page)
             .on_release(map_msg(ProjectsMessage::DropTask))
             .into()
     } else {
-        page_shell.into()
+        page
     };
 
     let mut layers: Vec<Element<'a, Message>> = vec![base];
@@ -118,71 +115,37 @@ fn view_page_header<'a, Message: Clone + 'a>(
         move |mode| on_mode(ProjectsMessage::SetTasksViewMode(mode)),
         theme,
     );
-    let new_task_btn = button(
-        row![
-            icon_svg(Icon::Plus, 15.0, theme.on_accent),
-            shaped_text(
-                "Nova",
-                theme.fs(FONT_SIZE_BASE),
-                FONT_SANS_SEMIBOLD,
-                theme.on_accent,
-            ),
-        ]
-        .spacing(5.0)
-        .align_y(Alignment::Center),
-    )
-    .on_press(map_msg(ProjectsMessage::OpenCreateTaskModal {
-        date: Some(today),
-        turn: TaskTurn::Anytime,
-    }))
-    .padding([8.0, 14.0])
-    .style(move |_, status| theme.pill_button_style(true, status));
-
-    let tile = icon_tile(Icon::CheckSquare, CategoryColor::Terracotta, 34.0, theme);
-
-    row![
-        tile,
-        shaped_text(
-            "Tarefas",
-            theme.fs(FONT_SIZE_2XL),
-            FONT_SERIF_MEDIUM,
-            theme.text_primary,
-        ),
-        mode_switch,
-        view_period_navigation(state, today, theme, map_msg),
-        container(view_quick_input(state, today, window_width, theme, map_msg))
-            .align_x(Alignment::End)
-            .width(Length::Fill),
-        new_task_btn,
-    ]
-    .spacing(SPACE_3)
-    .align_y(Alignment::Center)
-    .into()
-}
-
-/// Campo de captura rápida; a data escrita no fim do texto vale mais que o dia atual.
-fn view_quick_input<'a, Message: Clone + 'a>(
-    state: &'a ProjectsState,
-    today: NaiveDate,
-    window_width: f32,
-    theme: EstudyTheme,
-    map_msg: &(impl Fn(ProjectsMessage) -> Message + Clone + 'a),
-) -> Element<'a, Message> {
-    let quick_w = if window_width < 920.0 { 208.0 } else { 320.0 };
     let on_quick = map_msg.clone();
-    text_input(
+    page_title(
+        Icon::CheckSquare,
+        CategoryColor::Terracotta,
+        "Tarefas",
+        theme,
+    )
+    .push(mode_switch)
+    .push(view_period_navigation(state, today, theme, map_msg))
+    .push(space().width(Length::Fill))
+    // A data escrita no fim do texto vale mais que o dia atual.
+    .push(entry_field(
         "+ Ex.: revisar capítulo 4 amanhã à tarde",
         &state.quick_task_title,
-    )
-    .on_input(move |v| on_quick(ProjectsMessage::QuickTaskTitleChanged(v)))
-    .on_submit(map_msg(ProjectsMessage::CreateQuickTaskInTurn {
-        date: today,
-        turn: TaskTurn::Anytime,
-    }))
-    .padding([8.0, 12.0])
-    .size(theme.fs(FONT_SIZE_BASE))
-    .width(Length::Fixed(quick_w))
-    .style(move |_, status| theme.soft_input_style(status))
+        window_width,
+        move |v| on_quick(ProjectsMessage::QuickTaskTitleChanged(v)),
+        map_msg(ProjectsMessage::CreateQuickTaskInTurn {
+            date: today,
+            turn: TaskTurn::Anytime,
+        }),
+        theme,
+    ))
+    .push(main_action(
+        Icon::Plus,
+        "Nova",
+        map_msg(ProjectsMessage::OpenCreateTaskModal {
+            date: Some(today),
+            turn: TaskTurn::Anytime,
+        }),
+        theme,
+    ))
     .into()
 }
 

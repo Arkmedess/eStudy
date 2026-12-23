@@ -1,12 +1,15 @@
 //! Shell principal do aplicativo **eStudy** (MVU puro, sem Topbar global nem segunda sidebar).
 
-use crate::features::projects::modals::view_drag_ghost;
+mod focus_desk;
+mod settings_desk;
+
+use crate::features::projects::modals::{view_drag_ghost, view_task_modal};
 use chrono::Timelike;
 use estudy_domain::{
     BookStatus, ClockPort, EntityId, HabitActivity, NoteKind, PomodoroPreset, RecallRating,
     TaskStatus, TaskTurn, parse_quick_entry, parse_study_entry, parse_study_tag, wikilinks,
 };
-use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, FontScale, SIDEBAR_COMPACT_WIDTH, ThemePreset};
+use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, SIDEBAR_COMPACT_WIDTH, ThemePreset};
 use iced::keyboard::{self, Key, Modifiers};
 use iced::widget::{column, container, row, stack};
 use iced::{Element, Event, Length, Padding, Subscription, mouse};
@@ -19,7 +22,7 @@ use crate::features::bookshelf::{
 use crate::features::calendar::{
     CalendarMessage, CalendarState, view_create_event_modal, view_today_drawer,
 };
-use crate::features::focus::{FocusMessage, FocusState, view_focus_mode};
+use crate::features::focus::{FocusDeskEvent, FocusMessage, FocusState, view_focus_mode};
 use crate::features::habits::{HabitsMessage, HabitsState, HabitsTab, view_habits};
 use crate::features::home::day_plan::wall_minute;
 use crate::features::home::popup::{HomePopup, clock};
@@ -34,7 +37,7 @@ use crate::features::projects::{
     view_projects,
 };
 use crate::features::second_brain::{SecondBrainMessage, SecondBrainState, view_note_page};
-use crate::features::settings::{SettingsMessage, SettingsViewProps, view_settings};
+use crate::features::settings::{DataRequest, ModeChoice, SettingsMessage, SettingsState};
 use crate::features::studies::{
     LinkItem, NoteLink, NotebookSlot, StudiesMessage, StudiesState, StudiesTab, StudyLinks,
     TopicMessage, view_studies,
@@ -103,12 +106,10 @@ pub enum AppMessage {
     WindowClose,
     /// Desfaz a última exclusão registrada no toast de status.
     UndoLastAction,
-    /// Atualiza rascunho do nome exibido na tela Ajustes.
-    DisplayNameChanged(String),
-    /// Aplica o novo nome de exibição no perfil da Home.
-    SaveDisplayName,
-    /// Seleciona o preset padrão de Pomodoro nas preferências de Ajustes.
-    SelectDefaultFocusPreset(PomodoroPreset),
+    /// Mensagem destinada a Ajustes.
+    Settings(SettingsMessage),
+    /// Passou um minuto; só chega com o modo automático ligado.
+    MinuteTick,
     /// Dispara o atalho rápido de Foco/Pomodoro em tela cheia.
     QuickFocusShortcut,
     /// Abre ou fecha o popover de notificações e conquistas.
@@ -129,10 +130,6 @@ pub enum AppMessage {
     ToggleContextSidebar,
     /// Alterna o próximo preset de tema oficial.
     CycleThemePreset,
-    /// Seleciona diretamente um preset de tema oficial (tela Ajustes).
-    SelectThemePreset(ThemePreset),
-    /// Ajusta a escala global de tamanho de fonte (tela Ajustes).
-    SetFontScale(FontScale),
     /// Alterna entre modo claro e escuro.
     ToggleThemeMode,
     /// Abre ou fecha a Gaveta "Hoje".
@@ -155,6 +152,8 @@ pub enum AppMessage {
     Calendar(CalendarMessage),
     /// Mensagem destinada ao módulo Pomodoro, Modo Foco e Áudio DSP.
     Focus(FocusMessage),
+    /// Ação da tela de Foco que envolve outros módulos.
+    FocusDesk(FocusDeskEvent),
     /// Mensagem destinada ao módulo de Hábitos.
     Habits(HabitsMessage),
     /// Mensagem destinada ao módulo Segundo Cérebro.
@@ -268,8 +267,10 @@ pub struct EstudyApp {
     pub pending_spotify_persist: Option<SpotifyTrackInfo>,
     /// Personalização da tela `Início`.
     pub home_prefs: HomePrefs,
-    /// Preferências alteradas aguardando gravação pelo shell desktop.
-    pub pending_prefs_persist: bool,
+    /// Estado de Ajustes.
+    pub settings_state: SettingsState,
+    /// Pedido de Ajustes que mexe em arquivos, à espera do shell desktop.
+    pub pending_data: Option<DataRequest>,
     /// Cidade cujo clima o shell desktop deve buscar.
     pub pending_weather_city: Option<String>,
     /// Último resultado da busca de clima.
@@ -348,7 +349,8 @@ impl EstudyApp {
             pending_spotify_oembed_url: None,
             pending_spotify_persist: None,
             home_prefs: HomePrefs::default(),
-            pending_prefs_persist: false,
+            settings_state: SettingsState::default(),
+            pending_data: None,
             pending_weather_city: None,
             weather: None,
             focus_drawer_progress: 0.0,
@@ -357,11 +359,6 @@ impl EstudyApp {
             page_motion: Motion::default(),
             focus_return: AppRoute::Home,
         }
-    }
-
-    /// Retorna `(book_id, cover_url)` do próximo livro pendente (priorizando a leitura atual).
-    pub fn take_pending_book_cover_fetch(&mut self) -> Option<(String, String)> {
-        self.bookshelf_state.take_pending_cover_fetch()
     }
 
     /// Informa se o temporizador Pomodoro precisa de pulso periódico de 1 segundo.
@@ -481,6 +478,9 @@ impl EstudyApp {
                 if route == AppRoute::Focus && self.route != AppRoute::Focus {
                     self.focus_return = self.route;
                 }
+                if route == AppRoute::Focus {
+                    self.suggest_focus_target();
+                }
                 self.focus_state.fullscreen_active = false;
                 self.route = route;
                 self.palette.close();
@@ -494,28 +494,12 @@ impl EstudyApp {
             | AppMessage::WindowToggleMaximize
             | AppMessage::WindowClose => {}
             AppMessage::UndoLastAction => self.apply_undo_action(),
-            AppMessage::DisplayNameChanged(name) => {
-                self.display_name_draft = name;
-            }
-            AppMessage::SaveDisplayName => {
-                let clean = self.display_name_draft.trim().to_string();
-                if !clean.is_empty()
-                    && let HomeLoadState::Ready(data) = &mut self.home_state
-                {
-                    data.profile.display_name = clean;
-                    self.undo_action = None;
-                    self.status_banner = Some("Nome de exibição atualizado.".to_string());
-                }
-            }
-            AppMessage::SelectDefaultFocusPreset(preset) => {
-                self.focus_state
-                    .update(FocusMessage::SelectPreset(preset), self.clock.now());
-            }
+            AppMessage::Settings(message) => self.handle_settings_message(message),
+            AppMessage::MinuteTick => self.apply_mode(),
             AppMessage::QuickFocusShortcut => {
                 self.active_overlay = ActiveOverlay::None;
                 self.focus_state.fullscreen_active = true;
-                self.status_banner =
-                    Some("Modo Foco aberto (Esc volta mantendo o timer).".to_string());
+                self.suggest_focus_target();
             }
             AppMessage::ToggleNotifications
             | AppMessage::ToggleModulesMenu
@@ -528,8 +512,6 @@ impl EstudyApp {
             | AppMessage::ToggleNavSidebar
             | AppMessage::ToggleContextSidebar
             | AppMessage::CycleThemePreset
-            | AppMessage::SelectThemePreset(_)
-            | AppMessage::SetFontScale(_)
             | AppMessage::ToggleThemeMode
             | AppMessage::ToggleTodayDrawer
             | AppMessage::DismissBanner => self.handle_shell_ui_message(message),
@@ -538,6 +520,7 @@ impl EstudyApp {
             AppMessage::Projects(msg) => self.handle_projects_message(msg),
             AppMessage::Calendar(msg) => self.handle_calendar_message(msg),
             AppMessage::Focus(msg) => self.handle_focus_message(msg),
+            AppMessage::FocusDesk(event) => self.handle_focus_desk(event),
             AppMessage::Habits(msg) => self.handle_habits_message(msg),
             AppMessage::SecondBrain(msg) => self.handle_second_brain_message(msg),
             AppMessage::Studies(msg) => self.handle_studies_message(msg),
@@ -556,6 +539,9 @@ impl EstudyApp {
             self.page_motion =
                 Motion::between(screen.5 != screen_before.5, screen.0 != screen_before.0);
             self.page_progress = 0.0;
+        }
+        if !self.settings_state.animations {
+            self.snap_animations();
         }
         effects
     }
@@ -715,7 +701,6 @@ impl EstudyApp {
     fn apply_home_layout(&mut self, message: LayoutMessage) {
         let asked_city = message == LayoutMessage::SubmitCity;
         let changed = self.home_prefs.apply(message);
-        self.pending_prefs_persist |= changed;
         // Salvar a mesma cidade depois de um erro serve como "tentar de novo".
         if asked_city && (changed || matches!(self.weather, Some(Err(_)))) {
             self.weather = None;
@@ -733,7 +718,7 @@ impl EstudyApp {
             | AppMessage::WindowMinimize
             | AppMessage::WindowToggleMaximize
             | AppMessage::WindowClose
-            | AppMessage::DisplayNameChanged(_)
+            | AppMessage::MinuteTick
             | AppMessage::QuickFocusShortcut
             | AppMessage::ToggleNotifications
             | AppMessage::ToggleModulesMenu
@@ -743,8 +728,6 @@ impl EstudyApp {
             | AppMessage::ToggleNavSidebar
             | AppMessage::ToggleContextSidebar
             | AppMessage::CycleThemePreset
-            | AppMessage::SelectThemePreset(_)
-            | AppMessage::SetFontScale(_)
             | AppMessage::ToggleThemeMode
             | AppMessage::ToggleTodayDrawer
             | AppMessage::DismissBanner
@@ -765,7 +748,7 @@ impl EstudyApp {
                 drain_background: false,
             },
             AppMessage::Focus(_)
-            | AppMessage::SelectDefaultFocusPreset(_)
+            | AppMessage::FocusDesk(_)
             | AppMessage::Home(
                 HomeMessage::StartFocusWithMinutes(_) | HomeMessage::StartFocusForPin(_),
             )
@@ -779,6 +762,11 @@ impl EstudyApp {
                 persist_dirty: true,
                 sync_audio: true,
                 drain_background: false,
+            },
+            AppMessage::Settings(_) => AppEffects {
+                persist_dirty: true,
+                sync_audio: true,
+                drain_background: true,
             },
             AppMessage::HomeLayout(_)
             | AppMessage::WeatherLoaded(_)
@@ -854,20 +842,7 @@ impl EstudyApp {
             AppMessage::CycleThemePreset => {
                 self.loadout.theme_preset = self.loadout.theme_preset.next();
             }
-            AppMessage::SelectThemePreset(preset) => {
-                self.loadout.theme_preset = preset;
-            }
-            AppMessage::SetFontScale(scale) => {
-                self.loadout.font_scale = scale;
-                self.status_banner = Some(format!(
-                    "Tamanho da fonte ajustado para {} ({}).",
-                    scale.label(),
-                    scale.pct_label()
-                ));
-            }
-            AppMessage::ToggleThemeMode => {
-                self.loadout.theme_mode = self.loadout.theme_mode.toggle();
-            }
+            AppMessage::ToggleThemeMode => self.toggle_mode(),
             AppMessage::ToggleTodayDrawer => {
                 self.calendar_state.today_drawer_open = !self.calendar_state.today_drawer_open;
                 self.active_overlay = ActiveOverlay::None;
@@ -1257,7 +1232,21 @@ impl EstudyApp {
             .and_then(|book| self.studies_state.subject_of_book(book.id))
             .and_then(|id| self.studies_state.subjects.iter().find(|s| s.id == id))
             .map(|s| (s.name.clone(), s.color_index));
-        ReadingLinks { subject }
+        let mut links = ReadingLinks {
+            subject,
+            ..ReadingLinks::default()
+        };
+        if self.bookshelf_state.tab == ReadingTab::Quotes {
+            let books = self.bookshelf_state.books.iter();
+            for quote in books.flat_map(|book| &book.quotes) {
+                let text = quote.quote_text.as_str();
+                let notes = &self.second_brain_state.notes;
+                let cards = &self.studies_state.flashcards;
+                links.quote_notes += usize::from(notes.iter().any(|n| n.body_md.contains(text)));
+                links.quote_cards += usize::from(cards.iter().any(|c| c.back_md == text));
+            }
+        }
+        links
     }
 
     /// Ler ou estudar marca os hábitos do dia que falam disso.
@@ -1476,6 +1465,12 @@ impl EstudyApp {
                     .map(|_| AppMessage::AnimationTick),
             );
         }
+        if self.settings_state.mode == ModeChoice::Auto {
+            subs.push(
+                iced::time::every(std::time::Duration::from_secs(60))
+                    .map(|_| AppMessage::MinuteTick),
+            );
+        }
         Subscription::batch(subs)
     }
 
@@ -1500,8 +1495,20 @@ impl EstudyApp {
                 ..container::Style::default()
             });
 
-        let textured = stack![backdrop::view_backdrop(theme), base_shell];
-        let mut layers: Vec<Element<'_, AppMessage>> = vec![textured.into()];
+        // Sem a textura, o fundo ainda precisa da cor do tema; senão aparece o cinza da janela.
+        let paper: Element<'_, AppMessage> = if self.settings_state.texture {
+            backdrop::view_backdrop(theme)
+        } else {
+            container(iced::widget::space())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(move |_| container::Style {
+                    background: Some(theme.bg.into()),
+                    ..container::Style::default()
+                })
+                .into()
+        };
+        let mut layers: Vec<Element<'_, AppMessage>> = vec![stack![paper, base_shell].into()];
 
         if let Some(banner) = &self.status_banner {
             layers.push(overlays::view_status_toast(
@@ -1532,6 +1539,19 @@ impl EstudyApp {
                 &self.calendar_state,
                 theme,
                 AppMessage::Calendar,
+            ));
+        }
+
+        // Início e Tarefas já desenham o formulário; `Ctrl+N` vale nas outras telas também.
+        if let Some(modal) = &self.projects_state.task_modal
+            && !matches!(self.route, AppRoute::Projects | AppRoute::Home)
+        {
+            layers.push(view_task_modal(
+                &self.projects_state,
+                modal,
+                self.clock.now().date_naive(),
+                theme,
+                AppMessage::Projects,
             ));
         }
 
@@ -1920,11 +1940,6 @@ impl EstudyApp {
                     data.garden.toggle_ornament(ornament);
                 }
             }
-            HomeMessage::BookCoverLoaded { book_id, bytes } => {
-                if let Ok(parsed_id) = EntityId::parse(&book_id) {
-                    self.bookshelf_state.store_cover_bytes(parsed_id, bytes);
-                }
-            }
             HomeMessage::OpenLastBook => {
                 if let Some(id) = self.bookshelf_state.last_read_book().map(|b| b.id) {
                     self.bookshelf_state.selected_book_id = Some(id);
@@ -2261,17 +2276,8 @@ impl EstudyApp {
         let content_width = self.effective_content_width();
 
         if self.in_focus() {
-            let pet_label = match &self.home_state {
-                HomeLoadState::Ready(data) => data.pet_badge_label.as_str(),
-                _ => "Mochi",
-            };
-            return view_focus_mode(
-                &self.focus_state,
-                pet_label,
-                self.window_size.1,
-                theme,
-                AppMessage::Focus,
-            );
+            return view_focus_mode(&self.focus_state, &self.focus_desk(content_width), theme)
+                .map(AppMessage::FocusDesk);
         }
 
         let route_body: Element<'_, AppMessage> = match self.route {
@@ -2313,25 +2319,7 @@ impl EstudyApp {
                 theme,
                 AppMessage::Bookshelf,
             ),
-            AppRoute::Settings => {
-                let props = SettingsViewProps {
-                    active_preset: self.loadout.theme_preset,
-                    active_mode: self.loadout.theme_mode,
-                    active_font_scale: self.loadout.font_scale,
-                    display_name_draft: &self.display_name_draft,
-                    default_focus_preset: self.focus_state.timer.preset,
-                };
-                view_settings(&props, theme).map(|msg| match msg {
-                    SettingsMessage::SelectThemePreset(p) => AppMessage::SelectThemePreset(p),
-                    SettingsMessage::ToggleThemeMode => AppMessage::ToggleThemeMode,
-                    SettingsMessage::SetFontScale(s) => AppMessage::SetFontScale(s),
-                    SettingsMessage::DisplayNameChanged(n) => AppMessage::DisplayNameChanged(n),
-                    SettingsMessage::SaveDisplayName => AppMessage::SaveDisplayName,
-                    SettingsMessage::SelectDefaultFocusPreset(p) => {
-                        AppMessage::SelectDefaultFocusPreset(p)
-                    }
-                })
-            }
+            AppRoute::Settings => self.view_settings_route(content_width, theme),
             other => overlays::view_module_placeholder(
                 other,
                 self.focus_state.completed_cycles_today,
@@ -2366,6 +2354,7 @@ impl EstudyApp {
             content_width,
             content_height: self.window_size.1 - top_bar::BAR_HEIGHT,
             prefs: &self.home_prefs,
+            breeze: self.settings_state.animations,
             weather: self.weather.as_ref(),
         }
     }
@@ -2401,7 +2390,7 @@ impl EstudyApp {
         if let Some(modal) = &self.projects_state.task_modal {
             stack![
                 base_home,
-                crate::features::projects::modals::view_task_modal(
+                view_task_modal(
                     &self.projects_state,
                     modal,
                     today,

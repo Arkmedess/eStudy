@@ -45,7 +45,7 @@ bash scripts/bench_and_validate.sh
 - `apps/estudy-desktop`: binário principal com backend único `wgpu` (`--version`), persistência SQLite v2 em lote, escrita seletiva (*dirty tracking* + *soft delete*), descoberta automática de players MPRIS (`org.mpris.MediaPlayer2.*`), captura de telas via `--screenshot` / `--subview` (usada por [scripts/estudy_ui_mcp.py](./scripts/estudy_ui_mcp.py)) e logs diários em JSON.
 - `apps/estudy-preview`: sandbox visual conectado diretamente às telas reais de `estudy-ui` (alternância `Telas Reais | UI Kit`, rotas, temas e viewports `Fluido`, `1360×840` e `950×960`).
 
-A linha `0.8` segue com o redesenho de Finanças e Ajustes. A `v0.9.0` traz Jardim/Pets/Loja e escrita pelo MCP, seguido de backup na nuvem (`v0.10.0`). Veja o plano completo em [ROADMAP.md](./ROADMAP.md) e o guia visual em [DESIGN.md](./DESIGN.md).
+A linha `0.8` termina com Finanças. Depois vêm Jardim e Pet (`v0.9.0`), escrita pelo MCP (`v0.10.0`), Loja e moedas (`v0.11.0`) e backup na nuvem (`v0.12.0`). Veja o plano completo em [ROADMAP.md](./ROADMAP.md) e o guia visual em [DESIGN.md](./DESIGN.md).
 
 ---
 

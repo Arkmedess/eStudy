@@ -9,7 +9,7 @@ use estudy_ui_kit::{
     SPACE_1, SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{Space, column, container, row, space};
-use iced::{Alignment, Border, Element, Length};
+use iced::{Alignment, Border, Color, Element, Length};
 
 use super::side::{month_cells, month_head};
 use super::state::{HabitsMessage, HabitsState};
@@ -159,6 +159,7 @@ const RECENT_DAYS: u16 = 30;
 pub(super) fn view_constancy<'a, Message: 'a>(
     habits: &'a [Habit],
     today: NaiveDate,
+    each_day: bool,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
     let mut list = column![tile_heading(
@@ -172,7 +173,7 @@ pub(super) fn view_constancy<'a, Message: 'a>(
     for pair in habits.chunks(2) {
         let mut line = row![].spacing(SPACE_4);
         for habit in pair {
-            line = line.push(constancy_line(habit, today, theme));
+            line = line.push(constancy_line(habit, today, each_day, theme));
         }
         for _ in pair.len()..2 {
             line = line.push(space().width(Length::FillPortion(1)));
@@ -185,6 +186,7 @@ pub(super) fn view_constancy<'a, Message: 'a>(
 fn constancy_line<'a, Message: 'a>(
     habit: &'a Habit,
     today: NaiveDate,
+    each_day: bool,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
     let color = CategoryColor::from_index(habit.color_index).solid(theme);
@@ -205,10 +207,34 @@ fn constancy_line<'a, Message: 'a>(
         ),
     ]
     .align_y(Alignment::Center);
-    column![head, progress_track(share, color, theme)]
+    let mut lines = column![head, progress_track(share, color, theme)]
         .spacing(SPACE_1)
-        .width(Length::FillPortion(1))
-        .into()
+        .width(Length::FillPortion(1));
+    if each_day {
+        lines = lines.push(day_strip(habit, today, color, theme));
+    }
+    lines.into()
+}
+
+/// Os últimos 30 dias em fila, pintados quando o hábito foi feito.
+fn day_strip<'a, Message: 'a>(
+    habit: &Habit,
+    today: NaiveDate,
+    color: Color,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let mut strip = row![].spacing(3.0);
+    for ago in (0..i64::from(RECENT_DAYS)).rev() {
+        let done = habit.is_done_on(today - Duration::days(ago));
+        let ink = if done { color } else { theme.surface_soft };
+        strip = strip.push(
+            container(space())
+                .width(Length::FillPortion(1))
+                .height(Length::Fixed(12.0))
+                .style(move |_| filled(ink, 3.0)),
+        );
+    }
+    strip.into()
 }
 
 pub(super) fn view_rhythm_tab<'a, Message: 'a>(

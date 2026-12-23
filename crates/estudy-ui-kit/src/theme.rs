@@ -1200,23 +1200,54 @@ impl EstudyTheme {
         }
     }
 
-    /// Pano de um livro na estante, estável por índice; escuro o bastante para texto claro.
+    /// Cores da capa desenhada de um livro, estáveis por índice e iguais nos dois modos.
     #[must_use]
-    pub const fn book_cloth(&self, index: usize) -> Color {
-        const CLOTHS: [u32; 8] = [
-            0x002F_4A66,
-            0x0045_6B4E,
-            0x0096_6436,
-            0x0080_4A45,
-            0x0034_666C,
-            0x005C_5079,
-            0x007F_6A36,
-            0x0052_5E6A,
+    pub const fn book_palette(&self, index: usize) -> BookPalette {
+        const PALETTES: [[u32; 4]; 9] = [
+            [0x002F_4A66, 0x008F_B4D3, 0x00F2_C27D, 0x00F8_EDD2],
+            [0x00CF_E6C9, 0x0034_5B40, 0x00E9_A94B, 0x001F_3626],
+            [0x00F3_C3B0, 0x0091_3A23, 0x00FF_F0DC, 0x0055_200F],
+            [0x0034_5B40, 0x008F_BF93, 0x00F2_C27D, 0x00F8_EDD2],
+            [0x00F3_D48E, 0x0075_4B0C, 0x00B4_532F, 0x0043_2B05],
+            [0x005A_4970, 0x00B7_A2D8, 0x00F2_C27D, 0x00F8_EDD2],
+            [0x008A_3B2C, 0x00E5_9A80, 0x00F8_E0AC, 0x00FD_EEDB],
+            [0x00C5_DAEE, 0x0037_5469, 0x00C9_6A45, 0x001D_3344],
+            [0x0034_666C, 0x0093_C7C4, 0x00F2_C27D, 0x00F3_EFDC],
         ];
-        rgb(CLOTHS[index % CLOTHS.len()])
+        let [paper, motif, accent, ink] = PALETTES[index % PALETTES.len()];
+        BookPalette {
+            paper: rgb(paper),
+            motif: rgb(motif),
+            accent: rgb(accent),
+            ink: rgb(ink),
+        }
     }
 
-    /// Letras e filetes sobre o pano dos livros.
+    /// Cor que representa o livro fora da capa (barras, calendário), tirada da capa dele.
+    #[must_use]
+    pub const fn book_cloth(&self, index: usize) -> Color {
+        let palette = self.book_palette(index);
+        let (dark, light) = if palette.paper.g < palette.motif.g {
+            (palette.paper, palette.motif)
+        } else {
+            (palette.motif, palette.paper)
+        };
+        match self.mode {
+            ThemeMode::Light => dark,
+            ThemeMode::Dark => light,
+        }
+    }
+
+    /// Texto sobre [`Self::book_cloth`].
+    #[must_use]
+    pub const fn on_book_cloth(&self) -> Color {
+        match self.mode {
+            ThemeMode::Light => self.card,
+            ThemeMode::Dark => self.bg,
+        }
+    }
+
+    /// Brilho do vinco nas capas.
     #[must_use]
     pub const fn book_ink(&self) -> Color {
         rgb(0x00F8_EDD2)
@@ -1273,6 +1304,19 @@ impl EstudyTheme {
             },
         }
     }
+}
+
+/// Cores de uma capa de livro desenhada.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BookPalette {
+    /// Fundo.
+    pub paper: Color,
+    /// Forma principal do desenho.
+    pub motif: Color,
+    /// Detalhe de destaque.
+    pub accent: Color,
+    /// Título e autor.
+    pub ink: Color,
 }
 
 /// Paleta das ilustrações, mais viva que as cores de texto.

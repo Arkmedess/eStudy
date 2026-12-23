@@ -301,7 +301,7 @@ pub(crate) fn view_module_placeholder<'a>(
     let body_text = if matches!(route, AppRoute::GardenAndPets | AppRoute::Shop) {
         let stage = botanical_stage_for_cycles(completed_cycles_today);
         format!(
-            "Estágio botânico atual hoje: Nível {} ({}). O inventário persistente de espécies (Cerejeira Sakura, Pinheiro Alpino, Bonsai Filosófico), enfeites do canteiro e economia de moedas entra completo na versão v0.8.0.",
+            "Estágio botânico atual hoje: Nível {} ({}). O jardim e o pet chegam na v0.9; a loja e as moedas, na v0.11.",
             stage.level, stage.title
         )
     } else {

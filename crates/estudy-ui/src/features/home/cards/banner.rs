@@ -68,7 +68,7 @@ pub(in crate::features::home) fn view_banner<'a>(
     .align_y(Alignment::Center);
 
     stack![
-        view_wallpaper(props.prefs.wallpaper, BANNER, theme),
+        view_wallpaper(props.prefs.wallpaper, props.breeze, BANNER, theme),
         container(content)
             .padding([0.0, SPACE_4])
             .width(Length::Fill)

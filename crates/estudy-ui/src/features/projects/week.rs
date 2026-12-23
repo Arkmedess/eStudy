@@ -34,6 +34,8 @@ const MIN_GAP: u16 = 30;
 /// Duração de um pomodoro, usada para saber se uma tarefa cabe na janela.
 const POMODORO_MINUTES: u16 = 25;
 
+/// Tarefas listadas em `Depois desta semana`.
+const AHEAD: usize = 4;
 /// Letras de um título nas colunas estreitas; o texto completo aparece no resumo.
 const NARROW_TITLE: usize = 17;
 /// Altura de linha padrão do Iced, em múltiplos do corpo da letra.
@@ -142,6 +144,9 @@ where
         }
         panel = panel.push(self.unscheduled_block(&unscheduled));
         panel = panel.push(self.week_block());
+        if let Some(ahead) = self.ahead_block() {
+            panel = panel.push(ahead);
+        }
         container(panel)
             .width(Length::Fixed(width))
             .height(Length::Fill)
@@ -153,6 +158,7 @@ where
         let theme = self.theme;
         let mut free = 0_u16;
         let mut busy = [0_u16; 3];
+        let mut booked = 0_u16;
         for offset in 0..7 {
             let blocks = busy_blocks(self.events, self.day(offset));
             free = free.saturating_add(total_free(&blocks, DAY_WINDOW_START));
@@ -162,6 +168,8 @@ where
                     .position(|kind| block.kind == Some(*kind))
                 {
                     busy[slot] = busy[slot].saturating_add(block.end - block.start);
+                } else {
+                    booked = booked.saturating_add(block.end - block.start);
                 }
             }
         }
@@ -207,11 +215,61 @@ where
                 ));
             }
         }
+        if booked > 0 {
+            let tint = category_of(None).solid(theme);
+            list = list.push(line("Compromissos", booked, tint));
+        }
         container(list)
             .padding(INSET_BLOCK)
             .width(Length::Fill)
             .style(move |_| panel_style(theme, theme.card))
             .into()
+    }
+
+    /// Próximas tarefas com data depois da semana exibida.
+    fn ahead_block(&self) -> Option<Element<'a, Message>> {
+        let theme = self.theme;
+        let last = self.day(6);
+        let mut ahead: Vec<(NaiveDate, &'a Task)> = self
+            .state
+            .filtered_tasks()
+            .into_iter()
+            .filter(|task| task.status != TaskStatus::Done)
+            .filter_map(|task| Some((extract_task_date(task)?, task)))
+            .filter(|(date, _)| *date > last)
+            .collect();
+        if ahead.is_empty() {
+            return None;
+        }
+        ahead.sort_by_key(|(date, _)| *date);
+        let mut rows =
+            column![self.block_title("Depois desta semana", ahead.len())].spacing(SPACE_2);
+        for (date, task) in ahead.into_iter().take(AHEAD) {
+            let day = container(strong(
+                format!("{:02}/{:02}", date.day(), date.month()),
+                theme.fs(FONT_SIZE_XS),
+                theme.text_muted,
+            ))
+            .width(Length::Fixed(theme.fs(38.0)));
+            let shown = container(label(
+                task.title.as_str(),
+                theme.fs(FONT_SIZE_SM),
+                theme.text_primary,
+            ))
+            .width(Length::Fill);
+            rows = rows.push(
+                button(row![day, shown].spacing(SPACE_1))
+                    .on_press(self.send(ProjectsMessage::OpenEditTaskModal(task.id)))
+                    .padding(0.0)
+                    .width(Length::Fill)
+                    .style(move |_, status| theme.subtle_button_style(status)),
+            );
+        }
+        let block = container(rows)
+            .padding(INSET_BLOCK)
+            .width(Length::Fill)
+            .style(move |_| panel_style(theme, theme.card));
+        Some(block.into())
     }
 
     fn block_title(&self, title: &'static str, count: usize) -> Element<'a, Message> {
@@ -291,10 +349,17 @@ where
         // O vão da barra de rolagem sai da folga direita, para os dois lados ficarem iguais.
         let title = container(self.block_title("Sem dia", unscheduled.len()))
             .padding(Padding::ZERO.right(SPACE_3));
-        let block = container(column![title, self.scroll(list.into())].spacing(SPACE_3))
+        // Com poucas tarefas o bloco tem a altura delas; com muitas, ocupa a sobra e rola.
+        let (list, height): (Element<'a, Message>, _) = if unscheduled.len() * 2 <= self.capacity {
+            let inset = Padding::ZERO.right(SPACE_3);
+            (container(list).padding(inset).into(), Length::Shrink)
+        } else {
+            (self.scroll(list.into()), Length::Fill)
+        };
+        let block = container(column![title, list].spacing(SPACE_3))
             .padding(Padding::new(INSET_BLOCK).right(INSET_BLOCK - SPACE_3))
             .width(Length::Fill)
-            .height(Length::Fill)
+            .height(height)
             .style(move |_| panel_style(theme, theme.card));
 
         mouse_area(block)
@@ -454,12 +519,18 @@ where
         if stretches {
             agenda = agenda.height(Length::Fill);
         }
-        if let Some(task) = tasks
+        let current = tasks
             .iter()
-            .find(|task| task.status == TaskStatus::InProgress)
-        {
+            .find(|task| task.status == TaskStatus::InProgress);
+        if let Some(task) = current {
             agenda = agenda.push(self.now_card(task));
         }
+        // A tarefa em destaque não se repete na lista do período.
+        let tasks: Vec<&'a Task> = tasks
+            .iter()
+            .copied()
+            .filter(|task| current.is_none_or(|now| now.id != task.id))
+            .collect();
         for task in tasks
             .iter()
             .filter(|task| turn_of(task) == TaskTurn::Anytime)

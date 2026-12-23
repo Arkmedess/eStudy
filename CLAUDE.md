@@ -39,7 +39,8 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 ## Interface
 
 - Tokens e direção visual em [DESIGN.md](DESIGN.md). Não use cor fixa no código.
-- Monte telas com `page_shell`, `section_card`, `action_button`, `list_row` e `empty_state`
+- Moldura e cabeçalho vêm de `estudy-ui/src/shared/page.rs` (`page_frame`, `page_title`, `entry_field`,
+  `main_action`); blocos, de `section_card`, `action_button`, `list_row` e `empty_state`
   (`estudy-ui-kit/src/layout.rs`). Cartões têm a altura do conteúdo.
 - Texto nunca encosta na borda: use `INSET_BLOCK`, `INSET_COLUMN`, `INSET_CARD` ou `INSET_CHIP`
   ([DESIGN.md](DESIGN.md) §2.1). Falta de espaço se resolve com menos texto ou colunas.

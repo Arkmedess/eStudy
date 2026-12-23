@@ -16,7 +16,8 @@ pub use command_palette::{
     AppRoute, CommandPaletteState, PaletteAction, PaletteCommand, PaletteMessage,
 };
 pub use features::bookshelf::{
-    BookshelfDirtyBatch, BookshelfFilter, BookshelfMessage, BookshelfState, ReadingTab,
+    BookOrder, BookshelfDirtyBatch, BookshelfFilter, BookshelfMessage, BookshelfState, CoverBatch,
+    CoverJob, CoverOption, CoverOutcome, LibraryView, ReadingTab,
 };
 pub use features::calendar::{CalendarMessage, CalendarState};
 pub use features::habits::{HabitsMessage, HabitsState, HabitsTab};
@@ -32,4 +33,8 @@ pub use features::projects::{
     TasksViewMode, UpcomingEventItem,
 };
 pub use features::second_brain::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
+pub use features::settings::{
+    AutoBackup, CopyEntry, DataRequest, ModeChoice, SettingsMessage, SettingsState, SettingsTab,
+    StartIn,
+};
 pub use features::studies::{StudiesDirtyBatch, StudiesMessage, StudiesState, StudiesTab};

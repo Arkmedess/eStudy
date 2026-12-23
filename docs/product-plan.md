@@ -24,7 +24,7 @@ Componentes no `estudy-ui-kit`, para as telas pararem de montar o próprio estil
 
 | Componente | Resolve |
 | :--- | :--- |
-| `page_shell` | cabeçalho, margens e largura máxima iguais em todas as telas |
+| `page_frame` (em `estudy-ui/src/shared/page.rs`) | cabeçalho, margens e largura máxima iguais em todas as telas |
 | `section_card` | um só cartão, com título, informação e ação |
 | `action_button` | hoje o botão principal alterna entre canto de 10px e cápsula |
 | `list_row` | tarefas, matérias, notas e livros com a mesma linha |

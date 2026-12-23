@@ -92,6 +92,10 @@ fn reading_and_studying_reach_the_habits_that_name_them() {
     assert!(habit("Revisar cálculo", 7, &[]).follows(maths));
     assert!(!habit("Estudar Inglês", 7, &[]).follows(maths));
     assert!(!habit("Academia", 7, &[]).follows(HabitActivity::Study("")));
+    let english = HabitActivity::Study("Inglês Técnico para Negócios");
+    assert!(habit("Estudar Inglês", 6, &[]).follows(english));
+    assert!(!habit("Estudar para concurso", 6, &[]).follows(english));
+    assert!(!habit("Conversar em inglês", 6, &[]).follows(english));
 }
 
 #[test]

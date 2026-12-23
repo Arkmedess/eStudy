@@ -51,6 +51,8 @@ pub struct HomeViewProps<'a> {
     pub content_height: f32,
     /// Preferências de personalização.
     pub prefs: &'a HomePrefs,
+    /// Vento na paisagem do topo ao passar o mouse.
+    pub breeze: bool,
     /// Último clima buscado; `None` enquanto não há resposta.
     pub weather: Option<&'a Result<WeatherSnapshot, String>>,
 }

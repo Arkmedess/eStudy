@@ -190,4 +190,13 @@ fn a_block_keeps_its_subject_and_tolerates_a_missing_one() {
             .expect("linha");
         assert_eq!(stored, expected);
     }
+
+    let logged = SqliteFocusRepository::list_since(&conn, now.date_naive()).expect("blocos");
+    let mut titles: Vec<_> = logged.iter().map(|b| b.title.as_deref()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, [None, Some("Cálculo")]);
+    assert_eq!((logged[0].started_at, logged[0].minutes), (now, 25));
+    let tomorrow = now.date_naive() + chrono::Days::new(1);
+    let later = SqliteFocusRepository::list_since(&conn, tomorrow).expect("blocos");
+    assert_eq!(later, []);
 }

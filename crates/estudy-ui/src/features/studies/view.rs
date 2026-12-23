@@ -1,15 +1,15 @@
 //! Interface do módulo de Estudos em abas: Central, Cartões, Erros e Desempenho.
 
-use crate::shared::hover::icon_tile;
+use crate::shared::page::{entry_field, main_action, page_frame, page_title, thin_scroll};
 use chrono::NaiveDate;
 use estudy_domain::StudyModality;
-use estudy_ui_kit::widgets::{icon_svg, pill_chip, segmented_switch, shaped_text};
+use estudy_ui_kit::widgets::{pill_chip, segmented_switch, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_XS, Icon, SPACE_2, SPACE_3, SPACE_4,
+    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SIZE_XS, Icon, SPACE_2, SPACE_3,
+    SPACE_4,
 };
-use iced::widget::{button, column, container, row, scrollable, space, text_input};
-use iced::{Alignment, Element, Length, Padding};
+use iced::widget::{column, container, row, space};
+use iced::{Alignment, Element, Length};
 
 use super::blocks::Kit;
 use super::cards_view::view_cards;
@@ -89,27 +89,12 @@ pub fn view_studies<'a, Message: Clone + 'a>(
     let body: Element<'a, Message> = if open_book {
         body
     } else {
-        scrollable(container(body).padding(Padding::ZERO.right(SPACE_3)))
-            .direction(scrollable::Direction::Vertical(
-                scrollable::Scrollbar::new().width(5).scroller_width(5),
-            ))
-            .style(move |_, status| theme.subtle_scrollbar_style(status))
-            .height(Length::Fill)
-            .into()
+        thin_scroll(body, theme)
     };
-    container(
-        column![header, container(body).height(Length::Fill)]
-            .spacing(SPACE_3)
-            .width(Length::Fill)
-            .height(Length::Fill),
-    )
-    .padding([SPACE_3, SPACE_4])
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .into()
+    page_frame(header, body)
 }
 
-/// Mesmo cabeçalho de `Tarefas`: ícone, título, visões, captura e ação principal.
+/// Emblema, visões, captura e ação principal.
 fn view_page_header<'a, Message: Clone + 'a>(
     state: &'a StudiesState,
     content_width: f32,
@@ -117,61 +102,34 @@ fn view_page_header<'a, Message: Clone + 'a>(
     map_msg: &(impl Fn(StudiesMessage) -> Message + Clone + 'a),
 ) -> Element<'a, Message> {
     let on_tab = map_msg.clone();
-    let tab_switch = segmented_switch(
-        &TAB_SWITCH_ITEMS,
-        state.active_tab,
-        move |tab| on_tab(StudiesMessage::SetTab(tab)),
-        theme,
-    );
-    let tile = icon_tile(Icon::GraduationCap, CategoryColor::Ochre, 34.0, theme);
-    let mut line = row![
-        tile,
-        shaped_text(
-            "Estudos",
-            theme.fs(FONT_SIZE_2XL),
-            FONT_SERIF_MEDIUM,
-            theme.text_primary,
-        ),
-        tab_switch,
-        space().width(Length::Fill),
-    ]
-    .spacing(SPACE_3)
-    .align_y(Alignment::Center);
-    {
-        let width = if content_width < 920.0 { 208.0 } else { 320.0 };
-        let on_quick = map_msg.clone();
-        line = line.push(
-            text_input("Ideia, link ou 40min cálculo", &state.quick_entry)
-                .on_input(move |v| on_quick(StudiesMessage::QuickEntryChanged(v)))
-                .on_submit(map_msg(StudiesMessage::SubmitQuickEntry))
-                .padding([8.0, 12.0])
-                .size(theme.fs(FONT_SIZE_BASE))
-                .width(Length::Fixed(width))
-                .style(move |_, status| theme.soft_input_style(status)),
-        );
-    }
+    let on_quick = map_msg.clone();
+    let line = page_title(Icon::GraduationCap, CategoryColor::Ochre, "Estudos", theme)
+        .push(segmented_switch(
+            &TAB_SWITCH_ITEMS,
+            state.active_tab,
+            move |tab| on_tab(StudiesMessage::SetTab(tab)),
+            theme,
+        ))
+        .push(space().width(Length::Fill))
+        .push(entry_field(
+            "Ideia, link ou 40min cálculo",
+            &state.quick_entry,
+            content_width,
+            move |v| on_quick(StudiesMessage::QuickEntryChanged(v)),
+            map_msg(StudiesMessage::SubmitQuickEntry),
+            theme,
+        ));
     // Sem matéria não há onde registrar.
-    if !state.subjects.is_empty() {
-        line = line.push(
-            button(
-                row![
-                    icon_svg(Icon::Plus, 15.0, theme.on_accent),
-                    shaped_text(
-                        "Registrar",
-                        theme.fs(FONT_SIZE_BASE),
-                        FONT_SANS_SEMIBOLD,
-                        theme.on_accent,
-                    ),
-                ]
-                .spacing(5.0)
-                .align_y(Alignment::Center),
-            )
-            .on_press(map_msg(StudiesMessage::ToggleDetails))
-            .padding([8.0, 14.0])
-            .style(move |_, status| theme.pill_button_style(true, status)),
-        );
+    if state.subjects.is_empty() {
+        return line.into();
     }
-    line.into()
+    line.push(main_action(
+        Icon::Plus,
+        "Registrar",
+        map_msg(StudiesMessage::ToggleDetails),
+        theme,
+    ))
+    .into()
 }
 
 /// Seletor da matéria que recebe o novo cartão ou erro.

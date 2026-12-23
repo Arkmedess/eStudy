@@ -5,9 +5,9 @@
 use chrono::{TimeZone, Utc};
 use estudy_domain::{DspTrack, EntityId, FixedClock, FocusModality, FocusPhase, PomodoroPreset};
 use estudy_ui::command_palette::PaletteMessage;
-use estudy_ui::features::focus::FocusMessage;
+use estudy_ui::features::focus::{FocusDeskEvent, FocusMessage, NextUp};
 use estudy_ui::features::home::{HomeDashboardData, HomeLoadState};
-use estudy_ui::{AppMessage, EstudyApp};
+use estudy_ui::{AppMessage, AppRoute, EstudyApp};
 use std::sync::Arc;
 
 #[test]
@@ -239,4 +239,43 @@ fn should_toggle_custom_preset_mode_without_duplicating_standard_presets() {
     assert!(app.focus_state.custom_timing_open);
     app.update(AppMessage::Focus(FocusMessage::ToggleCustomTiming));
     assert!(!app.focus_state.custom_timing_open);
+}
+
+#[test]
+fn the_focus_screen_suggests_a_task_and_logs_the_block() {
+    let now = Utc
+        .with_ymd_and_hms(2026, 11, 25, 14, 0, 0)
+        .single()
+        .expect("horário válido");
+    let mut app = EstudyApp::new(
+        Arc::new(FixedClock::new(now)),
+        HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Ana"))),
+    );
+    let desk = |app: &mut EstudyApp, event| app.update(AppMessage::FocusDesk(event));
+
+    app.update(AppMessage::Navigate(AppRoute::Focus));
+    assert!(app.focus_state.active_task_id.is_some());
+    desk(&mut app, FocusDeskEvent::Release);
+    assert_eq!(app.focus_state.active_target_title, None);
+
+    let task = &mut app.projects_state.tasks[0];
+    task.add_checklist_item("Primeira parte").expect("passo");
+    let last = task.checklist.len() - 1;
+    let (task_id, step) = (task.id, task.checklist[last].id);
+    desk(&mut app, FocusDeskEvent::Begin(NextUp::Task(task_id)));
+    assert_eq!(app.route, AppRoute::Focus);
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::Focusing);
+    assert_eq!(app.focus_state.active_task_id, Some(task_id));
+
+    desk(&mut app, FocusDeskEvent::ToggleStep(step));
+    assert!(app.projects_state.tasks[0].checklist[last].done);
+    let (_, dirty) = app.projects_state.take_dirty();
+    assert!(dirty.contains(&task_id));
+
+    app.update(AppMessage::Focus(FocusMessage::FinishEarly));
+    app.update(AppMessage::Focus(FocusMessage::SavePostSession));
+    let entry = &app.focus_state.log[0];
+    assert_eq!(entry.title, app.projects_state.tasks[0].title);
+    let monday = now.date_naive() - chrono::Days::new(2);
+    assert_eq!(app.focus_state.week_minutes(monday)[2], entry.minutes);
 }

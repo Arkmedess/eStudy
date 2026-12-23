@@ -1133,12 +1133,14 @@ name = "estudy-desktop"
 version = "0.8.2"
 dependencies = [
  "chrono",
+ "directories",
  "estudy-audio",
  "estudy-domain",
  "estudy-storage",
  "estudy-ui",
  "estudy-ui-kit",
  "iced",
+ "image",
  "png 0.17.16",
  "rusqlite",
  "serde",

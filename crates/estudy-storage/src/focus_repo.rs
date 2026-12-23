@@ -40,6 +40,17 @@ pub struct RecordedFocusOutcome {
     pub awarded_coins: i64,
 }
 
+/// Bloco registrado, com o nome do que foi focado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoggedFocus {
+    /// Tarefa ou matéria do bloco; `None` em bloco livre.
+    pub title: Option<String>,
+    /// Início do bloco.
+    pub started_at: DateTime<Utc>,
+    /// Duração em minutos.
+    pub minutes: u32,
+}
+
 /// Persistência de sessões Pomodoro/Foco em transação única `SQLite`.
 pub struct SqliteFocusRepository;
 
@@ -147,6 +158,39 @@ impl SqliteFocusRepository {
             |row| row.get(0),
         )?;
         Ok(u32::try_from(sum.max(0)).unwrap_or(u32::MAX))
+    }
+
+    /// Blocos a partir de `from`, em ordem de início.
+    pub fn list_since(
+        conn: &Connection,
+        from: NaiveDate,
+    ) -> Result<Vec<LoggedFocus>, StorageError> {
+        let mut stmt = conn.prepare(
+            "SELECT COALESCE(t.title, sub.name), s.started_at, s.duration_minutes
+             FROM study_sessions s
+             LEFT JOIN tasks t ON t.id = s.task_id
+             LEFT JOIN study_subjects sub ON sub.id = s.subject_id
+             WHERE s.session_date >= ?1 AND s.deleted_at IS NULL
+             ORDER BY s.started_at",
+        )?;
+        let rows = stmt.query_map([from.to_string()], |row| {
+            Ok((row.get(0)?, row.get::<_, String>(1)?, row.get(2)?))
+        })?;
+        let mut blocks = Vec::new();
+        for row in rows {
+            let (title, raw, minutes) = row?;
+            let started_at = DateTime::parse_from_rfc3339(&raw)
+                .map_err(|err| {
+                    StorageError::IntegrityCheckFailed(format!("início de sessão inválido: {err}"))
+                })?
+                .with_timezone(&Utc);
+            blocks.push(LoggedFocus {
+                title,
+                started_at,
+                minutes,
+            });
+        }
+        Ok(blocks)
     }
 
     /// Lista as sessões de foco mais recentes ordenadas por término decrescente.

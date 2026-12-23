@@ -82,7 +82,7 @@ Todas as combinações preservam contraste mínimo `>= 4.5:1` verificado por `cr
 
 ### 2.5 Componentes de Tela (`crates/estudy-ui-kit/src/layout.rs`)
 
-O kit oferece `page_shell`, `section_card`, `action_button` (`Primary`, `Secondary`, `Quiet`), `list_row` e `empty_state` (as telas atuais ainda montam moldura e estado vazio próprios), com a densidade escolhida pela largura (`Density::for_width`). Cartões têm a altura do conteúdo, sem borda e com sombra suave. Na barra lateral estreita há só ícones (o nome aparece na dica) e o fundo é o da janela.
+O kit oferece `section_card`, `action_button` (`Primary`, `Secondary`, `Quiet`), `list_row` e `empty_state`, com a densidade escolhida pela largura (`Density::for_width`). Cartões têm a altura do conteúdo, sem borda e com sombra suave. Na barra lateral estreita há só ícones (o nome aparece na dica) e o fundo é o da janela.
 
 ---
 
@@ -145,6 +145,12 @@ No topo das telas fora da `Início`, o cronômetro é uma cápsula única: inici
 
 Vale para toda tela nova ou redesenhada.
 
+### Moldura e cabeçalho
+Toda tela usa `shared/page.rs`: emblema e nome (`page_title`), abas ao lado, campo de uma linha (`entry_field`) e uma ação principal (`main_action`) no canto direito. `page_frame` dá as margens e `thin_scroll` a rolagem. Início e Foco são as exceções: a primeira abre com a paisagem e o segundo é só o relógio e o que o cerca.
+
+### Altura que sobra
+Janela alta não vira vazio: blocos principais crescem até um limite (linhas de Hábitos até `80px`, estante até `1,85×`) e mostram mais histórico. O que não tem o que mostrar fica do tamanho do conteúdo.
+
 ### Estados de um item clicável
 | Estado | Aparência | Onde |
 | :--- | :--- | :--- |
@@ -196,11 +202,12 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 ## 4.3 Leitura
 
 - Cabeçalho padrão com as abas `Estante`, `Diário`, `Trechos` e `Ritmo`; o campo aceita `p. 260` (onde parou) ou `Título — Autor` (livro novo).
-- `Estante` em `1366×768` sem rolagem: livro aberto (capa, trilha com fita, trecho em folha, anel do dia), estante de dois vãos, e à direita calendário e diário (`310px`, abaixo se faltar largura).
-- A estante é um `Canvas`: grossura da lombada pelas páginas, fita pela posição, o livro aberto de frente. Lendo e fila em cima, lidos e pausados embaixo. Com mais altura ela amplia (até `1,6×`) em vez de deixar sobra.
-- Enfeites (quadro, caneca, abajur, planta, pilha e o pet) só ocupam espaço que sobrou. A planta cresce com as páginas da semana.
+- `Estante`: livro aberto em cima (capa, números, trilha com fita, duas semanas e um trecho), com o desenho da capa esmaecido no fundo. Abaixo, a `Biblioteca`: capas de frente sobre tábuas, ou em lista, com situação, prateleira, ordem e busca. À direita: hoje, mês, próximo da fila, trecho para reler e a reação do dia.
+- Lendo e fila na primeira tábua, lidos depois. Fita dourada em quem está sendo lido, selo em quem foi lido, e uma vaga tracejada para cadastrar. A planta e o pet só ocupam o que sobrou da tábua.
+- `Diário`: dia a dia ao lado do mês, com uma faixa por livro. `Trechos`: parede de cartões com a borda na cor do livro. `Ritmo`: ano em quadrinhos, previsão de término em linha do tempo, meta como prateleira a preencher e páginas por mês.
 - O animal da estante é o pet do app (`MascotMochi`); o sistema de pet chega na v0.9 e deve reaproveitar este lugar.
-- Panos dos livros vêm de `EstudyTheme::book_cloth`; capa real (Open Library) substitui a desenhada.
+- Capa desenhada: `book_cover` (`estudy-ui-kit/src/book_art.rs`), com oito desenhos escolhidos pelo título e cores de `EstudyTheme::book_palette`; barras e faixas usam `book_cloth`. A capa real (Open Library) substitui a desenhada e fica guardada em `2:3`, até `240px` de largura.
+- `Frame::with_clip` do Iced não combina com `scale`: o que passa da borda é resolvido no próprio desenho.
 - Nada presumido: livro novo não tem total de páginas, e a previsão só aparece com total e histórico.
 - A meta anual é opcional e vive em `Ritmo`.
 
@@ -222,9 +229,27 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 ## 4.5 Hábitos
 
 - Três abas: `Semana`, `Mês` e `Ritmo`, com o cadastro numa linha no cabeçalho (`Academia 3x`, `Ler — 10 páginas`).
-- `Semana`: blocos de hoje, a grade da semana e a constância em 30 dias; ao lado, o que falta agora, o mês e os hábitos que se marcam sozinhos.
+- `Semana`: blocos de hoje, a grade da semana (com as últimas 8 semanas em barras, cheias quando a meta foi cumprida) e a constância em 30 dias, dia a dia quando há altura; ao lado, o que falta agora, o mês e os hábitos que se marcam sozinhos.
 - Meta por semana; a sequência conta dias no hábito diário e semanas na meta nos demais.
+- `Estudar Inglês` acompanha a matéria `Inglês Técnico`: basta uma palavra em comum.
 - O jardim fica fora de Hábitos.
+
+---
+
+## 4.6 Ajustes
+
+- Quatro abas: `Aparência`, `Seu dia`, `Seus dados` e `Atalhos`. Toda mudança vale na hora, sem botão de salvar.
+- `Aparência`: temas em miniatura, claro, escuro ou automático pelo horário, tamanho do texto, animações e textura, com prévia ao lado.
+- `Seus dados`: cópias locais, exportação e restauração. Restaurar sempre pede confirmação.
+- Preferências ficam no banco (tabela chave e valor), então entram nas cópias.
+
+---
+
+## 4.7 Foco
+
+- Parado: `Agora` e `A seguir` à esquerda, relógio no centro, `Hoje`, `Som` e `Semana` à direita. Abaixo de `1020px` as colunas empilham.
+- Rodando: só o relógio e o nome da tarefa.
+- Ao abrir sem tarefa, a primeira em aberto já vem sugerida, e dá para soltá-la.
 
 ---
 
@@ -259,4 +284,4 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 1. **Barra superior em repouso nas rotas secundárias (`view_top_shell_bar`):** entregue na `v0.7.1` como gatilho discreto à esquerda dos controles de janela (`25:00 · Focar · Expandir`) com abertura sob demanda e ativação automática da pílula flutuante durante ciclos em andamento.
 2. **Autocomplete de `[[wikilink]]`:** ao digitar `[[` no editor do caderno, oferecer sugestão inline dos títulos existentes para acelerar a ligação entre páginas.
 3. **Limpeza dos campos legados em `HomeDashboardData`:** remover os 5 campos herdados da `v0.1.0` (`today_items`, `projects`, `focus_items`, `mood_week`, `pinboard`) em uma entrega dedicada após atualizar os testes legados.
-4. **Economia e Loja do `Jardim & Enfeites` (`v0.9.0`):** conectar a prévia visual da `Início` à persistência real de inventário, moedas HMAC e pets no SQLite.
+4. **`Jardim & Enfeites` (`v0.9.0`) e economia da Loja (`v0.11.0`):** conectar a prévia visual da `Início` à persistência real de inventário, moedas HMAC e pets no SQLite.

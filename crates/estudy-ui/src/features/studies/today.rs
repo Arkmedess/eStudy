@@ -223,9 +223,8 @@ impl StudiesState {
             StudiesMessage::SubjectTaskTitleChanged(text) => self.subject_task_draft = text,
             StudiesMessage::CreateSubjectTask => self.subject_task_draft.clear(),
             StudiesMessage::AdjustWeeklyGoal(delta) => {
-                let next = self.weekly_goal_hours.saturating_add_signed(delta).min(80);
-                self.weekly_goal_dirty |= next != self.weekly_goal_hours;
-                self.weekly_goal_hours = next;
+                self.weekly_goal_hours =
+                    self.weekly_goal_hours.saturating_add_signed(delta).min(80);
             }
             message => self.edit_subject(message, today),
         }

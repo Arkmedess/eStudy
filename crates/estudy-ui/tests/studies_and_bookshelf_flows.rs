@@ -207,16 +207,6 @@ fn should_manage_bookshelf_progress_shelves_quotes_tbr_and_undo() {
     assert_eq!(app.bookshelf_state.books[0].status, BookStatus::Reading);
     assert_eq!(app.bookshelf_state.books[0].current_units, 15);
 
-    app.update(AppMessage::Bookshelf(
-        BookshelfMessage::OpenLibraryKeyChanged("9788501001818".to_string()),
-    ));
-    assert_eq!(
-        app.bookshelf_state.books[0]
-            .open_library_cover_url()
-            .as_deref(),
-        Some("https://covers.openlibrary.org/b/isbn/9788501001818-M.jpg")
-    );
-
     app.update(AppMessage::Bookshelf(BookshelfMessage::SetRating {
         book_id,
         half_stars: Some(9),

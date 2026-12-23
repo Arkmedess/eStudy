@@ -537,13 +537,6 @@ pub enum HomeMessage {
     SelectAudioTab(HomeAudioTab),
     /// Alterna um enfeite pré-visualizado no espaço do jardim botânico.
     ToggleGardenOrnament(GardenOrnament),
-    /// Armazena os bytes baixados da capa de um livro para exibição na Home.
-    BookCoverLoaded {
-        /// Identificador do livro (`EntityId::to_string()`).
-        book_id: String,
-        /// Bytes da imagem da capa.
-        bytes: Vec<u8>,
-    },
     /// Abre a Estante focando diretamente no último livro lido.
     OpenLastBook,
     /// Seleciona o humor do dia atual (último item da semana).

@@ -1,0 +1,246 @@
+//! Cópias, exportação e restauração pedidas em Ajustes.
+
+use chrono::{DateTime, Local, NaiveDate, Utc};
+use estudy_storage::{
+    AppPaths, BackupFile, BackupKind, StorageError, auto_backup_due, create_backup, list_backups,
+    open_read_only, restore_backup,
+};
+use estudy_ui::{AutoBackup, CopyEntry, DataRequest, EstudyApp};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::{DesktopShell, ShellMessage};
+
+/// Cópias mostradas na tela; as outras continuam na pasta.
+const SHOWN: usize = 12;
+
+/// Preenche pasta, cópias e comando do agente.
+pub fn refresh(app: &mut EstudyApp, paths: &AppPaths) {
+    let today = Local::now().date_naive();
+    let state = &mut app.settings_state;
+    state.folder = paths.data_dir.display().to_string();
+    state.agent_command = agent_command(std::env::current_exe().ok().as_deref());
+    state.copies = list_backups(&paths.backups_dir())
+        .iter()
+        .take(SHOWN)
+        .map(|file| entry(file, today))
+        .collect();
+}
+
+fn entry(file: &BackupFile, today: NaiveDate) -> CopyEntry {
+    let origin = match file.kind {
+        BackupKind::Manual => "feita por você",
+        BackupKind::Auto => "automática",
+        BackupKind::PreMigration => "antes de atualizar o app",
+        BackupKind::PreRestore => "antes de restaurar",
+        BackupKind::Brought => "trazida por você",
+    };
+    CopyEntry {
+        path: file.path.display().to_string(),
+        when: when(file.taken_at.with_timezone(&Local).naive_local(), today),
+        detail: format!("{origin} · {}", size(file.bytes)),
+    }
+}
+
+fn when(at: chrono::NaiveDateTime, today: NaiveDate) -> String {
+    let hour = at.format("%H:%M");
+    match (today - at.date()).num_days() {
+        0 => format!("Hoje, {hour}"),
+        1 => format!("Ontem, {hour}"),
+        _ => format!("{}, {hour}", at.format("%d/%m/%Y")),
+    }
+}
+
+fn size(bytes: u64) -> String {
+    const KB: u64 = 1024;
+    if bytes < KB * KB {
+        return format!("{} KB", bytes.div_ceil(KB));
+    }
+    let tenths = bytes * 10 / (KB * KB);
+    format!("{},{} MB", tenths / 10, tenths % 10)
+}
+
+/// Comando que registra o servidor de consulta; usa o que veio junto do app, se houver.
+fn agent_command(app: Option<&Path>) -> String {
+    let name = format!("estudy-mcp{}", std::env::consts::EXE_SUFFIX);
+    let beside = app
+        .and_then(Path::parent)
+        .map(|dir| dir.join(&name))
+        .filter(|path| path.is_file());
+    let server = beside.map_or(name, |path| format!("\"{}\"", path.display()));
+    format!("claude mcp add --scope user estudy -- {server}")
+}
+
+/// Copia em segundo plano, por outra conexão, se já passou o intervalo.
+pub fn auto_copy(paths: &AppPaths, every: AutoBackup) -> Option<iced::Task<ShellMessage>> {
+    let every = chrono::Duration::days(every.days()?);
+    let dir = paths.backups_dir();
+    let now = Utc::now();
+    if !auto_backup_due(&list_backups(&dir), every, now) {
+        return None;
+    }
+    let db = paths.db_path();
+    Some(iced::Task::perform(
+        async move { copy_from_file(&db, &dir, now).map_err(|err| err.to_string()) },
+        ShellMessage::AutoCopied,
+    ))
+}
+
+fn copy_from_file(db: &Path, dir: &Path, now: DateTime<Utc>) -> Result<PathBuf, StorageError> {
+    create_backup(&open_read_only(db)?, dir, BackupKind::Auto, now)
+}
+
+/// `estudy-2026-12-23.db`; se já houver um do dia, o nome leva também a hora.
+fn export_path(dir: &Path, now: chrono::NaiveDateTime) -> PathBuf {
+    let first = dir.join(format!("estudy-{}.db", now.date()));
+    if first.exists() {
+        dir.join(format!("estudy-{}.db", now.format("%Y-%m-%d-%Hh%Mm%S")))
+    } else {
+        first
+    }
+}
+
+fn open_folder(dir: &Path) -> std::io::Result<()> {
+    let program = if cfg!(target_os = "windows") {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let mut child = Command::new(program).arg(dir).spawn()?;
+    // Quem abre a pasta sai logo; esperar evita um processo zumbi.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+impl DesktopShell {
+    /// Atende o pedido de Ajustes e conta o resultado na faixa de aviso.
+    pub(crate) fn run_data_request(&mut self, request: DataRequest) -> iced::Task<ShellMessage> {
+        if request == DataRequest::CopyAgentCommand {
+            self.app.status_banner = Some("Comando copiado. Cole no terminal.".to_string());
+            return iced::clipboard::write(self.app.settings_state.agent_command.clone());
+        }
+        let Some(paths) = self.app_paths.clone() else {
+            return iced::Task::none();
+        };
+        let outcome = match request {
+            DataRequest::CopyNow => self.copy_now(&paths),
+            DataRequest::Export => self.export(),
+            DataRequest::Restore(path) => self.restore(Path::new(&path), &paths),
+            DataRequest::OpenFolder => open_folder(&paths.backups_dir())
+                .map(|()| None)
+                .map_err(|err| format!("Não consegui abrir a pasta: {err}")),
+            DataRequest::CopyAgentCommand => Ok(None),
+        };
+        match outcome {
+            Ok(None) => {}
+            Ok(Some(done)) => self.app.status_banner = Some(done),
+            Err(problem) => {
+                tracing::warn!(target: "estudy.desktop", problem, "pedido de dados falhou");
+                self.app.status_banner = Some(problem);
+            }
+        }
+        refresh(&mut self.app, &paths);
+        iced::Task::none()
+    }
+
+    fn copy_now(&mut self, paths: &AppPaths) -> Result<Option<String>, String> {
+        self.persist_dirty_changes();
+        let conn = self.conn.as_ref().ok_or("O banco não está aberto.")?;
+        create_backup(conn, &paths.backups_dir(), BackupKind::Manual, Utc::now())
+            .map(|_| Some("Cópia guardada.".to_string()))
+            .map_err(|err| format!("Não consegui copiar: {err}"))
+    }
+
+    fn export(&mut self) -> Result<Option<String>, String> {
+        self.persist_dirty_changes();
+        let conn = self.conn.as_ref().ok_or("O banco não está aberto.")?;
+        let dir = directories::UserDirs::new()
+            .and_then(|dirs| {
+                dirs.document_dir()
+                    .map(Path::to_path_buf)
+                    .or_else(|| Some(dirs.home_dir().to_path_buf()))
+            })
+            .ok_or("Não encontrei a pasta Documentos.")?;
+        let target = export_path(&dir, Local::now().naive_local());
+        estudy_storage::export_clean_snapshot(conn, &target)
+            .map(|path| Some(format!("Exportado para {}", path.display())))
+            .map_err(|err| format!("Não consegui exportar: {err}"))
+    }
+
+    /// Troca o banco e remonta o app em cima dele, na mesma aba de Ajustes.
+    fn restore(&mut self, source: &Path, paths: &AppPaths) -> Result<Option<String>, String> {
+        self.persist_dirty_changes();
+        let conn = self.conn.as_mut().ok_or("O banco não está aberto.")?;
+        restore_backup(conn, source, &paths.backups_dir(), Utc::now())
+            .map_err(|err| format!("Nada foi trocado: {err}"))?;
+        self.reload()
+            .map(|()| Some("Cópia restaurada.".to_string()))
+            .map_err(|err| format!("Reabra o app para ver a cópia: {err}"))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use estudy_domain::EntityId;
+    use estudy_ui::{AppMessage, AppRoute, SettingsMessage, SettingsTab};
+
+    fn send(shell: &mut DesktopShell, message: SettingsMessage) {
+        let _ = shell.update(ShellMessage::App(AppMessage::Settings(message)));
+    }
+
+    #[test]
+    fn restoring_brings_back_what_was_there_and_keeps_a_way_back() {
+        let dir = std::env::temp_dir().join(format!("estudy_data_{}", EntityId::new_v7()));
+        let mut shell = DesktopShell::boot_from(Some(&dir), None);
+        send(&mut shell, SettingsMessage::NameChanged("Bia".to_string()));
+        send(&mut shell, SettingsMessage::Data(DataRequest::CopyNow));
+        assert_eq!(shell.app.settings_state.copies.len(), 1);
+
+        send(
+            &mut shell,
+            SettingsMessage::NameChanged("Outra".to_string()),
+        );
+        let _ = shell.update(ShellMessage::App(AppMessage::Navigate(AppRoute::Settings)));
+        send(&mut shell, SettingsMessage::SetTab(SettingsTab::Data));
+        send(&mut shell, SettingsMessage::AskRestore(0));
+        send(&mut shell, SettingsMessage::ConfirmRestore);
+
+        assert_eq!(shell.app.display_name_draft, "Bia");
+        assert_eq!(shell.app.route, AppRoute::Settings);
+        assert_eq!(shell.app.settings_state.tab, SettingsTab::Data);
+        let details: Vec<&str> = shell
+            .app
+            .settings_state
+            .copies
+            .iter()
+            .map(|copy| copy.detail.split(" · ").next().unwrap())
+            .collect();
+        assert!(details.contains(&"antes de restaurar"), "{details:?}");
+        drop(shell);
+
+        let shell = DesktopShell::boot_from(Some(&dir), None);
+        assert_eq!(shell.app.display_name_draft, "Bia");
+        drop(shell);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn copies_are_described_in_words() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 23).unwrap();
+        let at = |d: u32| {
+            NaiveDate::from_ymd_opt(2026, 12, d)
+                .unwrap()
+                .and_hms_opt(9, 5, 0)
+                .unwrap()
+        };
+        assert_eq!(when(at(23), day), "Hoje, 09:05");
+        assert_eq!(when(at(22), day), "Ontem, 09:05");
+        assert_eq!(when(at(1), day), "01/12/2026, 09:05");
+        assert_eq!(size(500 * 1024), "500 KB");
+        assert_eq!(size(1024 * 1024 * 3 / 2), "1,5 MB");
+    }
+}

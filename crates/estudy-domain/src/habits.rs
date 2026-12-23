@@ -117,6 +117,7 @@ impl Habit {
                 let subject = subject.trim().to_lowercase();
                 matches!(title.as_str(), "estudar" | "estudo" | "estudos")
                     || (!subject.is_empty() && title.contains(&subject))
+                    || studies_part_of(&title, &subject)
             }
         }
     }
@@ -209,6 +210,18 @@ pub fn parse_habit_entry(input: &str) -> Option<HabitEntry> {
         detail: detail.trim().to_string(),
         weekly_goal,
     })
+}
+
+/// `Estudar Inglês` acompanha a matéria `Inglês Técnico`: basta uma palavra em comum.
+/// Palavras curtas (`para`, `com`) não contam.
+fn studies_part_of(title: &str, subject: &str) -> bool {
+    let mut words = title.split_whitespace();
+    if !matches!(words.next(), Some("estudar" | "estudo")) {
+        return false;
+    }
+    words
+        .filter(|word| word.chars().count() > 4)
+        .any(|word| subject.split_whitespace().any(|part| part == word))
 }
 
 /// Retira a meta do fim da linha.

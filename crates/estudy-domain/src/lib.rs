@@ -7,6 +7,7 @@
 pub mod bookshelf;
 pub mod calendar;
 pub mod clock;
+pub mod covers;
 pub mod error;
 pub mod events;
 pub mod focus;
@@ -31,6 +32,7 @@ pub use calendar::{
     TodayTimeline, build_today_timeline, expand_calendar_items, format_free_window_label,
 };
 pub use clock::{ClockPort, FixedClock, SystemClock};
+pub use covers::{CoverCandidate, CoverQuery, CoverRef, DRAWN_COVER, best_cover};
 pub use error::DomainError;
 pub use events::{DomainEvent, EventBusPort, InMemoryEventBus};
 pub use focus::{
@@ -49,11 +51,13 @@ pub use projects::{
 };
 pub use quick_entry::{QuickEntry, parse_quick_entry};
 pub use reading::{
-    READING_MOODS, ReadingEntry, days_left, pace_per_day, pages_on, parse_reading_entry,
+    READING_MOODS, ReadingEntry, ReadingSpan, days_left, join_reading_comment, pace_per_day,
+    pages_by_day, pages_on, parse_reading_entry, reading_pace, reading_plan, reading_streaks,
+    split_reading_comment,
 };
 pub use routine::{
-    BusyBlock, DAY_WINDOW_END, DAY_WINDOW_START, ROUTINE_TAG, RoutineKind, busy_blocks, free_gaps,
-    routine_events,
+    BusyBlock, DAY_WINDOW_END, DAY_WINDOW_START, ROUTINE_TAG, RoutineKind, busy_blocks, fit_block,
+    free_gaps, routine_events,
 };
 pub use second_brain::{KnowledgeNote, NoteKind};
 pub use studies::{

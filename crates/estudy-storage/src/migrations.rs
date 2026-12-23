@@ -87,7 +87,7 @@ pub fn apply_migrations(
     })
 }
 
-fn read_current_version(conn: &Connection) -> Result<u32, StorageError> {
+pub(crate) fn read_current_version(conn: &Connection) -> Result<u32, StorageError> {
     let has_table: i64 = conn.query_row(
         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'",
         [],

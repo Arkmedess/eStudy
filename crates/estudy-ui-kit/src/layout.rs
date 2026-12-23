@@ -1,8 +1,8 @@
-//! Estrutura padrão das telas: densidade, moldura de página, cartão de seção, ações,
+//! Estrutura padrão das telas: densidade, cartão de seção, ações,
 //! linhas de lista e estados vazios. As telas compõem estes blocos em vez de criar estilo próprio.
 
-use iced::widget::{button, column, container, row, scrollable};
-use iced::{Alignment, Element, Length, Padding};
+use iced::widget::{button, column, container, row};
+use iced::{Alignment, Element, Length};
 
 use crate::widgets::{card, icon_svg, shaped_text};
 use crate::{
@@ -59,36 +59,6 @@ impl Density {
             Self::Comfortable => [SPACE_3, SPACE_4],
         }
     }
-}
-
-/// Moldura de tela: cabeçalho e corpo com as mesmas margens e rolagem em todos os módulos.
-pub fn page_shell<'a, Message: 'a>(
-    header: impl Into<Element<'a, Message>>,
-    body: impl Into<Element<'a, Message>>,
-    density: Density,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    let margin = density.page_margin();
-    scrollable(
-        container(
-            column![header.into(), body.into()]
-                .spacing(density.gap())
-                .width(Length::Fill),
-        )
-        .padding(Padding {
-            top: SPACE_2,
-            right: margin,
-            bottom: margin,
-            left: margin,
-        })
-        .width(Length::Fill),
-    )
-    .direction(scrollable::Direction::Vertical(
-        scrollable::Scrollbar::new().width(5).scroller_width(5),
-    ))
-    .style(move |_, status| theme.subtle_scrollbar_style(status))
-    .height(Length::Fill)
-    .into()
 }
 
 /// Cartão de seção com ícone, título, informação curta e ações no mesmo alinhamento.

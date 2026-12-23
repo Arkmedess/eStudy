@@ -3,128 +3,139 @@
 use estudy_domain::{Book, BookFormat, BookStatus};
 use estudy_ui_kit::widgets::{card, pill_chip, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, FONT_SIZE_XS, Icon,
-    SPACE_2, SPACE_3,
+    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, FONT_SIZE_XS, Icon, SPACE_2,
+    SPACE_3,
 };
-use iced::widget::{button, column, row, text_input};
-use iced::{Element, Length};
+use iced::widget::{TextInput, button, column, container, row, text_input};
+use iced::{Alignment, Length};
 
+use super::pieces::{View, faint, quiet};
 use super::state::{BookshelfMessage, BookshelfState};
 use crate::shared::cards::tile_heading;
 
-pub(super) fn view_details<'a, Message: Clone + 'a>(
+fn field<'a>(
+    hint: &str,
+    value: &str,
+    on_input: impl Fn(String) -> BookshelfMessage + 'a,
+    theme: EstudyTheme,
+) -> TextInput<'a, BookshelfMessage> {
+    text_input(hint, value)
+        .on_input(on_input)
+        .padding([7.0, 10.0])
+        .size(theme.fs(FONT_SIZE_SM))
+        .style(move |_, status| theme.soft_input_style(status))
+}
+
+fn labelled<'a>(label: &'static str, content: impl Into<View<'a>>, theme: EstudyTheme) -> View<'a> {
+    row![
+        faint(label, theme).width(Length::Fixed(80.0)),
+        container(content).width(Length::Fill),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+pub(super) fn view_details<'a>(
     state: &'a BookshelfState,
     book: &'a Book,
     theme: EstudyTheme,
-    map: &(impl Fn(BookshelfMessage) -> Message + Clone + 'a),
-) -> Element<'a, Message> {
+) -> View<'a> {
+    let chip =
+        |label: &'a str, active, message| pill_chip(label, None, None, active, message, theme);
     let mut statuses = row![].spacing(6.0);
     for status in BookStatus::ALL {
-        statuses = statuses.push(pill_chip(
-            status.label(),
-            None,
-            None,
-            book.status == status,
-            map(BookshelfMessage::SetBookStatus {
-                book_id: book.id,
-                status,
-            }),
-            theme,
-        ));
+        let message = BookshelfMessage::SetBookStatus {
+            book_id: book.id,
+            status,
+        };
+        statuses = statuses.push(chip(status.label(), book.status == status, message));
     }
     let mut formats = row![].spacing(6.0);
     for format in BookFormat::ALL {
-        formats = formats.push(pill_chip(
-            format.label(),
-            None,
-            None,
-            book.format == format,
-            map(BookshelfMessage::FormatChanged(format)),
-            theme,
-        ));
+        let message = BookshelfMessage::FormatChanged(format);
+        formats = formats.push(chip(format.label(), book.format == format, message));
     }
-    let mut shelves = row![].spacing(6.0);
+    let mut shelves = row![].spacing(6.0).align_y(Alignment::Center);
     for shelf in &state.shelves {
-        shelves = shelves.push(pill_chip(
+        let message = BookshelfMessage::ToggleBookShelf {
+            book_id: book.id,
+            shelf_id: shelf.id,
+        };
+        shelves = shelves.push(chip(
             &shelf.name,
-            None,
-            None,
             book.shelf_ids.contains(&shelf.id),
-            map(BookshelfMessage::ToggleBookShelf {
-                book_id: book.id,
-                shelf_id: shelf.id,
-            }),
-            theme,
+            message,
         ));
     }
+    shelves = shelves.push(
+        field(
+            "+ prateleira",
+            &state.new_shelf_name,
+            BookshelfMessage::NewShelfNameChanged,
+            theme,
+        )
+        .on_submit(BookshelfMessage::CreateShelf)
+        .width(Length::Fixed(120.0)),
+    );
+    let total = if book.total_units == 0 {
+        String::new()
+    } else {
+        book.total_units.to_string()
+    };
+    let author = field(
+        "Autor",
+        &book.author,
+        BookshelfMessage::AuthorChanged,
+        theme,
+    );
+    let pages = field(
+        "páginas",
+        &total,
+        BookshelfMessage::TotalUnitsChanged,
+        theme,
+    );
+    let about = row![
+        author.width(Length::Fill),
+        faint("Total", theme),
+        pages.width(Length::Fixed(90.0)),
+        quiet("Trocar capa", BookshelfMessage::OpenCoverPicker, theme),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
     let remove = button(shaped_text(
         "Tirar da estante",
         theme.fs(FONT_SIZE_XS),
         FONT_SANS_SEMIBOLD,
         theme.danger,
     ))
-    .on_press(map(BookshelfMessage::RemoveBook(book.id)))
+    .on_press(BookshelfMessage::RemoveBook(book.id))
     .padding([6.0, 10.0])
     .style(move |_, status| theme.subtle_button_style(status));
 
     card(
         column![
-            tile_heading(Icon::Pencil, CategoryColor::Lavender, "Ficha", None, theme),
-            statuses.wrap(),
-            fields(book, theme, map),
-            formats.wrap(),
-            shelves.wrap(),
-            remove,
+            row![
+                container(tile_heading(
+                    Icon::Pencil,
+                    CategoryColor::Lavender,
+                    "Ficha",
+                    None,
+                    theme
+                ))
+                .width(Length::Fill),
+                remove,
+                quiet("Fechar", BookshelfMessage::ToggleDetails, theme),
+            ]
+            .align_y(Alignment::Center),
+            labelled("Autor", about, theme),
+            labelled("Situação", statuses.wrap(), theme),
+            labelled("Formato", formats.wrap(), theme),
+            labelled("Prateleiras", shelves.wrap(), theme),
         ]
         .spacing(SPACE_3),
         theme,
     )
     .width(Length::Fill)
-    .into()
-}
-
-fn fields<'a, Message: Clone + 'a>(
-    book: &'a Book,
-    theme: EstudyTheme,
-    map: &(impl Fn(BookshelfMessage) -> Message + Clone + 'a),
-) -> Element<'a, Message> {
-    let total = if book.total_units == 0 {
-        String::new()
-    } else {
-        book.total_units.to_string()
-    };
-    let field = |hint: &'static str, value: &str| {
-        text_input(hint, value)
-            .padding([7.0, 10.0])
-            .size(theme.fs(FONT_SIZE_SM))
-            .style(move |_, status| theme.soft_input_style(status))
-    };
-    let author = map.clone();
-    let pages = map.clone();
-    let isbn = map.clone();
-    let cover = if book.open_library_cover_url().is_some() {
-        "Capa pela Open Library"
-    } else {
-        "Com ISBN, a capa real é baixada"
-    };
-    row![
-        field("Autor", &book.author)
-            .on_input(move |v| author(BookshelfMessage::AuthorChanged(v)))
-            .width(Length::Fill),
-        field("Total de páginas", &total)
-            .on_input(move |v| pages(BookshelfMessage::TotalUnitsChanged(v)))
-            .width(Length::Fixed(130.0)),
-        column![
-            field(
-                "ISBN ou ID da Open Library",
-                book.open_library_key.as_deref().unwrap_or("")
-            )
-            .on_input(move |v| isbn(BookshelfMessage::OpenLibraryKeyChanged(v))),
-            shaped_text(cover, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
-        ]
-        .spacing(3.0)
-        .width(Length::Fill),
-    ]
-    .spacing(SPACE_2)
     .into()
 }

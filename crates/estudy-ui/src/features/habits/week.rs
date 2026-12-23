@@ -19,8 +19,50 @@ use crate::shared::month_name_pt;
 
 /// Largura mínima de um bloco de hoje.
 const TILE_FROM: f32 = 210.0;
-/// Coluna de um dia na grade.
-const DAY: f32 = 34.0;
+/// Semanas anteriores resumidas ao lado do nome, e a largura delas.
+const PAST_WEEKS: i64 = 8;
+const PAST_WIDTH: f32 = 124.0;
+/// Largura a partir da qual o resumo das semanas cabe na linha.
+const PAST_FROM: f32 = 820.0;
+
+/// Medidas da aba, que crescem quando sobra altura na janela.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Scale {
+    /// Altura de um bloco de hoje.
+    tile: f32,
+    /// Altura de uma linha da semana.
+    row: f32,
+    /// Lado da célula de um dia.
+    day: f32,
+    /// Lado do círculo de marcação.
+    mark: f32,
+}
+
+impl Scale {
+    /// Reparte entre os hábitos a altura que os outros blocos não usam.
+    #[allow(clippy::cast_precision_loss)]
+    pub(super) fn for_height(height: f32, habits: usize) -> Self {
+        let habits = habits.max(1);
+        let others = 440.0 + 60.0 * habits.div_ceil(2) as f32 + 80.0 * habits.div_ceil(4) as f32;
+        let row = ((height - others) / habits as f32).clamp(38.0, 80.0);
+        let growth = (row - 38.0) / 42.0;
+        let mark = 26.0 + 10.0 * growth;
+        Self {
+            tile: 72.0 + 20.0 * growth,
+            row,
+            // O botão estica o círculo até a sua largura: a célula é o círculo mais o recuo.
+            day: mark + 2.0 * SPACE_1,
+            mark,
+        }
+    }
+
+    /// Há folga para mostrar os 30 dias um a um.
+    pub(super) fn is_roomy(self) -> bool {
+        self.row > 56.0
+    }
+}
+/// Abaixo disto os dias ficam mais juntos.
+const NARROW: f32 = 620.0;
 const WEEKDAYS: [&str; 7] = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 
 /// Sequência em palavras; vazia enquanto não há o que contar.
@@ -49,7 +91,7 @@ pub(super) fn link_hint(habit: &Habit) -> Option<(Icon, &'static str)> {
 pub(super) fn view_today<'a, Message: Clone + 'a>(
     state: &'a HabitsState,
     today: NaiveDate,
-    width: f32,
+    (width, scale): (f32, Scale),
     theme: EstudyTheme,
     map_msg: &impl Fn(HabitsMessage) -> Message,
 ) -> Element<'a, Message> {
@@ -81,7 +123,7 @@ pub(super) fn view_today<'a, Message: Clone + 'a>(
                 habit_id: habit.id,
                 date: today,
             });
-            line = line.push(today_tile(habit, today, toggle, theme));
+            line = line.push(today_tile(habit, today, toggle, scale, theme));
         }
         for _ in chunk.len()..columns {
             line = line.push(space().width(Length::FillPortion(1)));
@@ -95,20 +137,17 @@ fn today_tile<'a, Message: Clone + 'a>(
     habit: &'a Habit,
     today: NaiveDate,
     on_press: Message,
+    scale: Scale,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
     let category = CategoryColor::from_index(habit.color_index);
     let done = habit.is_done_on(today);
     let mut detail = streak_label(habit.streak(today));
     if habit.weekly_goal < 7 {
-        let week = format!(
-            "{}/{} na semana",
-            habit.completions_in_week(today),
-            habit.weekly_goal
-        );
+        let week = format!("{}/{}", habit.completions_in_week(today), habit.weekly_goal);
         // Sem semana fechada ainda, "comece hoje" contradiz um bloco já marcado.
         detail = match habit.streak(today) {
-            Streak::Weeks(0) => week,
+            Streak::Weeks(0) => format!("{week} na semana"),
             _ => format!("{week} · {detail}"),
         };
     }
@@ -152,14 +191,14 @@ fn today_tile<'a, Message: Clone + 'a>(
         category.solid(theme),
     )));
     let tile = button(
-        row![check_mark(done, category, 26.0, theme), text]
+        row![check_mark(done, category, scale.mark, theme), text]
             .spacing(SPACE_2)
             .align_y(Alignment::Center),
     )
     .on_press(on_press)
     .padding(INSET_CHIP)
     .width(Length::FillPortion(1))
-    .height(Length::Fixed(72.0))
+    .height(Length::Fixed(scale.tile))
     .clip(true)
     .style(move |_, _| button::Style {
         background: Some(category.chip(theme).into()),
@@ -203,7 +242,7 @@ fn check_mark<'a, Message: 'a>(
 pub(super) fn view_week<'a, Message: Clone + 'a>(
     state: &'a HabitsState,
     today: NaiveDate,
-    width: f32,
+    (width, scale): (f32, Scale),
     theme: EstudyTheme,
     map_msg: &(impl Fn(HabitsMessage) -> Message + Clone + 'a),
 ) -> Element<'a, Message> {
@@ -246,8 +285,21 @@ pub(super) fn view_week<'a, Message: Clone + 'a>(
     .spacing(SPACE_2)
     .align_y(Alignment::Center);
 
-    let narrow = width < 620.0;
-    let mut names = row![space().width(Length::Fill)].spacing(cell_gap(narrow));
+    let narrow = width < NARROW;
+    let mut names = row![space().width(Length::Fill)]
+        .spacing(cell_gap(narrow))
+        .align_y(Alignment::End);
+    if width >= PAST_FROM {
+        names = names.push(
+            container(shaped_text(
+                "últimas 8 semanas",
+                theme.fs(FONT_SIZE_XS),
+                FONT_SANS,
+                theme.text_muted,
+            ))
+            .width(Length::Fixed(PAST_WIDTH)),
+        );
+    }
     for (offset, name) in (0_i64..).zip(WEEKDAYS) {
         let day = state.week_start + Duration::days(offset);
         let ink = if day == today {
@@ -265,7 +317,7 @@ pub(super) fn view_week<'a, Message: Clone + 'a>(
                     ink
                 ),
             ]
-            .width(Length::Fixed(DAY))
+            .width(Length::Fixed(scale.day))
             .align_x(Alignment::Center),
         );
     }
@@ -277,7 +329,7 @@ pub(super) fn view_week<'a, Message: Clone + 'a>(
         grid = grid.push(week_row(
             habit,
             (state.week_start, today),
-            narrow,
+            (width, scale),
             theme,
             map_msg,
         ));
@@ -292,7 +344,7 @@ const fn cell_gap(narrow: bool) -> f32 {
 fn week_row<'a, Message: Clone + 'a>(
     habit: &'a Habit,
     (week_start, today): (NaiveDate, NaiveDate),
-    narrow: bool,
+    (width, scale): (f32, Scale),
     theme: EstudyTheme,
     map_msg: &(impl Fn(HabitsMessage) -> Message + Clone + 'a),
 ) -> Element<'a, Message> {
@@ -315,11 +367,15 @@ fn week_row<'a, Message: Clone + 'a>(
         .spacing(SPACE_2)
         .align_y(Alignment::Center);
     let mut line = row![container(name).width(Length::Fill).clip(true)]
-        .spacing(cell_gap(narrow))
+        .spacing(cell_gap(width < NARROW))
+        .height(Length::Fixed(scale.row))
         .align_y(Alignment::Center);
+    if width >= PAST_FROM {
+        line = line.push(past_weeks(habit, week_start, scale, theme));
+    }
     for offset in 0..7 {
         let day = week_start + Duration::days(offset);
-        line = line.push(day_cell(habit, day, today, theme, map_msg));
+        line = line.push(day_cell(habit, (day, today), scale, theme, map_msg));
     }
     let in_week = habit.completions_in_week(week_start + Duration::days(6));
     let met = in_week >= habit.weekly_goal;
@@ -349,11 +405,45 @@ fn week_row<'a, Message: Clone + 'a>(
     .into()
 }
 
+/// Uma barra por semana, da mais antiga à exibida: cheia quando a meta foi cumprida.
+fn past_weeks<'a, Message: 'a>(
+    habit: &Habit,
+    week_start: NaiveDate,
+    scale: Scale,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let category = CategoryColor::from_index(habit.color_index);
+    let full = scale.mark;
+    let mut bars = row![].spacing(6.0).align_y(Alignment::End);
+    for ago in (0..PAST_WEEKS).rev() {
+        let sunday = week_start + Duration::days(6 - 7 * ago);
+        let done = f32::from(habit.completions_in_week(sunday));
+        let share = (done / f32::from(habit.weekly_goal.max(1))).min(1.0);
+        let ink = if share < 1.0 {
+            category.chip(theme)
+        } else {
+            category.solid(theme)
+        };
+        let bar = container(Space::new())
+            .width(Length::Fill)
+            .height(Length::Fixed(full * share))
+            .style(move |_| filled(ink, 3.0));
+        bars = bars.push(
+            container(bar)
+                .width(Length::Fixed(10.0))
+                .height(Length::Fixed(full))
+                .align_y(Alignment::End)
+                .style(move |_| filled(theme.surface_soft, 3.0)),
+        );
+    }
+    container(bars).width(Length::Fixed(PAST_WIDTH)).into()
+}
+
 /// Um dia de um hábito; o que ainda não chegou não se marca.
 fn day_cell<'a, Message: Clone + 'a>(
     habit: &Habit,
-    day: NaiveDate,
-    today: NaiveDate,
+    (day, today): (NaiveDate, NaiveDate),
+    scale: Scale,
     theme: EstudyTheme,
     map_msg: &impl Fn(HabitsMessage) -> Message,
 ) -> Element<'a, Message> {
@@ -364,21 +454,41 @@ fn day_cell<'a, Message: Clone + 'a>(
             .height(Length::Fixed(6.0))
             .style(move |_| filled(theme.surface_soft, RADIUS_PILL));
         return container(dot)
-            .center_x(Length::Fixed(DAY))
-            .center_y(Length::Fixed(DAY))
+            .center_x(Length::Fixed(scale.day))
+            .center_y(Length::Fixed(scale.day))
             .into();
     }
-    button(check_mark(habit.is_done_on(day), category, 26.0, theme))
-        .on_press(map_msg(HabitsMessage::ToggleHabitDate {
-            habit_id: habit.id,
-            date: day,
-        }))
-        .padding(SPACE_1)
-        .width(Length::Fixed(DAY))
-        .style(move |_, status| {
-            let mut style = theme.subtle_button_style(status);
-            style.border.radius = RADIUS_CONTROL.into();
-            style
-        })
-        .into()
+    button(check_mark(
+        habit.is_done_on(day),
+        category,
+        scale.mark,
+        theme,
+    ))
+    .on_press(map_msg(HabitsMessage::ToggleHabitDate {
+        habit_id: habit.id,
+        date: day,
+    }))
+    .padding(SPACE_1)
+    .width(Length::Fixed(scale.day))
+    .style(move |_, status| {
+        let mut style = theme.subtle_button_style(status);
+        style.border.radius = RADIUS_CONTROL.into();
+        style
+    })
+    .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Scale;
+
+    #[test]
+    fn rows_grow_only_when_the_window_has_height_to_spare() {
+        let small = Scale::for_height(700.0, 4);
+        let tall = Scale::for_height(1080.0, 4);
+        let crowded = Scale::for_height(1080.0, 20);
+        assert!((small.row - 38.0).abs() < 0.01 && !small.is_roomy());
+        assert!(tall.row > small.row && tall.is_roomy());
+        assert!((crowded.row - 38.0).abs() < 0.01);
+    }
 }

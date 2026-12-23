@@ -2,6 +2,7 @@
 
 pub(crate) mod cards;
 pub(crate) mod hover;
+pub(crate) mod page;
 
 use chrono::Weekday;
 use estudy_ui_kit::{EstudyTheme, RADIUS_CONTROL};

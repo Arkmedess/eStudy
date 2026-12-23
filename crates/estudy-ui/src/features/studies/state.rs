@@ -120,8 +120,6 @@ pub struct StudiesDirtyBatch {
     pub dirty_topic_ids: BTreeSet<EntityId>,
     /// Assuntos do sumário removidos.
     pub deleted_topic_ids: BTreeSet<EntityId>,
-    /// Nova meta semanal em horas, quando alterada.
-    pub weekly_goal_hours: Option<u8>,
 }
 
 impl StudiesDirtyBatch {
@@ -137,7 +135,6 @@ impl StudiesDirtyBatch {
             && self.dirty_error_ids.is_empty()
             && self.deleted_error_ids.is_empty()
             && self.pending_sessions.is_empty()
-            && self.weekly_goal_hours.is_none()
             && self.deleted_session_ids.is_empty()
             && self.dirty_topic_ids.is_empty()
             && self.deleted_topic_ids.is_empty()
@@ -375,7 +372,6 @@ pub struct StudiesState {
     pub subject_task_draft: String,
     /// Meta semanal em horas; `0` é estudar sem meta.
     pub weekly_goal_hours: u8,
-    pub(super) weekly_goal_dirty: bool,
     /// Lista colada para criar cartões em lote.
     pub bulk_cards: text_editor::Content,
     /// Matéria filtrada no caderno de erros.
@@ -488,7 +484,6 @@ impl StudiesState {
             exam_draft: String::new(),
             subject_task_draft: String::new(),
             weekly_goal_hours: DEFAULT_WEEKLY_GOAL_HOURS,
-            weekly_goal_dirty: false,
             bulk_cards: text_editor::Content::new(),
             error_filter: None,
             new_error_cause: None,
@@ -570,8 +565,6 @@ impl StudiesState {
             deleted_session_ids: std::mem::take(&mut self.deleted_session_ids),
             dirty_topic_ids: std::mem::take(&mut self.dirty_topic_ids),
             deleted_topic_ids: std::mem::take(&mut self.deleted_topic_ids),
-            weekly_goal_hours: std::mem::take(&mut self.weekly_goal_dirty)
-                .then_some(self.weekly_goal_hours),
         }
     }
 

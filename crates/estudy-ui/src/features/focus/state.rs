@@ -1,6 +1,6 @@
 //! Estado MVU puro para Pomodoro, captura pós-sessão e controle do motor DSP.
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use estudy_domain::{
     DspTrack, EntityId, FocusModality, FocusPhase, FocusSessionDraft, PomodoroPreset, PomodoroTimer,
 };
@@ -124,6 +124,20 @@ pub enum FocusMessage {
     SkipPhase,
 }
 
+/// Bloco já registrado, para o resumo do dia e da semana.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FocusLogEntry {
+    /// O que foi focado.
+    pub title: String,
+    /// Início do bloco.
+    pub started_at: DateTime<Utc>,
+    /// Duração em minutos.
+    pub minutes: u32,
+}
+
+/// Nome de um bloco sem tarefa nem matéria.
+pub const FREE_BLOCK: &str = "Bloco livre";
+
 /// Estado completo do módulo Pomodoro, Modo Foco e Áudio DSP.
 #[derive(Debug, Clone)]
 #[allow(clippy::struct_excessive_bools)]
@@ -166,6 +180,8 @@ pub struct FocusState {
     pub capture: PostSessionCaptureDraft,
     /// Minutos focados acumulados hoje (carregados do `SQLite` e somados ao salvar).
     pub today_focused_minutes: u32,
+    /// Blocos registrados nesta semana, em ordem.
+    pub log: Vec<FocusLogEntry>,
     /// Sessões concluídas aguardando gravação transacional pelo shell desktop.
     pub pending_sessions: Vec<FocusSessionDraft>,
     /// Último feedback informativo exibido na tela de foco.
@@ -194,6 +210,7 @@ impl Default for FocusState {
             audio_playing: false,
             capture: PostSessionCaptureDraft::default(),
             today_focused_minutes: 0,
+            log: Vec::new(),
             pending_sessions: Vec::new(),
             notice: None,
         }
@@ -362,6 +379,34 @@ impl FocusState {
         self.audio_playing = true;
     }
 
+    /// Minutos focados em cada dia da semana que começa em `monday`.
+    #[must_use]
+    pub fn week_minutes(&self, monday: NaiveDate) -> [u32; 7] {
+        let mut days = [0; 7];
+        for entry in &self.log {
+            let offset = (entry.started_at.date_naive() - monday).num_days();
+            if let Some(day) = usize::try_from(offset).ok().and_then(|i| days.get_mut(i)) {
+                *day += entry.minutes;
+            }
+        }
+        days
+    }
+
+    /// Prepara um alvo sem começar nem sair da tela; ignorado com um bloco em andamento.
+    pub(crate) fn suggest(&mut self, title: String, task_id: EntityId) {
+        if self.timer.phase == FocusPhase::Idle && self.active_target_title.is_none() {
+            self.active_target_title = Some(title);
+            self.active_task_id = Some(task_id);
+        }
+    }
+
+    /// Volta a ser um bloco livre.
+    pub(crate) fn release_target(&mut self) {
+        self.active_target_title = None;
+        self.active_task_id = None;
+        self.active_subject_id = None;
+    }
+
     /// Número do ciclo atual exibido (`1..=daily_cycles_goal`).
     #[must_use]
     pub const fn current_cycle_number(&self) -> u32 {
@@ -462,6 +507,14 @@ impl FocusState {
                 self.today_focused_minutes = self
                     .today_focused_minutes
                     .saturating_add(validated.draft.duration_minutes);
+                self.log.push(FocusLogEntry {
+                    title: self
+                        .active_target_title
+                        .clone()
+                        .unwrap_or_else(|| FREE_BLOCK.to_string()),
+                    started_at,
+                    minutes: duration_minutes,
+                });
                 self.pending_sessions.push(validated.draft);
                 self.notice = Some(format!(
                     "Sessão de {} min registrada (+{} moedas).",

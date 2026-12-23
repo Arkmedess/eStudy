@@ -7,12 +7,13 @@ use estudy_ui_kit::{
     FONT_SIZE_XL, FONT_SIZE_XS, INSET_CARD, INSET_CHIP, Icon, RADIUS_CARD, SPACE_1, SPACE_2,
     SPACE_3, ThemeMode,
 };
-use iced::widget::{button, canvas, column, container, row, scrollable, space};
-use iced::{Alignment, Color, Element, Length, Padding};
+use iced::widget::{button, canvas, column, container, mouse_area, row, scrollable, space};
+use iced::{Alignment, Color, Element, Length, Padding, mouse};
 
 use super::blocks::{filled, tile_heading};
 use super::map::{LinkMap, MapNode};
 use super::notebook::NotebookPlace;
+use super::paper::RuledPaper;
 use super::state::{StudiesMessage, StudiesTab};
 use super::today_view::{Today, short};
 use super::topics::TopicMessage;
@@ -311,6 +312,29 @@ where
         } else {
             format!("Sua anotação anterior entra na página: {}", short(&earlier))
         };
+        let first_line = TopicMessage::StartPage(title.to_string(), earlier);
+        // No escuro a borda é clara demais para uma pauta de fundo.
+        let strength = if theme.mode == ThemeMode::Dark {
+            0.3
+        } else {
+            1.0
+        };
+        let paper = mouse_area(
+            canvas(RuledPaper {
+                line: Color {
+                    a: theme.border_subtle.a * strength,
+                    ..theme.border_subtle
+                },
+                margin: Color {
+                    a: 0.35,
+                    ..CategoryColor::Coral.solid(theme)
+                },
+            })
+            .width(Length::Fill)
+            .height(Length::Fill),
+        )
+        .on_press(self.send(StudiesMessage::Topic(first_line)))
+        .interaction(mouse::Interaction::Text);
         container(
             column![
                 shaped_text(
@@ -321,12 +345,13 @@ where
                 ),
                 self.label(hint),
                 starts.wrap(),
+                paper,
             ]
-            .spacing(SPACE_3)
-            .align_x(Alignment::Center),
+            .spacing(SPACE_3),
         )
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
+        .padding(Padding::ZERO.top(SPACE_2))
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into()
     }
 

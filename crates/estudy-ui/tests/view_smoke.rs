@@ -10,7 +10,8 @@ use estudy_ui::features::focus::FocusMessage;
 use estudy_ui::features::projects::ProjectsMessage;
 use estudy_ui::{
     AppMessage, AppRoute, CalendarMessage, EstudyApp, HomeDashboardData, HomeLoadState,
-    HomeMessage, HomePopup, LayoutMessage, PaletteMessage, QuickPopup,
+    HomeMessage, HomePopup, LayoutMessage, ModeChoice, PaletteMessage, QuickPopup, SettingsMessage,
+    SettingsTab,
 };
 use estudy_ui_kit::{FontScale, ThemeMode, ThemePreset};
 
@@ -132,9 +133,11 @@ fn should_build_view_across_home_load_states_and_overlays() {
 fn should_build_view_across_all_theme_presets_modes_and_font_scales() {
     let mut app = make_ready_app();
     for preset in ThemePreset::ALL {
-        app.update(AppMessage::SelectThemePreset(preset));
+        app.update(AppMessage::Settings(SettingsMessage::SelectThemePreset(
+            preset,
+        )));
         for scale in FontScale::ALL {
-            app.update(AppMessage::SetFontScale(scale));
+            app.update(AppMessage::Settings(SettingsMessage::SetFontScale(scale)));
             let _ = app.view();
         }
         app.update(AppMessage::ToggleThemeMode);
@@ -193,4 +196,37 @@ fn free_time_popup_creates_the_commitment_and_closes() {
     app.update(AppMessage::Home(HomeMessage::OpenPopup(free)));
     app.update(AppMessage::CloseOverlays);
     assert!(!open(&app));
+}
+
+/// Cada aba de Ajustes desenha nos tamanhos comuns, com e sem confirmação aberta.
+#[test]
+fn settings_tabs_render_at_every_size() {
+    let mut app = make_ready_app();
+    app.update(AppMessage::Navigate(AppRoute::Settings));
+    for size in [(683.0, 768.0), (1366.0, 768.0), (1920.0, 1080.0)] {
+        app.update(AppMessage::WindowResized(size.0, size.1));
+        for tab in [
+            SettingsTab::Appearance,
+            SettingsTab::Day,
+            SettingsTab::Data,
+            SettingsTab::Shortcuts,
+        ] {
+            app.update(AppMessage::Settings(SettingsMessage::SetTab(tab)));
+            let _ = app.view();
+        }
+    }
+}
+
+/// `Ctrl+D` é uma escolha direta: o modo automático deixa de valer.
+#[test]
+fn toggling_the_theme_leaves_automatic_mode() {
+    let mut app = make_ready_app();
+    app.update(AppMessage::Settings(SettingsMessage::SetMode(
+        ModeChoice::Auto,
+    )));
+    assert_eq!(app.loadout.theme_mode, ThemeMode::Light);
+    app.update(AppMessage::ToggleThemeMode);
+    app.update(AppMessage::MinuteTick);
+    assert_eq!(app.loadout.theme_mode, ThemeMode::Dark);
+    assert_eq!(app.settings_state.mode, ModeChoice::Dark);
 }

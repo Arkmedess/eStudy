@@ -1526,6 +1526,11 @@ impl ProjectsState {
         }
     }
 
+    /// Marca ou desmarca um passo da tarefa em foco.
+    pub(crate) fn toggle_step(&mut self, task_id: EntityId, item_id: EntityId) {
+        self.toggle_drawer_checklist_item(&task_id, &item_id);
+    }
+
     fn toggle_drawer_focus_pin(&mut self, task_id: &EntityId) {
         let pinned_count = self.tasks.iter().filter(|task| task.pinned_focus).count();
         let Some(task) = self.tasks.iter_mut().find(|task| task.id == *task_id) else {

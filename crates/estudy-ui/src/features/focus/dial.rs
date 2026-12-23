@@ -11,6 +11,9 @@ use iced::{Color, Point, Radians, Rectangle, Renderer, Theme};
 /// Abaixo deste diâmetro as marcas de minuto viram ruído e são omitidas.
 const MIN_SIZE_WITH_TICKS: f32 = 240.0;
 
+/// Marcas do mostrador, como num relógio de parede.
+const MARKS: u32 = 60;
+
 /// Fração do anel a pintar: o foco enche, a pausa curta esvazia.
 pub(super) fn dial_sweep(phase: FocusPhase, progress: f32) -> f32 {
     let progress = progress.clamp(0.0, 1.0);
@@ -22,9 +25,10 @@ pub(super) fn dial_sweep(phase: FocusPhase, progress: f32) -> f32 {
     }
 }
 
-/// Diâmetro do relógio do Modo Foco conforme a altura da janela.
-pub(super) fn focus_dial_size(window_height: f32) -> f32 {
-    (window_height * 0.34).clamp(260.0, 420.0)
+/// Diâmetro do relógio do Modo Foco; com o bloco correndo, ele ocupa a tela.
+pub(super) fn focus_dial_size(window_height: f32, running: bool) -> f32 {
+    let share = if running { 0.56 } else { 0.44 };
+    (window_height * share).clamp(260.0, 600.0)
 }
 
 /// Cor que identifica a fase no anel e no rótulo.
@@ -47,14 +51,12 @@ fn blend(base: Color, over: Color, amount: f32) -> Color {
 }
 
 fn track_color(theme: EstudyTheme) -> Color {
-    blend(theme.bg, theme.text_muted, 0.2)
+    blend(theme.bg, theme.text_muted, 0.13)
 }
 
 pub(super) struct PomodoroDial {
     pub phase: FocusPhase,
     pub progress: f32,
-    /// Duração do bloco em minutos: define quantas marcas o mostrador tem.
-    pub minutes: u32,
     pub theme: EstudyTheme,
 }
 
@@ -62,7 +64,6 @@ pub(super) struct PomodoroDial {
 struct FaceKey {
     preset: ThemePreset,
     mode: ThemeMode,
-    minutes: u32,
     size: u32,
 }
 
@@ -84,7 +85,7 @@ struct DialMetrics {
 impl DialMetrics {
     fn new(bounds: Rectangle) -> Self {
         let size = bounds.width.min(bounds.height);
-        let stroke = (size * 0.028).clamp(4.5, 10.0);
+        let stroke = (size * 0.036).clamp(4.5, 18.0);
         let ticks = size >= MIN_SIZE_WITH_TICKS;
         let margin = if ticks { stroke + 14.0 } else { stroke };
         Self {
@@ -105,6 +106,12 @@ impl DialMetrics {
 
 impl PomodoroDial {
     fn draw_face(&self, frame: &mut canvas::Frame, metrics: DialMetrics) {
+        if metrics.ticks {
+            frame.fill(
+                &Path::circle(metrics.center, metrics.radius),
+                self.theme.card,
+            );
+        }
         frame.stroke(
             &Path::circle(metrics.center, metrics.radius),
             Stroke::default()
@@ -119,14 +126,14 @@ impl PomodoroDial {
     #[allow(clippy::cast_precision_loss)]
     fn draw_minute_ticks(&self, frame: &mut canvas::Frame, metrics: DialMetrics) {
         let inner = metrics.radius + metrics.stroke + 4.0;
-        for minute in 0..self.minutes {
+        for minute in 0..MARKS {
             let major = minute % 5 == 0;
             let (length, width, alpha) = if major {
                 (8.0, 1.6, 0.7)
             } else {
                 (4.0, 1.0, 0.4)
             };
-            let angle = -FRAC_PI_2 + minute as f32 / self.minutes as f32 * TAU;
+            let angle = -FRAC_PI_2 + minute as f32 / MARKS as f32 * TAU;
             frame.stroke(
                 &Path::line(
                     metrics.point(angle, inner),
@@ -164,10 +171,10 @@ impl PomodoroDial {
         // O ponteiro fica visível mesmo em 0%, para o anel nunca parecer apagado.
         let tip = metrics.point(end, metrics.radius);
         frame.fill(
-            &Path::circle(tip, metrics.stroke * 1.25),
+            &Path::circle(tip, metrics.stroke * 0.85),
             blend(self.theme.card, color, 0.25),
         );
-        frame.fill(&Path::circle(tip, metrics.stroke * 0.75), color);
+        frame.fill(&Path::circle(tip, metrics.stroke * 0.5), color);
     }
 }
 
@@ -186,7 +193,6 @@ impl<Message> canvas::Program<Message> for PomodoroDial {
         let key = FaceKey {
             preset: self.theme.preset,
             mode: self.theme.mode,
-            minutes: self.minutes,
             size: bounds.width.min(bounds.height).max(0.0) as u32,
         };
         if state.key.get() != Some(key) {
@@ -234,8 +240,9 @@ mod tests {
 
     #[test]
     fn focus_dial_grows_with_window_height_within_limits() {
-        assert!(close(focus_dial_size(600.0), 260.0));
-        assert!(close(focus_dial_size(1080.0), 1080.0 * 0.34));
-        assert!(close(focus_dial_size(2160.0), 420.0));
+        assert!(close(focus_dial_size(480.0, false), 260.0));
+        assert!(close(focus_dial_size(1000.0, false), 440.0));
+        assert!(focus_dial_size(1000.0, true) > focus_dial_size(1000.0, false));
+        assert!(close(focus_dial_size(2160.0, true), 600.0));
     }
 }

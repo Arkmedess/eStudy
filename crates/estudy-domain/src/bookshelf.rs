@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 
+use crate::covers::{CoverRef, DRAWN_COVER};
 use crate::ids::EntityId;
 
 /// Formato físico ou digital da obra.
@@ -323,30 +324,16 @@ impl Book {
         self.rating_half_stars = half_stars.map(|value| value.clamp(1, 10));
     }
 
-    /// Monta a URL pública de capa da `Open Library` a partir de `OL...M` ou `ISBN`.
+    /// Capa que o livro aponta, quando o campo traz um código conhecido.
     #[must_use]
-    pub fn open_library_cover_url(&self) -> Option<String> {
-        let raw = self.open_library_key.as_deref()?.trim();
-        if raw.is_empty() {
-            return None;
-        }
-        let cleaned: String = raw
-            .chars()
-            .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '-')
-            .collect();
-        if cleaned.is_empty() {
-            return None;
-        }
-        let upper = cleaned.to_ascii_uppercase();
-        if upper.starts_with("OL") && upper.ends_with('M') {
-            Some(format!(
-                "https://covers.openlibrary.org/b/olid/{upper}-M.jpg"
-            ))
-        } else {
-            Some(format!(
-                "https://covers.openlibrary.org/b/isbn/{cleaned}-M.jpg"
-            ))
-        }
+    pub fn cover_ref(&self) -> Option<CoverRef> {
+        CoverRef::parse(self.open_library_key.as_deref()?)
+    }
+
+    /// A pessoa preferiu a capa desenhada: nada deve ser procurado.
+    #[must_use]
+    pub fn keeps_drawn_cover(&self) -> bool {
+        self.open_library_key.as_deref() == Some(DRAWN_COVER)
     }
 }
 

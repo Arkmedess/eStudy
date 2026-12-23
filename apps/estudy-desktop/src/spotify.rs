@@ -4,7 +4,7 @@ use estudy_storage::AppPaths;
 use estudy_ui::SpotifyTrackInfo;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -183,27 +183,6 @@ pub fn fetch_spotify_oembed(raw_input: &str) -> Result<SpotifyTrackInfo, String>
         cover_bytes,
         track_url: Some(normalized),
     })
-}
-
-/// Carrega a capa do livro do cache em disco ou baixa da URL fornecida salvando em cache.
-pub fn load_or_fetch_book_cover(covers_dir: &Path, book_id: &str, url: &str) -> Option<Vec<u8>> {
-    let safe_name: String = book_id
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-        .collect();
-    let cache_path = covers_dir.join(format!("book_{safe_name}.img"));
-    if let Ok(cached) = fs::read(&cache_path)
-        && !cached.is_empty()
-    {
-        return Some(cached);
-    }
-    let bytes = fetch_url_bytes(url)?;
-    if bytes.is_empty() {
-        return None;
-    }
-    let _ = fs::create_dir_all(covers_dir);
-    let _ = fs::write(cache_path, &bytes);
-    Some(bytes)
 }
 
 /// Baixa bytes de uma URL `https://`/`http://` (via `curl`) ou lê arquivo `file://`.

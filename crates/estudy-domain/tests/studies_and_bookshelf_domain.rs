@@ -2,10 +2,10 @@
 
 use chrono::{Duration, NaiveDate, TimeZone, Utc};
 use estudy_domain::{
-    Book, BookFormat, BookStatus, Bookshelf, EntityId, ErrorNote, Flashcard, ProgressUnit,
-    RecallRating, ReviewAlgorithm, SpacedReview, StudyModality, StudySessionRecord, StudySubject,
-    advance_subject_turn, current_cycle_subject, daily_study_minutes_series, minutes_per_subject,
-    overall_question_accuracy, pick_tbr_book, record_cycle_minutes,
+    Book, BookFormat, BookStatus, Bookshelf, CoverRef, EntityId, ErrorNote, Flashcard,
+    ProgressUnit, RecallRating, ReviewAlgorithm, SpacedReview, StudyModality, StudySessionRecord,
+    StudySubject, advance_subject_turn, current_cycle_subject, daily_study_minutes_series,
+    minutes_per_subject, overall_question_accuracy, pick_tbr_book, record_cycle_minutes,
 };
 
 fn sample_subjects() -> Vec<StudySubject> {
@@ -245,8 +245,8 @@ fn should_advance_reading_progress_promote_status_and_pick_tbr_book() {
     };
 
     assert_eq!(
-        book.open_library_cover_url().as_deref(),
-        Some("https://covers.openlibrary.org/b/isbn/9781449373320-M.jpg")
+        book.cover_ref(),
+        Some(CoverRef::Isbn("9781449373320".to_string()))
     );
 
     let log = book.advance_progress(10, today);
@@ -283,8 +283,8 @@ fn should_advance_reading_progress_promote_status_and_pick_tbr_book() {
         finished_at: None,
     };
     assert_eq!(
-        tbr_candidate.open_library_cover_url().as_deref(),
-        Some("https://covers.openlibrary.org/b/olid/OL123456M-M.jpg")
+        tbr_candidate.cover_ref(),
+        Some(CoverRef::Edition("OL123456M".to_string()))
     );
 
     let catalog = vec![book, tbr_candidate];

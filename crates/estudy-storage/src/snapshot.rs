@@ -1,7 +1,10 @@
 //! Backups automáticos pré-migração e exportação de snapshot limpo para nuvem.
 
 use chrono::{DateTime, Utc};
-use rusqlite::{Connection, backup::Backup};
+use rusqlite::{
+    Connection,
+    backup::{Backup, StepResult},
+};
 use std::path::{Path, PathBuf};
 
 use crate::error::StorageError;
@@ -64,11 +67,26 @@ pub fn export_clean_snapshot(
 fn run_online_backup(source: &Connection, dest_path: &Path) -> Result<(), StorageError> {
     let mut dest_conn = Connection::open(dest_path)?;
     dest_conn.execute_batch("PRAGMA journal_mode = DELETE;")?;
-    {
-        let backup = Backup::new(source, &mut dest_conn)?;
-        backup.step(-1)?;
+    copy_database(source, &mut dest_conn)?;
+    let check: String = dest_conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+    if check != "ok" {
+        return Err(StorageError::IntegrityCheckFailed(check));
     }
     Ok(())
+}
+
+/// Copia todas as páginas de `source` para `dest` de uma vez, ou falha sem mexer no destino.
+pub(crate) fn copy_database(
+    source: &Connection,
+    dest: &mut Connection,
+) -> Result<(), StorageError> {
+    // Banco ocupado volta como `Ok(Busy | Locked)`: só `Done` é uma cópia inteira.
+    match Backup::new(source, dest)?.step(-1)? {
+        StepResult::Done => Ok(()),
+        step => Err(StorageError::IntegrityCheckFailed(format!(
+            "cópia incompleta ({step:?})"
+        ))),
+    }
 }
 
 fn rotate_old_backups(backups_dir: &Path, max_keep: usize) -> Result<(), StorageError> {

@@ -63,6 +63,7 @@ const fn with_alpha(color: Color, alpha: f32) -> Color {
 /// Programa `Canvas` que desenha o fundo suave (`Hills` ou `Paper`).
 pub(crate) struct WallpaperProgram {
     kind: Wallpaper,
+    breeze: bool,
     theme: EstudyTheme,
 }
 
@@ -128,7 +129,7 @@ impl<Message> canvas::Program<Message> for WallpaperProgram {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
-        if self.kind != Wallpaper::Hills {
+        if self.kind != Wallpaper::Hills || !self.breeze {
             return None;
         }
         match event {
@@ -187,6 +188,7 @@ impl<Message> canvas::Program<Message> for WallpaperProgram {
 #[must_use]
 pub(crate) fn view_wallpaper<'a, Message: 'a>(
     kind: Wallpaper,
+    breeze: bool,
     height: f32,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
@@ -197,10 +199,14 @@ pub(crate) fn view_wallpaper<'a, Message: 'a>(
             .into();
     }
 
-    Canvas::new(WallpaperProgram { kind, theme })
-        .width(Length::Fill)
-        .height(Length::Fixed(height))
-        .into()
+    Canvas::new(WallpaperProgram {
+        kind,
+        breeze,
+        theme,
+    })
+    .width(Length::Fill)
+    .height(Length::Fixed(height))
+    .into()
 }
 
 fn draw_paper(frame: &mut Frame, size: Size, theme: EstudyTheme) {

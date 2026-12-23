@@ -95,6 +95,15 @@ pub fn free_gaps(blocks: &[BusyBlock], from: u16, to: u16) -> Vec<(u16, u16)> {
     gaps
 }
 
+/// Primeiro vão, a partir de `from`, em que `minutes` cabem inteiros.
+#[must_use]
+pub fn fit_block(blocks: &[BusyBlock], from: u16, minutes: u16) -> Option<(u16, u16)> {
+    free_gaps(blocks, from, DAY_WINDOW_END)
+        .into_iter()
+        .find(|(start, end)| end - start >= minutes)
+        .map(|(start, _)| (start, start + minutes))
+}
+
 /// Um evento semanal por dia marcado, a partir da semana de `week_start` (segunda-feira).
 #[must_use]
 pub fn routine_events(
@@ -177,5 +186,20 @@ mod tests {
             [(480, 600), (780, 1380)]
         );
         assert_eq!(free_gaps(&[], 420, 480), [(420, 480)]);
+    }
+
+    #[test]
+    fn focus_goes_to_the_first_gap_where_it_fits_whole() {
+        let block = |start: u16, end: u16| BusyBlock {
+            title: String::new(),
+            start: start * 60,
+            end: end * 60,
+            kind: None,
+        };
+        let day = [block(8, 12), block(13, 17)];
+        assert_eq!(fit_block(&day, 9 * 60, 60), Some((12 * 60, 13 * 60)));
+        assert_eq!(fit_block(&day, 9 * 60, 115), Some((17 * 60, 17 * 60 + 115)));
+        assert_eq!(fit_block(&[], 9 * 60, 25), Some((9 * 60, 9 * 60 + 25)));
+        assert_eq!(fit_block(&[block(7, 23)], 9 * 60, 25), None);
     }
 }

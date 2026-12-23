@@ -2,14 +2,16 @@
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use estudy_domain::{
-    Book, BookFormat, BookQuote, BookStatus, Bookshelf, EntityId, ProgressUnit, ReadingEntry,
-    ReadingLog, parse_reading_entry, pick_tbr_book,
+    Book, BookFormat, BookQuote, BookStatus, Bookshelf, CoverQuery, EntityId, ProgressUnit,
+    ReadingEntry, ReadingLog, join_reading_comment, parse_reading_entry, pick_tbr_book,
+    split_reading_comment,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use estudy_ui_kit::Icon;
 use iced::widget::image;
 
+use super::covers::{CoverBatch, CoverDesk, CoverJob, CoverOption, Search, choose};
 use crate::command_palette::{AppRoute, PaletteAction, PaletteCommand};
 
 fn utc_at(day: NaiveDate) -> DateTime<Utc> {
@@ -50,8 +52,8 @@ impl BookshelfFilter {
         match self {
             Self::All => "Tudo",
             Self::Reading => "Lendo",
-            Self::WantToRead => "Quero ler",
-            Self::Completed => "Concluídos",
+            Self::WantToRead => "Na fila",
+            Self::Completed => "Lidos",
             Self::Paused => "Pausados",
         }
     }
@@ -97,6 +99,46 @@ impl BookshelfDirtyBatch {
             && self.pending_logs.is_empty()
             && !self.annual_goal_dirty
     }
+}
+
+/// Ordem dos livros na biblioteca.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BookOrder {
+    /// Os terminados há menos tempo primeiro.
+    #[default]
+    Recent,
+    /// Pelo título.
+    Title,
+    /// Pelo autor.
+    Author,
+    /// Os mais bem avaliados primeiro.
+    Rating,
+}
+
+impl BookOrder {
+    /// Opções na ordem do menu.
+    pub const ALL: [Self; 4] = [Self::Recent, Self::Title, Self::Author, Self::Rating];
+}
+
+impl std::fmt::Display for BookOrder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Recent => "Mais recentes",
+            Self::Title => "Por título",
+            Self::Author => "Por autor",
+            Self::Rating => "Melhor nota",
+        })
+    }
+}
+
+/// Jeito de mostrar a biblioteca.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LibraryView {
+    /// Capas sobre tábuas.
+    #[default]
+    Covers,
+    /// Uma linha por livro.
+    List,
 }
 
 /// Visões da Leitura.
@@ -166,8 +208,41 @@ pub enum BookshelfMessage {
     TotalUnitsChanged(String),
     /// Altera o formato (`Físico`, `eBook`, `Audiobook`, etc.) do livro selecionado.
     FormatChanged(BookFormat),
-    /// Edita a chave `Open Library` (`OL...M` ou `ISBN`) do livro selecionado.
-    OpenLibraryKeyChanged(String),
+    /// Troca a ordem da biblioteca.
+    SetOrder(BookOrder),
+    /// Capas ou lista.
+    SetLibraryView(LibraryView),
+    /// Começa ou retoma um livro e o traz para o topo.
+    StartBook(EntityId),
+    /// Recomeça um livro já lido.
+    Reread(EntityId),
+    /// Frase sobre a leitura de hoje, em digitação.
+    DayNoteChanged(String),
+    /// Guarda a frase no registro de hoje.
+    SaveDayNote,
+    /// Mostra só os trechos de um livro (`None` = todos).
+    FilterQuotes(Option<EntityId>),
+    /// Outro trecho para reler.
+    NextQuote,
+    /// Chegou uma rodada de capas.
+    CoversLoaded(CoverBatch),
+    /// Abre a troca de capa do livro aberto e já procura por ele.
+    OpenCoverPicker,
+    /// Fecha a troca de capa.
+    CloseCoverPicker,
+    /// Nome, ISBN ou código digitado na troca de capa.
+    CoverQueryChanged(String),
+    /// Procura o que está digitado.
+    SearchCover,
+    /// Chegaram as capas da busca; `None` quando a rede falhou.
+    CoverOptionsLoaded {
+        /// Busca a que a resposta pertence.
+        query: CoverQuery,
+        /// Capas encontradas.
+        found: Option<Vec<CoverOption>>,
+    },
+    /// Usa a capa desta posição; `None` fica com a desenhada.
+    ChooseCover(Option<usize>),
     /// Edita o texto de nova citação do livro selecionado.
     NewQuoteTextChanged(String),
     /// Edita a página de referência da nova citação.
@@ -259,9 +334,19 @@ pub struct BookshelfState {
     pub details_open: bool,
     /// Campo de novo trecho aberto.
     pub quote_form_open: bool,
+    /// Ordem da biblioteca.
+    pub order: BookOrder,
+    /// Capas ou lista.
+    pub library_view: LibraryView,
+    /// Frase do dia em digitação.
+    pub day_note: String,
+    /// Livro sorteado como próximo.
+    pub next_pick: Option<EntityId>,
+    /// Livro que filtra os trechos.
+    pub quotes_book: Option<EntityId>,
+    pub(super) quote_turn: usize,
     tbr_cursor: usize,
-    cover_cache: BTreeMap<EntityId, image::Handle>,
-    attempted_cover_ids: BTreeSet<EntityId>,
+    pub(super) covers: CoverDesk,
     dirty_shelf_ids: BTreeSet<EntityId>,
     deleted_shelf_ids: BTreeSet<EntityId>,
     dirty_book_ids: BTreeSet<EntityId>,
@@ -305,9 +390,14 @@ impl BookshelfState {
             month_shift: 0,
             details_open: false,
             quote_form_open: false,
+            order: BookOrder::default(),
+            library_view: LibraryView::default(),
+            day_note: String::new(),
+            next_pick: None,
+            quotes_book: None,
+            quote_turn: 0,
             tbr_cursor: 0,
-            cover_cache: BTreeMap::new(),
-            attempted_cover_ids: BTreeSet::new(),
+            covers: CoverDesk::default(),
             dirty_shelf_ids: BTreeSet::new(),
             deleted_shelf_ids: BTreeSet::new(),
             dirty_book_ids: BTreeSet::new(),
@@ -345,45 +435,35 @@ impl BookshelfState {
                     .rfind(|b| b.status == BookStatus::Completed)
             })
             .map(|b| b.id);
-        self.attempted_cover_ids.clear();
+        self.covers.forget_all();
         self.clear_dirty_flags();
     }
 
-    /// Retorna o handle em cache da capa do livro, se já carregado.
+    /// Capa real do livro, quando já está no disco.
     #[must_use]
     pub fn cover_handle(&self, book_id: EntityId) -> Option<&image::Handle> {
-        self.cover_cache.get(&book_id)
+        self.covers.handle(book_id)
     }
 
-    /// Converte bytes baixados em `image::Handle` reutilizável e armazena no cache do módulo.
-    pub fn store_cover_bytes(&mut self, book_id: EntityId, bytes: Vec<u8>) {
-        if !bytes.is_empty() {
-            self.cover_cache
-                .insert(book_id, image::Handle::from_bytes(bytes));
-        }
+    /// Livros à espera de capa, o que está sendo lido primeiro; vazio durante uma busca.
+    pub fn take_cover_jobs(&mut self) -> Vec<CoverJob> {
+        self.covers.take_jobs(&self.books)
     }
 
-    /// Retorna `(book_id, cover_url)` do próximo livro sem capa em cache, priorizando a leitura ativa.
-    pub fn take_pending_cover_fetch(&mut self) -> Option<(String, String)> {
-        if let Some((book_id, cover_url)) = self
-            .last_read_book()
-            .filter(|book| !self.cover_cache.contains_key(&book.id))
-            .and_then(|book| book.open_library_cover_url().map(|url| (book.id, url)))
-            && self.attempted_cover_ids.insert(book_id)
-        {
-            return Some((book_id.to_string(), cover_url));
-        }
+    /// Busca de capa pedida na troca manual.
+    pub const fn take_cover_search(&mut self) -> Option<CoverQuery> {
+        self.covers.take_search()
+    }
 
-        for book in &self.books {
-            if !self.cover_cache.contains_key(&book.id)
-                && let Some(cover_url) = book.open_library_cover_url()
-                && self.attempted_cover_ids.insert(book.id)
-            {
-                return Some((book.id.to_string(), cover_url));
-            }
-        }
+    /// A rede falhou nesta sessão?
+    #[must_use]
+    pub const fn covers_offline(&self) -> bool {
+        self.covers.offline
+    }
 
-        None
+    /// Volta a procurar capas para os livros que ficaram sem.
+    pub fn search_covers_again(&mut self) {
+        self.covers.go_online();
     }
 
     /// Badge exibida na barra lateral para livros em leitura ativa.
@@ -448,7 +528,8 @@ impl BookshelfState {
     #[must_use]
     pub fn filtered_books(&self) -> Vec<&Book> {
         let query = self.search_query.trim().to_lowercase();
-        self.books
+        let mut books: Vec<&Book> = self
+            .books
             .iter()
             .filter(|book| self.filter.matches(book.status))
             .filter(|book| match &self.active_shelf_id {
@@ -461,7 +542,16 @@ impl BookshelfState {
                     || book.author.to_lowercase().contains(&query)
                     || book.genre.to_lowercase().contains(&query)
             })
-            .collect()
+            .collect();
+        match self.order {
+            BookOrder::Recent => books.sort_by_key(|b| std::cmp::Reverse(b.finished_at)),
+            BookOrder::Title => books.sort_by_key(|b| b.title.to_lowercase()),
+            BookOrder::Author => books.sort_by_key(|b| b.author.to_lowercase()),
+            BookOrder::Rating => {
+                books.sort_by_key(|b| std::cmp::Reverse(b.rating_half_stars));
+            }
+        }
+        books
     }
 
     /// Livro atualmente selecionado no *Reader Companion*.
@@ -555,19 +645,6 @@ impl BookshelfState {
                     self.dirty_book_ids.insert(id);
                 }
             }
-            BookshelfMessage::OpenLibraryKeyChanged(raw) => {
-                if let Some(id) = self.selected_book_id
-                    && let Some(book) = self.books.iter_mut().find(|b| b.id == id)
-                {
-                    let trimmed = raw.trim().to_string();
-                    book.open_library_key = if trimmed.is_empty() {
-                        None
-                    } else {
-                        Some(trimmed)
-                    };
-                    self.dirty_book_ids.insert(id);
-                }
-            }
             BookshelfMessage::NewQuoteTextChanged(text) => {
                 self.new_quote_text = text;
             }
@@ -585,7 +662,22 @@ impl BookshelfState {
             | BookshelfMessage::SetMood(_)
             | BookshelfMessage::ShiftMonth(_)
             | BookshelfMessage::ToggleDetails
-            | BookshelfMessage::ToggleQuoteForm) => self.update_view(message, today),
+            | BookshelfMessage::ToggleQuoteForm
+            | BookshelfMessage::SetOrder(_)
+            | BookshelfMessage::SetLibraryView(_)
+            | BookshelfMessage::StartBook(_)
+            | BookshelfMessage::Reread(_)
+            | BookshelfMessage::DayNoteChanged(_)
+            | BookshelfMessage::SaveDayNote
+            | BookshelfMessage::FilterQuotes(_)
+            | BookshelfMessage::NextQuote) => self.update_view(message, today),
+            message @ (BookshelfMessage::CoversLoaded(_)
+            | BookshelfMessage::OpenCoverPicker
+            | BookshelfMessage::CloseCoverPicker
+            | BookshelfMessage::CoverQueryChanged(_)
+            | BookshelfMessage::SearchCover
+            | BookshelfMessage::CoverOptionsLoaded { .. }
+            | BookshelfMessage::ChooseCover(_)) => self.update_covers(message),
             // A nota e o cartão nascem nos módulos donos, pela composição do app.
             BookshelfMessage::QuoteToNote { .. } | BookshelfMessage::QuoteToCard { .. } => {}
         }
@@ -613,6 +705,17 @@ impl BookshelfState {
             }
             BookshelfMessage::ToggleDetails => self.details_open = !self.details_open,
             BookshelfMessage::ToggleQuoteForm => self.quote_form_open = !self.quote_form_open,
+            BookshelfMessage::SetOrder(order) => self.order = order,
+            BookshelfMessage::SetLibraryView(view) => self.library_view = view,
+            BookshelfMessage::StartBook(id) => {
+                self.set_book_status(&id, BookStatus::Reading, today);
+                self.select_book(id);
+            }
+            BookshelfMessage::Reread(id) => self.reread(id, today),
+            BookshelfMessage::DayNoteChanged(text) => self.day_note = text,
+            BookshelfMessage::SaveDayNote => self.save_day_note(today),
+            BookshelfMessage::FilterQuotes(book) => self.quotes_book = book,
+            BookshelfMessage::NextQuote => self.quote_turn = self.quote_turn.wrapping_add(1),
             _ => {}
         }
     }
@@ -628,6 +731,7 @@ impl BookshelfState {
         if self.selected_book_id != Some(id) {
             self.page_draft.clear();
             self.quote_form_open = false;
+            self.covers.picker = None;
         }
         self.selected_book_id = Some(id);
     }
@@ -680,21 +784,106 @@ impl BookshelfState {
     }
 
     fn record(&mut self, mut log: ReadingLog) {
-        log.comment = self.mood.unwrap_or_default().to_string();
+        let line = std::mem::take(&mut self.day_note);
+        log.comment = join_reading_comment(self.mood, &line);
         self.logs.push(log.clone());
         self.pending_logs.push(log);
     }
 
+    /// Reação de hoje: a do último registro do dia ou a escolhida antes de registrar.
+    #[must_use]
+    pub fn mood_of(&self, today: NaiveDate) -> Option<&'static str> {
+        self.log_of(today)
+            .map_or(self.mood, |log| split_reading_comment(&log.comment).0)
+    }
+
+    fn log_of(&self, today: NaiveDate) -> Option<&ReadingLog> {
+        let last = self.logs.last();
+        last.filter(|log| log.logged_at.date_naive() == today)
+    }
+
     fn set_mood(&mut self, mood: &'static str, today: NaiveDate) {
-        self.mood = (self.mood != Some(mood)).then_some(mood);
+        self.mood = (self.mood_of(today) != Some(mood)).then_some(mood);
+        let mood = self.mood;
+        self.comment_today(today, |comment| {
+            join_reading_comment(mood, split_reading_comment(comment).1)
+        });
+    }
+
+    fn save_day_note(&mut self, today: NaiveDate) {
+        let line = self.day_note.trim().to_string();
+        if line.is_empty() || self.log_of(today).is_none() {
+            // Sem registro hoje, a frase espera a próxima página salva.
+            return;
+        }
+        self.comment_today(today, |comment| {
+            join_reading_comment(split_reading_comment(comment).0, &line)
+        });
+        self.day_note.clear();
+    }
+
+    fn comment_today(&mut self, today: NaiveDate, change: impl FnOnce(&str) -> String) {
         let Some(last) = self.logs.last_mut() else {
             return;
         };
         if last.logged_at.date_naive() == today {
-            last.comment = self.mood.unwrap_or_default().to_string();
+            last.comment = change(&last.comment);
             let log = last.clone();
             self.pending_logs.retain(|pending| pending.id != log.id);
             self.pending_logs.push(log);
+        }
+    }
+
+    fn reread(&mut self, id: EntityId, today: NaiveDate) {
+        if let Some(book) = self.books.iter_mut().find(|b| b.id == id) {
+            book.status = BookStatus::Reading;
+            book.current_units = 0;
+            book.started_at = Some(today);
+            book.finished_at = None;
+            self.dirty_book_ids.insert(id);
+            self.last_read_book_id = Some(id);
+        }
+    }
+
+    fn update_covers(&mut self, message: BookshelfMessage) {
+        match message {
+            BookshelfMessage::CoversLoaded(batch) => {
+                let linked = self.covers.receive(batch, &mut self.books);
+                self.dirty_book_ids.extend(linked);
+            }
+            BookshelfMessage::OpenCoverPicker => {
+                if let Some(book) = self.active_book().cloned() {
+                    self.covers.open_picker(&book);
+                }
+            }
+            BookshelfMessage::CloseCoverPicker => self.covers.picker = None,
+            BookshelfMessage::CoverQueryChanged(text) => {
+                if let Some(picker) = &mut self.covers.picker {
+                    picker.query = text;
+                }
+            }
+            BookshelfMessage::SearchCover => self.covers.search(),
+            BookshelfMessage::CoverOptionsLoaded { query, found } => {
+                self.covers.show_options(&query, found);
+            }
+            BookshelfMessage::ChooseCover(index) => self.choose_cover(index),
+            _ => {}
+        }
+    }
+
+    fn choose_cover(&mut self, index: Option<usize>) {
+        let Some(picker) = self.covers.picker.take() else {
+            return;
+        };
+        let options = match &picker.search {
+            Search::Done(options) => options.as_slice(),
+            _ => &[],
+        };
+        let option = index.and_then(|index| options.get(index));
+        if let Some(book) = self.books.iter_mut().find(|b| b.id == picker.book_id) {
+            choose(book, option.map(|(candidate, _)| candidate));
+            self.dirty_book_ids.insert(book.id);
+            self.covers.retry(picker.book_id);
         }
     }
 
@@ -717,7 +906,7 @@ impl BookshelfState {
             rating_half_stars: None,
             genre: "Geral".to_string(),
             open_library_key: None,
-            color_index: self.books.len() % 7,
+            color_index: self.books.len() % 9,
             shelf_ids,
             quotes: Vec::new(),
             started_at: None,
@@ -829,7 +1018,7 @@ impl BookshelfState {
         {
             let id = picked.id;
             let title = picked.title.clone();
-            self.selected_book_id = Some(id);
+            self.next_pick = Some(id);
             self.last_tbr_pick = Some(title);
         }
     }
@@ -870,15 +1059,24 @@ fn sample_logs(today: NaiveDate, books: &[Book]) -> Vec<ReadingLog> {
         .iter()
         .filter(|b| b.status == BookStatus::Reading)
         .collect();
-    let plan: [(i64, usize, i32, &str); 9] = [
+    let plan: [(i64, usize, i32, &str); 13] = [
         (13, 0, 14, ""),
+        (12, 0, 9, ""),
         (11, 0, 18, "fluiu"),
         (9, 1, 22, ""),
-        (7, 0, 16, "travou"),
-        (5, 1, 30, "fluiu"),
+        (8, 1, 16, ""),
+        (7, 0, 16, "travou · Reler a parte de índices."),
+        (6, 1, 12, ""),
+        (5, 1, 30, "fluiu · Regra dos dois minutos: testar amanhã."),
         (4, 0, 12, ""),
+        (3, 0, 10, ""),
         (2, 1, 22, "fluiu"),
-        (1, 0, 18, "marcou"),
+        (
+            1,
+            0,
+            18,
+            "marcou · Replicação sem líder finalmente fez sentido.",
+        ),
         (0, 0, 12, ""),
     ];
     let mut logs = Vec::new();
@@ -898,8 +1096,88 @@ fn sample_logs(today: NaiveDate, books: &[Book]) -> Vec<ReadingLog> {
         });
         at[index] = at[index].saturating_sub(pages.unsigned_abs());
     }
-    logs.reverse();
+    logs.extend(books.iter().flat_map(sample_history));
+    logs.sort_by_key(|log| log.logged_at);
     logs
+}
+
+/// Registros de um livro já lido, espalhados entre o começo e o fim dele.
+fn sample_history(book: &Book) -> Vec<ReadingLog> {
+    let (Some(start), Some(end)) = (book.started_at, book.finished_at) else {
+        return Vec::new();
+    };
+    let days: Vec<NaiveDate> = start
+        .iter_days()
+        .take_while(|day| *day <= end)
+        .filter(|day| day.ordinal() % 4 != 1 && day.ordinal() % 11 != 3)
+        .collect();
+    let count = u32::try_from(days.len()).unwrap_or(1).max(1);
+    let mut page = 0;
+    let mut logs = Vec::new();
+    for (i, day) in (1..).zip(days) {
+        // Dias desiguais, mas que terminam na última página.
+        let next = (book.total_units * i / count + (i * 7) % 9).min(book.total_units);
+        let next = if i == count { book.total_units } else { next };
+        logs.push(ReadingLog {
+            id: EntityId::new_v7(),
+            book_id: book.id,
+            delta_units: i32::try_from(next.saturating_sub(page)).unwrap_or(0),
+            current_units: next,
+            comment: String::new(),
+            logged_at: utc_at(day),
+        });
+        page = next.max(page);
+    }
+    logs
+}
+
+/// Trechos dos livros de exemplo: título, frase e página.
+const SAMPLE_QUOTES: [(&str, &str, &str); 6] = [
+    (
+        "Vidas Secas",
+        "Fabiano, você é um homem, exclamou em voz alta.",
+        "p. 18",
+    ),
+    (
+        "1984",
+        "Quem controla o passado controla o futuro.",
+        "p. 44",
+    ),
+    (
+        "Hábitos Atômicos",
+        "Você não sobe ao nível das suas metas, cai ao nível dos seus sistemas.",
+        "p. 27",
+    ),
+    (
+        "Frankenstein",
+        "Nada é tão doloroso para a mente humana quanto uma mudança grande e repentina.",
+        "cap. 23",
+    ),
+    (
+        "Refatoração",
+        "Quando o código não ajudar, primeiro refatore, depois acrescente.",
+        "p. 5",
+    ),
+    (
+        "A Arte de Fazer Acontecer",
+        "Sua mente serve para ter ideias, não para guardá-las.",
+        "p. 31",
+    ),
+];
+
+fn add_sample_quotes(books: &mut [Book], today: NaiveDate) {
+    for (title, text, page) in SAMPLE_QUOTES {
+        if let Some(book) = books.iter_mut().find(|b| b.title == title) {
+            book.quotes.push(BookQuote {
+                id: EntityId::new_v7(),
+                book_id: book.id,
+                page_ref: page.to_string(),
+                quote_text: text.to_string(),
+                comment: String::new(),
+                created_at: utc_at(today),
+            });
+        }
+    }
 }
 
 fn sample_shelves() -> Vec<Bookshelf> {
@@ -976,6 +1254,7 @@ fn sample_books(today: NaiveDate, shelves: &[Bookshelf]) -> (Vec<Book>, EntityId
     books.extend(sample_archive_and_tbr_books(
         today, &tech, &classics, &light,
     ));
+    add_sample_quotes(&mut books, today);
     (books, first_id)
 }
 
@@ -1005,7 +1284,7 @@ fn sample_reading_books(
             rating: Some(10),
             genre: "Sistemas Distribuídos",
             ol_key: Some("9781449373320"),
-            color_index: 2,
+            color_index: 0,
             shelf_id: *tech,
             quotes: vec![first_quote],
             started_at: Some(today - Duration::days(18)),
@@ -1023,7 +1302,7 @@ fn sample_reading_books(
             rating: Some(8),
             genre: "Produtividade",
             ol_key: None,
-            color_index: 0,
+            color_index: 4,
             shelf_id: *light,
             quotes: Vec::new(),
             started_at: Some(today - Duration::days(10)),
@@ -1060,7 +1339,7 @@ fn sample_archive_and_tbr_books(
             rating: Some(9),
             genre: "Filosofia",
             ol_key: Some("OL27448W"),
-            color_index: 3,
+            color_index: 7,
             shelf_id: *classics,
             quotes: vec![med_quote],
             started_at: Some(today - Duration::days(45)),
@@ -1077,7 +1356,7 @@ fn sample_archive_and_tbr_books(
             rating: Some(9),
             genre: "Hábitos",
             ol_key: None,
-            color_index: 5,
+            color_index: 4,
             shelf_id: *light,
             quotes: Vec::new(),
             started_at: Some(today - Duration::days(80)),
@@ -1094,7 +1373,7 @@ fn sample_archive_and_tbr_books(
             rating: None,
             genre: "Fantasia",
             ol_key: Some("9788599296493"),
-            color_index: 4,
+            color_index: 8,
             shelf_id: *classics,
             quotes: Vec::new(),
             started_at: None,
@@ -1111,7 +1390,7 @@ fn sample_archive_and_tbr_books(
             rating: None,
             genre: "Linguagens",
             ol_key: Some("9781718501850"),
-            color_index: 1,
+            color_index: 6,
             shelf_id: *tech,
             quotes: Vec::new(),
             started_at: None,
@@ -1141,6 +1420,7 @@ fn sample_shelf_fillers(today: NaiveDate, shelves: [EntityId; 3]) -> impl Iterat
         ("Código Limpo", "Robert C. Martin", 464, true, tech),
         ("Frankenstein", "Mary Shelley", 280, true, classics),
     ];
+    let colors = [2, 1, 3, 5, 0, 2, 6, 4, 5, 3, 8, 7];
     seeds.into_iter().enumerate().map(move |(i, seed)| {
         let (title, author, total, read, shelf_id) = seed;
         let days = i64::try_from(i).unwrap_or(0) * 9;
@@ -1159,7 +1439,7 @@ fn sample_shelf_fillers(today: NaiveDate, shelves: [EntityId; 3]) -> impl Iterat
             rating: read.then_some(8),
             genre: "Geral",
             ol_key: None,
-            color_index: i,
+            color_index: colors[i],
             shelf_id,
             quotes: Vec::new(),
             started_at: read.then(|| today - Duration::days(days + 120)),

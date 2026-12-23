@@ -6,6 +6,31 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Adicionado
+
+- Ajustes redesenhado em `Aparência`, `Seu dia`, `Seus dados` e `Atalhos`, com prévia do tema, modo automático pelo horário, e opções de animação, textura e tela inicial.
+- Ajustes: cópias do banco dentro do app (criar, exportar, restaurar com confirmação e cópia automática).
+- Foco: tarefa sugerida ao abrir, `A seguir`, passos da tarefa, blocos do dia e minutos da semana ao redor do relógio.
+- Hábitos: últimas 8 semanas ao lado de cada hábito e, em janelas altas, os 30 dias um a um.
+- Tarefas: `Depois desta semana` lista as próximas com data, e `Sua semana` soma os compromissos.
+- Leitura: capas buscadas na Open Library pelo título e autor, várias por vez, e guardadas no computador (cerca de 25 KB cada). `Trocar capa` procura por nome, ISBN, código da Open Library ou número da capa. A busca pode ser desligada em Ajustes › Aparência.
+- Leitura: biblioteca em capas ou lista, com ordem e filtros, próximo da fila, trecho para reler, uma linha sobre o dia, previsão de término e meta do ano como prateleira.
+- Estudos: folha pautada na anotação ainda vazia; clicar nela começa a escrever.
+
+### Alterado
+
+- Cabeçalho, margens e rolagem iguais em todas as telas.
+- Preferências do app passam a morar no banco; os arquivos antigos ainda são lidos na primeira abertura.
+- Tarefas: a tarefa em destaque não se repete na lista de hoje e `Sem dia` tem a altura do conteúdo.
+- Leitura: estante de lombadas trocada por capas de frente sobre tábuas, com desenho próprio para livro sem capa.
+- Leitura: `Sortear outro` só sugere o próximo livro; `Começar` abre.
+
+### Corrigido
+
+- `Ctrl+N` abre a tarefa nova em qualquer tela.
+- Desligar a textura mantém a cor de fundo do tema em vez do cinza da janela.
+- O hábito `Estudar Inglês` passa a ser marcado pela matéria `Inglês Técnico`.
+
 ## [0.8.2] - 2026-12-22
 
 ### Adicionado

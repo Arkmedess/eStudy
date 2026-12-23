@@ -1,0 +1,112 @@
+//! Moldura das telas: mesmo cabeçalho, mesmas margens e mesma rolagem em todos os módulos.
+
+use estudy_ui_kit::widgets::{icon_svg, shaped_text};
+use estudy_ui_kit::{
+    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
+    FONT_SIZE_BASE, Icon, SPACE_2, SPACE_3, SPACE_4,
+};
+use iced::widget::{Row, button, column, container, row, scrollable, text_input};
+use iced::{Alignment, Element, Length, Padding};
+
+use super::hover::icon_tile;
+
+const TILE: f32 = 34.0;
+/// Abaixo desta largura o campo de captura encolhe.
+const NARROW: f32 = 920.0;
+
+/// Início do cabeçalho: emblema e nome do módulo. A tela acrescenta abas e ações.
+pub(crate) fn page_title<'a, Message: 'a>(
+    icon: Icon,
+    category: CategoryColor,
+    title: &'static str,
+    theme: EstudyTheme,
+) -> Row<'a, Message> {
+    row![
+        icon_tile(icon, category, TILE, theme),
+        shaped_text(
+            title,
+            theme.fs(FONT_SIZE_2XL),
+            FONT_SERIF_MEDIUM,
+            theme.text_primary,
+        ),
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center)
+}
+
+/// Campo de captura do cabeçalho.
+pub(crate) fn entry_field<'a, Message: Clone + 'a>(
+    placeholder: &str,
+    value: &str,
+    content_width: f32,
+    on_input: impl Fn(String) -> Message + 'a,
+    on_submit: Message,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let width = if content_width < NARROW { 208.0 } else { 320.0 };
+    text_input(placeholder, value)
+        .on_input(on_input)
+        .on_submit(on_submit)
+        .padding([SPACE_2, SPACE_3])
+        .size(theme.fs(FONT_SIZE_BASE))
+        .width(Length::Fixed(width))
+        .style(move |_, status| theme.soft_input_style(status))
+        .into()
+}
+
+/// Ação principal da tela, no canto direito do cabeçalho.
+pub(crate) fn main_action<'a, Message: Clone + 'a>(
+    icon: Icon,
+    label: &'static str,
+    on_press: Message,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    button(
+        row![
+            icon_svg(icon, 15.0, theme.on_accent),
+            shaped_text(
+                label,
+                theme.fs(FONT_SIZE_BASE),
+                FONT_SANS_SEMIBOLD,
+                theme.on_accent,
+            ),
+        ]
+        .spacing(5.0)
+        .align_y(Alignment::Center),
+    )
+    .on_press(on_press)
+    .padding([SPACE_2, SPACE_4])
+    .style(move |_, status| theme.pill_button_style(true, status))
+    .into()
+}
+
+/// Cabeçalho e corpo com as margens da casa; quem rola é o corpo.
+pub(crate) fn page_frame<'a, Message: 'a>(
+    header: impl Into<Element<'a, Message>>,
+    body: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    container(
+        column![header.into(), container(body).height(Length::Fill)]
+            .spacing(SPACE_3)
+            .width(Length::Fill)
+            .height(Length::Fill),
+    )
+    .padding([SPACE_3, SPACE_4])
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
+}
+
+/// Rolagem vertical com barra fina, sem cobrir o conteúdo.
+pub(crate) fn thin_scroll<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    scrollable(container(content).padding(Padding::ZERO.right(SPACE_3)))
+        .direction(scrollable::Direction::Vertical(
+            scrollable::Scrollbar::new().width(5).scroller_width(5),
+        ))
+        .style(move |_, status| theme.subtle_scrollbar_style(status))
+        .height(Length::Fill)
+        .into()
+}

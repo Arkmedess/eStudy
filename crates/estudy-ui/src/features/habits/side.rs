@@ -188,7 +188,7 @@ pub(super) fn month_head<'a, Message: Clone + 'a>(
         container(tile_heading(
             Icon::Calendar,
             CategoryColor::Slate,
-            "O mês",
+            "Mês",
             None,
             theme
         ))
