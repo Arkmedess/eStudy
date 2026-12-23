@@ -1,50 +1,45 @@
 //! Coluna lateral e rodapé: relógio, jardim, leitura e finanças.
 
+use chrono::{Datelike, Timelike};
 use estudy_domain::{DspTrack, FocusPhase, PomodoroPreset, PomodoroTimer};
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, Icon, PetPlace,
-    PetPose, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, action_button,
-    view_pet,
+    FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, GardenLight, Icon,
+    PetPlace, PetPose, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
+    action_button, view_patio, view_pet, view_plant,
 };
 use iced::widget::{Row, Space, button, column, container, row, stack, tooltip};
 use iced::{Alignment, Border, Element, Length};
 
 use super::{BlockHead, HomeDeskEvent, block, icon_tile, truncate_card_label};
+use crate::command_palette::AppRoute;
 use crate::features::focus::FocusMessage;
-use crate::features::home::botanical_stage_for_cycles;
 use crate::features::home::dial::view_dial;
-use crate::features::home::garden_scene::view_garden_backdrop;
 use crate::features::home::layout::HomeBlock;
 use crate::features::home::pet_perch::has_perch;
-use crate::features::home::plant_pot_canvas::view_plant_pot_canvas;
 use crate::features::home::view::{HomeViewProps, home_width};
+use crate::shared::plants::indoors;
 
 /// Limites do mostrador: o menor ainda cabe na coluna em 1366px.
 const DIAL_MIN: f32 = 248.0;
 const DIAL_MAX: f32 = 296.0;
-/// Altura do vaso do miolo em relação ao mostrador.
-const DIAL_POT_RATIO: f32 = 0.31;
-/// Altura da cena do jardim.
-const SCENE: f32 = 146.0;
-const GARDEN_POT: f32 = 50.0;
-/// Folga acima do vaso para a planta crescida não sair cortada.
-const GARDEN_POT_HEIGHT: f32 = 90.0;
-const MASCOT: f32 = 76.0;
-/// Abaixo desta largura os vasos encolhem para caberem em uma fileira.
-const ROOMY_FROM: f32 = 1500.0;
-/// Espessura da prateleira do jardim.
-const SHELF: f32 = 8.0;
+/// Altura da planta do miolo em relação ao mostrador.
+const DIAL_PLANT: f32 = 0.31;
+/// Altura do quintal e quantos canteiros ele tem.
+const PATIO: f32 = 190.0;
+const PATIO_BEDS: usize = 6;
+const MASCOT: f32 = 64.0;
+/// Espessura dos trechos da meta.
+const SEGMENT: f32 = 8.0;
+/// Trechos desenhados, mesmo com metas maiores.
+const MAX_SEGMENTS: u32 = 12;
 const STAT_TILE: f32 = 32.0;
 /// Mostrador proporcional à coluna lateral.
 fn dial_size(content_width: f32) -> f32 {
     // A coluna lateral é cerca de um quarto da grade; descontam-se os respiros do cartão.
     (home_width(content_width) / 4.0 - SPACE_4 * 2.0).clamp(DIAL_MIN, DIAL_MAX)
 }
-
-/// Vasos desenhados no jardim, mesmo com metas maiores.
-const MAX_POTS: u32 = 6;
 
 pub(in crate::features::home) fn view_clock<'a>(
     props: &HomeViewProps<'a>,
@@ -58,7 +53,6 @@ pub(in crate::features::home) fn view_clock<'a>(
     } else {
         timer.progress_ratio()
     };
-    let cycles = props.focus.completed_cycles_today;
     let target = props
         .focus
         .active_target_title
@@ -66,17 +60,13 @@ pub(in crate::features::home) fn view_clock<'a>(
         .unwrap_or("Foco livre");
 
     let dial = dial_size(props.content_width);
-    let pot = dial * DIAL_POT_RATIO;
     let center = column![
-        container(view_plant_pot_canvas(
-            cycles,
-            botanical_stage_for_cycles(cycles),
-            running,
-            pot,
-            false,
-            theme,
-        ))
-        .width(Length::Fixed(pot)),
+        view_plant(
+            indoors(theme),
+            (props.focus.seed, props.focus.plant_stage()),
+            None,
+            dial * DIAL_PLANT,
+        ),
         shaped_text(
             format!("{:02}:{:02}", remaining / 60, remaining % 60),
             theme.fs(FONT_SIZE_TIMER),
@@ -252,44 +242,37 @@ pub(in crate::features::home) fn view_garden<'a>(
     height: Length,
     theme: EstudyTheme,
 ) -> Element<'a, HomeDeskEvent> {
-    let cycles = props.focus.completed_cycles_today;
-    let goal = props.focus.daily_cycles_goal.clamp(1, MAX_POTS);
-    let scale = if home_width(props.content_width) >= ROOMY_FROM {
-        1.0
+    let now = props.now_utc;
+    let plants = props.garden.patio(now.date_naive(), PATIO_BEDS);
+    let looks = plants.iter().map(|b| (b.species, b.stage())).collect();
+    let light = GardenLight::at(now.hour(), now.month(), theme.mode);
+    // Com altura do cartão definida, a cena cede espaço aos números do dia.
+    let patio = if height == Length::Shrink {
+        Length::Fixed(PATIO)
     } else {
-        0.78
+        Length::Fill
     };
+    let mut scene = stack![view_patio(light, looks, theme.card)].height(patio);
     // Um pet por tela: aqui só quando ele não está na faixa do topo.
     let pet = theme
         .companion
         .at(PetPlace::Home)
         .filter(|_| !has_perch(props, theme));
-    let mut shelf = Row::new().align_y(Alignment::End);
-    for index in 0..goal {
-        if index == goal / 2
-            && let Some(look) = pet
-        {
-            shelf = shelf.push(view_pet(look, PetPose::Sit, MASCOT * scale));
-        }
-        let grown = if index < cycles { index + 1 } else { 0 };
-        shelf = shelf.push(
-            container(view_plant_pot_canvas(
-                grown,
-                botanical_stage_for_cycles(grown),
-                false,
-                GARDEN_POT_HEIGHT * scale,
-                index >= cycles,
-                theme,
-            ))
-            .width(Length::Fixed(GARDEN_POT * scale)),
+    if let Some(look) = pet {
+        scene = scene.push(
+            container(view_pet(look, PetPose::Sit, MASCOT))
+                .padding(SPACE_2)
+                .align_bottom(Length::Fill),
         );
     }
-    let body = column![
-        garden_scene(shelf, theme),
-        garden_stats(props, cycles, theme)
-    ]
-    .spacing(SPACE_3)
-    .width(Length::Fill);
+    let open = button(scene)
+        .on_press(HomeDeskEvent::Navigate(AppRoute::GardenAndPets))
+        .padding(0)
+        .style(|_, _| button::Style::default());
+    let cycles = props.focus.completed_cycles_today;
+    let body = column![open, garden_stats(props, cycles, theme)]
+        .spacing(SPACE_3)
+        .width(Length::Fill);
 
     block(
         BlockHead {
@@ -303,39 +286,6 @@ pub(in crate::features::home) fn view_garden<'a>(
         height,
         theme,
     )
-}
-
-/// Vasos e mascote num banco de madeira, no meio do jardim.
-fn garden_scene(shelf: Row<'_, HomeDeskEvent>, theme: EstudyTheme) -> Element<'_, HomeDeskEvent> {
-    let front = column![shelf.wrap(), bench(theme)].align_x(Alignment::Center);
-    stack![
-        view_garden_backdrop(SCENE, theme),
-        container(front)
-            .padding(SPACE_3)
-            .center_x(Length::Fill)
-            .align_bottom(Length::Fixed(SCENE)),
-    ]
-    .into()
-}
-
-/// Tampo e pés do banco.
-fn bench<'a>(theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
-    let wood = theme.landscape().wood;
-    let board = move |width: Length, height: f32| {
-        container(Space::new().width(width).height(height)).style(move |_| container::Style {
-            background: Some(wood.into()),
-            border: Border {
-                color: theme.border_subtle,
-                width: 1.0,
-                radius: RADIUS_PILL.into(),
-            },
-            shadow: theme.card_style().shadow,
-            ..container::Style::default()
-        })
-    };
-    let leg = move || board(Length::Fixed(SHELF), SHELF * 1.5);
-    let legs = row![leg(), Space::new().width(Length::Fill), leg()].padding([0.0, SPACE_4]);
-    column![board(Length::Fill, SHELF), legs].into()
 }
 
 /// Números reais do dia: ciclos da meta e minutos em foco.
@@ -362,7 +312,7 @@ fn garden_stats<'a>(
             ),
         ]
         .spacing(SPACE_2),
-        goal_segments(cycles, goal.min(MAX_POTS * 2), theme),
+        goal_segments(cycles, goal.min(MAX_SEGMENTS), theme),
     ]
     .spacing(SPACE_2)
     .into()
@@ -378,7 +328,7 @@ fn goal_segments<'a>(done: u32, goal: u32, theme: EstudyTheme) -> Element<'a, Ho
             theme.surface_soft
         };
         line = line.push(
-            container(Space::new().width(Length::Fill).height(SHELF)).style(move |_| {
+            container(Space::new().width(Length::Fill).height(SEGMENT)).style(move |_| {
                 container::Style {
                     background: Some(color.into()),
                     border: Border {

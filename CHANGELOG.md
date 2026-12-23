@@ -8,6 +8,9 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Adicionado
 
+- Jardim (`Ctrl+8`): cada bloco de foco vira uma planta, maior conforme os minutos. Mostra o dia, a semana, o mês e o ano, com `Herbário` (13 espécies conquistadas estudando) e `Ritmo` (melhores horários e tempo por assunto).
+- Foco: ao fim do tempo, escolha entre continuar, pular a pausa ou parar, com a opção de continuar direto nas próximas vezes.
+- Foco: a planta escolhida cresce no meio do relógio durante o bloco.
 - Início: `Pomodoro` abre em tela cheia pelo botão do cartão ou clicando no relógio; Tarefas, Seu dia e Leitura ganham o mesmo botão.
 - Foco: sons `Mar`, `Lareira` e `Ruído marrom`.
 - Pet: um gato que aparece na faixa da Início, na estante, ao lado do relógio do Foco, nas telas vazias e ao concluir tarefas e blocos. Em Ajustes › Pet dá para escolher nome, pelagem, acessório e onde ele aparece.
@@ -17,6 +20,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 ### Alterado
 
 - Foco: `Chuva` e `Vento` refeitos, mais graves e com volume menor; os sons surgem, trocam e param aos poucos.
+- Foco: bloco interrompido registra só os minutos focados, sem contar pausas. Com 5 minutos ou mais, vira uma muda no viveiro do Jardim.
+- Início: o cartão do Jardim mostra os canteiros de verdade e abre a tela nova.
 - Foco: saem `Drone Quente` e `Alfa 10 Hz`; quem os usava passa a `Ruído marrom`.
 
 ### Corrigido

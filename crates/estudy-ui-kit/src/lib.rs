@@ -2,11 +2,14 @@
 
 mod book_art;
 pub mod fonts;
+mod garden_art;
+mod garden_view;
 pub mod heatmap;
 pub mod icons;
 pub mod layout;
 mod motif;
 mod pet;
+mod plants;
 mod room;
 mod scene;
 pub mod sparkline;
@@ -18,6 +21,11 @@ pub use fonts::{
     FONT_SERIF, FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE,
     FONT_SIZE_DISPLAY, FONT_SIZE_HERO_TIMER, FONT_SIZE_LG, FONT_SIZE_MD, FONT_SIZE_SM,
     FONT_SIZE_TIMER, FONT_SIZE_XL, FONT_SIZE_XS, embedded_fonts,
+};
+pub use garden_art::{GardenLight, Soil};
+pub use garden_view::{
+    BedPlant, GardenBed, GardenSpan, GardenTouch, GardenView, view_garden, view_patio, view_plant,
+    view_plant_portrait,
 };
 pub use heatmap::{HeatmapData, HeatmapGrid};
 pub use icons::{Icon, IllustratedIcon};

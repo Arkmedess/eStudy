@@ -44,7 +44,6 @@ class ProjectRulesTest(unittest.TestCase):
         self.assertEqual(len(rules.fixed_colors(project({"crates/estudy-ui/src/a.rs": line}))), 1)
         allowed = {
             "crates/estudy-ui-kit/src/theme.rs": line,
-            "crates/estudy-ui/src/features/home/plant_pot_canvas.rs": line,
         }
         self.assertEqual(rules.fixed_colors(project(allowed)), [])
 

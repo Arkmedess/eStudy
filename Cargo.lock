@@ -1218,6 +1218,7 @@ dependencies = [
 name = "estudy-ui-kit"
 version = "0.8.3"
 dependencies = [
+ "estudy-domain",
  "iced",
 ]
 

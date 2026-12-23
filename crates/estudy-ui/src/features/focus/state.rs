@@ -2,12 +2,15 @@
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use estudy_domain::{
-    DspTrack, EntityId, FocusModality, FocusPhase, FocusSessionDraft, PomodoroPreset, PomodoroTimer,
+    DspTrack, EntityId, FocusDetails, FocusModality, FocusPhase, FocusSessionDraft, PomodoroPreset,
+    PomodoroTimer, Species, Stage,
 };
 
 /// Rascunho do cartão de captura rápida exibido ao concluir um bloco de foco.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PostSessionCaptureDraft {
+    /// Bloco já registrado que está sendo descrito.
+    pub session_id: Option<EntityId>,
     /// Controla visibilidade do formulário pós-sessão.
     pub open: bool,
     /// Modalidade de estudo registrada.
@@ -25,6 +28,7 @@ pub struct PostSessionCaptureDraft {
 impl Default for PostSessionCaptureDraft {
     fn default() -> Self {
         Self {
+            session_id: None,
             open: false,
             modality: FocusModality::Focus,
             note_capture: String::new(),
@@ -84,12 +88,10 @@ pub enum FocusMessage {
     Pause,
     /// Retoma o foco pausado.
     Resume,
-    /// Conclui o bloco atual antecipadamente abrindo a captura pós-sessão.
+    /// Encerra o bloco antes do fim, valendo os minutos focados.
     FinishEarly,
-    /// Reinicia o ciclo atual para `Idle`.
+    /// Volta ao repouso; um bloco em andamento fica registrado como interrompido.
     Reset,
-    /// Inicia o intervalo curto de descanso.
-    StartBreak,
     /// Avança o relógio interno em `delta_seconds` monotônicos.
     TickSeconds(u32),
     /// Troca a faixa procedural do motor DSP.
@@ -106,10 +108,16 @@ pub enum FocusMessage {
     QuestionsTotalChanged(String),
     /// Atualiza o campo numérico de acertos.
     QuestionsRightChanged(String),
-    /// Valida e enfileira a sessão concluída para persistência transacional.
+    /// Guarda os detalhes do bloco e para por aqui.
     SavePostSession,
-    /// Descarta a captura atual e volta ao repouso.
-    DiscardPostSession,
+    /// Descansa e segue para o próximo bloco.
+    Continue,
+    /// Começa o próximo bloco agora, sem pausa.
+    SkipBreak,
+    /// Seguir de um bloco para o outro sem perguntar.
+    SetAutoContinue(bool),
+    /// Escolhe a semente do próximo bloco.
+    ChooseSeed(Species),
     /// Alterna o Pomodoro do topo (fora da Home) entre comprimido e expandido.
     ToggleTopPomodoroExpanded,
     /// Alterna o card Pomodoro da Home entre comprimido e expandido.
@@ -134,6 +142,9 @@ pub struct FocusLogEntry {
     /// Duração em minutos.
     pub minutes: u32,
 }
+
+/// Blocos seguidos sem nenhum toque antes de voltar a perguntar.
+const UNATTENDED_BLOCKS: u32 = 4;
 
 /// Nome de um bloco sem tarefa nem matéria.
 pub const FREE_BLOCK: &str = "Bloco livre";
@@ -168,6 +179,8 @@ pub struct FocusState {
     pub active_task_id: Option<EntityId>,
     /// Matéria do ciclo que recebe os minutos do bloco.
     pub active_subject_id: Option<EntityId>,
+    /// Modalidade com que o bloco é registrado, até a pessoa trocar.
+    pub active_modality: FocusModality,
     /// Paisagem sonora DSP selecionada.
     pub dsp_track: DspTrack,
     /// Volume em porcentagem (`0..=100`).
@@ -184,6 +197,16 @@ pub struct FocusState {
     pub log: Vec<FocusLogEntry>,
     /// Sessões concluídas aguardando gravação transacional pelo shell desktop.
     pub pending_sessions: Vec<FocusSessionDraft>,
+    /// Detalhes contados depois do bloco, aguardando gravação.
+    pub pending_details: Vec<FocusDetails>,
+    /// Seguir direto para a pausa e o próximo bloco, sem perguntar.
+    pub auto_continue: bool,
+    /// Semente do próximo bloco.
+    pub seed: Species,
+    /// O próximo bloco começa sozinho quando a pausa acabar.
+    pub continue_after_break: bool,
+    /// Blocos completos desde o último toque da pessoa.
+    unattended: u32,
     /// Último feedback informativo exibido na tela de foco.
     pub notice: Option<String>,
 }
@@ -204,6 +227,7 @@ impl Default for FocusState {
             active_target_title: None,
             active_task_id: None,
             active_subject_id: None,
+            active_modality: FocusModality::Focus,
             dsp_track: DspTrack::Rain,
             volume_percent: 70,
             muted: false,
@@ -212,6 +236,11 @@ impl Default for FocusState {
             today_focused_minutes: 0,
             log: Vec::new(),
             pending_sessions: Vec::new(),
+            pending_details: Vec::new(),
+            auto_continue: false,
+            seed: Species::Daisy,
+            continue_after_break: false,
+            unattended: 0,
             notice: None,
         }
     }
@@ -220,6 +249,9 @@ impl Default for FocusState {
 impl FocusState {
     /// Atualiza o estado MVU do Pomodoro, áudio DSP e captura pós-sessão.
     pub fn update(&mut self, message: FocusMessage, now_utc: DateTime<Utc>) {
+        if !matches!(message, FocusMessage::TickSeconds(_)) {
+            self.unattended = 0;
+        }
         match message {
             FocusMessage::EnterFullscreen => self.fullscreen_active = true,
             FocusMessage::ExitFullscreen => self.fullscreen_active = false,
@@ -227,7 +259,7 @@ impl FocusState {
                 title,
                 task_id,
                 preset,
-            } => self.open_with_target(title, task_id, preset),
+            } => self.open_with_target(title, task_id, preset, now_utc),
             FocusMessage::SelectPreset(preset) => {
                 if self.timer.phase == FocusPhase::Idle || self.timer.phase == FocusPhase::Completed
                 {
@@ -248,24 +280,25 @@ impl FocusState {
                 self.timer.resume();
                 self.audio_playing = self.timer.phase == FocusPhase::Focusing;
             }
-            FocusMessage::FinishEarly => {
-                self.timer.finish_early();
-                self.audio_playing = false;
-                if self.timer.phase == FocusPhase::Completed {
-                    self.capture.open = true;
+            FocusMessage::FinishEarly => self.finish_early(now_utc),
+            FocusMessage::Reset | FocusMessage::SavePostSession => {
+                if self.save_details() {
+                    self.interrupt(now_utc);
                 }
             }
-            FocusMessage::Reset => {
-                self.timer.reset();
-                self.active_started_at = None;
-                self.audio_playing = false;
-                self.capture = PostSessionCaptureDraft::default();
+            FocusMessage::Continue => {
+                if self.save_details() {
+                    self.rest_then_continue();
+                }
             }
-            FocusMessage::StartBreak => {
-                self.timer.start_break();
-                self.audio_playing = false;
+            FocusMessage::SkipBreak => {
+                if self.save_details() {
+                    self.start_timer(now_utc);
+                }
             }
-            FocusMessage::TickSeconds(delta) => self.handle_tick(delta),
+            FocusMessage::SetAutoContinue(on) => self.auto_continue = on,
+            FocusMessage::ChooseSeed(species) => self.seed = species,
+            FocusMessage::TickSeconds(delta) => self.handle_tick(delta, now_utc),
             FocusMessage::SelectDspTrack(track) => self.dsp_track = track,
             FocusMessage::SetVolumePercent(percent) => {
                 self.volume_percent = percent.min(100);
@@ -280,12 +313,6 @@ impl FocusState {
             FocusMessage::QuestionsRightChanged(raw) => {
                 self.capture.questions_right_input = raw;
                 self.capture.error = None;
-            }
-            FocusMessage::SavePostSession => self.save_post_session(now_utc),
-            FocusMessage::DiscardPostSession => {
-                self.capture = PostSessionCaptureDraft::default();
-                self.timer.reset();
-                self.active_started_at = None;
             }
             FocusMessage::ToggleTopPomodoroExpanded => {
                 self.top_pomodoro_expanded = !self.top_pomodoro_expanded;
@@ -304,7 +331,7 @@ impl FocusState {
                 self.custom_timing_open = true;
                 self.set_custom_break_minutes(raw);
             }
-            FocusMessage::SkipPhase => self.skip_phase(),
+            FocusMessage::SkipPhase => self.skip_phase(now_utc),
         }
     }
 
@@ -361,19 +388,24 @@ impl FocusState {
         title: String,
         task_id: Option<EntityId>,
         preset: PomodoroPreset,
+        now_utc: DateTime<Utc>,
     ) {
+        // O que já foi focado pertence ao alvo anterior.
+        self.save_details();
+        self.interrupt(now_utc);
         self.fullscreen_active = true;
         self.active_target_title = Some(title);
         self.active_task_id = task_id;
         self.active_subject_id = None;
-        if self.timer.phase == FocusPhase::Idle {
-            self.timer.apply_preset(preset);
-        }
+        self.active_modality = FocusModality::Focus;
+        self.timer.apply_preset(preset);
     }
 
     fn start_timer(&mut self, now_utc: DateTime<Utc>) {
-        self.capture = PostSessionCaptureDraft::default();
+        self.save_details();
+        self.interrupt(now_utc);
         self.notice = None;
+        self.capture.modality = self.active_modality;
         self.active_started_at = Some(now_utc);
         self.timer.start_focus();
         self.audio_playing = true;
@@ -405,6 +437,7 @@ impl FocusState {
         self.active_target_title = None;
         self.active_task_id = None;
         self.active_subject_id = None;
+        self.active_modality = FocusModality::Focus;
     }
 
     /// Número do ciclo atual exibido (`1..=daily_cycles_goal`).
@@ -446,87 +479,160 @@ impl FocusState {
         }
     }
 
-    fn skip_phase(&mut self) {
-        self.audio_playing = false;
+    fn skip_phase(&mut self, now_utc: DateTime<Utc>) {
         match self.timer.phase {
             FocusPhase::Idle | FocusPhase::Focusing | FocusPhase::Paused => {
-                self.completed_cycles_today = self.completed_cycles_today.saturating_add(1);
+                self.interrupt(now_utc);
                 self.timer.start_break();
             }
+            FocusPhase::ShortBreak if self.continue_after_break => self.start_timer(now_utc),
             FocusPhase::ShortBreak | FocusPhase::Completed => {
-                self.timer.reset();
-                self.active_started_at = None;
-                self.capture.open = false;
+                self.save_details();
+                self.interrupt(now_utc);
             }
         }
     }
 
-    fn handle_tick(&mut self, delta_seconds: u32) {
-        let prev_phase = self.timer.phase;
-        let finished = self.timer.advance_seconds(delta_seconds);
-        if finished {
-            self.audio_playing = false;
-            if prev_phase == FocusPhase::Focusing && self.timer.phase == FocusPhase::Completed {
-                self.completed_cycles_today = self.completed_cycles_today.saturating_add(1);
-                self.capture.open = true;
+    fn handle_tick(&mut self, delta_seconds: u32, now_utc: DateTime<Utc>) {
+        if !self.timer.advance_seconds(delta_seconds) {
+            return;
+        }
+        if self.timer.phase == FocusPhase::Completed {
+            self.end_block(now_utc, false);
+            self.capture.open = true;
+            self.unattended += 1;
+            if self.auto_continue && self.unattended < UNATTENDED_BLOCKS {
+                self.rest_then_continue();
+            } else {
                 self.fullscreen_active = true;
             }
+        } else if self.continue_after_break {
+            self.start_timer(now_utc);
         }
     }
 
-    fn save_post_session(&mut self, now_utc: DateTime<Utc>) {
-        let Ok(questions_total) = self.capture.questions_total_input.trim().parse::<u32>() else {
-            self.capture.error = Some("Informe um número válido em total de questões.".to_string());
-            return;
-        };
-        let Ok(questions_right) = self.capture.questions_right_input.trim().parse::<u32>() else {
-            self.capture.error = Some("Informe um número válido em acertos.".to_string());
-            return;
-        };
-
-        let duration_minutes = self.timer.focused_minutes_rounded().max(1);
+    /// Registra os minutos focados. Bloco com menos de um minuto não deixa registro.
+    fn end_block(&mut self, now_utc: DateTime<Utc>, interrupted: bool) {
+        self.audio_playing = false;
+        let minutes = self.timer.focused_minutes_rounded();
         let started_at = self
             .active_started_at
-            .unwrap_or_else(|| now_utc - Duration::minutes(i64::from(duration_minutes)));
-
+            .take()
+            .unwrap_or_else(|| now_utc - Duration::minutes(i64::from(minutes)));
         let draft = FocusSessionDraft {
             id: EntityId::new_v7(),
             modality: self.capture.modality,
-            duration_minutes,
-            questions_total,
-            questions_right,
-            note_capture: Some(self.capture.note_capture.clone()),
+            duration_minutes: minutes,
+            questions_total: 0,
+            questions_right: 0,
+            note_capture: None,
             task_id: self.active_task_id,
             subject_id: self.active_subject_id,
             started_at,
-            ended_at: now_utc,
+            ended_at: now_utc.max(started_at),
+            title: self.active_target_title.clone(),
+            interrupted,
+            species: self.seed,
         };
+        let Ok(block) = draft.validate() else {
+            self.notice = Some("Menos de um minuto focado: nada foi registrado.".to_string());
+            return;
+        };
+        self.today_focused_minutes = self.today_focused_minutes.saturating_add(minutes);
+        self.completed_cycles_today += u32::from(!interrupted);
+        self.log.push(FocusLogEntry {
+            title: self
+                .active_target_title
+                .clone()
+                .unwrap_or_else(|| FREE_BLOCK.to_string()),
+            started_at,
+            minutes,
+        });
+        self.notice = Some(if block.awarded_coins > 0 {
+            format!(
+                "{minutes} min registrados (+{} moedas).",
+                block.awarded_coins
+            )
+        } else {
+            format!("{minutes} min registrados.")
+        });
+        self.capture.session_id = Some(block.draft.id);
+        self.pending_sessions.push(block.draft);
+    }
 
-        match draft.clone().validate() {
-            Ok(validated) => {
-                self.today_focused_minutes = self
-                    .today_focused_minutes
-                    .saturating_add(validated.draft.duration_minutes);
-                self.log.push(FocusLogEntry {
-                    title: self
-                        .active_target_title
-                        .clone()
-                        .unwrap_or_else(|| FREE_BLOCK.to_string()),
-                    started_at,
-                    minutes: duration_minutes,
-                });
-                self.pending_sessions.push(validated.draft);
-                self.notice = Some(format!(
-                    "Sessão de {} min registrada (+{} moedas).",
-                    duration_minutes, validated.awarded_coins
-                ));
-                self.capture = PostSessionCaptureDraft::default();
-                self.timer.reset();
-                self.active_started_at = None;
-            }
-            Err(err) => {
-                self.capture.error = Some(err.to_string());
-            }
+    /// Encerra o bloco em andamento, se houver, e deixa o relógio parado.
+    fn interrupt(&mut self, now_utc: DateTime<Utc>) {
+        if self.block_running() {
+            self.end_block(now_utc, true);
         }
+        self.timer.reset();
+        self.active_started_at = None;
+        self.audio_playing = false;
+        self.continue_after_break = false;
+        self.capture = PostSessionCaptureDraft::default();
+    }
+
+    /// Tamanho da planta do bloco, pelos minutos já focados.
+    #[must_use]
+    pub const fn plant_stage(&self) -> Stage {
+        Stage::of(self.timer.focused_minutes_rounded())
+    }
+
+    /// Há um bloco começado, correndo ou em pausa.
+    #[must_use]
+    pub const fn block_running(&self) -> bool {
+        matches!(self.timer.phase, FocusPhase::Focusing | FocusPhase::Paused)
+    }
+
+    fn finish_early(&mut self, now_utc: DateTime<Utc>) {
+        if !self.block_running() {
+            return;
+        }
+        self.end_block(now_utc, true);
+        if self.capture.session_id.is_some() {
+            self.timer.finish_early();
+            self.capture.open = true;
+        } else {
+            self.timer.reset();
+        }
+    }
+
+    /// Pausa curta e, ao fim dela, o próximo bloco começa sozinho.
+    fn rest_then_continue(&mut self) {
+        self.timer.start_break();
+        self.audio_playing = false;
+        self.continue_after_break = true;
+    }
+
+    /// Guarda o que foi contado sobre o bloco. Devolve `false` se há um número inválido.
+    fn save_details(&mut self) -> bool {
+        let Some(session_id) = self.capture.session_id else {
+            return true;
+        };
+        let parse = |raw: &str| match raw.trim() {
+            "" => Some(0),
+            raw => raw.parse::<u32>().ok(),
+        };
+        let total = parse(&self.capture.questions_total_input);
+        let right = parse(&self.capture.questions_right_input);
+        let (Some(questions_total), Some(questions_right)) = (total, right) else {
+            self.capture.error = Some("Use só números em questões e acertos.".to_string());
+            return false;
+        };
+        if questions_right > questions_total {
+            self.capture.error = Some("Os acertos não podem passar das questões.".to_string());
+            return false;
+        }
+        let note = self.capture.note_capture.trim();
+        let details = FocusDetails {
+            session_id,
+            modality: self.capture.modality,
+            questions_total,
+            questions_right,
+            note: (!note.is_empty()).then(|| note.to_string()),
+        };
+        self.pending_details.push(details);
+        self.capture = PostSessionCaptureDraft::default();
+        true
     }
 }

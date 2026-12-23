@@ -3,6 +3,7 @@
 pub mod bookshelf;
 pub mod calendar;
 pub mod focus;
+pub mod garden;
 pub mod habits;
 pub mod home;
 pub mod projects;

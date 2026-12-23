@@ -5,7 +5,8 @@
 use chrono::{TimeZone, Utc};
 use estudy_domain::{
     DomainError, DspTrack, EntityId, FocusModality, FocusPhase, FocusSessionDraft,
-    MINIMUM_REWARDABLE_FOCUS_MINUTES, PomodoroPreset, PomodoroTimer, calculate_focus_coins,
+    MINIMUM_REWARDABLE_FOCUS_MINUTES, PomodoroPreset, PomodoroTimer, Species,
+    calculate_focus_coins,
 };
 
 #[test]
@@ -63,6 +64,9 @@ fn should_validate_focus_session_draft_and_dsp_tracks() {
         subject_id: None,
         started_at: start,
         ended_at: end,
+        title: None,
+        interrupted: false,
+        species: Species::Daisy,
     }
     .validate();
     assert!(matches!(
@@ -81,6 +85,9 @@ fn should_validate_focus_session_draft_and_dsp_tracks() {
         subject_id: None,
         started_at: start,
         ended_at: end,
+        title: None,
+        interrupted: false,
+        species: Species::Daisy,
     }
     .validate();
     assert!(matches!(
@@ -99,6 +106,9 @@ fn should_validate_focus_session_draft_and_dsp_tracks() {
         subject_id: None,
         started_at: start,
         ended_at: end,
+        title: None,
+        interrupted: false,
+        species: Species::Daisy,
     }
     .validate()
     .expect("sessão válida");

@@ -19,6 +19,7 @@ use super::weather::WeatherSnapshot;
 use crate::features::bookshelf::BookshelfState;
 use crate::features::calendar::CalendarState;
 use crate::features::focus::FocusState;
+use crate::features::garden::GardenState;
 use crate::features::habits::HabitsState;
 use crate::features::projects::{ProjectsMessage, ProjectsState};
 use crate::features::second_brain::SecondBrainState;
@@ -38,6 +39,8 @@ pub struct HomeViewProps<'a> {
     pub calendar: &'a CalendarState,
     /// Estado do Pomodoro e Foco.
     pub focus: &'a FocusState,
+    /// Estado do Jardim.
+    pub garden: &'a GardenState,
     /// Estado do módulo de Estudos.
     pub studies: &'a StudiesState,
     /// Estado da Estante de Leituras.

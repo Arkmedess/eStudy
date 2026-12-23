@@ -80,9 +80,10 @@ fn should_run_pomodoro_lifecycle_fullscreen_esc_and_post_session_capture() {
     assert_eq!(app.focus_state.pending_sessions.len(), 1);
     let saved = &app.focus_state.pending_sessions[0];
     assert_eq!(saved.duration_minutes, 50);
-    assert_eq!(saved.modality, FocusModality::Questions);
-    assert_eq!(saved.questions_total, 10);
-    assert_eq!(saved.questions_right, 8);
+    let details = &app.focus_state.pending_details[0];
+    assert_eq!(details.session_id, saved.id);
+    assert_eq!(details.modality, FocusModality::Questions);
+    assert_eq!((details.questions_total, details.questions_right), (10, 8));
     assert_eq!(app.focus_state.today_focused_minutes, 50);
     assert!(!app.focus_state.capture.open);
 }
@@ -154,7 +155,7 @@ fn should_toggle_collapsible_pomodoro_and_custom_cycle_controls() {
     app.update(AppMessage::Focus(FocusMessage::Start));
     app.update(AppMessage::Focus(FocusMessage::SkipPhase));
     assert_eq!(app.focus_state.timer.phase, FocusPhase::ShortBreak);
-    assert_eq!(app.focus_state.completed_cycles_today, 1);
+    assert_eq!(app.focus_state.completed_cycles_today, 0);
 
     app.update(AppMessage::Focus(FocusMessage::SkipPhase));
     assert_eq!(app.focus_state.timer.phase, FocusPhase::Idle);
@@ -272,10 +273,143 @@ fn the_focus_screen_suggests_a_task_and_logs_the_block() {
     let (_, dirty) = app.projects_state.take_dirty();
     assert!(dirty.contains(&task_id));
 
+    app.update(AppMessage::Focus(FocusMessage::TickSeconds(12 * 60)));
     app.update(AppMessage::Focus(FocusMessage::FinishEarly));
     app.update(AppMessage::Focus(FocusMessage::SavePostSession));
     let entry = &app.focus_state.log[0];
     assert_eq!(entry.title, app.projects_state.tasks[0].title);
     let monday = now.date_naive() - chrono::Days::new(2);
     assert_eq!(app.focus_state.week_minutes(monday)[2], entry.minutes);
+}
+
+fn desk() -> EstudyApp {
+    let now = Utc
+        .with_ymd_and_hms(2026, 11, 25, 14, 0, 0)
+        .single()
+        .expect("horário válido");
+    EstudyApp::new(
+        Arc::new(FixedClock::new(now)),
+        HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Ana"))),
+    )
+}
+
+fn focus(app: &mut EstudyApp, message: FocusMessage) {
+    app.update(AppMessage::Focus(message));
+}
+
+const BLOCK: FocusMessage = FocusMessage::TickSeconds(25 * 60);
+const BREAK: FocusMessage = FocusMessage::TickSeconds(5 * 60);
+
+#[test]
+fn a_finished_block_is_recorded_at_once_and_asks_what_comes_next() {
+    let mut app = desk();
+    focus(&mut app, FocusMessage::Start);
+    let effects = app.update_with_effects(AppMessage::Focus(BLOCK));
+
+    assert!(effects.persist_dirty);
+    assert_eq!(app.focus_state.pending_sessions.len(), 1);
+    assert!(!app.focus_state.pending_sessions[0].interrupted);
+    assert_eq!(app.focus_state.completed_cycles_today, 1);
+    assert!(app.focus_state.capture.open);
+
+    focus(&mut app, FocusMessage::Continue);
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::ShortBreak);
+    focus(&mut app, BREAK);
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::Focusing);
+
+    focus(&mut app, BLOCK);
+    focus(&mut app, FocusMessage::SkipBreak);
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::Focusing);
+    assert_eq!(app.focus_state.pending_sessions.len(), 2);
+}
+
+#[test]
+fn an_interrupted_block_counts_only_the_focused_minutes() {
+    let ways: [fn(&mut EstudyApp); 5] = [
+        |app| focus(app, FocusMessage::Reset),
+        |app| focus(app, FocusMessage::SkipPhase),
+        |app| focus(app, FocusMessage::FinishEarly),
+        |app| focus(app, FocusMessage::Start),
+        |app| app.update(AppMessage::WindowClose),
+    ];
+    for stop in ways {
+        let mut app = desk();
+        focus(&mut app, FocusMessage::Start);
+        focus(&mut app, FocusMessage::TickSeconds(7 * 60 + 30));
+        focus(&mut app, FocusMessage::Pause);
+        focus(&mut app, FocusMessage::TickSeconds(40 * 60));
+        stop(&mut app);
+
+        let blocks = &app.focus_state.pending_sessions;
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(
+            (blocks[0].duration_minutes, blocks[0].interrupted),
+            (7, true)
+        );
+        assert_eq!(app.focus_state.today_focused_minutes, 7);
+        assert_eq!(app.focus_state.completed_cycles_today, 0);
+    }
+}
+
+#[test]
+fn less_than_a_minute_leaves_no_record() {
+    let mut app = desk();
+    focus(&mut app, FocusMessage::Start);
+    focus(&mut app, FocusMessage::TickSeconds(40));
+    focus(&mut app, FocusMessage::FinishEarly);
+    assert_eq!(app.focus_state.pending_sessions, []);
+    assert!(!app.focus_state.capture.open);
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::Idle);
+}
+
+#[test]
+fn switching_target_credits_the_previous_one() {
+    let mut app = desk();
+    let old = app.projects_state.tasks[0].id;
+    let open = |title: &str, task_id| FocusMessage::OpenWithTarget {
+        title: title.to_string(),
+        task_id,
+        preset: PomodoroPreset::Deep50_10,
+    };
+    focus(&mut app, open("Antiga", Some(old)));
+    focus(&mut app, FocusMessage::Start);
+    focus(&mut app, FocusMessage::TickSeconds(10 * 60));
+    focus(&mut app, open("Nova", None));
+
+    let block = &app.focus_state.pending_sessions[0];
+    assert_eq!(block.task_id, Some(old));
+    assert_eq!(block.title.as_deref(), Some("Antiga"));
+    assert_eq!(app.focus_state.active_target_title.as_deref(), Some("Nova"));
+}
+
+#[test]
+fn going_straight_on_asks_again_after_four_unattended_blocks() {
+    let mut app = desk();
+    focus(&mut app, FocusMessage::SetAutoContinue(true));
+    focus(&mut app, FocusMessage::Start);
+    for _ in 0..3 {
+        focus(&mut app, BLOCK);
+        assert_eq!(app.focus_state.timer.phase, FocusPhase::ShortBreak);
+        assert!(!app.focus_state.fullscreen_active);
+        focus(&mut app, BREAK);
+        assert_eq!(app.focus_state.timer.phase, FocusPhase::Focusing);
+    }
+    focus(&mut app, BLOCK);
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::Completed);
+    assert!(app.focus_state.capture.open);
+    assert_eq!(app.focus_state.pending_sessions.len(), 4);
+}
+
+#[test]
+fn invalid_numbers_keep_the_panel_open() {
+    let mut app = desk();
+    focus(&mut app, FocusMessage::Start);
+    focus(&mut app, BLOCK);
+    focus(
+        &mut app,
+        FocusMessage::QuestionsRightChanged("3".to_string()),
+    );
+    focus(&mut app, FocusMessage::Continue);
+    assert!(app.focus_state.capture.error.is_some());
+    assert_eq!(app.focus_state.timer.phase, FocusPhase::Completed);
 }

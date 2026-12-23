@@ -10,7 +10,7 @@ O eStudy adota uma estética editorial acolhedora e tátil: foco em superfícies
 
 ### 1.1 Seis Princípios Permanentes de Usabilidade e Densidade
 
-Estas seis regras governam todas as telas atuais e os próximos módulos (`Jardim & Pets` e `Loja`):
+Estas seis regras governam todas as telas atuais e os próximos módulos (`Loja`):
 
 1. **Superfícies calmas do tema:** usar `bg`, `surface_soft`, `panel` e `card` como base, reservando `CategoryColor` para ícones, filetes e indicadores pontuais, sem placas grandes em cores chapadas saturadas nem decorações vazias.
 2. **Fechamento externo obrigatório (`click-outside` + `Esc`):** todo modal, gaveta, barra lateral expandida em overlay, paleta `Ctrl+K`, menu de contexto, painel de notificações, popup rápido ou balão deve isolar cliques internos com `iced::widget::opaque` sobre um fundo `mouse_area` e responder ao `Esc` uma camada por vez.
@@ -111,8 +111,8 @@ Toda visualização de dados no eStudy é desenhada em `iced::widget::canvas` co
 | **Sparkline de Constância** | `SparklineCanvas` (`estudy-ui-kit/src/sparkline.rs`) | `Estudos` (`Ritmo`) | Curva Bézier cúbica suave com preenchimento em gradiente vertical (`0.14` de opacidade), guias horizontais tracejadas (`0.25 / 0.5 / 0.75`), ponto final destacado e cache de geometria invalidado por hash de valores, cor e dimensões. |
 | **Anel de Foco / Pomodoro** | `PomodoroDial` (`focus/dial.rs`) | Mini anel (`78px`) e `Modo Foco` (`34%` da altura da janela, entre `260px` e `420px`) | Anel contínuo com trilha em `text_muted` translúcido; ponteiro visível mesmo em 0%. Foco enche em `accent`, pausado congela em `warning`, pausa curta esvazia em `success`. Uma marca por minuto do bloco (maior a cada 5) quando o diâmetro passa de `240px`. |
 | **Onda Sonora DSP** | `DspWaveformProgram` (`focus/view.rs`) | Card `Foco` em rotas secundárias / popup (`22px` altura) | Forma de onda acústica minimalista refletindo a trilha DSP selecionada (`Silêncio`, `Chuva`, `Vento`, `Mar`, `Lareira`, `Ruído marrom`), em `accent` quando tocando e neutra em repouso. |
-| **Relógio da Início** | `home/dial.rs` | `Início` → `Relógio` (`260px` a `324px`) | Mostrador com 60 marcas, arco de progresso com ponta arredondada e halo enquanto o foco corre. O vaso, o tempo e o alvo ficam no miolo. |
-| **Vasos do Jardim** | `home/plant_pot_canvas.rs` | `Relógio` e `Jardim` (`72px`) | Um vaso por ciclo da meta diária (até 6); cresce quando o ciclo é concluído. |
+| **Relógio da Início** | `home/dial.rs` | `Início` → `Relógio` (`260px` a `324px`) | Mostrador com 60 marcas, arco de progresso com ponta arredondada e halo enquanto o foco corre. A planta escolhida, o tempo e o alvo ficam no miolo. |
+| **Canteiros** | `estudy-ui-kit/src/garden_view.rs`, `garden_art.rs` e `plants.rs` | `Jardim`, cartão da `Início` e relógio do Foco | Cena em perspectiva montada em SVG e guardada em cache por tamanho, luz e plantas. 13 espécies em 4 tamanhos, conforme os minutos do bloco. A luz segue a hora e o mês; no tema escuro é sempre noite. |
 | **Papel de parede** | `home/wallpaper.rs` | Faixa superior da `Início` | `Colinas` (`home/hills.rs`) com sol (lua, estrelas e vaga-lumes no escuro), nuvens, pássaros, duas serras, mata, lago, arvoredo e flores, ou `Papel` pautado, só com cores do tema. |
 | **Heatmap Anual (365d)** | `HeatmapGrid` (`estudy-ui-kit/src/heatmap.rs`) | Resumo anual de atividade (`53 × 7`) | Grade vetorial em lote com 5 níveis de intensidade (`0..=4`), cantos suaves e `canvas::Cache` por hash de dias, preset, modo e tamanho para manter renderização em 60–144 FPS. |
 | **Barras por Matéria** | `SubjectStudyBarsCanvas` (`studies/analytics_canvas.rs`) | `Estudos -> Desempenho` | Barras horizontais proporcionais com trilho `surface_soft`, preenchimento por `CategoryColor` da matéria e rótulos tabulares em `JetBrains Mono`. |
@@ -127,7 +127,7 @@ Faixa superior e três colunas, até `1800px` de largura:
 2. **Colunas (proporção `200/112/104`):**
    - `Tarefas`: kanban `A fazer`, `Fazendo` e `Feito`, com cartões que se arrastam (mão aberta/fechada, cartão erguido e espaço `Solte aqui`). Abaixo, `Leitura` e `Finanças` lado a lado.
    - `Seu dia`: `Ficou para trás` (tarefas vencidas e compromissos de ontem por confirmar) e a agenda de hoje.
-   - `Pomodoro` com o vaso no centro e `Jardim` com um vaso por ciclo da meta.
+   - `Pomodoro` com a planta no centro e `Jardim` com os seis últimos blocos do dia.
 3. **Personalizar:** fundo, blocos visíveis, ordem das colunas e cidade do clima. Gravado em `home_prefs.txt`, ao lado do banco.
 
 Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas a página rola.
@@ -136,7 +136,7 @@ Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas
 - **Barra do topo:** o compromisso atual ou o próximo fica no centro, a `12px` do alto; os controles de janela ficam à direita, sem fundo, alinhados à borda da faixa. `Painel` e claro/escuro ficam no rodapé da barra lateral.
 - **Fundo:** folhinhas, brilhos e grãos, um por célula de `58px` (`shell/backdrop.rs`); o céu das cenas é azul claro.
 - **Charme:** cada bloco tem título com ícone de traço (`Icon`) na cor da área, sobre fundo pastel opaco (`CategoryColor::chip`, `icon_tile`, `heading`). Cor identifica área ou item, nunca é só enfeite.
-- **Pomodoro e Jardim:** o mostrador acompanha a coluna (`248px` a `296px`) e o vaso cresce junto. O jardim é uma cena (`home/garden_scene.rs`: céu, colinas, cerca, gramado e flores) com vasos e mascote num banco; abaixo vêm os ciclos, os minutos em foco e um trecho de barra por ciclo da meta. Abaixo de `1500px` os vasos encolhem para caber em uma fileira.
+- **Pomodoro e Jardim:** o mostrador acompanha a coluna (`248px` a `296px`) e a planta cresce junto. O cartão do Jardim mostra seis canteiros e abre a tela inteira; abaixo vêm os ciclos, os minutos em foco e um trecho de barra por ciclo da meta.
 - **Cores ilustrativas:** céu, colinas, folhas, prateleira e sol vêm de `EstudyTheme::landscape()` e `sun_color()`; são mais vivas que as cores de texto e não servem para texto.
 - **Cartões do kanban:** faixa da cor do projeto no topo, barra de progresso em `Fazendo` e título riscado em `Feito`.
 - **Leitura:** capa de pé numa prateleira sobre fundo pastel (abre a `Estante`), título em serifa, posição, percentual em selo, barra e os botões `Ler agora` e avanço rápido. Abaixo de `1500px` os rótulos encurtam (`Ler`, `+10`, `Pág.`). Divide o rodapé com `Finanças` em `6/5`.
@@ -266,6 +266,20 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - Parado: `Agora` e `A seguir` à esquerda, relógio no centro, `Hoje`, `Som` e `Semana` à direita. Abaixo de `1020px` as colunas empilham.
 - Rodando: só o relógio, o nome da tarefa e o pet dormindo ao lado.
 - Ao abrir sem tarefa, a primeira em aberto já vem sugerida, e dá para soltá-la.
+- No miolo do relógio cresce a planta da próxima semente.
+- Bloco interrompido registra só os minutos focados; pausas não contam.
+- Ao terminar o tempo: `Continuar`, `Pular a pausa` ou `Parar por aqui`, com a opção de continuar direto nas próximas vezes. Depois de quatro blocos seguidos sem resposta, volta a perguntar.
+
+---
+
+## 4.8 Jardim
+
+- Cada bloco de foco vira uma planta; os minutos definem o tamanho (`Broto` até 14, `Jovem` até 24, `Formada` até 49, `Plena` de 50 em diante).
+- Bloco interrompido com 5 minutos ou mais fica no viveiro. O próximo bloco concluído leva a muda para o canteiro. Nada murcha nem se perde.
+- `Jardim`: cena por dia, semana, mês e ano, a planta escolhida à direita e, embaixo, hoje, últimos 7 dias, próxima semente e a conquista mais perto.
+- `Herbário`: 13 espécies, cada uma conquistada por uma regra de estudo. Semente não se compra.
+- `Ritmo`: melhores horários, tempo por assunto, o ano dia a dia, as mais plantadas e a maior.
+- Abaixo de `1060px` as colunas empilham com rolagem. Nome que não cabe termina em reticências (`garden/parts.rs::one_line`).
 
 ---
 
@@ -300,4 +314,4 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 1. **Barra superior em repouso nas rotas secundárias (`view_top_shell_bar`):** entregue na `v0.7.1` como gatilho discreto à esquerda dos controles de janela (`25:00 · Focar · Expandir`) com abertura sob demanda e ativação automática da pílula flutuante durante ciclos em andamento.
 2. **Autocomplete de `[[wikilink]]`:** ao digitar `[[` no editor do caderno, oferecer sugestão inline dos títulos existentes para acelerar a ligação entre páginas.
 3. **Limpeza dos campos legados em `HomeDashboardData`:** remover os 5 campos herdados da `v0.1.0` (`today_items`, `projects`, `focus_items`, `mood_week`, `pinboard`) em uma entrega dedicada após atualizar os testes legados.
-4. **`Jardim & Enfeites` (`v0.9.0`) e economia da Loja (`v0.11.0`):** conectar a prévia visual da `Início` à persistência real de inventário, moedas HMAC e pets no SQLite.
+4. **Economia da Loja (`v0.11.0`):** moedas por uso, inventário e itens para personalizar o app.

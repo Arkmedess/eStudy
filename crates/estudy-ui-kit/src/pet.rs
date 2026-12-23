@@ -89,6 +89,8 @@ pub enum PetPlace {
     Cheer,
     /// Em telas sem nada.
     Empty,
+    /// No Jardim, andando entre os canteiros.
+    Garden,
 }
 
 /// O pet e os lugares em que ele aparece; viaja dentro do tema.
@@ -147,11 +149,12 @@ impl Companion {
 
 impl PetPlace {
     /// Todos os lugares, na ordem das opções.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Home,
         Self::Shelf,
         Self::Focus,
         Self::Cheer,
+        Self::Garden,
         Self::Empty,
     ];
 
@@ -168,6 +171,7 @@ impl PetPlace {
             Self::Focus => "focus",
             Self::Cheer => "cheer",
             Self::Empty => "empty",
+            Self::Garden => "garden",
         }
     }
 
@@ -179,6 +183,7 @@ impl PetPlace {
             Self::Shelf => ("Leitura", "Lendo na estante"),
             Self::Focus => ("Foco", "Dormindo ao lado do relógio"),
             Self::Cheer => ("Tarefa concluída", "Comemora em cima do aviso"),
+            Self::Garden => ("Jardim", "Vai até a planta que você toca"),
             Self::Empty => ("Telas vazias", "Espia quando não há nada"),
         }
     }
@@ -739,7 +744,7 @@ pub fn pet_svg(look: PetLook, pose: PetPose) -> String {
 static DRAWN: LazyLock<Mutex<HashMap<(PetLook, PetPose), svg::Handle>>> =
     LazyLock::new(Mutex::default);
 
-fn handle(look: PetLook, pose: PetPose) -> svg::Handle {
+pub(crate) fn pet_handle(look: PetLook, pose: PetPose) -> svg::Handle {
     let mut drawn = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
     if drawn.len() >= KEPT && !drawn.contains_key(&(look, pose)) {
         drawn.clear();
@@ -753,7 +758,7 @@ fn handle(look: PetLook, pose: PetPose) -> svg::Handle {
 /// O pet na largura dada; a altura acompanha a pose.
 #[must_use]
 pub fn view_pet<'a, Message: 'a>(look: PetLook, pose: PetPose, width: f32) -> Element<'a, Message> {
-    svg(handle(look, pose))
+    svg(pet_handle(look, pose))
         .width(Length::Fixed(width))
         .height(Length::Fixed(pose.height(width)))
         .into()

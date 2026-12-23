@@ -1,6 +1,7 @@
 //! Shell principal do aplicativo **eStudy** (MVU puro, sem Topbar global nem segunda sidebar).
 
 mod focus_desk;
+mod garden_desk;
 mod pet_desk;
 mod settings_desk;
 
@@ -24,6 +25,7 @@ use crate::features::calendar::{
     CalendarMessage, CalendarState, view_create_event_modal, view_today_drawer,
 };
 use crate::features::focus::{FocusDeskEvent, FocusMessage, FocusState, view_focus_mode};
+use crate::features::garden::{GardenMessage, GardenState, GardenTab, view_garden_page};
 use crate::features::habits::{HabitsMessage, HabitsState, HabitsTab, view_habits};
 use crate::features::home::day_plan::wall_minute;
 use crate::features::home::popup::{HomePopup, clock};
@@ -109,6 +111,8 @@ pub enum AppMessage {
     WindowClose,
     /// Desfaz a última exclusão registrada no toast de status.
     UndoLastAction,
+    /// Mensagem destinada ao Jardim.
+    Garden(GardenMessage),
     /// Mensagem destinada a Ajustes.
     Settings(SettingsMessage),
     /// Passou um minuto; só chega com o modo automático ligado.
@@ -249,6 +253,8 @@ pub struct EstudyApp {
     pub calendar_state: CalendarState,
     /// Estado da fatia Pomodoro, Modo Foco e Áudio DSP.
     pub focus_state: FocusState,
+    /// Estado do Jardim.
+    pub garden_state: GardenState,
     /// Estado da fatia Hábitos.
     pub habits_state: HabitsState,
     /// Estado da fatia Segundo Cérebro.
@@ -349,6 +355,7 @@ impl EstudyApp {
             projects_state,
             calendar_state,
             focus_state: FocusState::default(),
+            garden_state: GardenState::default(),
             habits_state,
             second_brain_state,
             studies_state,
@@ -399,6 +406,7 @@ impl EstudyApp {
             AppRoute::Studies,
             AppRoute::Projects,
             AppRoute::Bookshelf,
+            AppRoute::GardenAndPets,
             AppRoute::Habits,
         ]
     }
@@ -489,7 +497,8 @@ impl EstudyApp {
 
     /// Processa uma mensagem MVU retornando quais efeitos externos devem rodar no shell.
     pub fn update_with_effects(&mut self, message: AppMessage) -> AppEffects {
-        let effects = Self::effects_for(&message);
+        let mut effects = Self::effects_for(&message);
+        let focus_before = self.focus_unsaved();
         let tasks_before = self.projects_state.tasks.len();
         let screen_before = self.screen();
         let sessions_before = self.studies_state.sessions.len();
@@ -517,9 +526,12 @@ impl EstudyApp {
             AppMessage::WindowResized(w, h) => {
                 self.window_size = (w, h);
             }
-            AppMessage::WindowMinimize
-            | AppMessage::WindowToggleMaximize
-            | AppMessage::WindowClose => {}
+            AppMessage::WindowMinimize | AppMessage::WindowToggleMaximize => {}
+            // Fechar no meio do bloco não perde o que já foi focado.
+            AppMessage::WindowClose => {
+                self.focus_state
+                    .update(FocusMessage::Reset, self.clock.now());
+            }
             AppMessage::UndoLastAction => self.apply_undo_action(),
             AppMessage::Settings(message) => self.handle_settings_message(message),
             AppMessage::MinuteTick => self.apply_mode(),
@@ -549,6 +561,7 @@ impl EstudyApp {
             AppMessage::Calendar(msg) => self.handle_calendar_message(msg),
             AppMessage::Focus(msg) => self.handle_focus_message(msg),
             AppMessage::FocusDesk(event) => self.handle_focus_desk(event),
+            AppMessage::Garden(msg) => self.handle_garden_message(msg),
             AppMessage::Habits(msg) => self.handle_habits_message(msg),
             AppMessage::SecondBrain(msg) => self.handle_second_brain_message(msg),
             AppMessage::Studies(msg) => self.handle_studies_message(msg),
@@ -561,6 +574,7 @@ impl EstudyApp {
         if self.projects_state.tasks.len() > tasks_before {
             self.link_tagged_tasks(tasks_before);
         }
+        effects.persist_dirty |= self.credit_focus(focus_before);
         self.mark_study_habits(sessions_before);
         if let Some(before) = moment {
             self.celebrate(before);
@@ -781,6 +795,7 @@ impl EstudyApp {
             },
             AppMessage::Focus(_)
             | AppMessage::FocusDesk(_)
+            | AppMessage::Garden(_)
             | AppMessage::Home(
                 HomeMessage::StartFocusWithMinutes(_) | HomeMessage::StartFocusForPin(_),
             )
@@ -1039,14 +1054,42 @@ impl EstudyApp {
         if matches!(msg, FocusMessage::ExitFullscreen) {
             self.leave_focus();
         }
-        let saved_before = self.focus_state.pending_sessions.len();
         self.focus_state.update(msg, self.clock.now());
-        for block in self.focus_state.pending_sessions.iter().skip(saved_before) {
+    }
+
+    fn focus_unsaved(&self) -> (usize, usize) {
+        (
+            self.focus_state.pending_sessions.len(),
+            self.focus_state.pending_details.len(),
+        )
+    }
+
+    /// Leva aos Estudos e às Tarefas os blocos encerrados nesta mensagem, venha ela de onde vier.
+    ///
+    /// Devolve se há algo novo a gravar.
+    fn credit_focus(&mut self, before: (usize, usize)) -> bool {
+        let blocks: Vec<_> = self
+            .focus_state
+            .pending_sessions
+            .iter()
+            .skip(before.0)
+            .cloned()
+            .collect();
+        for block in &blocks {
             self.studies_state.credit_focus_block(block);
-            if let Some(task_id) = block.task_id {
+            self.plant_block(block);
+            if let Some(task_id) = block.task_id.filter(|_| !block.interrupted) {
                 self.projects_state.count_pomodoro(task_id);
             }
         }
+        for details in self.focus_state.pending_details.iter().skip(before.1) {
+            self.studies_state.describe_focus_block(details);
+            let mut planted = self.garden_state.blocks.iter_mut().rev();
+            if let Some(block) = planted.find(|block| block.id == details.session_id) {
+                block.describe(details);
+            }
+        }
+        self.focus_unsaved() != before
     }
 
     /// Espaço vira a resposta e `1`–`4` avaliam, só durante uma revisão.
@@ -1214,6 +1257,7 @@ impl EstudyApp {
                     now,
                 );
                 self.focus_state.active_subject_id = self.studies_state.subject_of_book(*id);
+                self.focus_state.active_modality = estudy_domain::FocusModality::Reading;
                 self.focus_state.update(FocusMessage::Start, now);
                 self.focus_state.fullscreen_active = false;
                 self.status_banner =
@@ -1378,6 +1422,7 @@ impl EstudyApp {
         TasksViewMode,
         HabitsTab,
         bool,
+        GardenTab,
     ) {
         (
             self.route,
@@ -1386,6 +1431,7 @@ impl EstudyApp {
             self.projects_state.view_mode,
             self.habits_state.tab,
             self.in_focus(),
+            self.garden_state.tab,
         )
     }
 
@@ -1867,7 +1913,6 @@ impl EstudyApp {
                         break_minutes: u32::from((other / 5).max(1)),
                     },
                 };
-                self.focus_state.update(FocusMessage::Reset, now);
                 self.focus_state.update(
                     FocusMessage::OpenWithTarget {
                         title: format!("Bloco de foco ({minutes} min)"),
@@ -2355,12 +2400,11 @@ impl EstudyApp {
                 theme,
                 AppMessage::Bookshelf,
             ),
+            AppRoute::GardenAndPets => {
+                view_garden_page(&self.garden_props(content_width), theme, AppMessage::Garden)
+            }
             AppRoute::Settings => self.view_settings_route(content_width, theme),
-            other => overlays::view_module_placeholder(
-                other,
-                self.focus_state.completed_cycles_today,
-                theme,
-            ),
+            other => overlays::view_module_placeholder(other, theme),
         };
 
         let top_bar = top_bar::view_top_shell_bar(
@@ -2383,6 +2427,7 @@ impl EstudyApp {
             brain: &self.second_brain_state,
             calendar: &self.calendar_state,
             focus: &self.focus_state,
+            garden: &self.garden_state,
             studies: &self.studies_state,
             bookshelf: &self.bookshelf_state,
             now_utc: self.clock.now(),
@@ -2486,6 +2531,7 @@ fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
             "5" => return Some(AppMessage::Navigate(AppRoute::Calendar)),
             "6" => return Some(AppMessage::Navigate(AppRoute::Studies)),
             "7" => return Some(AppMessage::Navigate(AppRoute::Bookshelf)),
+            "8" => return Some(AppMessage::Navigate(AppRoute::GardenAndPets)),
             _ => {}
         }
     }

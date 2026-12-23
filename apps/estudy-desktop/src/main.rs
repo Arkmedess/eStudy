@@ -11,7 +11,8 @@ use app_prefs::AppPrefs;
 use chrono::{Datelike, SecondsFormat, Utc};
 use estudy_audio::AudioController;
 use estudy_domain::{
-    CalendarViewMode, ClockPort, EntityId, PomodoroPreset, RoutineKind, SystemClock, TaskTurn,
+    CalendarViewMode, ClockPort, EntityId, FocusDetails, FocusSessionDraft, GardenBlock,
+    PomodoroPreset, RoutineKind, Species, SystemClock, TaskTurn,
 };
 use estudy_storage::{
     AppPaths, SearchEntityKind, SqliteBookshelfRepository, SqliteCalendarRepository,
@@ -22,13 +23,13 @@ use estudy_storage::{
 use estudy_ui::features::focus::{FREE_BLOCK, FocusLogEntry, FocusMessage};
 use estudy_ui::{
     AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState, CalendarMessage,
-    CalendarState, CopyEntry, EstudyApp, HabitsMessage, HabitsTab, HomeDashboardData,
-    HomeLoadState, HomeMessage, HomePopup, LayoutMessage, LibraryView, ModeChoice, PaletteAction,
-    PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState, ReadingTab, RoutineMessage,
-    SecondBrainMessage, SettingsMessage, SettingsTab, StudiesDirtyBatch, StudiesState, StudiesTab,
-    TasksViewMode,
+    CalendarState, CopyEntry, EstudyApp, GardenMessage, GardenTab, HabitsMessage, HabitsTab,
+    HomeDashboardData, HomeLoadState, HomeMessage, HomePopup, LayoutMessage, LibraryView,
+    ModeChoice, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState,
+    ReadingTab, RoutineMessage, SecondBrainMessage, SettingsMessage, SettingsTab,
+    StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
 };
-use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
+use estudy_ui_kit::{FONT_SANS, GardenSpan, GardenTouch, Icon, embedded_fonts};
 use rusqlite::Connection;
 use screenshot_cli::{ScreenshotOptions, parse_screenshot_args, save_screenshot_png};
 use std::path::{Path, PathBuf};
@@ -194,6 +195,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "month-event" => {
             app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
         }
+        name if name.starts_with("garden-") => seed_garden(app, name),
         name if name.starts_with("habits-") => apply_habits_subview(app, name),
         name if name.starts_with("reading-") => apply_reading_subview(app, name),
         name if name.starts_with("settings-") => apply_settings_subview(app, name),
@@ -289,8 +291,60 @@ fn seed_focus_day(app: &mut EstudyApp, capture: bool) {
     }
     if capture {
         app.update(AppMessage::Focus(FocusMessage::Start));
-        app.update(AppMessage::Focus(FocusMessage::FinishEarly));
+        app.update(AppMessage::Focus(FocusMessage::TickSeconds(25 * 60)));
     }
+}
+
+/// Um ano de blocos inventados, os de hoje com nome e anotação, e a aba ou o período pedidos.
+fn seed_garden(app: &mut EstudyApp, subview: &str) {
+    let now = SystemClock.now();
+    let subjects: Vec<_> = app
+        .studies_state
+        .subjects
+        .iter()
+        .map(|subject| (subject.id, subject.name.clone()))
+        .collect();
+    let days = (0_u32..360).rev();
+    app.garden_state.blocks = days
+        .flat_map(|back| {
+            let count = if back == 0 { 7 } else { (back * 7 + 3) % 5 };
+            (0..count).map(move |n| (back, n))
+        })
+        .filter_map(|(back, n)| {
+            let mix = (back * 31 + n * 17) % 97;
+            let date = now.date_naive() - chrono::Days::new(u64::from(back));
+            let start = date.and_hms_opt(8 + n * 2 + mix % 2, (mix % 12) * 5, 0)?;
+            let subject = subjects.get(mix as usize % (subjects.len() + 1));
+            Some(GardenBlock {
+                id: EntityId::new_v7(),
+                title: subject.map(|(_, name)| format!("Lista {} · {name}", 1 + mix % 9)),
+                area: subject.map(|(_, name)| name.clone()),
+                task_id: None,
+                subject_id: subject.map(|(id, _)| *id),
+                started_at: start.and_utc(),
+                minutes: [25, 50, 15, 25, 25, 50, 20, 12][mix as usize % 8],
+                interrupted: mix % 8 == 7 || (back, n) == (0, 6),
+                reading: mix % 11 == 0,
+                questions: if mix % 3 == 0 { (12, 10) } else { (0, 0) },
+                note: (mix % 2 == 0)
+                    .then(|| "Fechei os exercícios 4 a 7. Falta revisar o sinal.".to_string()),
+                species: Species::ALL[mix as usize % 11],
+            })
+        })
+        .collect();
+    let mut send = |message| app.update(AppMessage::Garden(message));
+    match subview {
+        "garden-week" => send(GardenMessage::SetSpan(GardenSpan::Week)),
+        "garden-month" => send(GardenMessage::SetSpan(GardenSpan::Month)),
+        "garden-year" => send(GardenMessage::SetSpan(GardenSpan::Year)),
+        "garden-herbarium" => send(GardenMessage::OpenSpecies(Species::Ipe)),
+        "garden-rhythm" => send(GardenMessage::SetTab(GardenTab::Rhythm)),
+        "garden-nursery" => send(GardenMessage::Touch(GardenTouch::Nursery)),
+        _ => {}
+    }
+    app.focus_state.seed = Species::Ipe;
+    app.focus_state.completed_cycles_today = 6;
+    app.focus_state.daily_cycles_goal = 8;
 }
 
 /// Play numa tarefa: a escolha da duração ou, em `focus-capsule`, o foco já em andamento.
@@ -385,6 +439,7 @@ fn apply_home_subview(app: &mut EstudyApp, subview: &str) {
             app.update(AppMessage::HomeLayout(LayoutMessage::ToggleEditing));
         }
         "home-demo" => {
+            seed_garden(app, "garden-demo");
             app.home_prefs.city = "Recife".to_string();
             app.update(AppMessage::WeatherLoaded(Ok(estudy_ui::WeatherSnapshot {
                 temp_c: 26,
@@ -633,8 +688,13 @@ impl DesktopShell {
         }
         app.focus_state.today_focused_minutes = today_focus;
         let monday = today - chrono::Days::new(u64::from(today.weekday().num_days_from_monday()));
-        app.focus_state.log = SqliteFocusRepository::list_since(&conn, monday)
-            .unwrap_or_default()
+        let week = SqliteFocusRepository::list_since(&conn, monday).unwrap_or_default();
+        let finished_today = week
+            .iter()
+            .filter(|block| !block.interrupted && block.started_at.date_naive() == today)
+            .count();
+        app.focus_state.completed_cycles_today = u32::try_from(finished_today).unwrap_or(0);
+        app.focus_state.log = week
             .into_iter()
             .map(|block| FocusLogEntry {
                 title: block.title.unwrap_or_else(|| FREE_BLOCK.to_string()),
@@ -642,13 +702,11 @@ impl DesktopShell {
                 minutes: block.minutes,
             })
             .collect();
-        let blocks_today = app.focus_state.log.iter();
-        app.focus_state.completed_cycles_today = u32::try_from(
-            blocks_today
-                .filter(|block| block.started_at.date_naive() == today)
-                .count(),
-        )
-        .unwrap_or(0);
+        app.garden_state.blocks =
+            SqliteFocusRepository::garden_blocks(&conn).unwrap_or_else(|err| {
+                tracing::warn!(target: "estudy.desktop", error = %err, "jardim não carregado");
+                Vec::new()
+            });
         app_prefs::load(&conn, &app_paths, &mut app);
         data_desk::refresh(&mut app, &app_paths);
         let saved_prefs = screenshot_opts.is_none().then(|| AppPrefs::of(&app));
@@ -1137,6 +1195,7 @@ impl DesktopShell {
         let studies_batch = self.app.studies_state.take_dirty();
         let bookshelf_batch = self.app.bookshelf_state.take_dirty();
         let pending_focus = self.app.focus_state.take_pending_sessions();
+        let focus_details = std::mem::take(&mut self.app.focus_state.pending_details);
         if dirty_projects.is_empty()
             && dirty_tasks.is_empty()
             && deleted_tasks.is_empty()
@@ -1149,6 +1208,7 @@ impl DesktopShell {
             && studies_batch.is_empty()
             && bookshelf_batch.is_empty()
             && pending_focus.is_empty()
+            && focus_details.is_empty()
         {
             return;
         }
@@ -1189,19 +1249,7 @@ impl DesktopShell {
         );
 
         if let Some(profile_id) = &self.profile_id {
-            for draft in pending_focus {
-                if SqliteFocusRepository::record_session(
-                    conn,
-                    LOCAL_WALLET_SECRET,
-                    profile_id,
-                    draft,
-                    None,
-                )
-                .is_ok()
-                {
-                    persisted += 1;
-                }
-            }
+            persisted += Self::persist_focus(conn, profile_id, pending_focus, &focus_details);
         }
 
         let elapsed_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
@@ -1214,6 +1262,39 @@ impl DesktopShell {
             elapsed_us,
             "persistência seletiva concluída"
         );
+    }
+
+    /// Os detalhes vêm depois: completam blocos que podem ter acabado de entrar.
+    fn persist_focus(
+        conn: &mut Connection,
+        profile_id: &EntityId,
+        blocks: Vec<FocusSessionDraft>,
+        details: &[FocusDetails],
+    ) -> usize {
+        let mut persisted = 0;
+        for block in blocks {
+            match SqliteFocusRepository::record_session(
+                conn,
+                LOCAL_WALLET_SECRET,
+                profile_id,
+                block,
+                None,
+            ) {
+                Ok(_) => persisted += 1,
+                Err(err) => {
+                    tracing::warn!(target: "estudy.desktop", error = %err, "bloco de foco não gravado");
+                }
+            }
+        }
+        for item in details {
+            match SqliteFocusRepository::save_details(conn, item, SystemClock.now()) {
+                Ok(()) => persisted += 1,
+                Err(err) => {
+                    tracing::warn!(target: "estudy.desktop", error = %err, "detalhes do bloco não gravados");
+                }
+            }
+        }
+        persisted
     }
 
     fn persist_project_changes(

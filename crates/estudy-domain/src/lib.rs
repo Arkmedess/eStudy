@@ -11,6 +11,7 @@ pub mod covers;
 pub mod error;
 pub mod events;
 pub mod focus;
+pub mod garden;
 pub mod habits;
 pub mod ids;
 pub mod projects;
@@ -36,8 +37,13 @@ pub use covers::{CoverCandidate, CoverQuery, CoverRef, DRAWN_COVER, best_cover};
 pub use error::DomainError;
 pub use events::{DomainEvent, EventBusPort, InMemoryEventBus};
 pub use focus::{
-    DspTrack, FocusModality, FocusPhase, FocusSessionDraft, MINIMUM_REWARDABLE_FOCUS_MINUTES,
-    PomodoroPreset, PomodoroTimer, ValidatedFocusSession, calculate_focus_coins,
+    DspTrack, FocusDetails, FocusModality, FocusPhase, FocusSessionDraft,
+    MINIMUM_REWARDABLE_FOCUS_MINUTES, PomodoroPreset, PomodoroTimer, ValidatedFocusSession,
+    calculate_focus_coins,
+};
+pub use garden::{
+    GardenBlock, GardenStats, PlantKind, Progress, SEEDLING_MINUTES, Species, Stage,
+    species_before_garden, split_nursery,
 };
 pub use habits::{
     Habit, HabitActivity, HabitEntry, Streak, days_in_month, overall_monthly_adherence_pct,

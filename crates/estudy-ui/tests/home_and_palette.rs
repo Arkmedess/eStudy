@@ -349,15 +349,8 @@ fn should_update_font_scale_from_settings_message() {
 }
 
 #[test]
-fn should_advance_botanical_garden_stage_with_focus_cycles_and_toggle_ornaments() {
-    use estudy_ui::features::home::{GardenOrnament, HomeAudioTab, botanical_stage_for_cycles};
-
-    assert_eq!(botanical_stage_for_cycles(0).title, "Semente Plantada");
-    assert_eq!(botanical_stage_for_cycles(1).title, "Plântula Ativa");
-    assert_eq!(botanical_stage_for_cycles(2).title, "Brotinho Verdejante");
-    assert_eq!(botanical_stage_for_cycles(4).title, "Cerejeira em Flor");
-    assert_eq!(botanical_stage_for_cycles(6).title, "Pinheiro Robusto");
-    assert_eq!(botanical_stage_for_cycles(8).title, "Floresta Mágica");
+fn should_switch_audio_tab_and_toggle_ornaments() {
+    use estudy_ui::features::home::{GardenOrnament, HomeAudioTab};
 
     let mut app = make_app(
         10,

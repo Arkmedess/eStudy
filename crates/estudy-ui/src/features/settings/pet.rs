@@ -121,13 +121,14 @@ impl PetPrefs {
             .map(PetPlace::key)
             .collect();
         format!(
-            "name={}\ncoat={}\nneck={}\nglasses={}\nshown={}\nplaces={}\nbond={}\nsince={}\n",
+            "name={}\ncoat={}\nneck={}\nglasses={}\nshown={}\nplaces={}\ngarden={}\nbond={}\nsince={}\n",
             self.display_name(),
             look.coat.key(),
             look.neck.key(),
             look.glasses,
             self.shown,
             places.join(","),
+            self.choice.at(PetPlace::Garden).is_some(),
             self.bond,
             self.since.map(|day| day.to_string()).unwrap_or_default(),
         )
@@ -153,11 +154,14 @@ impl PetPrefs {
                 "glasses" => pet.choice.look.glasses = value == "true",
                 "shown" => pet.shown = value != "false",
                 "places" => {
-                    for place in PetPlace::ALL {
+                    // Lista gravada antes do Jardim não fala dele: vale o padrão.
+                    let older = PetPlace::ALL.into_iter().filter(|p| *p != PetPlace::Garden);
+                    for place in older {
                         let on = value.split(',').any(|known| known == place.key());
                         pet.choice = pet.choice.with(place, on);
                     }
                 }
+                "garden" => pet.choice = pet.choice.with(PetPlace::Garden, value == "true"),
                 "bond" => pet.bond = value.parse().unwrap_or(0),
                 "since" => pet.since = value.parse().ok(),
                 _ => {}
@@ -180,6 +184,7 @@ mod tests {
             PetMessage::SetNeck(Neckwear::Scarf),
             PetMessage::SetGlasses(true),
             PetMessage::SetPlace(PetPlace::Focus, false),
+            PetMessage::SetPlace(PetPlace::Garden, false),
             PetMessage::SetShown(false),
         ] {
             pet.apply(message);
@@ -188,6 +193,13 @@ mod tests {
         pet.since = NaiveDate::from_ymd_opt(2026, 12, 23);
 
         assert_eq!(PetPrefs::from_text(&pet.to_text()), pet);
+    }
+
+    #[test]
+    fn a_pet_saved_before_the_garden_shows_up_there() {
+        let pet = PetPrefs::from_text("shown=true\nplaces=home,focus\n");
+        assert!(pet.companion().at(PetPlace::Garden).is_some());
+        assert_eq!(pet.companion().at(PetPlace::Shelf), None);
     }
 
     #[test]

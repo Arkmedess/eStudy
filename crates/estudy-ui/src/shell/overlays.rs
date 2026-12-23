@@ -18,7 +18,6 @@ use crate::app::{AppMessage, QuickPopup};
 use crate::command_palette::AppRoute;
 use crate::features::focus::{FocusPopupEvent, FocusState, view_focus_popup};
 use crate::features::habits::{HabitsPopupEvent, HabitsState, view_habits_popup};
-use crate::features::home::botanical_stage_for_cycles;
 use crate::features::projects::ProjectsState;
 use crate::features::second_brain::{SecondBrainState, view_note_editor_modal};
 
@@ -253,7 +252,6 @@ pub(crate) fn view_notifications_popover<'a>(theme: EstudyTheme) -> Element<'a, 
 /// Renderiza o placeholder de rotas previstas nos próximos marcos do roadmap.
 pub(crate) fn view_module_placeholder<'a>(
     route: AppRoute,
-    completed_cycles_today: u32,
     theme: EstudyTheme,
 ) -> Element<'a, AppMessage> {
     let back_btn = button(
@@ -273,15 +271,10 @@ pub(crate) fn view_module_placeholder<'a>(
     .padding([SPACE_2, SPACE_4])
     .style(move |_, status| theme.primary_button_style(status));
 
-    let body_text = if matches!(route, AppRoute::GardenAndPets | AppRoute::Shop) {
-        let stage = botanical_stage_for_cycles(completed_cycles_today);
-        format!(
-            "Estágio botânico atual hoje: Nível {} ({}). O jardim chega na v0.9; a loja e as moedas, na v0.11.",
-            stage.level, stage.title
-        )
+    let body_text = if route == AppRoute::Shop {
+        "A loja e as moedas chegam na v0.11."
     } else {
         "Este módulo entra nos próximos marcos do Roadmap usando o mesmo sistema tipográfico e de ícones ilustrados."
-            .to_string()
     };
 
     container(

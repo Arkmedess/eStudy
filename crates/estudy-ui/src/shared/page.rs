@@ -57,7 +57,7 @@ pub(crate) fn entry_field<'a, Message: Clone + 'a>(
 /// Ação principal da tela, no canto direito do cabeçalho.
 pub(crate) fn main_action<'a, Message: Clone + 'a>(
     icon: Icon,
-    label: &'static str,
+    label: impl Into<String>,
     on_press: Message,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
@@ -65,7 +65,7 @@ pub(crate) fn main_action<'a, Message: Clone + 'a>(
         row![
             icon_svg(icon, 15.0, theme.on_accent),
             shaped_text(
-                label,
+                label.into(),
                 theme.fs(FONT_SIZE_BASE),
                 FONT_SANS_SEMIBOLD,
                 theme.on_accent,

@@ -7,9 +7,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Arte com paleta própria: não muda com o tema.
-ILLUSTRATIONS = {"crates/estudy-ui/src/features/home/plant_pot_canvas.rs"}
-
 UNSCALED_SIZE = re.compile(r"\.(?:text_)?size\(\s*(FONT_SIZE_\w+|\d+\.\d+)\s*\)|^\s*FONT_SIZE_\w+,\s*$")
 FIXED_COLOR = re.compile(r"Color::from_rgb|Color::BLACK|Color::WHITE|Color\s*\{\s*r:")
 
@@ -35,8 +32,6 @@ def _scan(root: Path, folder: str, pattern: re.Pattern, message: str) -> list[st
     problems = []
     for path in sorted((root / folder).rglob("*.rs")):
         name = path.relative_to(root).as_posix()
-        if name in ILLUSTRATIONS:
-            continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if pattern.search(line):
                 problems.append(f"{name}:{number}: {message}")

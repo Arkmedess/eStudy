@@ -8,6 +8,7 @@ authors.workspace = true
 description = "Design System do eStudy em Iced: 5 presets WCAG 2.2 AA, 89 ícones SVG, Heatmap 365d e widgets base."
 
 [dependencies]
+estudy-domain = { path = "../estudy-domain" }
 iced.workspace = true
 
 [lints]

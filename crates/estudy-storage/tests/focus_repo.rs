@@ -4,7 +4,8 @@
 
 use chrono::{NaiveDate, TimeZone, Utc};
 use estudy_domain::{
-    DomainEvent, EntityId, EventBusPort, FocusModality, FocusSessionDraft, InMemoryEventBus,
+    DomainEvent, EntityId, EventBusPort, FocusDetails, FocusModality, FocusSessionDraft,
+    GardenBlock, InMemoryEventBus, Species,
 };
 use estudy_storage::{
     SqliteFocusRepository, SqliteSearchRepository, SqliteWalletRepository, apply_migrations,
@@ -41,6 +42,9 @@ fn should_record_focus_session_quick_note_and_hmac_wallet_credit_in_single_trans
         subject_id: None,
         started_at: start,
         ended_at: end,
+        title: None,
+        interrupted: false,
+        species: Species::Daisy,
     };
 
     let outcome = SqliteFocusRepository::record_session(
@@ -129,6 +133,9 @@ fn should_skip_wallet_credit_when_session_is_under_15_minutes() {
         subject_id: None,
         started_at: start,
         ended_at: end,
+        title: None,
+        interrupted: false,
+        species: Species::Daisy,
     };
 
     let outcome =
@@ -177,6 +184,9 @@ fn a_block_keeps_its_subject_and_tolerates_a_missing_one() {
             subject_id: Some(subject),
             started_at: now,
             ended_at: now + chrono::Duration::minutes(25),
+            title: None,
+            interrupted: false,
+            species: Species::Daisy,
         };
         let id = draft.id;
         SqliteFocusRepository::record_session(&mut conn, b"segredo", &profile_id, draft, None)
@@ -199,4 +209,66 @@ fn a_block_keeps_its_subject_and_tolerates_a_missing_one() {
     let tomorrow = now.date_naive() + chrono::Days::new(1);
     let later = SqliteFocusRepository::list_since(&conn, tomorrow).expect("blocos");
     assert_eq!(later, []);
+}
+
+#[test]
+fn an_interrupted_block_keeps_its_minutes_without_coins_and_takes_details_later() {
+    let mut conn = open_in_memory().expect("abrir sqlite em memória");
+    let start = Utc.with_ymd_and_hms(2026, 11, 23, 14, 0, 0).unwrap();
+    apply_migrations(&mut conn, None, start).expect("migrações");
+    let profile_id = EntityId::new_v7();
+    conn.execute(
+        "INSERT INTO local_profiles (id, display_name, created_at, updated_at)
+         VALUES (?1, 'Ana', '2026-11-23T10:00:00Z', '2026-11-23T10:00:00Z')",
+        [profile_id.to_string()],
+    )
+    .expect("perfil");
+    let id = EntityId::new_v7();
+    let draft = FocusSessionDraft {
+        id,
+        modality: FocusModality::Focus,
+        duration_minutes: 20,
+        questions_total: 0,
+        questions_right: 0,
+        note_capture: None,
+        task_id: None,
+        subject_id: None,
+        started_at: start,
+        ended_at: start + chrono::Duration::minutes(31),
+        title: Some("Leitura · Dom Casmurro".to_string()),
+        interrupted: true,
+        species: Species::Tulip,
+    };
+    let outcome =
+        SqliteFocusRepository::record_session(&mut conn, b"segredo", &profile_id, draft, None)
+            .expect("sessão gravada");
+    assert_eq!(outcome.awarded_coins, 0);
+
+    let details = FocusDetails {
+        session_id: id,
+        modality: FocusModality::Reading,
+        questions_total: 4,
+        questions_right: 3,
+        note: Some("Capítulo dos olhos".to_string()),
+    };
+    SqliteFocusRepository::save_details(&mut conn, &details, start).expect("detalhes");
+
+    let blocks = SqliteFocusRepository::garden_blocks(&conn).expect("jardim");
+    let expected = GardenBlock {
+        id,
+        title: Some("Leitura · Dom Casmurro".to_string()),
+        area: None,
+        task_id: None,
+        subject_id: None,
+        started_at: start,
+        minutes: 20,
+        interrupted: true,
+        reading: true,
+        questions: (4, 3),
+        note: Some("Capítulo dos olhos".to_string()),
+        species: Species::Tulip,
+    };
+    assert_eq!(blocks, [expected]);
+    let logged = SqliteFocusRepository::list_since(&conn, start.date_naive()).expect("blocos");
+    assert!(logged[0].interrupted);
 }

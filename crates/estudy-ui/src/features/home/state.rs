@@ -84,67 +84,6 @@ impl HomeAudioTab {
     ];
 }
 
-/// Estágio evolutivo da planta do jardim conforme ciclos concluídos hoje (`Snoopy_Vault`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BotanicalStage {
-    /// Nível progressivo (`1..=5`).
-    pub level: u8,
-    /// Nome do estágio botânico.
-    pub title: &'static str,
-    /// Orientação curta para o usuário.
-    pub hint: &'static str,
-    /// Ciclos para o próximo nível (`None` no máximo).
-    pub next_target_cycles: Option<u32>,
-}
-
-/// Calcula o estágio evolutivo da planta do jardim a partir dos ciclos focados hoje.
-#[must_use]
-pub const fn botanical_stage_for_cycles(cycles: u32) -> BotanicalStage {
-    if cycles >= 8 {
-        BotanicalStage {
-            level: 5,
-            title: "Floresta Mágica",
-            hint: "Ecossistema completo desbloqueado hoje.",
-            next_target_cycles: None,
-        }
-    } else if cycles >= 6 {
-        BotanicalStage {
-            level: 4,
-            title: "Pinheiro Robusto",
-            hint: "Raízes firmes; +2 ciclos para Floresta.",
-            next_target_cycles: Some(8),
-        }
-    } else if cycles >= 4 {
-        BotanicalStage {
-            level: 3,
-            title: "Cerejeira em Flor",
-            hint: "Meta diária batida; continue cultivando.",
-            next_target_cycles: Some(6),
-        }
-    } else if cycles >= 2 {
-        BotanicalStage {
-            level: 2,
-            title: "Brotinho Verdejante",
-            hint: "Em crescimento; +2 ciclos para Cerejeira.",
-            next_target_cycles: Some(4),
-        }
-    } else if cycles == 1 {
-        BotanicalStage {
-            level: 1,
-            title: "Plântula Ativa",
-            hint: "Primeiro ciclo concluído hoje.",
-            next_target_cycles: Some(2),
-        }
-    } else {
-        BotanicalStage {
-            level: 1,
-            title: "Semente Plantada",
-            hint: "Inicie um foco para germinar.",
-            next_target_cycles: Some(1),
-        }
-    }
-}
-
 /// Enfeites e companhias posicionáveis no canteiro do jardim (`v0.8.0`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GardenOrnament {

@@ -162,14 +162,15 @@ pub(super) fn block<'a>(
         .into()
 }
 
-/// Tela que mostra por inteiro o conteúdo do bloco; jardim e finanças ainda não têm a sua.
+/// Tela que mostra por inteiro o conteúdo do bloco; finanças ainda não tem a sua.
 const fn full_view(kind: HomeBlock) -> Option<HomeDeskEvent> {
     match kind {
         HomeBlock::Clock => Some(HomeDeskEvent::OpenFocusFullscreen),
         HomeBlock::Tasks => Some(HomeDeskEvent::Navigate(AppRoute::Projects)),
         HomeBlock::Day => Some(HomeDeskEvent::Navigate(AppRoute::Calendar)),
         HomeBlock::Book => Some(HomeDeskEvent::Navigate(AppRoute::Bookshelf)),
-        HomeBlock::Garden | HomeBlock::Finance => None,
+        HomeBlock::Garden => Some(HomeDeskEvent::Navigate(AppRoute::GardenAndPets)),
+        HomeBlock::Finance => None,
     }
 }
 

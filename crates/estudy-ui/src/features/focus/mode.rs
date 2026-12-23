@@ -6,15 +6,17 @@ use chrono::{Datelike, Days, NaiveDate};
 use estudy_domain::{DspTrack, EntityId, FocusModality, FocusPhase, PomodoroPreset};
 use estudy_ui_kit::widgets::{
     banner_toast, card, hairline_divider, icon_svg, kbd_hint, pill_chip, section_header,
-    segmented_switch, shaped_text, soft_pill_chip, soft_surface, status_badge,
+    segmented_switch, shaped_text, soft_pill_chip, status_badge,
 };
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM,
     FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, INSET_BLOCK,
     INSET_CHIP, Icon, PetPlace, PetPose, RADIUS_CHIP, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
-    view_garnish, view_pet,
+    view_garnish, view_pet, view_plant,
 };
-use iced::widget::{button, column, container, row, slider, space, stack, text, text_input};
+use iced::widget::{
+    button, checkbox, column, container, row, slider, space, stack, text, text_input,
+};
 use iced::{Alignment, Border, Element, Length, Size};
 
 use super::dial::{focus_dial_size, phase_color};
@@ -22,6 +24,7 @@ use super::state::{FREE_BLOCK, FocusMessage, FocusState};
 use super::view::view_dial_canvas;
 use crate::shared::cards::{filled, tile_heading};
 use crate::shared::page::{page_frame, page_title, thin_scroll};
+use crate::shared::plants::indoors;
 
 const PRESETS: [(PomodoroPreset, &str); 3] = [
     (PomodoroPreset::Classic25_5, "25 / 5"),
@@ -180,7 +183,7 @@ fn center<'a>(state: &'a FocusState, desk: &FocusDesk, theme: EstudyTheme) -> Vi
     let running = state.needs_ticker();
     let height = desk.area.height;
     let dial = if state.capture.open {
-        focus_dial_size(height, false) * 0.7
+        focus_dial_size(height, false) * if height < 860.0 { 0.64 } else { 0.7 }
     } else if desk.area.width < COLUMNS_FROM {
         focus_dial_size(height, running).min(360.0)
     } else {
@@ -206,7 +209,7 @@ fn center<'a>(state: &'a FocusState, desk: &FocusDesk, theme: EstudyTheme) -> Vi
     if state.capture.open {
         items = items.push(
             container(view_post_session_capture(state, theme).map(FocusDeskEvent::Focus))
-                .max_width(520.0),
+                .max_width(600.0),
         );
     }
     items.into()
@@ -239,6 +242,9 @@ fn clock_with_pet(state: &FocusState, dial: f32, width: f32, theme: EstudyTheme)
     .into()
 }
 
+/// Altura da planta em relação ao mostrador.
+const PLANT: f32 = 0.32;
+
 fn clock_face(state: &FocusState, dial: f32, theme: EstudyTheme) -> View<'_> {
     let remaining = state.timer.remaining_seconds();
     let label = match state.timer.phase {
@@ -246,9 +252,10 @@ fn clock_face(state: &FocusState, dial: f32, theme: EstudyTheme) -> View<'_> {
         FocusPhase::Focusing => "Focando",
         FocusPhase::Paused => "Pausado",
         FocusPhase::ShortBreak => "Pausa curta",
+        FocusPhase::Completed if remaining > 0 => "Bloco interrompido",
         FocusPhase::Completed => "Bloco concluído",
     };
-    let size = dial * 0.21;
+    let size = dial * 0.17;
     // A serifa não tem algarismos da mesma largura: cada um ganha a sua casa.
     let mut digits = row![].align_y(Alignment::Center);
     for glyph in format!("{:02}:{:02}", remaining / 60, remaining % 60).chars() {
@@ -268,8 +275,25 @@ fn clock_face(state: &FocusState, dial: f32, theme: EstudyTheme) -> View<'_> {
     } else {
         phase_color(state.timer.phase, theme)
     };
+    let growing = format!(
+        "{} · {}",
+        state.seed.label(),
+        state.plant_stage().label().to_lowercase()
+    );
+    let label = if state.timer.phase == FocusPhase::Focusing {
+        growing
+    } else {
+        label.to_string()
+    };
+    let plant = view_plant(
+        indoors(theme),
+        (state.seed, state.plant_stage()),
+        None,
+        dial * PLANT,
+    );
     let face = container(
         column![
+            plant,
             digits,
             shaped_text(label, theme.fs(FONT_SIZE_BASE), FONT_SANS_MEDIUM, ink)
         ]
@@ -616,7 +640,7 @@ fn view_timer_controls<'a>(state: &FocusState, theme: EstudyTheme) -> Element<'a
                 theme,
             ));
             actions = actions.push(pill_chip(
-                "Concluir agora",
+                "Encerrar agora",
                 None,
                 Some(Icon::CheckCircle2),
                 false,
@@ -634,41 +658,35 @@ fn view_timer_controls<'a>(state: &FocusState, theme: EstudyTheme) -> Element<'a
                 theme,
             ));
             actions = actions.push(pill_chip(
-                "Concluir",
+                "Encerrar",
                 None,
                 Some(Icon::CheckCircle2),
                 false,
                 FocusMessage::FinishEarly,
                 theme,
             ));
-            actions = actions.push(pill_chip(
-                "Reiniciar",
-                None,
-                Some(Icon::RotateCcw),
-                false,
-                FocusMessage::Reset,
-                theme,
-            ));
         }
+        // Com o painel do bloco aberto, os próximos passos estão nele.
+        FocusPhase::ShortBreak | FocusPhase::Completed if state.capture.open => {}
         FocusPhase::ShortBreak => {
             actions = actions.push(pill_chip(
-                "Voltar ao foco",
+                "Pular a pausa",
                 None,
-                Some(Icon::RotateCcw),
+                Some(Icon::SkipForward),
+                true,
+                FocusMessage::SkipBreak,
+                theme,
+            ));
+            actions = actions.push(pill_chip(
+                "Parar por aqui",
+                None,
+                Some(Icon::X),
                 false,
                 FocusMessage::Reset,
                 theme,
             ));
         }
         FocusPhase::Completed => {
-            actions = actions.push(pill_chip(
-                "Iniciar pausa",
-                None,
-                Some(Icon::Coffee),
-                false,
-                FocusMessage::StartBreak,
-                theme,
-            ));
             actions = actions.push(pill_chip(
                 "Novo bloco",
                 None,
@@ -726,21 +744,18 @@ fn view_post_session_capture<'a>(
         hairline_divider(theme),
         mod_row,
         note_input,
-        soft_surface(
-            row![
-                text("Questões:")
-                    .size(theme.fs(FONT_SIZE_BASE))
-                    .color(theme.text_muted),
-                q_total,
-                text("Acertos:")
-                    .size(theme.fs(FONT_SIZE_BASE))
-                    .color(theme.text_muted),
-                q_right,
-            ]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center),
-            theme,
-        ),
+        row![
+            text("Questões:")
+                .size(theme.fs(FONT_SIZE_BASE))
+                .color(theme.text_muted),
+            q_total,
+            text("Acertos:")
+                .size(theme.fs(FONT_SIZE_BASE))
+                .color(theme.text_muted),
+            q_right,
+        ]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center),
     ]
     .spacing(SPACE_3);
 
@@ -748,27 +763,70 @@ fn view_post_session_capture<'a>(
         body = body.push(status_badge(err, theme.danger, theme));
     }
 
-    body = body.push(
-        row![
-            pill_chip(
-                "Salvar sessão",
-                None,
-                Some(Icon::CheckCircle2),
-                true,
-                FocusMessage::SavePostSession,
-                theme,
-            ),
-            pill_chip(
-                "Descartar",
-                None,
-                Some(Icon::X),
-                false,
-                FocusMessage::DiscardPostSession,
-                theme,
-            ),
-        ]
-        .spacing(SPACE_2),
-    );
+    body = body.push(view_next_step(state, theme));
 
     card(body, theme).width(Length::Fill).into()
+}
+
+/// Continuar, pular a pausa ou parar; e a opção de não perguntar de novo.
+fn view_next_step<'a>(state: &FocusState, theme: EstudyTheme) -> Element<'a, FocusMessage> {
+    let resting = state.timer.phase == FocusPhase::ShortBreak;
+    let mut actions = row![].spacing(SPACE_2);
+    if !resting {
+        let rest = state.timer.preset.break_minutes();
+        actions = actions.push(pill_chip(
+            format!("Continuar · pausa de {rest} min"),
+            None,
+            Some(Icon::Coffee),
+            true,
+            FocusMessage::Continue,
+            theme,
+        ));
+    }
+    actions = actions
+        .push(pill_chip(
+            "Pular a pausa",
+            None,
+            Some(Icon::SkipForward),
+            resting,
+            FocusMessage::SkipBreak,
+            theme,
+        ))
+        .push(pill_chip(
+            "Parar por aqui",
+            None,
+            Some(Icon::X),
+            false,
+            FocusMessage::SavePostSession,
+            theme,
+        ));
+    let direct = checkbox(state.auto_continue)
+        .label("Continuar direto nas próximas vezes")
+        .on_toggle(FocusMessage::SetAutoContinue)
+        .text_size(theme.fs(FONT_SIZE_BASE))
+        .style(move |_, status| tick_box(theme, status));
+    column![actions.wrap(), direct].spacing(SPACE_3).into()
+}
+
+fn tick_box(theme: EstudyTheme, status: checkbox::Status) -> checkbox::Style {
+    let (checked, hovered) = match status {
+        checkbox::Status::Active { is_checked } | checkbox::Status::Disabled { is_checked } => {
+            (is_checked, false)
+        }
+        checkbox::Status::Hovered { is_checked } => (is_checked, true),
+    };
+    checkbox::Style {
+        background: if checked { theme.accent } else { theme.panel }.into(),
+        icon_color: theme.on_accent,
+        border: Border {
+            color: if checked || hovered {
+                theme.accent
+            } else {
+                theme.border_subtle
+            },
+            width: 1.0,
+            radius: SPACE_1.into(),
+        },
+        text_color: Some(theme.text_primary),
+    }
 }

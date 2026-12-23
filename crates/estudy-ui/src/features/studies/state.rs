@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use estudy_domain::{
-    EntityId, ErrorNote, Flashcard, FocusSessionDraft, PomodoroPreset, RecallRating,
+    EntityId, ErrorNote, Flashcard, FocusDetails, FocusSessionDraft, PomodoroPreset, RecallRating,
     ReviewAlgorithm, SpacedReview, StudyModality, StudySessionRecord, StudySubject, StudyTopic,
     advance_subject_turn, current_cycle_subject, join_error_cause, record_cycle_minutes,
     same_topic, split_error_cause,
@@ -888,6 +888,19 @@ impl StudiesState {
             session_date: block.ended_at.date_naive(),
             topic_id: None,
         });
+    }
+
+    /// Completa o bloco com o que a pessoa contou depois; a linha do banco é a do foco.
+    pub(crate) fn describe_focus_block(&mut self, details: &FocusDetails) {
+        let found = self.sessions.iter_mut().rev();
+        if let Some(session) = found
+            .take(50)
+            .find(|session| session.id == details.session_id)
+        {
+            session.modality = StudyModality::from_db_str(details.modality.as_str());
+            session.questions_total = u16::try_from(details.questions_total).unwrap_or(u16::MAX);
+            session.questions_right = u16::try_from(details.questions_right).unwrap_or(u16::MAX);
+        }
     }
 
     pub(super) fn record_minutes_and_session(

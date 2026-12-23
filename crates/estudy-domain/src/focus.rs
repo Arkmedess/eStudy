@@ -3,6 +3,7 @@
 use chrono::{DateTime, Utc};
 
 use crate::error::DomainError;
+use crate::garden::Species;
 use crate::ids::EntityId;
 
 /// Duração mínima real em minutos para que uma sessão de foco gere moedas anti-inflação.
@@ -407,6 +408,27 @@ pub struct FocusSessionDraft {
     pub started_at: DateTime<Utc>,
     /// Término real do bloco em UTC.
     pub ended_at: DateTime<Utc>,
+    /// O que foi focado, como aparece na tela; `None` em bloco livre.
+    pub title: Option<String>,
+    /// Parou antes do fim: os minutos contam, as moedas não.
+    pub interrupted: bool,
+    /// Semente plantada no Jardim.
+    pub species: Species,
+}
+
+/// O que a pessoa conta sobre um bloco já registrado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FocusDetails {
+    /// Bloco a que se refere.
+    pub session_id: EntityId,
+    /// Modalidade da sessão.
+    pub modality: FocusModality,
+    /// Questões feitas.
+    pub questions_total: u32,
+    /// Acertos (`<= questions_total`).
+    pub questions_right: u32,
+    /// Anotação curta.
+    pub note: Option<String>,
 }
 
 /// Sessão de foco validada e pronta para persistência transacional.
@@ -443,7 +465,11 @@ impl FocusSessionDraft {
             .map(|raw| raw.trim().to_string())
             .filter(|clean| !clean.is_empty());
 
-        let awarded_coins = calculate_focus_coins(self.duration_minutes);
+        let awarded_coins = if self.interrupted {
+            0
+        } else {
+            calculate_focus_coins(self.duration_minutes)
+        };
         Ok(ValidatedFocusSession {
             draft: self,
             awarded_coins,

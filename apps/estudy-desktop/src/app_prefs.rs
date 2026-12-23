@@ -3,7 +3,7 @@
 //! Tudo mora no banco para que uma cópia leve o app inteiro.
 
 use chrono::{DateTime, Utc};
-use estudy_domain::{DspTrack, EntityId, PomodoroPreset};
+use estudy_domain::{DspTrack, EntityId, PomodoroPreset, Species};
 use estudy_storage::{AppPaths, SqlitePreferencesRepository as Prefs, StorageError};
 use estudy_ui::{
     AppRoute, AutoBackup, EstudyApp, HomeLoadState, HomePrefs, ModeChoice, PetPrefs, StartIn,
@@ -26,6 +26,8 @@ const FOCUS_PRESET: &str = "focus.preset";
 const FOCUS_CYCLES: &str = "focus.daily_cycles";
 const FOCUS_TRACK: &str = "focus.track";
 const FOCUS_VOLUME: &str = "focus.volume";
+const FOCUS_CONTINUE: &str = "focus.continue";
+const FOCUS_SEED: &str = "focus.seed";
 const STUDY_HOURS: &str = "studies.weekly_hours";
 const AUTO_BACKUP: &str = "backup.every";
 
@@ -57,12 +59,13 @@ const CLOCKS: [(Option<ClockFace>, &str); 6] = [
 ];
 const SWITCH: [(bool, &str); 2] = [(true, "on"), (false, "off")];
 const STARTS: [(StartIn, &str); 2] = [(StartIn::Home, "home"), (StartIn::LastScreen, "last")];
-const ROUTES: [(AppRoute, &str); 6] = [
+const ROUTES: [(AppRoute, &str); 7] = [
     (AppRoute::Home, "home"),
     (AppRoute::Projects, "projects"),
     (AppRoute::Habits, "habits"),
     (AppRoute::Studies, "studies"),
     (AppRoute::Bookshelf, "bookshelf"),
+    (AppRoute::GardenAndPets, "garden"),
     (AppRoute::Settings, "settings"),
 ];
 const PRESETS: [(PomodoroPreset, &str); 3] = [
@@ -123,6 +126,8 @@ impl AppPrefs {
                 (FOCUS_CYCLES, Some(focus.daily_cycles_goal.to_string())),
                 (FOCUS_TRACK, Some(focus.dsp_track.as_str().to_string())),
                 (FOCUS_VOLUME, Some(focus.volume_percent.to_string())),
+                (FOCUS_CONTINUE, id_of(&SWITCH, &focus.auto_continue)),
+                (FOCUS_SEED, Some(focus.seed.key().to_string())),
                 (
                     STUDY_HOURS,
                     Some(app.studies_state.weekly_goal_hours.to_string()),
@@ -175,6 +180,14 @@ pub fn load(conn: &Connection, paths: &AppPaths, app: &mut EstudyApp) {
     if let Some(cycles) = read(FOCUS_CYCLES).and_then(|raw| raw.parse().ok()) {
         app.focus_state.daily_cycles_goal = cycles;
     }
+    pick(
+        read(FOCUS_CONTINUE),
+        &SWITCH,
+        &mut app.focus_state.auto_continue,
+    );
+    if let Some(seed) = read(FOCUS_SEED).and_then(|key| Species::from_key(&key)) {
+        app.focus_state.seed = seed;
+    }
     let track = read(FOCUS_TRACK)
         .and_then(|raw| DspTrack::parse(&raw).ok())
         .unwrap_or(app.focus_state.dsp_track);
@@ -213,6 +226,7 @@ pub fn save(
 mod tests {
     use super::*;
     use crate::DesktopShell;
+    use estudy_ui::features::focus::FocusMessage;
     use estudy_ui::{AppMessage, PetMessage, SettingsMessage};
     use estudy_ui_kit::PetCoat;
 
@@ -255,6 +269,12 @@ mod tests {
         ] {
             send(&mut shell, message);
         }
+        for message in [
+            FocusMessage::SetAutoContinue(true),
+            FocusMessage::ChooseSeed(Species::Cactus),
+        ] {
+            let _ = shell.update(crate::ShellMessage::App(AppMessage::Focus(message)));
+        }
         let _ = shell.update(crate::ShellMessage::App(AppMessage::Navigate(
             AppRoute::Habits,
         )));
@@ -263,6 +283,8 @@ mod tests {
 
         let shell = reopen(&dir);
         assert_eq!(AppPrefs::of(&shell.app), chosen);
+        assert!(shell.app.focus_state.auto_continue);
+        assert_eq!(shell.app.focus_state.seed, Species::Cactus);
         assert_eq!(chosen.name.as_deref(), Some("Bia"));
         assert_eq!(shell.app.display_name_draft, "Bia");
         assert_eq!(shell.app.route, AppRoute::Habits);

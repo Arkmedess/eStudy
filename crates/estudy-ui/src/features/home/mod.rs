@@ -3,11 +3,9 @@
 mod cards;
 pub(crate) mod day_plan;
 pub(crate) mod dial;
-mod garden_scene;
 mod hills;
 pub mod layout;
 mod pet_perch;
-mod plant_pot_canvas;
 pub(crate) mod popup;
 pub(crate) mod scenery;
 pub mod state;
@@ -19,12 +17,11 @@ pub use layout::{HomeBlock, HomeColumn, HomePrefs, LayoutMessage, Wallpaper};
 pub use popup::HomePopup;
 pub(crate) use popup::view_popup;
 pub use state::{
-    BotanicalStage, FixedScheduleSlot, FocusPinItem, GardenOrnament, GardenPreviewState,
-    HomeAudioTab, HomeDashboardData, HomeDeskCard, HomeDeskLayoutPlan, HomeLoadState, HomeMessage,
+    FixedScheduleSlot, FocusPinItem, GardenOrnament, GardenPreviewState, HomeAudioTab,
+    HomeDashboardData, HomeDeskCard, HomeDeskLayoutPlan, HomeLoadState, HomeMessage,
     MAX_FOCUS_PINS, MAX_PINNED_MEDALS, MedalBadge, MoodDayEntry, MoodLevel, MoodViewMode,
     PinboardState, ProfileSummary, ProjectCardSummary, QuickCaptureKind, SpotifyCardState,
-    SpotifyTrackInfo, TodayItem, botanical_stage_for_cycles, home_desk_layout_plan,
-    home_fixed_schedule_slots,
+    SpotifyTrackInfo, TodayItem, home_desk_layout_plan, home_fixed_schedule_slots,
 };
 pub use view::{HomeDeskEvent, HomeViewProps, view_home};
 pub use weather::WeatherSnapshot;
