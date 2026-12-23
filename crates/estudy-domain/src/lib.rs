@@ -37,7 +37,10 @@ pub use focus::{
     DspTrack, FocusModality, FocusPhase, FocusSessionDraft, MINIMUM_REWARDABLE_FOCUS_MINUTES,
     PomodoroPreset, PomodoroTimer, ValidatedFocusSession, calculate_focus_coins,
 };
-pub use habits::{Habit, days_in_month, overall_monthly_adherence_pct};
+pub use habits::{
+    Habit, HabitActivity, HabitEntry, Streak, days_in_month, overall_monthly_adherence_pct,
+    parse_habit_entry,
+};
 pub use ids::EntityId;
 pub use projects::{
     EisenhowerQuadrant, MAX_FOCUS_PINNED_TASKS, MAX_TASK_CHECKLIST_ITEMS, Project,

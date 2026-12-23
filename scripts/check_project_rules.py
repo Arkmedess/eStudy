@@ -17,6 +17,7 @@ FIXED_COLOR = re.compile(r"Color::from_rgb|Color::BLACK|Color::WHITE|Color\s*\{\
 # Telas já convertidas para os recuos nomeados; acrescente as demais ao redesenhá-las.
 INSET_SCREENS = (
     "crates/estudy-ui/src/features/home",
+    "crates/estudy-ui/src/features/habits",
     "crates/estudy-ui/src/features/projects/week.rs",
     "crates/estudy-ui/src/features/projects/month.rs",
     "crates/estudy-ui/src/features/projects/routine.rs",

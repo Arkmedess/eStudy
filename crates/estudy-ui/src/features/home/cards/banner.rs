@@ -108,7 +108,11 @@ fn view_greeting<'a>(
     }
     let (done, total) = props.habits.today_progress(today);
     habits = habits.push(shaped_text(
-        format!("{done} de {total} hábitos"),
+        if total == 0 {
+            "Nenhum hábito ainda".to_string()
+        } else {
+            format!("{done} de {total} hábitos")
+        },
         theme.fs(FONT_SIZE_XS),
         FONT_SANS,
         theme.text_muted,

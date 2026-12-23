@@ -1,620 +1,288 @@
-//! Renderização do módulo de Hábitos: matriz semanal tátil, criação inline com seletor de cor e calendário mensal.
+//! Tela de Hábitos: cabeçalho padrão e a composição de cada visão.
 
-use chrono::{Datelike, Duration, NaiveDate};
-use estudy_domain::days_in_month;
-use estudy_ui_kit::widgets::{
-    card, color_dot, editorial_page_header, empty_placeholder, hairline_divider, icon_svg,
-    progress_track, radio_check_circle, shaped_text, soft_surface,
-};
+use chrono::NaiveDate;
+use estudy_domain::{Habit, parse_habit_entry};
+use estudy_ui_kit::widgets::{card, icon_svg, segmented_switch, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_MONO, FONT_MONO_MEDIUM, FONT_SANS, FONT_SANS_MEDIUM,
-    FONT_SANS_SEMIBOLD, FONT_SERIF, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM,
-    FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
-    SPACE_6,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
+    FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_2,
+    SPACE_3, SPACE_4,
 };
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
-use iced::{Alignment, Border, Color, Element, Length};
+use iced::widget::{Space, button, column, container, row, scrollable, space, text_input};
+use iced::{Alignment, Border, Element, Length, Padding, Size};
 
-use super::state::{HabitsMessage, HabitsState};
-use crate::shared::month_name_pt;
+use super::history::{view_constancy, view_month_tab, view_rhythm_tab};
+use super::side::{view_links, view_mini_month, view_next};
+use super::state::{HabitsMessage, HabitsState, HabitsTab};
+use super::week::{view_today, view_week};
+use crate::shared::cards::filled;
 
-/// Renderiza a tela completa de Hábitos no padrão editorial limpo e responsivo.
+const TABS: [(HabitsTab, &str); 3] = [
+    (HabitsTab::Week, "Semana"),
+    (HabitsTab::Month, "Mês"),
+    (HabitsTab::Rhythm, "Ritmo"),
+];
+/// A partir daqui a coluna lateral fica ao lado.
+const TWO_COLUMNS_FROM: f32 = 840.0;
+/// A partir daqui a coluna lateral ganha a largura cheia.
+const ROOMY_FROM: f32 = 1150.0;
+
+/// Renderiza a tela de Hábitos.
 pub fn view_habits<'a, Message: Clone + 'a>(
     state: &'a HabitsState,
     today: NaiveDate,
-    content_width: f32,
+    area: Size,
     theme: EstudyTheme,
     map_msg: impl Fn(HabitsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
-    let new_habit_btn = button(
-        row![
-            icon_svg(Icon::Plus, 15.0, theme.on_accent),
-            shaped_text(
-                "Novo hábito",
-                theme.fs(FONT_SIZE_BASE),
-                FONT_SANS_SEMIBOLD,
-                theme.on_accent,
-            ),
-        ]
-        .spacing(6.0)
-        .align_y(Alignment::Center),
-    )
-    .on_press(map_msg(HabitsMessage::ToggleCreateForm))
-    .padding([8.0, 16.0])
-    .style(move |_, status| theme.pill_button_style(true, status));
-
-    let header = editorial_page_header(
-        "ESTUDY  /  HÁBITOS",
-        "Hábitos",
-        "O que você repete",
-        Some(new_habit_btn.into()),
-        theme,
-    );
-
-    let weekly_card = view_weekly_grid_card(state, today, theme, map_msg.clone());
-    let bars_card = view_monthly_bars_card(state, today, content_width, theme);
-    let month_cal = view_monthly_calendar_card(state, today, content_width, theme, &map_msg);
-
-    let monthly_section: Element<'a, Message> = if content_width < 880.0 {
-        column![bars_card, month_cal]
-            .spacing(SPACE_4)
-            .width(Length::Fill)
-            .into()
+    let inner = area.width - SPACE_4 * 2.0 - SPACE_3;
+    let body = if state.habits.is_empty() {
+        empty_page(theme)
     } else {
-        row![bars_card, month_cal]
-            .spacing(SPACE_4)
-            .width(Length::Fill)
-            .into()
+        match state.tab {
+            HabitsTab::Week => {
+                week_tab(state, today, Size::new(inner, area.height), theme, &map_msg)
+            }
+            HabitsTab::Month => view_month_tab(state, today, inner, theme, &map_msg),
+            HabitsTab::Rhythm => view_rhythm_tab(state, today, inner, theme),
+        }
     };
-
-    scrollable(
-        container(
-            column![header, weekly_card, monthly_section]
-                .spacing(SPACE_4)
-                .width(Length::Fill),
-        )
-        .padding([SPACE_5, SPACE_6])
-        .width(Length::Fill),
-    )
-    .direction(scrollable::Direction::Vertical(
-        scrollable::Scrollbar::new().width(5).scroller_width(5),
-    ))
-    .style(move |_, status| theme.subtle_scrollbar_style(status))
-    .height(Length::Fill)
-    .into()
-}
-
-fn view_weekly_grid_card<'a, Message: Clone + 'a>(
-    state: &'a HabitsState,
-    today: NaiveDate,
-    theme: EstudyTheme,
-    map_msg: impl Fn(HabitsMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    let week_end = state.week_start + Duration::days(6);
-    let range_label = format!(
-        "{} a {} de {}",
-        state.week_start.day(),
-        week_end.day(),
-        month_name_pt(week_end.month())
+    let mut page = column![page_header(state, area.width, theme, &map_msg)].spacing(SPACE_3);
+    if !state.new_title.trim().is_empty() || state.editing.is_some() {
+        page = page.push(entry_hint(state, theme, &map_msg));
+    }
+    let page = page.push(
+        scrollable(container(body).padding(Padding::ZERO.right(SPACE_3)))
+            .direction(scrollable::Direction::Vertical(
+                scrollable::Scrollbar::new().width(5).scroller_width(5),
+            ))
+            .style(move |_, status| theme.subtle_scrollbar_style(status))
+            .height(Length::Fill),
     );
-    let (done_today, total_habits) = state.today_progress(today);
-
-    let header = row![
-        row![
-            text("Semana")
-                .size(theme.fs(FONT_SIZE_2XL))
-                .font(FONT_SERIF)
-                .color(theme.text_primary)
-                .shaping(text::Shaping::Advanced),
-            shaped_text(
-                format!("{done_today} de {total_habits} feitos hoje"),
-                theme.fs(FONT_SIZE_SM),
-                FONT_SANS_MEDIUM,
-                theme.text_muted,
-            ),
-        ]
-        .spacing(SPACE_3)
-        .align_y(Alignment::End),
-        container(
-            row![
-                button(icon_svg(Icon::ChevronLeft, 16.0, theme.text_primary))
-                    .on_press(map_msg(HabitsMessage::ShiftWeek(-1)))
-                    .padding(5.0)
-                    .style(move |_, status| theme.subtle_button_style(status)),
-                shaped_text(
-                    range_label,
-                    theme.fs(FONT_SIZE_BASE),
-                    FONT_SANS_MEDIUM,
-                    theme.text_muted
-                ),
-                button(icon_svg(Icon::ChevronRight, 16.0, theme.text_primary))
-                    .on_press(map_msg(HabitsMessage::ShiftWeek(1)))
-                    .padding(5.0)
-                    .style(move |_, status| theme.subtle_button_style(status)),
-            ]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center),
-        )
-        .align_x(Alignment::End)
-        .width(Length::Fill),
-    ]
-    .align_y(Alignment::Center);
-
-    let mut card_col = column![header].spacing(SPACE_3);
-    if state.create_open {
-        card_col = card_col.push(view_inline_create_form(state, theme, map_msg.clone()));
-    }
-
-    if state.habits.is_empty() {
-        card_col = card_col
-            .push(hairline_divider(theme))
-            .push(empty_placeholder(
-                Icon::Flame,
-                "Nenhum hábito cadastrado ainda",
-                "Clique em + Novo hábito no topo para acompanhar sua constância semanal.",
-                None,
-                theme,
-            ));
-        return card(card_col, theme).into();
-    }
-
-    let days_header = view_weekly_days_header(state.week_start, today, theme);
-    let mut rows = column![days_header, hairline_divider(theme)].spacing(SPACE_2);
-    for habit in &state.habits {
-        rows = rows.push(view_weekly_habit_row(
-            habit,
-            state.week_start,
-            today,
-            theme,
-            &map_msg,
-        ));
-    }
-
-    card(card_col.push(rows), theme).into()
-}
-
-fn view_weekly_days_header<'a, Message: 'a>(
-    week_start: NaiveDate,
-    today: NaiveDate,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    let day_names = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
-    let mut days_header = row![container(text("")).width(Length::FillPortion(4))]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center);
-
-    for (idx, short) in day_names.iter().enumerate() {
-        let d = week_start + Duration::days(i64::try_from(idx).unwrap_or(0));
-        let is_today = d == today;
-        let col_color = if is_today {
-            CategoryColor::Terracotta.solid(theme)
-        } else {
-            theme.text_muted
-        };
-        days_header = days_header.push(
-            column![
-                shaped_text(*short, theme.fs(11.0), FONT_SANS_SEMIBOLD, col_color),
-                shaped_text(
-                    format!("{:02}", d.day()),
-                    theme.fs(FONT_SIZE_SM),
-                    FONT_MONO,
-                    if is_today {
-                        col_color
-                    } else {
-                        theme.text_primary
-                    },
-                ),
-            ]
-            .spacing(1.0)
-            .align_x(Alignment::Center)
-            .width(Length::FillPortion(1)),
-        );
-    }
-
-    days_header
-        .push(container(text("")).width(Length::Fixed(28.0)))
+    container(page)
+        .padding([SPACE_3, SPACE_4])
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into()
 }
 
-fn view_inline_create_form<'a, Message: Clone + 'a>(
+/// Mesmo cabeçalho de `Estudos` e `Leitura`.
+fn page_header<'a, Message: Clone + 'a>(
     state: &'a HabitsState,
-    theme: EstudyTheme,
-    map_msg: impl Fn(HabitsMessage) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
-    let on_title = map_msg.clone();
-    let title_input = text_input("Nome (ex.: Leitura 20 min)...", &state.new_title)
-        .on_input(move |val| on_title(HabitsMessage::NewTitleChanged(val)))
-        .on_submit(map_msg(HabitsMessage::CreateHabit))
-        .padding([8.0, 12.0])
-        .size(theme.fs(FONT_SIZE_BASE))
-        .width(Length::FillPortion(3))
-        .style(move |_, status| theme.soft_input_style(status));
-
-    let on_sub = map_msg.clone();
-    let sub_input = text_input("Meta opcional (ex.: 20 páginas)...", &state.new_subtitle)
-        .on_input(move |val| on_sub(HabitsMessage::NewSubtitleChanged(val)))
-        .on_submit(map_msg(HabitsMessage::CreateHabit))
-        .padding([8.0, 12.0])
-        .size(theme.fs(FONT_SIZE_BASE))
-        .width(Length::FillPortion(2))
-        .style(move |_, status| theme.soft_input_style(status));
-
-    let color_dots = view_habit_color_picker(state.new_color_index, theme, &map_msg);
-
-    let cancel_btn = button(shaped_text(
-        "Cancelar",
-        theme.fs(FONT_SIZE_SM),
-        FONT_SANS_MEDIUM,
-        theme.text_muted,
-    ))
-    .on_press(map_msg(HabitsMessage::ToggleCreateForm))
-    .padding([7.0, 12.0])
-    .style(move |_, status| theme.subtle_button_style(status));
-
-    let add_btn = button(shaped_text(
-        "Adicionar",
-        theme.fs(FONT_SIZE_SM),
-        FONT_SANS_SEMIBOLD,
-        theme.on_accent,
-    ))
-    .on_press(map_msg(HabitsMessage::CreateHabit))
-    .padding([7.0, 16.0])
-    .style(move |_, status| theme.primary_button_style(status));
-
-    soft_surface(
-        column![
-            row![title_input, sub_input]
-                .spacing(SPACE_2)
-                .align_y(Alignment::Center),
-            row![
-                color_dots,
-                container(row![cancel_btn, add_btn].spacing(SPACE_2))
-                    .align_x(Alignment::End)
-                    .width(Length::Fill),
-            ]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center),
-        ]
-        .spacing(SPACE_2),
-        theme,
-    )
-    .padding(SPACE_3)
-    .width(Length::Fill)
-    .into()
-}
-
-fn view_habit_color_picker<'a, Message: Clone + 'a>(
-    selected_idx: usize,
-    theme: EstudyTheme,
-    map_msg: &impl Fn(HabitsMessage) -> Message,
-) -> Element<'a, Message> {
-    let mut color_dots = row![].spacing(6.0).align_y(Alignment::Center);
-    for (idx, cat) in CategoryColor::ALL.iter().enumerate() {
-        let selected = selected_idx == idx;
-        let solid = cat.solid(theme);
-        color_dots = color_dots.push(
-            button(if selected {
-                icon_svg(Icon::Check, 12.0, theme.on_accent)
-            } else {
-                container(text("").size(1))
-                    .width(Length::Fixed(12.0))
-                    .height(Length::Fixed(12.0))
-                    .into()
-            })
-            .on_press(map_msg(HabitsMessage::NewColorSelected(idx)))
-            .width(Length::Fixed(22.0))
-            .height(Length::Fixed(22.0))
-            .padding(0.0)
-            .style(move |_, status| button::Style {
-                background: Some(solid.into()),
-                border: Border {
-                    color: if selected {
-                        theme.text_primary
-                    } else if status == button::Status::Active {
-                        Color::TRANSPARENT
-                    } else {
-                        theme.text_muted
-                    },
-                    width: if selected || status != button::Status::Active {
-                        2.0
-                    } else {
-                        0.0
-                    },
-                    radius: RADIUS_PILL.into(),
-                },
-                ..button::Style::default()
-            }),
-        );
-    }
-    color_dots.into()
-}
-
-fn view_weekly_habit_row<'a, Message: Clone + 'a>(
-    habit: &'a estudy_domain::Habit,
-    week_start: NaiveDate,
-    today: NaiveDate,
-    theme: EstudyTheme,
-    map_msg: &impl Fn(HabitsMessage) -> Message,
-) -> Element<'a, Message> {
-    let cat = CategoryColor::from_index(habit.color_index);
-    let streak = habit.current_streak(today);
-
-    let label_col = row![
-        color_dot(cat.solid(theme)),
-        column![
-            shaped_text(
-                habit.title.as_str(),
-                theme.fs(FONT_SIZE_MD),
-                FONT_SANS_SEMIBOLD,
-                theme.text_primary,
-            ),
-            shaped_text(
-                format!("{} · {}d seguidos", habit.subtitle, streak),
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS,
-                theme.text_muted,
-            ),
-        ]
-        .spacing(1.0),
-    ]
-    .spacing(SPACE_2)
-    .align_y(Alignment::Center)
-    .width(Length::FillPortion(4));
-
-    let mut line = row![label_col].spacing(SPACE_2).align_y(Alignment::Center);
-
-    for offset in 0..7_i64 {
-        let d = week_start + Duration::days(offset);
-        let done = habit.is_done_on(d);
-        let check_btn = radio_check_circle(
-            done,
-            cat.solid(theme),
-            30.0,
-            map_msg(HabitsMessage::ToggleHabitDate {
-                habit_id: habit.id,
-                date: d,
-            }),
-            theme,
-        );
-
-        line = line.push(
-            container(check_btn)
-                .width(Length::FillPortion(1))
-                .center_x(Length::Fill),
-        );
-    }
-
-    let delete_btn = button(icon_svg(Icon::Trash2, 14.0, theme.text_muted))
-        .on_press(map_msg(HabitsMessage::RemoveHabit(habit.id)))
-        .width(Length::Fixed(28.0))
-        .padding(6.0)
-        .style(move |_, status| theme.subtle_button_style(status));
-
-    line.push(delete_btn).into()
-}
-
-fn view_monthly_bars_card<'a, Message: 'a>(
-    state: &'a HabitsState,
-    today: NaiveDate,
     content_width: f32,
     theme: EstudyTheme,
+    map_msg: &(impl Fn(HabitsMessage) -> Message + Clone + 'a),
 ) -> Element<'a, Message> {
-    let overall = state.monthly_overall_pct(today);
-    let mut bars = column![].spacing(SPACE_3);
-
-    for habit in &state.habits {
-        let cat = CategoryColor::from_index(habit.color_index);
-        let pct = habit.monthly_adherence_pct(state.view_year, state.view_month, today);
-        let done_count = habit.completions_in_month(state.view_year, state.view_month);
-        let ratio = f32::from(pct) / 100.0;
-
-        bars = bars.push(
-            column![
-                row![
-                    row![
-                        color_dot(cat.solid(theme)),
-                        shaped_text(
-                            habit.title.as_str(),
-                            theme.fs(FONT_SIZE_MD),
-                            FONT_SANS_SEMIBOLD,
-                            theme.text_primary,
-                        ),
-                    ]
-                    .spacing(SPACE_2)
-                    .align_y(Alignment::Center),
-                    container(shaped_text(
-                        format!("{pct}%"),
-                        theme.fs(FONT_SIZE_BASE),
-                        FONT_MONO_MEDIUM,
-                        cat.solid(theme),
-                    ))
-                    .align_x(Alignment::End)
-                    .width(Length::Fill),
-                ]
-                .align_y(Alignment::Center),
-                progress_track(ratio, cat.solid(theme), theme),
+    let coral = CategoryColor::Coral;
+    let tile = container(icon_svg(Icon::Flame, 21.0, coral.solid(theme)))
+        .center_x(Length::Fixed(34.0))
+        .center_y(Length::Fixed(34.0))
+        .style(move |_| filled(coral.chip(theme), RADIUS_CONTROL));
+    let on_tab = map_msg.clone();
+    let typed = map_msg.clone();
+    let width = if content_width < 920.0 { 220.0 } else { 340.0 };
+    let action = if state.editing.is_some() {
+        (Icon::Check, "Salvar")
+    } else {
+        (Icon::Plus, "Criar")
+    };
+    row![
+        tile,
+        shaped_text(
+            "Hábitos",
+            theme.fs(FONT_SIZE_2XL),
+            FONT_SERIF_MEDIUM,
+            theme.text_primary,
+        ),
+        segmented_switch(
+            &TABS,
+            state.tab,
+            move |tab| on_tab(HabitsMessage::SetTab(tab)),
+            theme,
+        ),
+        space().width(Length::Fill),
+        text_input("+ “Academia 3x” ou “Ler — 10 páginas”", &state.new_title)
+            .on_input(move |v| typed(HabitsMessage::NewTitleChanged(v)))
+            .on_submit(map_msg(HabitsMessage::CreateHabit))
+            .padding([SPACE_2, SPACE_3])
+            .size(theme.fs(FONT_SIZE_BASE))
+            .width(Length::Fixed(width))
+            .style(move |_, status| theme.soft_input_style(status)),
+        button(
+            row![
+                icon_svg(action.0, 15.0, theme.on_accent),
                 shaped_text(
-                    format!("{done_count} dias concluídos no mês"),
-                    theme.fs(FONT_SIZE_XS),
-                    FONT_SANS,
-                    theme.text_muted,
+                    action.1,
+                    theme.fs(FONT_SIZE_BASE),
+                    FONT_SANS_SEMIBOLD,
+                    theme.on_accent,
                 ),
             ]
-            .spacing(SPACE_1),
-        );
-    }
-
-    card(
-        column![
-            row![
-                text("O mês")
-                    .size(theme.fs(FONT_SIZE_2XL))
-                    .font(FONT_SERIF)
-                    .color(theme.text_primary)
-                    .shaping(text::Shaping::Advanced),
-                container(
-                    text(format!("{overall}%"))
-                        .size(theme.fs(30.0))
-                        .font(FONT_SERIF)
-                        .color(theme.text_primary)
-                        .shaping(text::Shaping::Advanced),
-                )
-                .align_x(Alignment::End)
-                .width(Length::Fill),
-            ]
+            .spacing(5.0)
             .align_y(Alignment::Center),
-            hairline_divider(theme),
-            bars,
-        ]
-        .spacing(SPACE_3),
-        theme,
-    )
-    .width(if content_width < 880.0 {
-        Length::Fill
-    } else {
-        Length::FillPortion(5)
-    })
+        )
+        .on_press(map_msg(HabitsMessage::CreateHabit))
+        .padding([SPACE_2, SPACE_4])
+        .style(move |_, status| theme.pill_button_style(true, status)),
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center)
     .into()
 }
 
-fn view_monthly_calendar_card<'a, Message: Clone + 'a>(
-    state: &'a HabitsState,
-    today: NaiveDate,
-    content_width: f32,
-    theme: EstudyTheme,
-    map_msg: &impl Fn(HabitsMessage) -> Message,
-) -> Element<'a, Message> {
-    let raw_m = month_name_pt(state.view_month);
-    let mut chars = raw_m.chars();
-    let cap_m = chars.next().map_or_else(String::new, |c| {
-        format!("{}{}", c.to_uppercase(), chars.as_str())
-    });
+/// Meta por semana em palavras.
+pub(super) fn goal_label(goal: u8) -> String {
+    if goal >= 7 {
+        "todo dia".to_string()
+    } else {
+        format!("{goal}× por semana")
+    }
+}
 
-    let header = row![
-        button(icon_svg(Icon::ChevronLeft, 16.0, theme.text_primary))
-            .on_press(map_msg(HabitsMessage::ShiftMonth(-1)))
-            .padding(4.0)
-            .style(move |_, status| theme.subtle_button_style(status)),
-        text(format!("{cap_m} de {}", state.view_year))
-            .size(theme.fs(FONT_SIZE_2XL))
-            .font(FONT_SERIF)
-            .color(theme.text_primary)
-            .shaping(text::Shaping::Advanced),
-        button(icon_svg(Icon::ChevronRight, 16.0, theme.text_primary))
-            .on_press(map_msg(HabitsMessage::ShiftMonth(1)))
-            .padding(4.0)
-            .style(move |_, status| theme.subtle_button_style(status)),
+/// O que o `Enter` vai gravar; na correção, também a cor e a desistência.
+fn entry_hint<'a, Message: Clone + 'a>(
+    state: &'a HabitsState,
+    theme: EstudyTheme,
+    map_msg: &(impl Fn(HabitsMessage) -> Message + Clone + 'a),
+) -> Element<'a, Message> {
+    let verb = if state.editing.is_some() {
+        "salva"
+    } else {
+        "cria"
+    };
+    let preview = parse_habit_entry(&state.new_title).map_or_else(
+        || "Escreva o nome do hábito".to_string(),
+        |entry| {
+            let detail = if entry.detail.is_empty() {
+                String::new()
+            } else {
+                format!(" · {}", entry.detail)
+            };
+            format!(
+                "Enter {verb}: {}{detail} · {}",
+                entry.title,
+                goal_label(entry.weekly_goal)
+            )
+        },
+    );
+    let mut line = row![
+        space().width(Length::Fill),
+        shaped_text(preview, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
     ]
     .spacing(SPACE_2)
     .align_y(Alignment::Center);
-
-    let weekdays = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
-    let mut weekday_header = row![].spacing(SPACE_1).width(Length::Fill);
-    for w in weekdays {
-        weekday_header = weekday_header.push(
-            container(shaped_text(
-                w,
-                theme.fs(11.0),
-                FONT_SANS_SEMIBOLD,
-                theme.text_muted,
-            ))
-            .center_x(Length::Fill)
-            .width(Length::FillPortion(1)),
-        );
-    }
-
-    let total_days = days_in_month(state.view_year, state.view_month);
-    let first = NaiveDate::from_ymd_opt(state.view_year, state.view_month, 1);
-    let offset = first.map_or(0, |d| d.weekday().num_days_from_sunday() as usize);
-    let mut cells: Vec<Option<NaiveDate>> = vec![None; offset];
-    for day in 1..=total_days {
-        cells.push(NaiveDate::from_ymd_opt(
-            state.view_year,
-            state.view_month,
-            day,
-        ));
-    }
-
-    let mut grid = column![weekday_header].spacing(SPACE_1);
-    for week in cells.chunks(7) {
-        let mut line = row![].spacing(SPACE_1).width(Length::Fill);
-        for slot in week {
-            line = line.push(view_month_day_cell(*slot, &state.habits, today, theme));
-        }
-        for _ in week.len()..7 {
+    let edited: Option<&Habit> = state.habits.iter().find(|h| Some(h.id) == state.editing);
+    if let Some(habit) = edited {
+        for (index, category) in CategoryColor::ALL.iter().enumerate() {
+            let paint = category.solid(theme);
+            let chosen = habit.color_index % CategoryColor::ALL.len() == index;
             line = line.push(
-                container(text(""))
-                    .height(Length::Fixed(38.0))
-                    .width(Length::FillPortion(1)),
+                button(Space::new())
+                    .width(Length::Fixed(18.0))
+                    .height(Length::Fixed(18.0))
+                    .on_press(map_msg(HabitsMessage::NewColorSelected(index)))
+                    .style(move |_, _| button::Style {
+                        background: Some(paint.into()),
+                        border: Border {
+                            color: theme.text_primary,
+                            width: if chosen { 2.0 } else { 0.0 },
+                            radius: RADIUS_PILL.into(),
+                        },
+                        ..button::Style::default()
+                    }),
             );
         }
-        grid = grid.push(line);
+        line = line.push(
+            button(shaped_text(
+                "Cancelar",
+                theme.fs(FONT_SIZE_XS),
+                FONT_SANS_SEMIBOLD,
+                theme.text_primary,
+            ))
+            .on_press(map_msg(HabitsMessage::EditHabit(None)))
+            .padding([SPACE_2, SPACE_3])
+            .style(move |_, status| theme.ghost_button_style(status)),
+        );
     }
-
-    card(
-        column![header, hairline_divider(theme), grid].spacing(SPACE_3),
-        theme,
-    )
-    .width(if content_width < 880.0 {
-        Length::Fill
-    } else {
-        Length::FillPortion(7)
-    })
-    .into()
+    card(line, theme)
+        .padding([SPACE_2, SPACE_3])
+        .width(Length::Fill)
+        .into()
 }
 
-fn view_month_day_cell<'a, Message: 'a>(
-    slot: Option<NaiveDate>,
-    habits: &'a [estudy_domain::Habit],
+/// Sem hábitos, a tela pergunta o primeiro.
+fn empty_page<'a, Message: 'a>(theme: EstudyTheme) -> Element<'a, Message> {
+    let question = column![
+        shaped_text(
+            "O que você quer repetir?",
+            theme.fs(FONT_SIZE_2XL),
+            FONT_SERIF_MEDIUM,
+            theme.text_primary,
+        ),
+        shaped_text(
+            "Escreva no campo acima e aperte Enter. “Meditar” vale todo dia; “Academia 3x”, três vezes por semana; depois de um travessão vai o detalhe.",
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS,
+            theme.text_muted,
+        ),
+        shaped_text(
+            "Um hábito com “Ler” ou “Leitura” no nome se marca quando você salva páginas; “Estudar”, quando registra um estudo.",
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS,
+            theme.text_muted,
+        ),
+    ]
+    .spacing(SPACE_2)
+    .align_x(Alignment::Center);
+    card(container(question).center_x(Length::Fill), theme)
+        .width(Length::Fill)
+        .into()
+}
+
+fn week_tab<'a, Message: Clone + 'a>(
+    state: &'a HabitsState,
     today: NaiveDate,
+    area: Size,
     theme: EstudyTheme,
+    map_msg: &(impl Fn(HabitsMessage) -> Message + Clone + 'a),
 ) -> Element<'a, Message> {
-    let Some(date) = slot else {
-        return container(text(""))
-            .height(Length::Fixed(38.0))
-            .width(Length::FillPortion(1))
-            .into();
+    let wide = area.width >= TWO_COLUMNS_FROM - SPACE_4 * 3.0;
+    let side = if area.width >= ROOMY_FROM {
+        310.0
+    } else {
+        258.0
     };
-    let mut dots = row![].spacing(3.0).align_y(Alignment::Center);
-    for habit in habits {
-        if habit.is_done_on(date) {
-            let c = CategoryColor::from_index(habit.color_index).solid(theme);
-            dots = dots.push(color_dot(c));
+    let main = if wide {
+        area.width - side - SPACE_3
+    } else {
+        area.width
+    };
+    let left = column![
+        view_today(state, today, main, theme, map_msg),
+        view_week(state, today, main, theme, map_msg),
+        view_constancy(&state.habits, today, theme),
+    ]
+    .spacing(SPACE_3);
+    let next = view_next(state, today, theme, map_msg);
+    let month = view_mini_month(state, today, theme, map_msg);
+    if wide {
+        let mut aside = column![next, month].spacing(SPACE_3);
+        if let Some(links) = view_links(state, theme) {
+            aside = aside.push(links);
         }
-    }
-    let is_today = date == today;
-    soft_surface(
+        row![left.width(Length::Fill), aside.width(Length::Fixed(side))]
+            .spacing(SPACE_3)
+            .into()
+    } else {
         column![
-            shaped_text(
-                format!("{}", date.day()),
-                theme.fs(FONT_SIZE_XS),
-                FONT_MONO,
-                if is_today {
-                    CategoryColor::Terracotta.solid(theme)
-                } else {
-                    theme.text_muted
-                },
-            ),
-            dots,
+            row![
+                container(next).width(Length::FillPortion(1)),
+                container(month).width(Length::FillPortion(1)),
+            ]
+            .spacing(SPACE_3),
+            left,
         ]
-        .spacing(2.0),
-        theme,
-    )
-    .padding([4.0, 6.0])
-    .height(Length::Fixed(38.0))
-    .width(Length::FillPortion(1))
-    .style(move |_| container::Style {
-        background: Some(theme.surface_soft.into()),
-        border: Border {
-            color: if is_today {
-                CategoryColor::Terracotta.solid(theme)
-            } else {
-                theme.border_subtle
-            },
-            width: if is_today { 1.5 } else { 1.0 },
-            radius: RADIUS_CONTROL.into(),
-        },
-        ..container::Style::default()
-    })
-    .into()
+        .spacing(SPACE_3)
+        .into()
+    }
 }

@@ -1,11 +1,25 @@
 //! Estado e transições do módulo de Hábitos.
 
 use chrono::{Datelike, Duration, NaiveDate};
-use estudy_domain::{EntityId, Habit, overall_monthly_adherence_pct};
-use estudy_ui_kit::Icon;
+use estudy_domain::{
+    EntityId, Habit, HabitActivity, overall_monthly_adherence_pct, parse_habit_entry,
+};
+use estudy_ui_kit::{CategoryColor, Icon};
 use std::collections::BTreeSet;
 
 use crate::command_palette::{AppRoute, PaletteAction, PaletteCommand};
+
+/// Visões da tela de Hábitos.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HabitsTab {
+    /// Hoje, a semana e o mês em um olhar.
+    #[default]
+    Week,
+    /// Calendário do mês com a aderência de cada hábito.
+    Month,
+    /// Constância das últimas semanas.
+    Rhythm,
+}
 
 /// Mensagens de interação da fatia Hábitos.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,15 +35,15 @@ pub enum HabitsMessage {
     ShiftWeek(i32),
     /// Avança ou recua o mês exibido no calendário de constância (`-1` ou `+1`).
     ShiftMonth(i32),
-    /// Atualiza o título digitado para o novo hábito.
+    /// Troca a visão da tela.
+    SetTab(HabitsTab),
+    /// Atualiza a linha digitada no campo de registro.
     NewTitleChanged(String),
-    /// Atualiza a meta/descrição digitada para o novo hábito.
-    NewSubtitleChanged(String),
-    /// Cria um novo hábito na lista.
+    /// Grava a linha digitada: cria um hábito ou salva o que está em correção.
     CreateHabit,
-    /// Abre ou fecha o formulário inline de criação de hábito.
-    ToggleCreateForm,
-    /// Seleciona o índice de cor para o novo hábito.
+    /// Leva um hábito ao campo para correção, ou desiste dela.
+    EditHabit(Option<EntityId>),
+    /// Troca a cor do hábito em correção.
     NewColorSelected(usize),
     /// Remove um hábito da lista.
     RemoveHabit(EntityId),
@@ -48,14 +62,12 @@ pub struct HabitsState {
     pub view_year: i32,
     /// Mês exibido no painel mensal (`1..=12`).
     pub view_month: u32,
-    /// Texto temporário para título de novo hábito.
+    /// Visão aberta.
+    pub tab: HabitsTab,
+    /// Linha digitada no campo de registro.
     pub new_title: String,
-    /// Texto temporário para descrição/meta de novo hábito.
-    pub new_subtitle: String,
-    /// Indica se o formulário inline de novo hábito está aberto no rodapé da grade.
-    pub create_open: bool,
-    /// Índice de cor (`0..7`) selecionado para o novo hábito.
-    pub new_color_index: usize,
+    /// Hábito em correção no campo, se houver.
+    pub editing: Option<EntityId>,
     dirty_habit_ids: BTreeSet<EntityId>,
     deleted_habit_ids: BTreeSet<EntityId>,
 }
@@ -124,10 +136,9 @@ impl HabitsState {
             week_start,
             view_year: today.year(),
             view_month: today.month(),
+            tab: HabitsTab::default(),
             new_title: String::new(),
-            new_subtitle: String::new(),
-            create_open: false,
-            new_color_index: 5,
+            editing: None,
             dirty_habit_ids: BTreeSet::new(),
             deleted_habit_ids: BTreeSet::new(),
         }
@@ -173,46 +184,26 @@ impl HabitsState {
                 self.view_year = total.div_euclid(12);
                 self.view_month = u32::try_from(total.rem_euclid(12) + 1).unwrap_or(1);
             }
+            HabitsMessage::SetTab(tab) => self.tab = tab,
             HabitsMessage::NewTitleChanged(val) => self.new_title = val,
-            HabitsMessage::NewSubtitleChanged(val) => self.new_subtitle = val,
-            HabitsMessage::ToggleCreateForm => {
-                self.create_open = !self.create_open;
-                if self.create_open {
-                    self.new_title.clear();
-                    self.new_subtitle.clear();
-                    self.new_color_index = self.habits.len() % 7;
+            HabitsMessage::EditHabit(target) => {
+                let habit = target.and_then(|id| self.habits.iter().find(|h| h.id == id));
+                self.editing = habit.map(|h| h.id);
+                self.new_title = habit.map(Habit::entry_text).unwrap_or_default();
+            }
+            HabitsMessage::NewColorSelected(color) => {
+                let editing = self.editing;
+                if let Some(habit) = self.habits.iter_mut().find(|h| Some(h.id) == editing) {
+                    habit.color_index = color;
+                    self.dirty_habit_ids.insert(habit.id);
                 }
             }
-            HabitsMessage::NewColorSelected(idx) => {
-                self.new_color_index = idx % 7;
-            }
-            HabitsMessage::CreateHabit => {
-                let title = self.new_title.trim().to_string();
-                if title.is_empty() {
-                    return;
-                }
-                let subtitle = if self.new_subtitle.trim().is_empty() {
-                    "Rotina diária".to_string()
-                } else {
-                    self.new_subtitle.trim().to_string()
-                };
-                let new_id = EntityId::new_v7();
-                let color_index = self.new_color_index;
-                self.habits.push(Habit {
-                    id: new_id,
-                    title,
-                    subtitle,
-                    color_index,
-                    weekly_goal: 5,
-                    completed_dates: BTreeSet::new(),
-                });
-                self.dirty_habit_ids.insert(new_id);
-                self.new_title.clear();
-                self.new_subtitle.clear();
-                self.create_open = false;
-                self.new_color_index = (self.new_color_index + 1) % 7;
-            }
+            HabitsMessage::CreateHabit => self.submit_entry(),
             HabitsMessage::RemoveHabit(id) => {
+                if self.editing == Some(id) {
+                    self.editing = None;
+                    self.new_title.clear();
+                }
                 self.habits.retain(|h| h.id != id);
                 self.dirty_habit_ids.remove(&id);
                 self.deleted_habit_ids.insert(id);
@@ -226,6 +217,45 @@ impl HabitsState {
                 self.dirty_habit_ids.insert(id);
             }
         }
+    }
+
+    fn submit_entry(&mut self) {
+        let Some(entry) = parse_habit_entry(&self.new_title) else {
+            return;
+        };
+        let editing = self.editing.take();
+        let id = if let Some(habit) = self.habits.iter_mut().find(|h| Some(h.id) == editing) {
+            habit.title = entry.title;
+            habit.subtitle = entry.detail;
+            habit.weekly_goal = entry.weekly_goal;
+            habit.id
+        } else {
+            let id = EntityId::new_v7();
+            self.habits.push(Habit {
+                id,
+                title: entry.title,
+                subtitle: entry.detail,
+                color_index: self.habits.len() % CategoryColor::ALL.len(),
+                weekly_goal: entry.weekly_goal,
+                completed_dates: BTreeSet::new(),
+            });
+            id
+        };
+        self.dirty_habit_ids.insert(id);
+        self.new_title.clear();
+    }
+
+    /// Marca no dia os hábitos que acompanham a atividade e devolve os nomes marcados agora.
+    pub fn mark(&mut self, activity: HabitActivity<'_>, date: NaiveDate) -> Vec<String> {
+        let mut marked = Vec::new();
+        for habit in &mut self.habits {
+            if habit.follows(activity) && !habit.is_done_on(date) {
+                habit.toggle_on(date);
+                self.dirty_habit_ids.insert(habit.id);
+                marked.push(habit.title.clone());
+            }
+        }
+        marked
     }
 
     /// Badge exibida na barra lateral (`concluídos/total` do dia).
@@ -243,7 +273,11 @@ impl HabitsState {
             .map(|habit| PaletteCommand {
                 id: format!("habit:{}", habit.id),
                 label: habit.title.clone(),
-                hint: format!("Hábito · {}", habit.subtitle),
+                hint: if habit.subtitle.is_empty() {
+                    "Hábito".to_string()
+                } else {
+                    format!("Hábito · {}", habit.subtitle)
+                },
                 shortcut: None,
                 icon: Icon::Flame,
                 action: PaletteAction::Navigate(AppRoute::Habits),

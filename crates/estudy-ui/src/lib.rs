@@ -19,7 +19,7 @@ pub use features::bookshelf::{
     BookshelfDirtyBatch, BookshelfFilter, BookshelfMessage, BookshelfState, ReadingTab,
 };
 pub use features::calendar::{CalendarMessage, CalendarState};
-pub use features::habits::{HabitsMessage, HabitsState};
+pub use features::habits::{HabitsMessage, HabitsState, HabitsTab};
 pub use features::home::{
     FocusPinItem, HomeBlock, HomeColumn, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
     HomePrefs, LayoutMessage, MAX_FOCUS_PINS, MAX_PINNED_MEDALS, MedalBadge, MoodDayEntry,

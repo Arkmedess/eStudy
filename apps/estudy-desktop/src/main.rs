@@ -20,10 +20,10 @@ use estudy_storage::{
 use estudy_ui::features::focus::FocusMessage;
 use estudy_ui::{
     AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState, CalendarMessage,
-    CalendarState, EstudyApp, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
-    LayoutMessage, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState,
-    ReadingTab, RoutineMessage, SecondBrainMessage, StudiesDirtyBatch, StudiesState, StudiesTab,
-    TasksViewMode,
+    CalendarState, EstudyApp, HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState,
+    HomeMessage, HomePopup, LayoutMessage, PaletteAction, PaletteCommand, PaletteMessage,
+    ProjectsMessage, ProjectsState, ReadingTab, RoutineMessage, SecondBrainMessage,
+    StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -181,6 +181,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "month-event" => {
             app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
         }
+        name if name.starts_with("habits-") => apply_habits_subview(app, name),
         name if name.starts_with("reading-") => apply_reading_subview(app, name),
         name if name.starts_with("studies-") => seed_studies(app, name),
         "focus-request" | "focus-capsule" => seed_focus_request(app, subview),
@@ -282,6 +283,21 @@ fn apply_reading_subview(app: &mut EstudyApp, subview: &str) {
 }
 
 /// Estados da Início que os dados de exemplo não mostram sozinhos.
+/// Estados da tela de Hábitos.
+fn apply_habits_subview(app: &mut EstudyApp, subview: &str) {
+    match subview {
+        "habits-empty" => app.habits_state.habits.clear(),
+        "habits-month" => app.habits_state.tab = HabitsTab::Month,
+        "habits-rhythm" => app.habits_state.tab = HabitsTab::Rhythm,
+        "habits-edit" => {
+            if let Some(id) = app.habits_state.habits.first().map(|h| h.id) {
+                app.update(AppMessage::Habits(HabitsMessage::EditHabit(Some(id))));
+            }
+        }
+        _ => {}
+    }
+}
+
 fn apply_home_subview(app: &mut EstudyApp, subview: &str) {
     match subview {
         "home-edit" => {
@@ -479,11 +495,8 @@ impl DesktopShell {
         }
         let home_state = HomeLoadState::Ready(Box::new(home_data));
         let mut app = EstudyApp::with_state(clock, home_state, projects_state, calendar_state);
-        if let Ok(habits) = SqliteHabitsRepository::list_habits(&conn)
-            && !habits.is_empty()
-        {
-            app.habits_state.habits = habits;
-        }
+        // Banco vazio abre sem hábitos: os de exemplo não são de ninguém.
+        app.habits_state.habits = SqliteHabitsRepository::list_habits(&conn).unwrap_or_default();
         if let Ok(notes) = SqliteSecondBrainRepository::list_notes(&conn)
             && !notes.is_empty()
         {

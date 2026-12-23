@@ -211,7 +211,6 @@ fn uf05_should_navigate_directly_to_project_from_home_and_trigger_hero_quick_act
     app.update(AppMessage::Home(HomeMessage::QuickCreateHabit));
     assert_eq!(app.route, AppRoute::Home);
     assert_eq!(app.active_popup(), Some(&QuickPopup::HabitsQuick));
-    assert!(app.habits_state.create_open);
     app.update(AppMessage::CloseOverlays);
     assert!(app.active_popup().is_none());
 

@@ -219,6 +219,15 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ---
 
+## 4.5 Hábitos
+
+- Três abas: `Semana`, `Mês` e `Ritmo`, com o cadastro numa linha no cabeçalho (`Academia 3x`, `Ler — 10 páginas`).
+- `Semana`: blocos de hoje, a grade da semana e a constância em 30 dias; ao lado, o que falta agora, o mês e os hábitos que se marcam sozinhos.
+- Meta por semana; a sequência conta dias no hábito diário e semanas na meta nos demais.
+- O jardim fica fora de Hábitos.
+
+---
+
 ## 5. Pilha de Camadas (`Z-Index`) e Os 5 Estados de UI
 
 ### 5.1 Ordem de Sobreposição em `EstudyApp::view`

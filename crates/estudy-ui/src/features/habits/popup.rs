@@ -36,6 +36,14 @@ pub fn view_habits_popup(
     let (done, total) = state.today_progress(today);
 
     let mut list = column![].spacing(SPACE_2);
+    if state.habits.is_empty() {
+        list = list.push(shaped_text(
+            "Nenhum hábito ainda. Escreva o primeiro abaixo.",
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS_MEDIUM,
+            theme.text_muted,
+        ));
+    }
     for habit in &state.habits {
         let cat = CategoryColor::from_index(habit.color_index);
         let checked = habit.is_done_on(today);
@@ -62,7 +70,7 @@ pub fn view_habits_popup(
                     date: today,
                 }))
                 .width(Length::Fill)
-                .padding([6.0, 8.0])
+                .padding([SPACE_2, SPACE_2])
                 .style(move |_, status| theme.subtle_button_style(status)),
             ]
             .spacing(SPACE_2)
@@ -71,10 +79,10 @@ pub fn view_habits_popup(
     }
 
     let quick_add = row![
-        text_input("Novo hábito rápido... (Enter adiciona)", &state.new_title)
+        text_input("Novo hábito, como “Academia 3x”", &state.new_title)
             .on_input(|val| HabitsPopupEvent::Habit(HabitsMessage::NewTitleChanged(val)))
             .on_submit(HabitsPopupEvent::Habit(HabitsMessage::CreateHabit))
-            .padding([7.0, 12.0])
+            .padding([SPACE_2, SPACE_3])
             .size(theme.fs(FONT_SIZE_BASE))
             .width(Length::Fill)
             .style(move |_, status| theme.soft_input_style(status)),
@@ -85,7 +93,7 @@ pub fn view_habits_popup(
             theme.on_accent,
         ))
         .on_press(HabitsPopupEvent::Habit(HabitsMessage::CreateHabit))
-        .padding([7.0, 14.0])
+        .padding([SPACE_2, SPACE_3])
         .style(move |_, status| theme.primary_button_style(status)),
     ]
     .spacing(SPACE_2)

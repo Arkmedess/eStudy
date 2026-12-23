@@ -3,8 +3,8 @@
 use crate::features::projects::modals::view_drag_ghost;
 use chrono::Timelike;
 use estudy_domain::{
-    BookStatus, ClockPort, EntityId, NoteKind, PomodoroPreset, RecallRating, TaskStatus, TaskTurn,
-    parse_quick_entry, parse_study_entry, parse_study_tag, wikilinks,
+    BookStatus, ClockPort, EntityId, HabitActivity, NoteKind, PomodoroPreset, RecallRating,
+    TaskStatus, TaskTurn, parse_quick_entry, parse_study_entry, parse_study_tag, wikilinks,
 };
 use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, FontScale, SIDEBAR_COMPACT_WIDTH, ThemePreset};
 use iced::keyboard::{self, Key, Modifiers};
@@ -20,7 +20,7 @@ use crate::features::calendar::{
     CalendarMessage, CalendarState, view_create_event_modal, view_today_drawer,
 };
 use crate::features::focus::{FocusMessage, FocusState, view_focus_mode};
-use crate::features::habits::{HabitsMessage, HabitsState, view_habits};
+use crate::features::habits::{HabitsMessage, HabitsState, HabitsTab, view_habits};
 use crate::features::home::day_plan::wall_minute;
 use crate::features::home::popup::{HomePopup, clock};
 use crate::features::home::state::home_fixed_schedule_slots;
@@ -470,6 +470,7 @@ impl EstudyApp {
         let effects = Self::effects_for(&message);
         let tasks_before = self.projects_state.tasks.len();
         let screen_before = self.screen();
+        let sessions_before = self.studies_state.sessions.len();
         match message {
             AppMessage::HomeLayout(message) => self.apply_home_layout(message),
             AppMessage::WeatherLoaded(result) => self.weather = Some(result),
@@ -549,10 +550,11 @@ impl EstudyApp {
         if self.projects_state.tasks.len() > tasks_before {
             self.link_tagged_tasks(tasks_before);
         }
+        self.mark_study_habits(sessions_before);
         let screen = self.screen();
         if screen != screen_before {
             self.page_motion =
-                Motion::between(screen.4 != screen_before.4, screen.0 != screen_before.0);
+                Motion::between(screen.5 != screen_before.5, screen.0 != screen_before.0);
             self.page_progress = 0.0;
         }
         effects
@@ -1232,7 +1234,7 @@ impl EstudyApp {
         };
         self.bookshelf_state.update(msg, today);
         if self.bookshelf_state.logs.len() > logged {
-            self.mark_reading_habit(today);
+            self.mark_habits(HabitActivity::Reading, today);
         }
         if let Some((book_id, quote_id, as_note)) = quote_action {
             self.promote_quote(book_id, quote_id, as_note);
@@ -1258,23 +1260,32 @@ impl EstudyApp {
         ReadingLinks { subject }
     }
 
-    /// Ler marca o hábito de leitura do dia, se houver um.
-    fn mark_reading_habit(&mut self, today: chrono::NaiveDate) {
-        let habit = self.habits_state.habits.iter().find(|habit| {
-            let title = habit.title.to_lowercase();
-            title.contains("leitura") || title.starts_with("ler")
-        });
-        let Some((id, title)) = habit
-            .filter(|habit| !habit.completed_dates.contains(&today))
-            .map(|habit| (habit.id, habit.title.clone()))
-        else {
-            return;
-        };
-        self.habits_state.update(HabitsMessage::ToggleHabitDate {
-            habit_id: id,
-            date: today,
-        });
-        self.status_banner = Some(format!("Hábito \"{title}\" marcado hoje."));
+    /// Ler ou estudar marca os hábitos do dia que falam disso.
+    fn mark_habits(&mut self, activity: HabitActivity<'_>, date: chrono::NaiveDate) {
+        let marked = self.habits_state.mark(activity, date);
+        if let Some(title) = marked.first() {
+            self.status_banner = Some(format!("Hábito \"{title}\" marcado hoje."));
+        }
+    }
+
+    /// Sessões de hoje salvas agora, em Estudos ou pelo foco, contam para os hábitos.
+    fn mark_study_habits(&mut self, first_new: usize) {
+        let today = self.clock.now().date_naive();
+        let studied: Vec<String> = self
+            .studies_state
+            .sessions
+            .iter()
+            .skip(first_new)
+            .filter(|session| session.session_date == today)
+            .map(|session| {
+                self.studies_state
+                    .subject_name(&session.subject_id)
+                    .to_string()
+            })
+            .collect();
+        for subject in studied {
+            self.mark_habits(HabitActivity::Study(&subject), today);
+        }
     }
 
     /// Leva um trecho para o Segundo Cérebro ou para os cartões da matéria do livro.
@@ -1337,12 +1348,22 @@ impl EstudyApp {
     }
 
     /// Tela e aba visíveis; quando mudam, o conteúdo sobe de leve.
-    fn screen(&self) -> (AppRoute, StudiesTab, ReadingTab, TasksViewMode, bool) {
+    fn screen(
+        &self,
+    ) -> (
+        AppRoute,
+        StudiesTab,
+        ReadingTab,
+        TasksViewMode,
+        HabitsTab,
+        bool,
+    ) {
         (
             self.route,
             self.studies_state.active_tab,
             self.bookshelf_state.tab,
             self.projects_state.view_mode,
+            self.habits_state.tab,
             self.in_focus(),
         )
     }
@@ -2124,7 +2145,6 @@ impl EstudyApp {
                 );
             }
             HomeMessage::QuickCreateHabit => {
-                self.habits_state.create_open = true;
                 self.active_overlay = ActiveOverlay::QuickPopup(QuickPopup::HabitsQuick);
             }
             HomeMessage::QuickCreateEvent => {
@@ -2259,7 +2279,7 @@ impl EstudyApp {
             AppRoute::Habits => view_habits(
                 &self.habits_state,
                 today,
-                content_width,
+                iced::Size::new(content_width, self.window_size.1),
                 theme,
                 AppMessage::Habits,
             ),

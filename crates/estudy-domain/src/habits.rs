@@ -55,6 +55,85 @@ impl Habit {
         streak
     }
 
+    /// Sequência na unidade da meta: dias para o diário, semanas na meta para os demais.
+    #[must_use]
+    pub fn streak(&self, today: NaiveDate) -> Streak {
+        if self.weekly_goal >= 7 {
+            return Streak::Days(self.current_streak(today));
+        }
+        let goal = self.weekly_goal.max(1);
+        let mut monday = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
+        // A semana em curso só conta quando já bateu a meta; antes disso não quebra nada.
+        let mut weeks = u32::from(self.completions_in_week(today) >= goal);
+        loop {
+            monday -= Duration::days(7);
+            if self.completions_in_week(monday + Duration::days(6)) < goal {
+                return Streak::Weeks(weeks);
+            }
+            weeks += 1;
+        }
+    }
+
+    /// Quanto da meta foi cumprido nos últimos `days` dias, de 0 a 1.
+    #[must_use]
+    pub fn goal_share(&self, today: NaiveDate, days: u16) -> f32 {
+        let first = today - Duration::days(i64::from(days.max(1)) - 1);
+        let done = self.completed_dates.range(first..=today).count();
+        let expected = f32::from(days.max(1)) * f32::from(self.weekly_goal.clamp(1, 7)) / 7.0;
+        let done = u16::try_from(done).unwrap_or(u16::MAX);
+        (f32::from(done) / expected).min(1.0)
+    }
+
+    /// Maior número de dias seguidos já marcado.
+    #[must_use]
+    pub fn longest_run(&self) -> u32 {
+        let mut best = 0_u32;
+        let mut run = 0_u32;
+        let mut previous: Option<NaiveDate> = None;
+        for date in &self.completed_dates {
+            let follows = previous.and_then(|p| p.succ_opt()) == Some(*date);
+            run = if follows { run + 1 } else { 1 };
+            best = best.max(run);
+            previous = Some(*date);
+        }
+        best
+    }
+
+    /// Ainda pede atenção hoje: não foi feito e a meta da semana não fechou.
+    #[must_use]
+    pub fn is_due(&self, today: NaiveDate) -> bool {
+        !self.is_done_on(today) && self.completions_in_week(today) < self.weekly_goal
+    }
+
+    /// Se a atividade feita em outro módulo conta para este hábito.
+    #[must_use]
+    pub fn follows(&self, activity: HabitActivity<'_>) -> bool {
+        let title = self.title.trim().to_lowercase();
+        match activity {
+            HabitActivity::Reading => {
+                title.contains("leitura") || title.split_whitespace().next() == Some("ler")
+            }
+            HabitActivity::Study(subject) => {
+                let subject = subject.trim().to_lowercase();
+                matches!(title.as_str(), "estudar" | "estudo" | "estudos")
+                    || (!subject.is_empty() && title.contains(&subject))
+            }
+        }
+    }
+
+    /// O hábito escrito como se digita, para corrigir no mesmo campo.
+    #[must_use]
+    pub fn entry_text(&self) -> String {
+        let mut text = self.title.clone();
+        if !self.subtitle.is_empty() {
+            text = format!("{text} — {}", self.subtitle);
+        }
+        if self.weekly_goal < 7 {
+            text = format!("{text} {}x", self.weekly_goal);
+        }
+        text
+    }
+
     /// Dias marcados desde a segunda-feira da semana de `today`, inclusive.
     #[must_use]
     pub fn completions_in_week(&self, today: NaiveDate) -> u8 {
@@ -83,6 +162,87 @@ impl Habit {
         let pct = (done * 700) / (goal * elapsed_days);
         u8::try_from(pct.min(100)).unwrap_or(100)
     }
+}
+
+/// Sequência de um hábito, em dias ou em semanas que bateram a meta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Streak {
+    /// Dias seguidos.
+    Days(u32),
+    /// Semanas seguidas na meta.
+    Weeks(u32),
+}
+
+/// Algo feito em outro módulo que pode marcar um hábito.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HabitActivity<'a> {
+    /// Páginas salvas na Leitura.
+    Reading,
+    /// Estudo ou foco registrado em uma matéria, pelo nome.
+    Study(&'a str),
+}
+
+/// O que se entende de uma linha de cadastro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HabitEntry {
+    /// Nome do hábito.
+    pub title: String,
+    /// Detalhe depois do travessão; vazio quando não informado.
+    pub detail: String,
+    /// Dias por semana; sem indicação, todo dia.
+    pub weekly_goal: u8,
+}
+
+/// Lê `Nome — detalhe 3x`; detalhe e meta são opcionais.
+#[must_use]
+pub fn parse_habit_entry(input: &str) -> Option<HabitEntry> {
+    let mut words: Vec<&str> = input.split_whitespace().collect();
+    let weekly_goal = take_goal(&mut words);
+    let text = words.join(" ");
+    let (title, detail) = [" — ", " – ", " - "]
+        .iter()
+        .find_map(|separator| text.split_once(separator))
+        .unwrap_or((text.as_str(), ""));
+    let title = title.trim();
+    (!title.is_empty()).then(|| HabitEntry {
+        title: title.to_string(),
+        detail: detail.trim().to_string(),
+        weekly_goal,
+    })
+}
+
+/// Retira a meta do fim da linha.
+fn take_goal(words: &mut Vec<&str>) -> u8 {
+    const DAILY: [&[&str]; 4] = [
+        &["todo", "dia"],
+        &["todos", "os", "dias"],
+        &["diário"],
+        &["diariamente"],
+    ];
+    let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+    let ends_with = |tail: &[&str]| {
+        lower.len() >= tail.len() && lower[lower.len() - tail.len()..].iter().eq(tail.iter())
+    };
+    if let Some(tail) = DAILY.iter().find(|tail| ends_with(tail)) {
+        words.truncate(words.len() - tail.len());
+        return 7;
+    }
+    let suffix = [&["por", "semana"][..], &["na", "semana"][..]]
+        .iter()
+        .find(|tail| ends_with(tail))
+        .map_or(0, |tail| tail.len());
+    let Some(at) = words.len().checked_sub(suffix + 1) else {
+        return 7;
+    };
+    let goal = lower[at]
+        .strip_suffix("x/semana")
+        .or_else(|| lower[at].strip_suffix(['x', '×']))
+        .and_then(|n| n.parse::<u8>().ok())
+        .filter(|n| (1..=7).contains(n));
+    goal.map_or(7, |goal| {
+        words.truncate(at);
+        goal
+    })
 }
 
 /// Calcula o percentual médio mensal (`0..=100`) de um conjunto de hábitos.

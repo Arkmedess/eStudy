@@ -8,6 +8,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Adicionado
 
+- Hábitos redesenhados: abas `Semana`, `Mês` e `Ritmo`, hoje em cartões de um clique, próximo passo em destaque, meta por semana e cadastro em uma linha (`Academia 3x`, `Ler — 10 páginas`).
+- Hábitos: salvar páginas na Leitura ou registrar um estudo marca o hábito correspondente.
 - Estudos e Segundo Cérebro num caderno só: sumário à esquerda, anotação do assunto à direita, `Soltas` para o que ainda não tem assunto e um mapa do que está ligado.
 - Caderno: página em branco com começos prontos, trecho selecionado vira cartão e o campo do topo guarda ideias e links.
 
