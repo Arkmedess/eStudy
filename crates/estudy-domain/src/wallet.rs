@@ -1,5 +1,7 @@
 //! Razão contábil de moedas e cadeia criptográfica HMAC-SHA256 anti-adulteração.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -145,6 +147,19 @@ pub struct WalletCheckpoint {
     pub hmac_sig: String,
 }
 
+/// A carteira como a tela a mostra.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WalletBook {
+    /// Lançamentos que conferem, do mais antigo para o mais novo.
+    pub entries: Vec<SignedWalletEntry>,
+    /// Saldo dos lançamentos que conferem.
+    pub balance: i64,
+    /// A cadeia não confere: ganhos e gastos param, e nada é apagado.
+    pub locked: bool,
+    /// Minutos e nome dos blocos de foco, pela referência do lançamento.
+    pub blocks: BTreeMap<String, (u32, Option<String>)>,
+}
+
 /// Moedas de fontes recorrentes creditadas no dia.
 #[must_use]
 pub fn coins_earned_on(entries: &[SignedWalletEntry], day: NaiveDate) -> i64 {
@@ -254,6 +269,22 @@ impl WalletChain {
         }
 
         Ok(balance)
+    }
+
+    /// Quantos lançamentos do começo da cadeia conferem.
+    #[must_use]
+    pub fn trusted_len(key: &[u8; 32], entries: &[SignedWalletEntry]) -> usize {
+        let mut previous = GENESIS_PREV_HASH;
+        let mut balance = 0_i64;
+        (1_i64..)
+            .zip(entries)
+            .take_while(|(seq, entry)| {
+                balance = balance.saturating_add(entry.amount);
+                let valid = verify_single_entry(key, entry, *seq, previous).is_ok();
+                previous = &entry.hmac_sig;
+                valid && balance >= 0
+            })
+            .count()
     }
 
     /// [`Self::verify_chain`] e a conferência de que nenhum dos últimos lançamentos sumiu.

@@ -51,6 +51,11 @@ Escolhida a **Opção 1 (cadeia HMAC-SHA256 encadeada)**, porque mantém o aplic
 * O check-in só vale do último lançamento em diante. Voltar o relógio não rende de novo. O preço disso: com o relógio adiantado por engano, novos check-ins esperam até aquela data.
 * Conta no teto de 150. As 5 moedas do dia ficam reservadas até o check-in, para um dia de muito foco não o impedir.
 
-## 9. O que esta decisão não impede
+## 9. Loja
+* Saldo, posse e lançamentos de uma compra são conferidos e gravados na mesma transação. A posse vem só dos lançamentos `shop_purchase` assinados; a tabela `inventory_items`, sem assinatura, não é consultada.
+* Cada peça gera um lançamento com a chave `compra:<perfil>:<item>`. Repetir a compra não cobra de novo.
+* O catálogo é uma constante do domínio (`cosmetics.rs`). Item fora de venda vira `Retired` e continua com quem comprou.
+
+## 10. O que esta decisão não impede
 
 **Limite honesto.** Isto dificulta a burla casual, não a impede. A chave está no binário e o banco é do usuário: quem apaga lançamentos e ajusta o ponto de controle junto, troca o arquivo por uma cópia antiga ou recalcula a cadeia com a chave consegue enganar a carteira. As moedas não valem dinheiro nem dão acesso a função de estudo, então o custo de proteger mais do que isso não se justifica.

@@ -8,6 +8,7 @@ pub mod bookshelf;
 pub mod calendar;
 pub mod checkin;
 pub mod clock;
+pub mod cosmetics;
 pub mod covers;
 pub mod error;
 pub mod events;
@@ -38,6 +39,10 @@ pub use checkin::{
     checkin_status, checkins_in_month, coins_left_on, month_bonus_paid,
 };
 pub use clock::{ClockPort, FixedClock, SystemClock};
+pub use cosmetics::{
+    Achievement, Availability, CATALOG, CosmeticSlot, Price, PurchaseLine, SET_DISCOUNT_PCT, SETS,
+    ShopItem, ShopSet, can_use, find_item, find_set, purchase_lines, purchased_items,
+};
 pub use covers::{CoverCandidate, CoverQuery, CoverRef, DRAWN_COVER, best_cover};
 pub use error::DomainError;
 pub use events::{DomainEvent, EventBusPort, InMemoryEventBus};
@@ -86,6 +91,6 @@ pub use study_topics::{
     topic_score, wikilinks,
 };
 pub use wallet::{
-    DAILY_COIN_CAP, GENESIS_PREV_HASH, LedgerEntryType, SignedWalletEntry, WalletChain,
+    DAILY_COIN_CAP, GENESIS_PREV_HASH, LedgerEntryType, SignedWalletEntry, WalletBook, WalletChain,
     WalletCheckpoint, WalletEntryDraft, coins_earned_on,
 };

@@ -5,7 +5,7 @@
 use chrono::{DateTime, TimeZone, Utc};
 use estudy_domain::{
     DAILY_COIN_CAP, DomainError, EntityId, FocusModality, FocusSessionDraft, LedgerEntryType,
-    Species, WalletEntryDraft,
+    Species, WalletBook, WalletEntryDraft, purchased_items,
 };
 use estudy_storage::{
     AppPaths, BackupKind, SqliteFocusRepository, SqliteWalletRepository, StorageError,
@@ -293,4 +293,108 @@ fn each_profile_has_its_own_checkin() {
         let coins = SqliteWalletRepository::check_in(&mut conn, SECRET, &profile, at(22, 9));
         assert_eq!(coins.unwrap(), 5);
     }
+}
+
+fn buy(conn: &mut Connection, profile: EntityId, offer: &str) -> Result<i64, StorageError> {
+    SqliteWalletRepository::purchase(conn, SECRET, &profile, offer, at(23, 12))
+}
+
+fn book(conn: &Connection, profile: EntityId) -> WalletBook {
+    SqliteWalletRepository::book(conn, SECRET, &profile).unwrap()
+}
+
+#[test]
+fn buying_twice_charges_once() {
+    let (mut conn, bia) = desk();
+    record(&mut conn, bia, LedgerEntryType::AdminGrant, 300, at(22, 9)).unwrap();
+
+    assert_eq!(buy(&mut conn, bia, "tema_lavanda").unwrap(), 200);
+    assert_eq!(buy(&mut conn, bia, "tema_lavanda").unwrap(), 0);
+    let book = book(&conn, bia);
+    assert_eq!((book.balance, book.locked), (100, false));
+    assert!(purchased_items(&book.entries).contains("tema_lavanda"));
+}
+
+#[test]
+fn a_purchase_without_enough_coins_changes_nothing() {
+    let (mut conn, bia) = desk();
+    record(&mut conn, bia, LedgerEntryType::AdminGrant, 50, at(22, 9)).unwrap();
+    assert!(matches!(
+        buy(&mut conn, bia, "conjunto_cerejeira"),
+        Err(StorageError::Domain(DomainError::InsufficientBalance {
+            available: 50,
+            required: 60
+        }))
+    ));
+    assert_eq!(book(&conn, bia).entries.len(), 1);
+}
+
+#[test]
+fn a_set_charges_only_the_missing_pieces() {
+    let (mut conn, bia) = desk();
+    record(&mut conn, bia, LedgerEntryType::AdminGrant, 300, at(22, 9)).unwrap();
+    assert_eq!(buy(&mut conn, bia, "conjunto_noite").unwrap(), 60);
+    assert_eq!(buy(&mut conn, bia, "conjunto_noite").unwrap(), 0);
+    assert_eq!(buy(&mut conn, bia, "tabua_anil").unwrap(), 0);
+    assert_eq!(balance(&conn, bia).unwrap(), 240);
+}
+
+#[test]
+fn an_unsigned_inventory_row_gives_nothing() {
+    let (conn, bia) = desk();
+    conn.execute(
+        "INSERT INTO inventory_items (id, profile_id, item_kind, item_key, acquired_at)
+         VALUES ('x', ?1, 'theme', 'tema_lavanda', '2026-12-23T10:00:00Z')",
+        [bia.to_string()],
+    )
+    .unwrap();
+    assert!(purchased_items(&book(&conn, bia).entries).is_empty());
+}
+
+#[test]
+fn a_locked_wallet_keeps_what_it_can_trust_and_refuses_to_spend() {
+    let (mut conn, bia) = desk();
+    record(&mut conn, bia, LedgerEntryType::AdminGrant, 300, at(20, 9)).unwrap();
+    buy(&mut conn, bia, "tabua_anil").unwrap();
+    record(
+        &mut conn,
+        bia,
+        LedgerEntryType::PomodoroFocus,
+        5,
+        at(23, 13),
+    )
+    .unwrap();
+    conn.execute("UPDATE wallet_ledger SET amount = 5000 WHERE seq = 3", [])
+        .unwrap();
+
+    let seen = book(&conn, bia);
+    assert_eq!(
+        (seen.locked, seen.balance, seen.entries.len()),
+        (true, 220, 2)
+    );
+    assert!(purchased_items(&seen.entries).contains("tabua_anil"));
+    assert!(is_locked(&buy(&mut conn, bia, "tema_barro")));
+    assert!(is_locked(&SqliteWalletRepository::check_in(
+        &mut conn,
+        SECRET,
+        &bia,
+        at(24, 9)
+    )));
+    let kept: i64 = conn
+        .query_row("SELECT COUNT(*) FROM wallet_ledger", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(kept, 3, "nada é apagado");
+}
+
+#[test]
+fn the_book_names_the_blocks_of_focus() {
+    let (mut conn, bia) = desk();
+    let mut session = block(at(22, 9), 50);
+    session.title = Some("Cálculo".to_string());
+    let id = session.id.to_string();
+    SqliteFocusRepository::record_session(&mut conn, SECRET, &bia, session, None).unwrap();
+    assert_eq!(
+        book(&conn, bia).blocks.get(&id),
+        Some(&(50, Some("Cálculo".to_string())))
+    );
 }

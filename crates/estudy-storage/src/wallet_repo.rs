@@ -1,10 +1,12 @@
 //! Repositório transacional do razão `wallet_ledger` com verificação HMAC-SHA256.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, SecondsFormat, Utc};
 use estudy_domain::{
     CheckinStatus, DomainError, DomainEvent, EntityId, EventBusPort, LedgerEntryType,
-    SignedWalletEntry, WalletChain, WalletCheckpoint, WalletEntryDraft, checkin_credits,
-    checkin_status, coins_left_on,
+    SignedWalletEntry, WalletBook, WalletChain, WalletCheckpoint, WalletEntryDraft,
+    checkin_credits, checkin_status, coins_left_on, purchase_lines, purchased_items,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -141,6 +143,67 @@ impl SqliteWalletRepository {
         Ok(coins)
     }
 
+    /// Compra o item ou o conjunto e devolve as moedas gastas.
+    ///
+    /// Saldo, posse e lançamentos são conferidos na mesma transação. O que já é da pessoa não é
+    /// cobrado: repetir a compra devolve zero.
+    pub fn purchase(
+        conn: &mut Connection,
+        app_secret: &[u8],
+        profile_id: &EntityId,
+        offer: &str,
+        now: DateTime<Utc>,
+    ) -> Result<i64, StorageError> {
+        let tx = conn.transaction()?;
+        let (entries, available) = verified_entries(&tx, app_secret, profile_id)?;
+        let lines = purchase_lines(offer, &purchased_items(&entries))?;
+        let required = lines.iter().map(|line| line.coins).sum();
+        if required > available {
+            return Err(DomainError::InsufficientBalance {
+                available,
+                required,
+            }
+            .into());
+        }
+        for line in lines {
+            let draft = WalletEntryDraft {
+                id: EntityId::new_v7(),
+                entry_type: LedgerEntryType::ShopPurchase,
+                amount: -line.coins,
+                reference_id: line.key.to_string(),
+                idempotency_key: line.idempotency_key(profile_id),
+                created_at: now,
+            };
+            Self::record_entry_in_tx(&tx, app_secret, profile_id, draft)?;
+        }
+        tx.commit()?;
+        Ok(required)
+    }
+
+    /// A carteira para mostrar. Cadeia que não confere volta travada, com o trecho que confere.
+    pub fn book(
+        conn: &Connection,
+        app_secret: &[u8],
+        profile_id: &EntityId,
+    ) -> Result<WalletBook, StorageError> {
+        let (entries, balance, locked) = match verified_entries(conn, app_secret, profile_id) {
+            Ok((entries, balance)) => (entries, balance, false),
+            Err(StorageError::Domain(err)) => {
+                tracing::warn!(target: "estudy.storage", error = %err, "carteira travada");
+                let entries = trusted_entries(conn, app_secret, profile_id)?;
+                let balance = entries.iter().map(|entry| entry.amount).sum();
+                (entries, balance, true)
+            }
+            Err(err) => return Err(err),
+        };
+        Ok(WalletBook {
+            entries,
+            balance,
+            locked,
+            blocks: block_names(conn, profile_id)?,
+        })
+    }
+
     /// Carrega todas as entradas do perfil em ordem e verifica a cadeia HMAC-SHA256.
     pub fn verify_wallet_balance(
         conn: &Connection,
@@ -179,6 +242,41 @@ fn find_by_idempotency_key(
         .optional()?;
 
     row.transpose()
+}
+
+/// O começo da cadeia que ainda confere. Linha ilegível conta como cadeia vazia.
+fn trusted_entries(
+    conn: &Connection,
+    app_secret: &[u8],
+    profile_id: &EntityId,
+) -> Result<Vec<SignedWalletEntry>, StorageError> {
+    let mut entries = match load_entries_for_profile(conn, profile_id) {
+        Err(StorageError::Domain(_)) => return Ok(Vec::new()),
+        loaded => loaded?,
+    };
+    let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
+    entries.truncate(WalletChain::trusted_len(&key, &entries));
+    Ok(entries)
+}
+
+/// Minutos e nome de cada bloco de foco que rendeu moedas.
+fn block_names(
+    conn: &Connection,
+    profile_id: &EntityId,
+) -> Result<BTreeMap<String, (u32, Option<String>)>, StorageError> {
+    let mut stmt = conn.prepare(
+        "SELECT s.id, s.duration_minutes,
+                COALESCE(t.title, json_extract(s.extra_json, '$.title'), sub.name)
+         FROM wallet_ledger w
+         JOIN study_sessions s ON s.id = w.reference_id
+         LEFT JOIN tasks t ON t.id = s.task_id
+         LEFT JOIN study_subjects sub ON sub.id = s.subject_id
+         WHERE w.profile_id = ?1 AND w.entry_type = 'pomodoro_focus'",
+    )?;
+    let rows = stmt.query_map([profile_id.to_string()], |row| {
+        Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 fn load_checkpoint(

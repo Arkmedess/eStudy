@@ -22,6 +22,10 @@ pub enum DomainError {
         amount: i64,
     },
 
+    /// Item que não existe, ainda não chegou ou não se compra com moedas.
+    #[error("item fora de venda: {0}")]
+    ItemNotForSale(String),
+
     /// Saldo insuficiente para concluir uma compra na loja.
     #[error("saldo insuficiente: disponível {available}, necessário {required}")]
     InsufficientBalance {
