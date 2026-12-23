@@ -6,6 +6,7 @@ mod data_desk;
 mod outside;
 mod screenshot_cli;
 mod spotify;
+mod wallet_desk;
 mod weather;
 
 use app_prefs::AppPrefs;
@@ -215,6 +216,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         name if name.starts_with("habits-") => apply_habits_subview(app, name),
         name if name.starts_with("reading-") => apply_reading_subview(app, name),
         name if name.starts_with("settings-") => apply_settings_subview(app, name),
+        name if name.starts_with("shop-") => wallet_desk::apply_subview(app, name),
         name if name.starts_with("studies-") => seed_studies(app, name),
         "focus-request" | "focus-capsule" => seed_focus_request(app, subview),
         other => apply_home_subview(app, other),
@@ -716,6 +718,10 @@ impl DesktopShell {
             "Estudante".to_string(),
         )));
         let mut app = EstudyApp::with_state(clock, home_state, projects_state, calendar_state);
+        app.set_wallet(wallet_desk::sample(
+            SystemClock.now(),
+            wallet_desk::Sample::Usual,
+        ));
         apply_screenshot_overrides(&mut app, &opts);
         Self {
             app,
@@ -918,6 +924,7 @@ impl DesktopShell {
                 Vec::new()
             });
         app_prefs::load(&conn, &app_paths, &mut app);
+        app.set_wallet(wallet_desk::read(&conn, &profile_id));
         data_desk::refresh(&mut app, &app_paths);
         let saved_prefs = screenshot_opts.is_none().then(|| AppPrefs::of(&app));
         // Depois do retrato: medalha entregue agora ainda precisa ser gravada.
@@ -1075,6 +1082,9 @@ impl DesktopShell {
         }
         if let Some(request) = self.app.pending_data.take() {
             return self.run_data_request(request);
+        }
+        if let Some(request) = self.app.pending_wallet.take() {
+            self.run_wallet_request(request);
         }
         let bg_task = if effects.drain_background {
             self.drain_home_background_tasks()
@@ -1468,7 +1478,16 @@ impl DesktopShell {
         );
 
         if let Some(profile_id) = &self.profile_id {
-            persisted += Self::persist_focus(conn, profile_id, pending_focus, &focus_details);
+            let worked = !pending_focus.is_empty();
+            let (saved, credits) =
+                Self::persist_focus(conn, profile_id, pending_focus, &focus_details);
+            persisted += saved;
+            for (session, coins) in credits {
+                self.app.focus_credited(session, coins);
+            }
+            if worked {
+                self.app.set_wallet(wallet_desk::read(conn, profile_id));
+            }
         }
 
         let elapsed_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
@@ -1484,13 +1503,15 @@ impl DesktopShell {
     }
 
     /// Os detalhes vêm depois: completam blocos que podem ter acabado de entrar.
+    /// Devolve também as moedas que cada bloco rendeu.
     fn persist_focus(
         conn: &mut Connection,
         profile_id: &EntityId,
         blocks: Vec<FocusSessionDraft>,
         details: &[FocusDetails],
-    ) -> usize {
+    ) -> (usize, Vec<(EntityId, i64)>) {
         let mut persisted = 0;
+        let mut credits = Vec::new();
         for block in blocks {
             match SqliteFocusRepository::record_session(
                 conn,
@@ -1499,7 +1520,10 @@ impl DesktopShell {
                 block,
                 None,
             ) {
-                Ok(_) => persisted += 1,
+                Ok(outcome) => {
+                    persisted += 1;
+                    credits.push((outcome.session_id, outcome.awarded_coins));
+                }
                 Err(err) => {
                     tracing::warn!(target: "estudy.desktop", error = %err, "bloco de foco não gravado");
                 }
@@ -1513,7 +1537,7 @@ impl DesktopShell {
                 }
             }
         }
-        persisted
+        (persisted, credits)
     }
 
     fn persist_project_changes(

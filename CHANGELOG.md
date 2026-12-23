@@ -6,10 +6,25 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Adicionado
+
+- Loja (`Ctrl+0`): temas `Lavanda` e `Barro`, quatro cores de tábua para a estante, quatro pets e conjuntos que trazem um pet, trocados por moedas. Dá para provar no app inteiro antes de comprar. Tudo o que já era grátis continua grátis.
+- Loja: `Inventário` reúne o que está em uso e o que já é seu, e o extrato mostra cada ganho e gasto com o saldo do momento.
+- Moedas: saldo na barra do topo. Ajustes › Aparência esconde moedas e Loja sem apagar nada.
+- Moedas: check-in diário de 5 moedas, com bônus no 5º, 10º e 20º dia do mês. Faltar não zera a conta e voltar o relógio não rende de novo.
+- Pet: gato preto, cachorro, coelho e capivara, à venda na Loja, com as mesmas poses e movimentos. Em Ajustes › Pet, quem ainda não é seu mostra o preço e leva até ele.
+
+### Alterado
+
+- Moedas: o teto de 150 por dia vale para todos os ganhos somados, contado pelo dia do seu computador.
+- Foco: o aviso no fim do bloco mostra as moedas que entraram de fato, já com o teto do dia.
+
 ### Corrigido
 
 - Fechar com `Alt+F4` (ou pelo sistema) no meio de um bloco de foco guarda o tempo já focado, como o `×` da janela.
 - Sem nenhuma tarefa, compromisso ou anotação, as telas abrem vazias. Antes voltavam itens de exemplo, que sumiam quando você criava o primeiro.
+- Moedas: a carteira percebe quando os últimos lançamentos são removidos do banco.
+- Foco: o bloco deixava de ser registrado quando a carteira não conferia; agora é salvo sem moedas.
 
 ## [0.10.0] - 2026-12-23
 

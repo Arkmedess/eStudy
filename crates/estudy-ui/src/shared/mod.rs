@@ -5,6 +5,7 @@ pub(crate) mod clock_face;
 pub(crate) mod hover;
 pub(crate) mod page;
 pub(crate) mod plants;
+pub(crate) mod theme_thumb;
 
 use chrono::{Datelike, NaiveDate, Weekday};
 use estudy_ui_kit::{EstudyTheme, RADIUS_CONTROL};

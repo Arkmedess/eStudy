@@ -1,12 +1,12 @@
 //! Barra superior discreta com controles de janela e pílula de Pomodoro em rotas secundárias.
 
 use estudy_domain::FocusPhase;
-use estudy_ui_kit::widgets::{icon_svg, shaped_text};
+use estudy_ui_kit::widgets::{color_dot, icon_svg, shaped_text};
 use estudy_ui_kit::{
     EstudyTheme, FONT_MONO, FONT_SANS_MEDIUM, FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_PILL,
-    SPACE_1, SPACE_2, SPACE_3,
+    SPACE_1, SPACE_2, SPACE_3, view_coin,
 };
-use iced::widget::{Row, Space, button, container, row};
+use iced::widget::{Row, Space, button, container, row, tooltip};
 use iced::{Alignment, Color, Element, Length, Padding};
 
 use crate::app::AppMessage;
@@ -25,8 +25,13 @@ pub(crate) fn view_top_shell_bar<'a>(
     route: AppRoute,
     focus_state: &'a FocusState,
     status: Option<String>,
+    wallet: Option<(i64, bool)>,
     theme: EstudyTheme,
 ) -> Element<'a, AppMessage> {
+    let wallet: Element<'a, AppMessage> = wallet.map_or_else(
+        || Space::new().into(),
+        |(balance, check_in)| view_wallet(balance, check_in, theme),
+    );
     if route == AppRoute::Home {
         let status: Element<'a, AppMessage> =
             status.map_or_else(|| Space::new().into(), |line| view_status(line, theme));
@@ -34,7 +39,11 @@ pub(crate) fn view_top_shell_bar<'a>(
         return bar(row![
             Space::new().width(Length::Fill),
             status,
-            Space::new().width(Length::Fill),
+            container(row![
+                wallet,
+                Space::new().width(Length::Fixed(CONTROLS_SPACE))
+            ])
+            .align_right(Length::Fill),
         ]);
     }
 
@@ -43,6 +52,7 @@ pub(crate) fn view_top_shell_bar<'a>(
         return bar(row![
             Space::new().width(Length::Fill),
             view_timer_capsule(focus_state, theme),
+            wallet,
             Space::new().width(Length::Fixed(CONTROLS_SPACE)),
         ]);
     }
@@ -58,6 +68,7 @@ pub(crate) fn view_top_shell_bar<'a>(
     container(
         row![
             container(pomodoro).width(Length::Fill),
+            wallet,
             Space::new().width(Length::Fixed(CONTROLS_SPACE)),
         ]
         .spacing(SPACE_2),
@@ -74,6 +85,50 @@ fn bar(content: Row<'_, AppMessage>) -> Element<'_, AppMessage> {
         .width(Length::Fill)
         .center_y(Length::Fixed(BAR_HEIGHT))
         .into()
+}
+
+/// Saldo de moedas, com um ponto quando o check-in de hoje está por fazer.
+fn view_wallet<'a>(balance: i64, check_in: bool, theme: EstudyTheme) -> Element<'a, AppMessage> {
+    let mut line = row![
+        view_coin(theme.fs(14.0)),
+        shaped_text(
+            balance.to_string(),
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS_MEDIUM,
+            theme.text_muted,
+        ),
+    ]
+    .spacing(SPACE_1)
+    .align_y(Alignment::Center);
+    if check_in {
+        line = line.push(color_dot(theme.accent));
+    }
+    let chip = button(line)
+        .on_press(AppMessage::Navigate(AppRoute::Shop))
+        .padding([SPACE_1, SPACE_2])
+        .style(move |_, status| {
+            let mut style = theme.subtle_button_style(status);
+            style.border.radius = RADIUS_PILL.into();
+            style
+        });
+    let hint = if check_in {
+        "Loja · check-in de hoje disponível"
+    } else {
+        "Loja"
+    };
+    tooltip(
+        chip,
+        container(shaped_text(
+            hint,
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS_MEDIUM,
+            theme.text_primary,
+        ))
+        .padding([SPACE_1, SPACE_2])
+        .style(move |_| theme.floating_menu_style()),
+        tooltip::Position::Bottom,
+    )
+    .into()
 }
 
 /// Minimizar, maximizar e fechar, sempre no canto superior direito.

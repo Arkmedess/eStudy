@@ -1,19 +1,34 @@
 //! Repositório transacional do razão `wallet_ledger` com verificação HMAC-SHA256.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, SecondsFormat, Utc};
 use estudy_domain::{
-    DomainError, DomainEvent, EntityId, EventBusPort, LedgerEntryType, SignedWalletEntry,
-    WalletChain, WalletEntryDraft,
+    CheckinStatus, DomainError, DomainEvent, EntityId, EventBusPort, LedgerEntryType,
+    SignedWalletEntry, WalletBook, WalletChain, WalletCheckpoint, WalletEntryDraft,
+    checkin_credits, checkin_status, coins_left_on, purchase_lines, purchased_items,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::error::StorageError;
+
+/// O que aconteceu com um lançamento pedido.
+pub(crate) enum Recorded {
+    /// Entrou agora, com o valor já limitado pelo teto do dia.
+    New(SignedWalletEntry),
+    /// Já estava gravado; nada mudou.
+    Repeated(SignedWalletEntry),
+    /// O teto do dia não deixou nada a creditar.
+    CapReached,
+}
 
 /// Persiste e audita lançamentos da carteira no `SQLite` garantindo integridade criptográfica.
 pub struct SqliteWalletRepository;
 
 impl SqliteWalletRepository {
     /// Registra um novo lançamento na carteira dentro de uma transação única (idempotente).
+    ///
+    /// Ganhos recorrentes entram só até o teto do dia: o valor creditado é o do retorno.
     pub fn record_entry(
         conn: &mut Connection,
         app_secret: &[u8],
@@ -22,33 +37,48 @@ impl SqliteWalletRepository {
         event_bus: Option<&dyn EventBusPort>,
     ) -> Result<SignedWalletEntry, StorageError> {
         let tx = conn.transaction()?;
-        let (signed, inserted) = Self::record_entry_in_tx(&tx, app_secret, profile_id, draft)?;
+        let recorded = Self::record_entry_in_tx(&tx, app_secret, profile_id, draft)?;
         tx.commit()?;
 
-        if inserted && let Some(bus) = event_bus {
-            bus.publish(DomainEvent::WalletEntryRecorded {
-                profile_id: *profile_id,
-                seq: signed.seq,
-                delta: signed.amount,
-            });
+        match recorded {
+            Recorded::New(signed) => {
+                if let Some(bus) = event_bus {
+                    bus.publish(DomainEvent::WalletEntryRecorded {
+                        profile_id: *profile_id,
+                        seq: signed.seq,
+                        delta: signed.amount,
+                    });
+                }
+                Ok(signed)
+            }
+            Recorded::Repeated(signed) => Ok(signed),
+            Recorded::CapReached => Err(DomainError::DailyCoinCapReached.into()),
         }
-
-        Ok(signed)
     }
 
     pub(crate) fn record_entry_in_tx(
         tx: &Transaction<'_>,
         app_secret: &[u8],
         profile_id: &EntityId,
-        draft: WalletEntryDraft,
-    ) -> Result<(SignedWalletEntry, bool), StorageError> {
-        let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
+        mut draft: WalletEntryDraft,
+    ) -> Result<Recorded, StorageError> {
         if let Some(existing) = find_by_idempotency_key(tx, &draft.idempotency_key)? {
-            return Ok((existing, false));
+            return Ok(Recorded::Repeated(existing));
         }
 
-        let entries = load_entries_for_profile(tx, profile_id)?;
-        let current_balance = WalletChain::verify_chain(&key, &entries)?;
+        let (entries, current_balance) = verified_entries(tx, app_secret, profile_id)?;
+        if draft.amount > 0 {
+            if draft.entry_type.counts_toward_daily_cap() {
+                let day = draft.created_at.date_naive();
+                draft.amount = draft
+                    .amount
+                    .min(coins_left_on(&entries, day, draft.entry_type));
+            }
+            if draft.amount == 0 {
+                return Ok(Recorded::CapReached);
+            }
+        }
+        let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
         let signed = WalletChain::sign_next_entry(&key, entries.last(), current_balance, draft)?;
 
         let created_at = signed
@@ -70,7 +100,108 @@ impl SqliteWalletRepository {
                 created_at,
             ],
         )?;
-        Ok((signed, true))
+        tx.execute(
+            "INSERT INTO wallet_checkpoints (profile_id, seq, hmac_sig) VALUES (?1, ?2, ?3)
+             ON CONFLICT(profile_id) DO UPDATE SET seq = excluded.seq, hmac_sig = excluded.hmac_sig",
+            params![profile_id.to_string(), signed.seq, signed.hmac_sig],
+        )?;
+        Ok(Recorded::New(signed))
+    }
+
+    /// Faz o check-in do dia e devolve as moedas que entraram, com os bônus do mês.
+    ///
+    /// Repetir no mesmo dia devolve zero; relógio atrasado é recusado.
+    pub fn check_in(
+        conn: &mut Connection,
+        app_secret: &[u8],
+        profile_id: &EntityId,
+        now: DateTime<Utc>,
+    ) -> Result<i64, StorageError> {
+        let tx = conn.transaction()?;
+        let (entries, _) = verified_entries(&tx, app_secret, profile_id)?;
+        let today = now.date_naive();
+        if let CheckinStatus::ClockBehind(last) = checkin_status(&entries, today) {
+            return Err(DomainError::ClockBehind(last).into());
+        }
+        let mut coins = 0;
+        for credit in checkin_credits(&entries, today) {
+            let draft = WalletEntryDraft {
+                id: EntityId::new_v7(),
+                entry_type: LedgerEntryType::DailyCheckin,
+                amount: credit.amount,
+                idempotency_key: credit.idempotency_key(profile_id),
+                reference_id: credit.reference_id,
+                created_at: now,
+            };
+            if let Recorded::New(entry) =
+                Self::record_entry_in_tx(&tx, app_secret, profile_id, draft)?
+            {
+                coins += entry.amount;
+            }
+        }
+        tx.commit()?;
+        Ok(coins)
+    }
+
+    /// Compra o item ou o conjunto e devolve as moedas gastas.
+    ///
+    /// Saldo, posse e lançamentos são conferidos na mesma transação. O que já é da pessoa não é
+    /// cobrado: repetir a compra devolve zero.
+    pub fn purchase(
+        conn: &mut Connection,
+        app_secret: &[u8],
+        profile_id: &EntityId,
+        offer: &str,
+        now: DateTime<Utc>,
+    ) -> Result<i64, StorageError> {
+        let tx = conn.transaction()?;
+        let (entries, available) = verified_entries(&tx, app_secret, profile_id)?;
+        let lines = purchase_lines(offer, &purchased_items(&entries))?;
+        let required = lines.iter().map(|line| line.coins).sum();
+        if required > available {
+            return Err(DomainError::InsufficientBalance {
+                available,
+                required,
+            }
+            .into());
+        }
+        for line in lines {
+            let draft = WalletEntryDraft {
+                id: EntityId::new_v7(),
+                entry_type: LedgerEntryType::ShopPurchase,
+                amount: -line.coins,
+                reference_id: line.key.to_string(),
+                idempotency_key: line.idempotency_key(profile_id),
+                created_at: now,
+            };
+            Self::record_entry_in_tx(&tx, app_secret, profile_id, draft)?;
+        }
+        tx.commit()?;
+        Ok(required)
+    }
+
+    /// A carteira para mostrar. Cadeia que não confere volta travada, com o trecho que confere.
+    pub fn book(
+        conn: &Connection,
+        app_secret: &[u8],
+        profile_id: &EntityId,
+    ) -> Result<WalletBook, StorageError> {
+        let (entries, balance, locked) = match verified_entries(conn, app_secret, profile_id) {
+            Ok((entries, balance)) => (entries, balance, false),
+            Err(StorageError::Domain(err)) => {
+                tracing::warn!(target: "estudy.storage", error = %err, "carteira travada");
+                let entries = trusted_entries(conn, app_secret, profile_id)?;
+                let balance = entries.iter().map(|entry| entry.amount).sum();
+                (entries, balance, true)
+            }
+            Err(err) => return Err(err),
+        };
+        Ok(WalletBook {
+            entries,
+            balance,
+            locked,
+            blocks: block_names(conn, profile_id)?,
+        })
     }
 
     /// Carrega todas as entradas do perfil em ordem e verifica a cadeia HMAC-SHA256.
@@ -79,11 +210,21 @@ impl SqliteWalletRepository {
         app_secret: &[u8],
         profile_id: &EntityId,
     ) -> Result<i64, StorageError> {
-        let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
-        let entries = load_entries_for_profile(conn, profile_id)?;
-        let balance = WalletChain::verify_chain(&key, &entries)?;
-        Ok(balance)
+        verified_entries(conn, app_secret, profile_id).map(|(_, balance)| balance)
     }
+}
+
+/// Lançamentos e saldo, só quando a cadeia inteira confere.
+fn verified_entries(
+    conn: &Connection,
+    app_secret: &[u8],
+    profile_id: &EntityId,
+) -> Result<(Vec<SignedWalletEntry>, i64), StorageError> {
+    let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
+    let entries = load_entries_for_profile(conn, profile_id)?;
+    let checkpoint = load_checkpoint(conn, profile_id)?;
+    let balance = WalletChain::verify_sealed_chain(&key, &entries, checkpoint.as_ref())?;
+    Ok((entries, balance))
 }
 
 fn find_by_idempotency_key(
@@ -101,6 +242,59 @@ fn find_by_idempotency_key(
         .optional()?;
 
     row.transpose()
+}
+
+/// O começo da cadeia que ainda confere. Linha ilegível conta como cadeia vazia.
+fn trusted_entries(
+    conn: &Connection,
+    app_secret: &[u8],
+    profile_id: &EntityId,
+) -> Result<Vec<SignedWalletEntry>, StorageError> {
+    let mut entries = match load_entries_for_profile(conn, profile_id) {
+        Err(StorageError::Domain(_)) => return Ok(Vec::new()),
+        loaded => loaded?,
+    };
+    let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
+    entries.truncate(WalletChain::trusted_len(&key, &entries));
+    Ok(entries)
+}
+
+/// Minutos e nome de cada bloco de foco que rendeu moedas.
+fn block_names(
+    conn: &Connection,
+    profile_id: &EntityId,
+) -> Result<BTreeMap<String, (u32, Option<String>)>, StorageError> {
+    let mut stmt = conn.prepare(
+        "SELECT s.id, s.duration_minutes,
+                COALESCE(t.title, json_extract(s.extra_json, '$.title'), sub.name)
+         FROM wallet_ledger w
+         JOIN study_sessions s ON s.id = w.reference_id
+         LEFT JOIN tasks t ON t.id = s.task_id
+         LEFT JOIN study_subjects sub ON sub.id = s.subject_id
+         WHERE w.profile_id = ?1 AND w.entry_type = 'pomodoro_focus'",
+    )?;
+    let rows = stmt.query_map([profile_id.to_string()], |row| {
+        Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+fn load_checkpoint(
+    conn: &Connection,
+    profile_id: &EntityId,
+) -> Result<Option<WalletCheckpoint>, StorageError> {
+    Ok(conn
+        .query_row(
+            "SELECT seq, hmac_sig FROM wallet_checkpoints WHERE profile_id = ?1",
+            [profile_id.to_string()],
+            |row| {
+                Ok(WalletCheckpoint {
+                    seq: row.get(0)?,
+                    hmac_sig: row.get(1)?,
+                })
+            },
+        )
+        .optional()?)
 }
 
 fn load_entries_for_profile(

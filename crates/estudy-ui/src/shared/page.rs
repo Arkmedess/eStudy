@@ -102,12 +102,28 @@ pub(crate) fn thin_scroll<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
+    sized_scroll(content, Length::Fill, theme)
+}
+
+/// A mesma rolagem com a altura do conteúdo, até onde couber.
+pub(crate) fn fitted_scroll<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    sized_scroll(content, Length::Shrink, theme)
+}
+
+fn sized_scroll<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+    height: Length,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
     scrollable(container(content).padding(Padding::ZERO.right(SPACE_3)))
         .direction(scrollable::Direction::Vertical(
             scrollable::Scrollbar::new().width(5).scroller_width(5),
         ))
         .style(move |_, status| theme.subtle_scrollbar_style(status))
-        .height(Length::Fill)
+        .height(height)
         .into()
 }
 

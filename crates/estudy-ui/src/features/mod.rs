@@ -12,4 +12,5 @@ pub mod projects;
 pub mod rituals;
 pub mod second_brain;
 pub mod settings;
+pub mod shop;
 pub mod studies;

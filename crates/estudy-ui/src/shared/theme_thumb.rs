@@ -1,27 +1,46 @@
-//! Miniaturas desenhadas: a janela em cada tema, os fundos da Início e os mostradores.
+//! Miniaturas desenhadas: a janela em cada tema, os fundos, os mostradores e as tábuas.
 
 use std::cell::Cell;
 
 use estudy_ui_kit::{
-    CategoryColor, ClockFace, EstudyTheme, Scene, ThemeMode, ThemePreset, scene_handle,
+    CategoryColor, ClockFace, EstudyTheme, Scene, ShelfWood, ThemeMode, ThemePreset, scene_handle,
 };
 use iced::border::Radius;
 use iced::widget::Canvas;
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, Vector, mouse};
 
-use super::view::WallArt;
-use crate::shared::clock_face::Dial;
+use super::clock_face::Dial;
+
+/// Desenho de um fundo da Início.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WallArt {
+    /// Colinas com sol.
+    Hills,
+    /// Papel pautado.
+    Paper,
+    /// Nada.
+    Plain,
+    /// Cena do kit.
+    Scene(Scene),
+}
 
 /// Desenho da miniatura.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Drawing {
+pub(crate) enum Drawing {
     /// A janela do app no tema dado.
     Window,
+    /// A janela com outro fundo e outro mostrador.
+    Look(WallArt, ClockFace),
     /// Um fundo da Início.
     Wall(WallArt),
+    /// O mostrador do conjunto num disco à direita, para pôr por cima do fundo: numa tela só,
+    /// a paisagem cobriria o relógio.
+    Dial(ClockFace),
     /// Um mostrador do foco.
     Clock(ClockFace),
+    /// Livros sobre a tábua.
+    Shelf(ShelfWood),
 }
 
 /// Largura em que as cenas são desenhadas antes de encolher, para manter as proporções.
@@ -41,7 +60,7 @@ struct ThumbCache {
 }
 
 /// Miniatura com a altura dada, ocupando a largura.
-pub(super) fn thumb<'a, Message: 'a>(
+pub(crate) fn thumb<'a, Message: 'a>(
     scene: Drawing,
     height: f32,
     theme: EstudyTheme,
@@ -76,28 +95,43 @@ impl<Message> canvas::Program<Message> for Thumb {
         }
         vec![state.cache.draw(renderer, bounds.size(), |frame| {
             let pen = Pen::new(frame.size());
+            let theme = self.theme;
             match self.scene {
-                Drawing::Window => draw_window(frame, &pen, self.theme),
-                Drawing::Wall(WallArt::Hills) => {
-                    draw_hills(frame, Rectangle::with_size(frame.size()), 8.0, self.theme);
+                Drawing::Window => {
+                    let wall = theme.preset.scene().map_or(WallArt::Hills, WallArt::Scene);
+                    draw_window(frame, &pen, (wall, theme.preset.clock()), theme);
                 }
-                Drawing::Wall(WallArt::Paper) => draw_paper(frame, self.theme),
-                Drawing::Wall(WallArt::Plain) => pen.fill(frame, FULL, 8.0, self.theme.bg),
-                Drawing::Wall(WallArt::Scene(scene)) => {
-                    draw_scene(
+                Drawing::Look(wall, face) => draw_window(frame, &pen, (wall, face), theme),
+                Drawing::Wall(wall) => {
+                    let area = Rectangle::with_size(frame.size());
+                    draw_wall(frame, area, (8.0, theme.card), (wall, theme));
+                }
+                Drawing::Dial(face) => {
+                    let size = frame.size();
+                    let half = size.height * 0.34;
+                    let center =
+                        Point::new(size.width - half - size.height * 0.12, size.height * 0.55);
+                    frame.fill(&Path::circle(center, half * 1.12), theme.card);
+                    draw_clock(frame, face, center, half, theme);
+                }
+                Drawing::Clock(face) => {
+                    draw_clock(
                         frame,
-                        Rectangle::with_size(frame.size()),
-                        (8.0, self.theme.card),
-                        (scene, self.theme),
+                        face,
+                        frame.center(),
+                        frame.size().height * 0.5,
+                        theme,
                     );
                 }
-                Drawing::Clock(face) => draw_clock(
-                    frame,
-                    face,
-                    frame.center(),
-                    frame.size().height * 0.5,
-                    self.theme,
-                ),
+                Drawing::Shelf(wood) => {
+                    draw_shelf(
+                        frame,
+                        EstudyTheme {
+                            shelf: wood,
+                            ..theme
+                        },
+                    );
+                }
             }
         })]
     }
@@ -134,6 +168,57 @@ impl Pen {
     }
 }
 
+/// Um fundo da Início no retângulo dado; `behind` é a cor por trás dos cantos.
+fn draw_wall(
+    frame: &mut Frame,
+    area: Rectangle,
+    (radius, behind): (f32, Color),
+    (wall, theme): (WallArt, EstudyTheme),
+) {
+    match wall {
+        WallArt::Hills => draw_hills(frame, area, radius, theme),
+        WallArt::Paper => draw_paper(frame, area, radius, theme),
+        WallArt::Plain => {
+            let sheet = Path::rounded_rectangle(area.position(), area.size(), radius.into());
+            frame.fill(&sheet, theme.bg);
+        }
+        WallArt::Scene(scene) => draw_scene(frame, area, (radius, behind), (scene, theme)),
+    }
+}
+
+/// Quatro livros em pé sobre a tábua.
+fn draw_shelf(frame: &mut Frame, theme: EstudyTheme) {
+    let Size { width, height } = frame.size();
+    // Quatro livros e três respiros cabem na tábua em qualquer proporção.
+    let unit = height.min(width / 1.7);
+    let board = Size::new((width * 0.92).min(unit * 1.75), (unit * 0.1).max(5.0));
+    let left = (width - board.width) / 2.0;
+    let top = height * 0.78;
+    let book = Size::new(unit * 0.3, unit * 0.44);
+    let gap = unit * 0.05;
+    let mut x = width / 2.0 - book.width * 2.0 - gap * 1.5;
+    for index in [0, 2, 5, 7] {
+        let colors = theme.book_palette(index);
+        let cover = Rectangle::new(Point::new(x, top - book.height), book);
+        frame.fill(
+            &Path::rounded_rectangle(cover.position(), book, 2.0.into()),
+            colors.paper,
+        );
+        frame.fill(
+            &Path::circle(
+                Point::new(cover.center_x(), cover.y + book.height * 0.6),
+                book.width * 0.24,
+            ),
+            colors.motif,
+        );
+        x += book.width + gap;
+    }
+    frame.fill(
+        &Path::rounded_rectangle(Point::new(left, top), board, 3.0.into()),
+        theme.shelf_wood(),
+    );
+}
+
 /// A cena no retângulo dado.
 fn draw_scene(
     frame: &mut Frame,
@@ -162,7 +247,12 @@ fn draw_clock(frame: &mut Frame, face: ClockFace, center: Point, half: f32, them
     dial.draw(frame, theme);
 }
 
-fn draw_window(frame: &mut Frame, pen: &Pen, theme: EstudyTheme) {
+fn draw_window(
+    frame: &mut Frame,
+    pen: &Pen,
+    (wall, face): (WallArt, ClockFace),
+    theme: EstudyTheme,
+) {
     let size = frame.size();
     let round = theme.card_radius() * 0.3;
     pen.fill(frame, FULL, 8.0, theme.bg);
@@ -181,10 +271,7 @@ fn draw_window(frame: &mut Frame, pen: &Pen, theme: EstudyTheme) {
         Point::new(size.width * 0.13, size.height * 0.06),
         Size::new(size.width * 0.835, size.height * 0.3),
     );
-    match theme.preset.scene() {
-        Some(scene) => draw_scene(frame, banner, (round, theme.bg), (scene, theme)),
-        None => draw_hills(frame, banner, round, theme),
-    }
+    draw_wall(frame, banner, (round, theme.bg), (wall, theme));
     pen.fill(frame, [16.5, 11.0, 27.0, 4.2], 2.0, theme.text_primary);
     pen.fill(frame, [16.5, 18.5, 16.0, 3.0], 2.0, theme.text_muted);
     pen.fill(frame, [13.0, 41.0, 51.0, 53.0], round, theme.card);
@@ -196,13 +283,7 @@ fn draw_window(frame: &mut Frame, pen: &Pen, theme: EstudyTheme) {
     }
     pen.fill(frame, [67.0, 41.0, 29.5, 53.0], round, theme.card);
     let center = Point::new(size.width * 0.8175, size.height * 0.62);
-    draw_clock(
-        frame,
-        theme.preset.clock(),
-        center,
-        size.height * 0.17,
-        theme,
-    );
+    draw_clock(frame, face, center, size.height * 0.17, theme);
     pen.fill(frame, [73.5, 84.0, 16.5, 6.0], round, theme.accent);
 }
 
@@ -245,16 +326,19 @@ fn draw_hills_at_origin(frame: &mut Frame, size: Size, radius: f32, theme: Estud
     }
 }
 
-fn draw_paper(frame: &mut Frame, theme: EstudyTheme) {
-    let Size { width, height } = frame.size();
-    Pen::new(frame.size()).fill(frame, FULL, 8.0, theme.card_hover);
+fn draw_paper(frame: &mut Frame, area: Rectangle, radius: f32, theme: EstudyTheme) {
+    let sheet = Path::rounded_rectangle(area.position(), area.size(), radius.into());
+    frame.fill(&sheet, theme.card_hover);
     let line = Stroke::default()
         .with_width(1.0)
         .with_color(theme.border_subtle);
     for step in [0.2, 0.36, 0.52, 0.68] {
-        let y = height * step;
+        let y = area.y + area.height * step;
         frame.stroke(
-            &Path::line(Point::new(10.0, y), Point::new(width - 10.0, y)),
+            &Path::line(
+                Point::new(area.x + 10.0, y),
+                Point::new(area.x + area.width - 10.0, y),
+            ),
             line,
         );
     }

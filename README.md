@@ -20,6 +20,8 @@ Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, cad
 | ![Medalhas ganhas e as que estão perto](docs/images/conquistas.webp) | ![Página do dia com calendário e registros](docs/images/dias.webp) |
 | **Pet**: um gato que acompanha o seu dia, com nome, pelagem e acessórios. | **Temas**: cinco, cada um com claro, escuro e enfeites próprios. |
 | ![Ajustes do pet](docs/images/ajustes-pet.webp) | ![Tela Início no modo escuro](docs/images/inicio-escuro.webp) |
+| **Loja**: moedas ganhas estudando viram temas, tábuas e pets. Sem dinheiro nem sorteio. | **Rotina**: a semana que se repete, em uma grade. |
+| ![Vitrine da Loja com a prévia do item](docs/images/loja.webp) | ![Rotina da semana com faculdade, trabalho e estudo](docs/images/rotina.webp) |
 
 As imagens usam dados de exemplo.
 

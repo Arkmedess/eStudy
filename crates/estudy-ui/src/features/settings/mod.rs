@@ -8,7 +8,6 @@ mod pet;
 mod pet_tab;
 mod shortcuts;
 mod state;
-mod theme_thumb;
 mod view;
 
 pub use pet::{PetMessage, PetPrefs};
@@ -16,6 +15,4 @@ pub use state::{
     AgentEntry, AutoBackup, CopyEntry, DataRequest, ModeChoice, SettingsMessage, SettingsState,
     SettingsTab, StartIn,
 };
-pub use view::{
-    PlanBlock, PlanDay, Preview, SettingsViewProps, Stored, WallArt, WallOption, view_settings,
-};
+pub use view::{PlanBlock, PlanDay, Preview, SettingsViewProps, Stored, WallOption, view_settings};

@@ -16,7 +16,7 @@ use crate::shared::cards::filled;
 /// Tecla com função: rótulo, o que faz e a cor do grupo.
 type Bound = (&'static str, &'static str, CategoryColor);
 
-const BOUND: [Bound; 18] = [
+const BOUND: [Bound; 19] = [
     ("Esc", "Fechar", CategoryColor::Slate),
     ("1", "Início", CategoryColor::Sage),
     ("2", "Tarefas", CategoryColor::Sage),
@@ -26,7 +26,8 @@ const BOUND: [Bound; 18] = [
     ("6", "Estudos", CategoryColor::Sage),
     ("7", "Leitura", CategoryColor::Sage),
     ("8", "Jardim", CategoryColor::Sage),
-    ("9", "Conquistas", CategoryColor::Ochre),
+    ("9", "Conquistas", CategoryColor::Sage),
+    ("0", "Loja", CategoryColor::Sage),
     ("T", "Hoje", CategoryColor::Coral),
     ("J", "Foco", CategoryColor::Coral),
     ("K", "Buscar", CategoryColor::Coral),
@@ -78,7 +79,7 @@ pub(super) fn view<'a>(
     let groups = [
         group(
             (Icon::Home, CategoryColor::Sage, "Ir para"),
-            [("As sete telas", "Ctrl+1 a 7"), ("Voltar ou fechar", "Esc")],
+            [("As dez telas", "Ctrl+1 a 0"), ("Voltar ou fechar", "Esc")],
             theme,
         ),
         group(

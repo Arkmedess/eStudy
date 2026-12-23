@@ -451,7 +451,7 @@ fn shelf_row<'a>(
 
 /// Tábua fina com luz em cima e sombra embaixo.
 fn ledge<'a>(theme: EstudyTheme) -> View<'a> {
-    let wood = theme.landscape().wood;
+    let wood = theme.shelf_wood();
     let grain = Linear::new(Radians(std::f32::consts::PI))
         .add_stop(0.0, mix(wood, theme.card, 0.4))
         .add_stop(1.0, wood);

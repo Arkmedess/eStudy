@@ -82,8 +82,8 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - Dia de fazer separado do prazo, rotina em grade da semana, fechamento do dia e revisão da semana.
   - Conquistas em módulo próprio, proteção de sequência e os primeiros itens ganhos por medalha.
 
-- **v0.11.0**
-  - Moedas ganhas ao usar o app, check-in diário e loja modular via `manifest.toml`.
+- **v0.11.0** *(Em andamento)*
+  - Moedas ganhas ao usar o app, check-in diário e Loja com temas, tábuas, conjuntos e quatro pets novos. O catálogo mora no código; um `manifest.toml` só fará sentido se houver item de terceiros.
 
 - **v0.12.0**
   - Exportação/importação aberta (Markdown + YAML + JSON), verificação final do orçamento de memória (< 45 MB RAM) e empacotamento multiplataforma.

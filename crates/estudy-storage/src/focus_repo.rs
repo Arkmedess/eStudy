@@ -2,14 +2,13 @@
 
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use estudy_domain::{
-    DAILY_COIN_CAP, DomainEvent, EntityId, EventBusPort, FocusDetails, FocusModality,
-    FocusSessionDraft, GardenBlock, LedgerEntryType, Species, WalletEntryDraft,
-    species_before_garden,
+    DomainEvent, EntityId, EventBusPort, FocusDetails, FocusModality, FocusSessionDraft,
+    GardenBlock, LedgerEntryType, Species, WalletEntryDraft, species_before_garden,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::error::StorageError;
-use crate::wallet_repo::SqliteWalletRepository;
+use crate::wallet_repo::{Recorded, SqliteWalletRepository};
 
 /// Resumo persistido de uma sessão de foco concluída.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,7 +122,6 @@ impl SqliteFocusRepository {
             app_secret,
             profile_id,
             &session_id_str,
-            &session_date_str,
             validated.awarded_coins,
             session.ended_at,
         )?;
@@ -413,24 +411,6 @@ fn insert_quick_capture_note(
     Ok(Some(note_id))
 }
 
-fn remaining_daily_coin_cap(
-    tx: &Transaction<'_>,
-    profile_id: &EntityId,
-    session_date: &str,
-) -> Result<i64, StorageError> {
-    let earned_today: i64 = tx.query_row(
-        "SELECT COALESCE(SUM(amount), 0)
-         FROM wallet_ledger
-         WHERE profile_id = ?1
-           AND entry_type IN ('daily_checkin', 'pomodoro_focus', 'routine_goal')
-           AND amount > 0
-           AND substr(created_at, 1, 10) = ?2",
-        params![profile_id.to_string(), session_date],
-        |row| row.get(0),
-    )?;
-    Ok((DAILY_COIN_CAP - earned_today).max(0))
-}
-
 fn find_existing_outcome(
     tx: &Transaction<'_>,
     session_id: &EntityId,
@@ -463,34 +443,39 @@ fn find_existing_outcome(
     }))
 }
 
+/// Credita o bloco e devolve as moedas que entraram de fato.
+///
+/// Carteira que não confere não recebe moedas, mas o bloco continua: estudo nunca se perde por ela.
 fn credit_focus_coins_in_tx(
     tx: &Transaction<'_>,
     app_secret: &[u8],
     profile_id: &EntityId,
     session_id_str: &str,
-    session_date_str: &str,
     base_award: i64,
     ended_at: DateTime<Utc>,
 ) -> Result<(i64, Option<(i64, i64)>), StorageError> {
-    let remaining_cap = remaining_daily_coin_cap(tx, profile_id, session_date_str)?;
-    let awarded_coins = base_award.min(remaining_cap).max(0);
-
-    if awarded_coins <= 0 {
+    if base_award <= 0 {
         return Ok((0, None));
     }
 
     let entry_draft = WalletEntryDraft {
         id: EntityId::new_v7(),
         entry_type: LedgerEntryType::PomodoroFocus,
-        amount: awarded_coins,
+        amount: base_award,
         reference_id: session_id_str.to_string(),
         idempotency_key: format!("focus_session:{session_id_str}"),
         created_at: ended_at,
     };
-    let (signed, inserted) =
-        SqliteWalletRepository::record_entry_in_tx(tx, app_secret, profile_id, entry_draft)?;
-    let wallet_seq = inserted.then_some((signed.seq, signed.amount));
-    Ok((awarded_coins, wallet_seq))
+    match SqliteWalletRepository::record_entry_in_tx(tx, app_secret, profile_id, entry_draft) {
+        Ok(Recorded::New(signed)) => Ok((signed.amount, Some((signed.seq, signed.amount)))),
+        Ok(Recorded::Repeated(signed)) => Ok((signed.amount, None)),
+        Ok(Recorded::CapReached) => Ok((0, None)),
+        Err(StorageError::Domain(err)) => {
+            tracing::warn!(target: "estudy.storage", error = %err, "bloco gravado sem moedas");
+            Ok((0, None))
+        }
+        Err(err) => Err(err),
+    }
 }
 
 fn publish_focus_events(

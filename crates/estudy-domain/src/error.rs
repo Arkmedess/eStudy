@@ -22,6 +22,10 @@ pub enum DomainError {
         amount: i64,
     },
 
+    /// Item que não existe, ainda não chegou ou não se compra com moedas.
+    #[error("item fora de venda: {0}")]
+    ItemNotForSale(String),
+
     /// Saldo insuficiente para concluir uma compra na loja.
     #[error("saldo insuficiente: disponível {available}, necessário {required}")]
     InsufficientBalance {
@@ -30,6 +34,14 @@ pub enum DomainError {
         /// Valor exigido pela operação.
         required: i64,
     },
+
+    /// O teto de moedas do dia já foi atingido: não há o que creditar.
+    #[error("teto de moedas do dia atingido")]
+    DailyCoinCapReached,
+
+    /// O relógio do computador está antes do último registro da carteira.
+    #[error("o relógio do computador está antes do último registro, de {0}")]
+    ClockBehind(chrono::NaiveDate),
 
     /// Quebra de sequência ou assinatura na cadeia HMAC do razão da carteira.
     #[error("adulteração detectada no razão da carteira na sequência {seq}: {reason}")]

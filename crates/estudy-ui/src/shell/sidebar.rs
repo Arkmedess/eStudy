@@ -62,6 +62,7 @@ const GROUPS: [(&str, &[AppRoute]); 3] = [
             AppRoute::GardenAndPets,
             AppRoute::Habits,
             AppRoute::Achievements,
+            AppRoute::Shop,
         ],
     ),
 ];
@@ -81,7 +82,7 @@ const SEARCH_LEFT: f32 = 16.0;
 const fn route_category(route: AppRoute) -> Option<CategoryColor> {
     Some(match route {
         AppRoute::Projects => CategoryColor::Terracotta,
-        AppRoute::Calendar => CategoryColor::Slate,
+        AppRoute::Calendar | AppRoute::Shop => CategoryColor::Slate,
         AppRoute::Studies | AppRoute::Achievements => CategoryColor::Ochre,
         AppRoute::Bookshelf => CategoryColor::Lavender,
         AppRoute::SecondBrain => CategoryColor::Moss,
@@ -101,6 +102,7 @@ const fn route_icon(route: AppRoute) -> Icon {
         AppRoute::Habits => Icon::Flame,
         AppRoute::GardenAndPets => Icon::Sprout,
         AppRoute::Achievements => Icon::Trophy,
+        AppRoute::Shop => Icon::ShoppingBag,
         AppRoute::Settings => Icon::Settings,
         _ => Icon::Home,
     }
@@ -561,6 +563,7 @@ const fn sidebar_route_tooltip(route: AppRoute) -> &'static str {
         AppRoute::Bookshelf => "Estante  ·  Ctrl+7",
         AppRoute::GardenAndPets => "Jardim  ·  Ctrl+8",
         AppRoute::Achievements => "Conquistas  ·  Ctrl+9",
+        AppRoute::Shop => "Loja  ·  Ctrl+0",
         AppRoute::Settings => "Ajustes",
         _ => route.label(),
     }

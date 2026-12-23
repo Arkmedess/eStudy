@@ -1,6 +1,8 @@
 //! Razão contábil de moedas e cadeia criptográfica HMAC-SHA256 anti-adulteração.
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
@@ -123,6 +125,51 @@ pub struct SignedWalletEntry {
     pub hmac_sig: String,
 }
 
+impl SignedWalletEntry {
+    /// Dia do lançamento no calendário da pessoa.
+    ///
+    /// `created_at` vem do [`crate::ClockPort`], que entrega a hora do relógio de parede:
+    /// a virada do dia é a meia-noite do computador, não a de Greenwich.
+    #[must_use]
+    pub fn day(&self) -> NaiveDate {
+        self.created_at.date_naive()
+    }
+}
+
+/// Último lançamento conhecido da carteira.
+///
+/// Uma cadeia sem os últimos elos continua válida por si só; é este registro que denuncia a falta.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WalletCheckpoint {
+    /// Sequência do último lançamento.
+    pub seq: i64,
+    /// Assinatura do último lançamento.
+    pub hmac_sig: String,
+}
+
+/// A carteira como a tela a mostra.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WalletBook {
+    /// Lançamentos que conferem, do mais antigo para o mais novo.
+    pub entries: Vec<SignedWalletEntry>,
+    /// Saldo dos lançamentos que conferem.
+    pub balance: i64,
+    /// A cadeia não confere: ganhos e gastos param, e nada é apagado.
+    pub locked: bool,
+    /// Minutos e nome dos blocos de foco, pela referência do lançamento.
+    pub blocks: BTreeMap<String, (u32, Option<String>)>,
+}
+
+/// Moedas de fontes recorrentes creditadas no dia.
+#[must_use]
+pub fn coins_earned_on(entries: &[SignedWalletEntry], day: NaiveDate) -> i64 {
+    entries
+        .iter()
+        .filter(|entry| entry.entry_type.counts_toward_daily_cap() && entry.day() == day)
+        .map(|entry| entry.amount)
+        .sum()
+}
+
 /// Motor puro para derivação de chave, assinatura encadeada e verificação da carteira.
 pub struct WalletChain;
 
@@ -222,6 +269,52 @@ impl WalletChain {
         }
 
         Ok(balance)
+    }
+
+    /// Quantos lançamentos do começo da cadeia conferem.
+    #[must_use]
+    pub fn trusted_len(key: &[u8; 32], entries: &[SignedWalletEntry]) -> usize {
+        let mut previous = GENESIS_PREV_HASH;
+        let mut balance = 0_i64;
+        (1_i64..)
+            .zip(entries)
+            .take_while(|(seq, entry)| {
+                balance = balance.saturating_add(entry.amount);
+                let valid = verify_single_entry(key, entry, *seq, previous).is_ok();
+                previous = &entry.hmac_sig;
+                valid && balance >= 0
+            })
+            .count()
+    }
+
+    /// [`Self::verify_chain`] e a conferência de que nenhum dos últimos lançamentos sumiu.
+    ///
+    /// A cadeia pode passar do ponto de controle: uma versão antiga do app grava lançamentos
+    /// assinados sem atualizá-lo.
+    pub fn verify_sealed_chain(
+        key: &[u8; 32],
+        entries: &[SignedWalletEntry],
+        checkpoint: Option<&WalletCheckpoint>,
+    ) -> Result<i64, DomainError> {
+        let balance = Self::verify_chain(key, entries)?;
+        let missing = |seq| {
+            Err(DomainError::WalletChainTampered {
+                seq,
+                reason: "faltam os últimos lançamentos".to_string(),
+            })
+        };
+        match (checkpoint, entries.last()) {
+            (None, None) => Ok(balance),
+            (None, Some(last)) => missing(last.seq + 1),
+            (Some(mark), _) => {
+                let known = entries.iter().find(|entry| entry.seq == mark.seq);
+                if known.is_some_and(|entry| entry.hmac_sig == mark.hmac_sig) {
+                    Ok(balance)
+                } else {
+                    missing(entries.last().map_or(1, |last| last.seq + 1))
+                }
+            }
+        }
     }
 }
 

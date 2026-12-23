@@ -209,6 +209,8 @@ pub struct FocusState {
     unattended: u32,
     /// Último feedback informativo exibido na tela de foco.
     pub notice: Option<String>,
+    /// Bloco de que fala o aviso, à espera das moedas.
+    last_block: Option<EntityId>,
 }
 
 impl Default for FocusState {
@@ -242,6 +244,7 @@ impl Default for FocusState {
             continue_after_break: false,
             unattended: 0,
             notice: None,
+            last_block: None,
         }
     }
 }
@@ -548,16 +551,22 @@ impl FocusState {
             started_at,
             minutes,
         });
-        self.notice = Some(if block.awarded_coins > 0 {
-            format!(
-                "{minutes} min registrados (+{} moedas).",
-                block.awarded_coins
-            )
-        } else {
-            format!("{minutes} min registrados.")
-        });
+        self.notice = Some(format!("{minutes} min registrados."));
+        self.last_block = Some(block.draft.id);
         self.capture.session_id = Some(block.draft.id);
         self.pending_sessions.push(block.draft);
+    }
+
+    /// Completa o aviso com as moedas que entraram na carteira, já com o teto do dia.
+    pub(crate) fn credited(&mut self, session: EntityId, coins: i64) {
+        if coins > 0
+            && self.last_block == Some(session)
+            && let Some(notice) = &mut self.notice
+        {
+            self.last_block = None;
+            let unit = if coins == 1 { "moeda" } else { "moedas" };
+            *notice = format!("{} (+{coins} {unit}).", notice.trim_end_matches('.'));
+        }
     }
 
     /// Encerra o bloco em andamento, se houver, e deixa o relógio parado.

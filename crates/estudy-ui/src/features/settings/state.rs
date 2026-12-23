@@ -1,7 +1,7 @@
 //! Escolhas de Ajustes e o que elas pedem ao app.
 
 use estudy_domain::{DspTrack, PomodoroPreset};
-use estudy_ui_kit::{ClockFace, FontScale, ThemeMode, ThemePreset};
+use estudy_ui_kit::{ClockFace, FontScale, PetCoat, ThemeMode, ThemePreset};
 
 use super::pet::PetMessage;
 
@@ -162,6 +162,8 @@ pub enum SettingsMessage {
     SetClock(Option<ClockFace>),
     /// Escolha da aba do pet.
     Pet(PetMessage),
+    /// Mostra na Loja um pet que ainda não é da pessoa.
+    SeeInShop(PetCoat),
     /// Claro, escuro ou automático.
     SetMode(ModeChoice),
     /// Tamanho da letra.
@@ -174,6 +176,8 @@ pub enum SettingsMessage {
     SetBookCovers(bool),
     /// Libera ou proíbe as gravações de agentes.
     SetAgentWrites(bool),
+    /// Esconde ou mostra moedas e Loja.
+    SetShopHidden(bool),
     /// Tela de abertura.
     SetStartIn(StartIn),
     /// Fundo do topo da Início, pela posição na lista.

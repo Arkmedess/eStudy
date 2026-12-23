@@ -5,10 +5,10 @@ use estudy_ui_kit::widgets::{hairline_divider, progress_track, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
     FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, INSET_CHIP, Icon,
-    Neckwear, PetCoat, PetLook, PetPlace, PetPose, SPACE_1, SPACE_2, SPACE_3, SPACE_5, view_pet,
+    Neckwear, PetLook, PetPlace, PetPose, SPACE_1, SPACE_2, SPACE_3, SPACE_5, view_coin, view_pet,
     view_room,
 };
-use iced::widget::{column, container, row, stack, text_input};
+use iced::widget::{Space, column, container, row, stack, text_input};
 use iced::{Alignment, Element, Length};
 
 use super::parts::{block, muted, option, rows, setting, switch};
@@ -21,13 +21,7 @@ type View<'a> = Element<'a, SettingsMessage>;
 
 const ROOM_PET: f32 = 168.0;
 const SAMPLE: f32 = 72.0;
-/// Os outros bichos chegam com a Loja.
-const COATS: [PetCoat; 4] = [
-    PetCoat::Calico,
-    PetCoat::Ginger,
-    PetCoat::Tuxedo,
-    PetCoat::Gray,
-];
+const COATS_PER_LINE: usize = 4;
 
 pub(super) fn view<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> View<'a> {
     let body = props.area.width - 44.0;
@@ -37,7 +31,7 @@ pub(super) fn view<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> Vie
         body
     };
     let choices = column![
-        coats_card(props.pet, theme),
+        coats_card(props, theme),
         accessories_card(props.pet, theme),
         places_card(props.pet, theme),
     ]
@@ -159,45 +153,56 @@ const fn chosen(pet: &PetPrefs, theme: EstudyTheme) -> PetLook {
     }
 }
 
-/// O pet com aquela aparência e o nome da opção.
+/// O pet com aquela aparência, o nome da opção e o preço, se ela ainda está na Loja.
 fn sample<'a>(
     look: PetLook,
-    name: &'static str,
+    (name, price): (&'static str, Option<i64>),
     active: bool,
-    message: PetMessage,
+    message: SettingsMessage,
     theme: EstudyTheme,
 ) -> View<'a> {
-    let content = column![
-        view_pet(look, PetPose::Sit, SAMPLE),
-        shaped_text(
-            name,
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS_MEDIUM,
-            theme.text_primary,
-        ),
-    ]
-    .spacing(SPACE_1)
-    .width(Length::Fill)
-    .align_x(Alignment::Center);
-    option(content, active, false, SettingsMessage::Pet(message), theme)
+    let caption =
+        |content: String, ink| shaped_text(content, theme.fs(FONT_SIZE_XS), FONT_SANS_MEDIUM, ink);
+    let mut label = row![caption(name.to_string(), theme.text_primary)]
+        .spacing(SPACE_1)
+        .align_y(Alignment::Center);
+    if let Some(price) = price {
+        label = label
+            .push(view_coin(theme.fs(12.0)))
+            .push(caption(price.to_string(), theme.text_muted));
+    }
+    let content = column![view_pet(look, PetPose::Sit, SAMPLE), label]
+        .spacing(SPACE_1)
+        .width(Length::Fill)
+        .align_x(Alignment::Center);
+    option(content, active, false, message, theme)
 }
 
-fn coats_card<'a>(pet: &PetPrefs, theme: EstudyTheme) -> View<'a> {
-    let look = chosen(pet, theme);
-    let mut line = row![].spacing(SPACE_2);
-    for coat in COATS {
-        line = line.push(sample(
-            PetLook { coat, ..look },
-            coat.label(),
-            look.coat == coat,
-            PetMessage::SetCoat(coat),
-            theme,
-        ));
+fn coats_card<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> View<'a> {
+    let look = chosen(props.pet, theme);
+    let mut lines = column![].spacing(SPACE_2);
+    for group in props.coats.chunks(COATS_PER_LINE) {
+        let mut line = row![].spacing(SPACE_2);
+        for &(coat, price) in group {
+            line = line.push(sample(
+                PetLook { coat, ..look },
+                (coat.label(), price),
+                look.coat == coat,
+                price.map_or(SettingsMessage::Pet(PetMessage::SetCoat(coat)), |_| {
+                    SettingsMessage::SeeInShop(coat)
+                }),
+                theme,
+            ));
+        }
+        for _ in group.len()..COATS_PER_LINE {
+            line = line.push(Space::new().width(Length::Fill));
+        }
+        lines = lines.push(line);
     }
     block(
         (Icon::Palette, CategoryColor::Ochre, "Quem te acompanha"),
         None,
-        line,
+        lines,
         theme,
     )
     .into()
@@ -209,9 +214,9 @@ fn accessories_card<'a>(pet: &PetPrefs, theme: EstudyTheme) -> View<'a> {
     for neck in Neckwear::ALL {
         line = line.push(sample(
             PetLook { neck, ..look },
-            neck.label(),
+            (neck.label(), None),
             look.neck == neck,
-            PetMessage::SetNeck(neck),
+            SettingsMessage::Pet(PetMessage::SetNeck(neck)),
             theme,
         ));
     }
@@ -220,9 +225,9 @@ fn accessories_card<'a>(pet: &PetPrefs, theme: EstudyTheme) -> View<'a> {
             glasses: true,
             ..look
         },
-        "Óculos",
+        ("Óculos", None),
         look.glasses,
-        PetMessage::SetGlasses(!look.glasses),
+        SettingsMessage::Pet(PetMessage::SetGlasses(!look.glasses)),
         theme,
     );
     block(

@@ -10,7 +10,7 @@ O eStudy adota uma estética editorial acolhedora e tátil: foco em superfícies
 
 ### 1.1 Seis Princípios Permanentes de Usabilidade e Densidade
 
-Estas seis regras governam todas as telas atuais e os próximos módulos (`Loja`):
+Estas seis regras governam todas as telas atuais e os próximos módulos:
 
 1. **Superfícies calmas do tema:** usar `bg`, `surface_soft`, `panel` e `card` como base, reservando `CategoryColor` para ícones, filetes e indicadores pontuais, sem placas grandes em cores chapadas saturadas nem decorações vazias.
 2. **Fechamento externo obrigatório (`click-outside` + `Esc`):** todo modal, gaveta, barra lateral expandida em overlay, paleta `Ctrl+K`, menu de contexto, painel de notificações, popup rápido ou balão deve isolar cliques internos com `iced::widget::opaque` sobre um fundo `mouse_area` e responder ao `Esc` uma camada por vez.
@@ -61,7 +61,7 @@ Texto nunca encosta na borda nem no limite de um fundo colorido. Use os recuos n
 
 > Para arquitetura de software, fluxo MVU, SQLite WAL e áudio DSP, consulte [docs/architecture/system-design.md](./docs/architecture/system-design.md).
 
-### 2.4 Os 5 Presets de Tema (10 Variações Verificadas em WCAG 2.2 AA)
+### 2.4 Os 7 Presets de Tema (14 Variações Verificadas em WCAG 2.2 AA)
 
 Todas as combinações preservam contraste mínimo `>= 4.5:1` verificado por `crates/estudy-ui-kit/tests/ui_kit_contracts.rs`.
 
@@ -77,6 +77,10 @@ Todas as combinações preservam contraste mínimo `>= 4.5:1` verificado por `cr
 | **4. Solar Amber** | Light | `#84380a` | `#ffffff` | `#fef8ec` | `#f9edd1` | `#ffffff` | `7.08:1` |
 | **5. Velvet Sakura** | Dark | `#f786c0` | `#0d080b` | `#0d080b` | `#160e13` | `#23171e` | `8.25:1` |
 | **5. Velvet Sakura** | Light | `#aa1452` | `#ffffff` | `#faf5f7` | `#f7e2ee` | `#ffffff` | `5.82:1` |
+| **6. Lavanda** *(Loja)* | Light | `#56408a` | `#ffffff` | `#f5f3fa` | `#e4dff0` | `#ffffff` | `6.46:1` |
+| **6. Lavanda** | Dark | `#bfa9f0` | `#120e1f` | `#0f0d15` | `#15121e` | `#221e30` | `8.92:1` |
+| **7. Barro** *(Loja)* | Light | `#8a3f26` | `#ffffff` | `#f7f1ea` | `#eadccd` | `#fffdfb` | `5.54:1` |
+| **7. Barro** | Dark | `#eea383` | `#170d08` | `#130e0b` | `#19130f` | `#271e18` | `8.94:1` |
 
 ---
 
@@ -89,10 +93,14 @@ Cada tema também muda as peças abaixo. Nenhuma troca texto, posição ou área
 | Noite de estudo | Estrela | Cidade à noite | Órbita |
 | Café da tarde | Grão de café | Balcão com janela | Cozinha |
 | Cerejeira | Pétala | Cerejeiras em flor | Flor |
+| Lavanda | Pétala | Colinas | Anel liso |
+| Barro | Folha | Colinas | Marcas |
 
 - O enfeite entra no fundo da janela, ao lado dos títulos (`view_garnish`) e na ponta das barras (`progress_track`).
 - Também seguem o tema: a forma dos ícones de área (`tile_radius`) e o raio de cartões e botões.
 - Cena e relógio podem ser trocados à parte em Ajustes › Aparência.
+- As tábuas da estante (Início e Leitura) seguem o tema ou uma cor própria (`ShelfWood`), vinda da Loja.
+- `ThemePreset::ALL` são os temas do app; `PAID`, os da Loja. O botão de trocar tema só passa pelos primeiros.
 - Desenho em SVG com cantos redondos cobre os cantos com a cor de trás (`covered_corners`); recortar deixa um fio escuro na curva.
 
 ### 2.5 Componentes de Tela (`crates/estudy-ui-kit/src/layout.rs`)
@@ -266,8 +274,9 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 - Cinco abas: `Aparência`, `Pet`, `Seu dia`, `Seus dados` e `Atalhos`. Toda mudança vale na hora, sem botão de salvar.
 - `Aparência`: temas em miniatura, claro, escuro ou automático pelo horário, tamanho do texto, animações e textura, com prévia ao lado.
-- `Pet`: nome, gato em quatro pelagens, acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
+- `Pet`: nome, bicho (gato em cinco pelagens, cachorro, coelho ou capivara; o que ainda não é da pessoa mostra o preço e abre a Loja), acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
 - `Seus dados`: cópias locais, exportação e restauração. Restaurar sempre pede confirmação. `Agentes de IA` traz o comando, a chave que libera gravações (desligada de fábrica) e os três últimos pedidos.
+- `Moedas e Loja`: esconde a Loja, o saldo e o aviso de moedas. Nada é apagado.
 - Preferências ficam no banco (tabela chave e valor), então entram nas cópias.
 
 ---
@@ -308,13 +317,27 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 ## 4.10 Movimento do pet e das paisagens
 
 - **Pet (`estudy-ui-kit/src/pet_motion.rs`):** uma linha do tempo por pose, igual para qualquer bicho. O tempo vira um `Moment` (passo, pálpebras, rabo, olhar, orelhas, lado) e o pet só sabe se desenhar nele; um pet novo ganha todos os movimentos de graça. Entre dois momentos nada é redesenhado.
-- **Bichos (`estudy-ui-kit/src/pet/`):** cada um é um molde (`parts::Build`): corpo, crânio, focinho, rabo e onde assentam óculos e acessório. As poses (`poses.rs`) são uma só para todos. Quem quase não tem rabo abana as orelhas; o coelho é desenhado menor para as orelhas caberem no quadro, com folga para o pulo.
+- **Bichos (`estudy-ui-kit/src/pet/`):** cada um é um molde (`parts::Build`): corpo, crânio, focinho, rabo e onde assentam óculos e acessório. As poses (`poses.rs`) são uma só para todos. Quem quase não tem rabo abana as orelhas; o coelho é desenhado menor para as orelhas caberem no quadro, com folga para o pulo. De quatro patas (`parts::Stance`), o corpo e as patas de cá são um contorno só, as de lá ficam na sombra e a cara vira para a frente do caminho; o coelho pula em vez de andar.
 - **Sozinho:** pisca, respira dormindo, boceja, lê de um lado para o outro, comemora com as patas e anda até a planta escolhida no Jardim.
 - **Com o ponteiro:** abana o rabo, levanta as orelhas, dá um pulinho, vira a folha do livro, espia de olho entreaberto se estava dormindo e olha para o ponteiro quando ele passa perto.
 - **Paisagens (`estudy-ui-kit/src/motion.rs`):** a brisa sopra por `5s` ao abrir a tela e volta com o ponteiro em cima, a 30 quadros por segundo; parada, não pede quadros. Nuvens, pássaros, ondas, barco, estrelas, janelas, luminárias, fumaça, pétalas e borboletas são peças (`Actor`) sobre um fundo fixo.
 - **Peça de uma cor só usa `tint`:** sem ela, a borda clara escurece na mistura com o fundo.
 - **Só lugar, giro e opacidade mudam.** Mudar o tamanho faria o SVG ser desenhado de novo a cada quadro.
 - **Janela sem foco:** o pet espera.
+
+---
+
+## 4.11 Loja
+
+- Três abas: `Vitrine`, `Inventário` e `Extrato e check-in`. Saldo e check-in ficam no cabeçalho.
+- `Vitrine`: prateleiras por tipo, cartões com o desenho real da peça e, ao lado, a Início em miniatura com o item vestido.
+- Gastar sempre pede confirmação e mostra quanto sobra. Quando falta, diz quanto falta e em quantos dias chega no ritmo atual, sem contagem regressiva nem oferta por tempo.
+- `Provar no app` veste a tela inteira e não grava nada. Uma faixa embaixo diz o que está sendo provado e traz o caminho de volta. Fechar o app ou mexer na aparência encerra a prova.
+- Conjunto custa 25% menos no que falta comprar.
+- Cada conjunto traz tema, fundo, relógio, tábua e um pet; o cartão mostra o fundo, o relógio e o pet.
+- Carteira que não confere: nada é apagado, os itens continuam em uso, compras e check-in param e a tela explica o que fazer.
+- Saldo fora da Loja: moeda e número na barra do topo, com um ponto quando o check-in está disponível. Some no Foco em tela cheia.
+- Abaixo de `1100px` as colunas empilham com rolagem. O pet não entra na barra lateral.
 
 ---
 
@@ -349,4 +372,4 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 1. **Barra superior em repouso nas rotas secundárias (`view_top_shell_bar`):** entregue na `v0.7.1` como gatilho discreto à esquerda dos controles de janela (`25:00 · Focar · Expandir`) com abertura sob demanda e ativação automática da pílula flutuante durante ciclos em andamento.
 2. **Sugestão de `[[página]]`:** entregue; ao digitar `[[` a escrita oferece os títulos existentes, e a página citada mostra quem a cita.
 3. **Limpeza dos campos legados em `HomeDashboardData`:** remover os 5 campos herdados da `v0.1.0` (`today_items`, `projects`, `focus_items`, `mood_week`, `pinboard`) em uma entrega dedicada após atualizar os testes legados.
-4. **Economia da Loja (`v0.11.0`):** moedas por uso, inventário e itens para personalizar o app.
+4. **Economia da Loja (`v0.11.0`):** Loja, extrato e check-in entregues (§4.11), com gato preto, cachorro, coelho e capivara à venda; faltam as moedas por conquista.

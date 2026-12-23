@@ -1,0 +1,275 @@
+//! Catálogo da loja: o que existe, quanto custa e o que já é da pessoa.
+//!
+//! A posse vem só dos lançamentos assinados da carteira; não há inventário à parte.
+
+use std::collections::BTreeSet;
+
+use crate::error::DomainError;
+use crate::ids::EntityId;
+use crate::wallet::{LedgerEntryType, SignedWalletEntry};
+
+/// Parte do app que o item muda.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CosmeticSlot {
+    /// Cores e formas do app inteiro.
+    Theme,
+    /// Fundo da faixa da Início.
+    Banner,
+    /// Mostrador do foco.
+    Clock,
+    /// Quem acompanha a pessoa.
+    Pet,
+    /// O que o pet usa.
+    Accessory,
+    /// Tábua da estante e das prateleiras.
+    Shelf,
+}
+
+/// Feito que libera um item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Achievement {
+    /// Concluir esta quantidade de blocos de foco.
+    FocusBlocks(u32),
+}
+
+/// Como se consegue o item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Price {
+    /// Já vem com o app.
+    Free,
+    /// Custa moedas.
+    Coins(i64),
+    /// Não se compra: vem de um feito.
+    Earned(Achievement),
+}
+
+/// Se o item está à venda.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Availability {
+    /// À venda, ou já disponível se for grátis.
+    Ready,
+    /// Saiu da vitrine; continua de quem comprou.
+    Retired,
+}
+
+/// Item da loja.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShopItem {
+    /// Identificador gravado na carteira. Nunca muda nem é reaproveitado.
+    pub key: &'static str,
+    /// Nome exibido.
+    pub name: &'static str,
+    /// O que ele muda.
+    pub slot: CosmeticSlot,
+    /// Como se consegue.
+    pub price: Price,
+    /// Se está à venda.
+    pub availability: Availability,
+}
+
+/// Peças que combinam, compradas de uma vez.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShopSet {
+    /// Identificador.
+    pub key: &'static str,
+    /// Nome exibido.
+    pub name: &'static str,
+    /// O que ele traz, em uma linha.
+    pub note: &'static str,
+    /// Itens.
+    pub items: &'static [&'static str],
+}
+
+/// Desconto do conjunto sobre cada peça que falta, em centésimos.
+pub const SET_DISCOUNT_PCT: i64 = 25;
+
+const fn item(key: &'static str, name: &'static str, slot: CosmeticSlot, price: Price) -> ShopItem {
+    ShopItem {
+        key,
+        name,
+        slot,
+        price,
+        availability: Availability::Ready,
+    }
+}
+
+/// Tudo o que a loja mostra. Item fora de venda vira [`Availability::Retired`], não sai da lista.
+pub const CATALOG: &[ShopItem] = {
+    use CosmeticSlot::{Accessory, Banner, Clock, Pet, Shelf, Theme};
+    use Price::{Coins, Free};
+    &[
+        item("tema_oliva", "Jardim de oliva", Theme, Free),
+        item("tema_menta", "Beira-mar", Theme, Free),
+        item("tema_cyber", "Noite de estudo", Theme, Free),
+        item("tema_amber", "Café da tarde", Theme, Free),
+        item("tema_sakura", "Cerejeira", Theme, Free),
+        item("tema_lavanda", "Lavanda", Theme, Coins(200)),
+        item("tema_barro", "Barro", Theme, Coins(200)),
+        item("fundo_tema", "Do tema", Banner, Free),
+        item("fundo_colinas", "Colinas", Banner, Free),
+        item("fundo_mar", "Mar", Banner, Free),
+        item("fundo_cidade", "Cidade", Banner, Free),
+        item("fundo_cafe", "Café", Banner, Free),
+        item("fundo_cerejeiras", "Cerejeiras", Banner, Free),
+        item("fundo_papel", "Papel", Banner, Free),
+        item("fundo_liso", "Sem fundo", Banner, Free),
+        item("relogio_marcas", "Marcas", Clock, Free),
+        item("relogio_anel", "Anel liso", Clock, Free),
+        item("relogio_orbita", "Órbita", Clock, Free),
+        item("relogio_cozinha", "Cozinha", Clock, Free),
+        item("relogio_flor", "Flor", Clock, Free),
+        item("gato_tricolor", "Tricolor", Pet, Free),
+        item("gato_laranja", "Mel", Pet, Free),
+        item("gato_smoking", "Nanquim", Pet, Free),
+        item("gato_cinza", "Fumaça", Pet, Free),
+        item("gato_preto", "Gato preto", Pet, Coins(160)),
+        item("cachorro", "Cachorro", Pet, Coins(300)),
+        item("coelho", "Coelho", Pet, Coins(300)),
+        item("capivara", "Capivara", Pet, Coins(300)),
+        item("acessorio_coleira", "Coleira", Accessory, Free),
+        item("acessorio_laco", "Laço", Accessory, Free),
+        item("acessorio_cachecol", "Cachecol", Accessory, Free),
+        item("acessorio_oculos", "Óculos", Accessory, Free),
+        item("tabua_madeira", "Madeira do tema", Shelf, Free),
+        item("tabua_areia", "Areia", Shelf, Coins(80)),
+        item("tabua_rosada", "Cerejeira clara", Shelf, Coins(80)),
+        item("tabua_anil", "Anil", Shelf, Coins(80)),
+        item("tabua_nogueira", "Nogueira", Shelf, Coins(80)),
+    ]
+};
+
+/// Conjuntos à venda.
+pub const SETS: &[ShopSet] = &[
+    ShopSet {
+        key: "conjunto_cerejeira",
+        name: "Cerejeira",
+        note: "Galho florido, relógio-flor, tábua rosada e o coelho",
+        items: &[
+            "tema_sakura",
+            "fundo_cerejeiras",
+            "relogio_flor",
+            "tabua_rosada",
+            "coelho",
+        ],
+    },
+    ShopSet {
+        key: "conjunto_noite",
+        name: "Noite de estudo",
+        note: "Cidade acesa, órbita lunar, tábua anil e o gato preto",
+        items: &[
+            "tema_cyber",
+            "fundo_cidade",
+            "relogio_orbita",
+            "tabua_anil",
+            "gato_preto",
+        ],
+    },
+    ShopSet {
+        key: "conjunto_cafe",
+        name: "Café da tarde",
+        note: "Balcão com janela, timer de cozinha, nogueira e o cachorro",
+        items: &[
+            "tema_amber",
+            "fundo_cafe",
+            "relogio_cozinha",
+            "tabua_nogueira",
+            "cachorro",
+        ],
+    },
+    ShopSet {
+        key: "conjunto_mar",
+        name: "Beira-mar",
+        note: "Farol e veleiro, anel liso, tábua de areia e a capivara",
+        items: &[
+            "tema_menta",
+            "fundo_mar",
+            "relogio_anel",
+            "tabua_areia",
+            "capivara",
+        ],
+    },
+    ShopSet {
+        key: "conjunto_oliva",
+        name: "Jardim de oliva",
+        note: "O padrão do app: colinas, marcas, madeira e o tricolor",
+        items: &[
+            "tema_oliva",
+            "fundo_colinas",
+            "relogio_marcas",
+            "tabua_madeira",
+            "gato_tricolor",
+        ],
+    },
+];
+
+/// Peça a pagar numa compra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PurchaseLine {
+    /// Item.
+    pub key: &'static str,
+    /// Moedas, já com o desconto.
+    pub coins: i64,
+}
+
+impl PurchaseLine {
+    /// Chave que impede cobrar duas vezes o mesmo item do mesmo perfil.
+    #[must_use]
+    pub fn idempotency_key(&self, profile_id: &EntityId) -> String {
+        format!("compra:{profile_id}:{}", self.key)
+    }
+}
+
+/// Item com este identificador.
+#[must_use]
+pub fn find_item(key: &str) -> Option<&'static ShopItem> {
+    CATALOG.iter().find(|item| item.key == key)
+}
+
+/// Conjunto com este identificador.
+#[must_use]
+pub fn find_set(key: &str) -> Option<&'static ShopSet> {
+    SETS.iter().find(|set| set.key == key)
+}
+
+/// Identificadores comprados, inclusive os que já não estão no catálogo.
+#[must_use]
+pub fn purchased_items(entries: &[SignedWalletEntry]) -> BTreeSet<String> {
+    entries
+        .iter()
+        .filter(|entry| entry.entry_type == LedgerEntryType::ShopPurchase)
+        .map(|entry| entry.reference_id.clone())
+        .collect()
+}
+
+/// Se a pessoa pode usar o item: comprou, ou ele vem com o app.
+#[must_use]
+pub fn can_use(key: &str, purchased: &BTreeSet<String>) -> bool {
+    purchased.contains(key) || find_item(key).is_some_and(|item| item.price == Price::Free)
+}
+
+/// O que falta pagar para ter o item ou o conjunto; vazio quando tudo já é da pessoa.
+///
+/// No conjunto, só as peças que faltam entram, cada uma com o desconto.
+pub fn purchase_lines(
+    offer: &str,
+    purchased: &BTreeSet<String>,
+) -> Result<Vec<PurchaseLine>, DomainError> {
+    let (keys, discount) = match (find_item(offer), find_set(offer)) {
+        (Some(item), _) => (vec![item.key], 0),
+        (None, Some(set)) => (set.items.to_vec(), SET_DISCOUNT_PCT),
+        (None, None) => return Err(DomainError::ItemNotForSale(offer.to_string())),
+    };
+    keys.into_iter()
+        .filter(|key| !can_use(key, purchased))
+        .map(|key| {
+            let price = find_item(key).map(|item| (item.price, item.availability));
+            let Some((Price::Coins(coins), Availability::Ready)) = price else {
+                return Err(DomainError::ItemNotForSale(key.to_string()));
+            };
+            Ok(PurchaseLine {
+                key,
+                coins: coins * (100 - discount) / 100,
+            })
+        })
+        .collect()
+}
