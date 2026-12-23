@@ -3,17 +3,29 @@
 use chrono::{DateTime, SecondsFormat, Utc};
 use estudy_domain::{
     DomainError, DomainEvent, EntityId, EventBusPort, LedgerEntryType, SignedWalletEntry,
-    WalletChain, WalletEntryDraft,
+    WalletChain, WalletCheckpoint, WalletEntryDraft, coins_earned_on,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::error::StorageError;
+
+/// O que aconteceu com um lançamento pedido.
+pub(crate) enum Recorded {
+    /// Entrou agora, com o valor já limitado pelo teto do dia.
+    New(SignedWalletEntry),
+    /// Já estava gravado; nada mudou.
+    Repeated(SignedWalletEntry),
+    /// O teto do dia não deixou nada a creditar.
+    CapReached,
+}
 
 /// Persiste e audita lançamentos da carteira no `SQLite` garantindo integridade criptográfica.
 pub struct SqliteWalletRepository;
 
 impl SqliteWalletRepository {
     /// Registra um novo lançamento na carteira dentro de uma transação única (idempotente).
+    ///
+    /// Ganhos recorrentes entram só até o teto do dia: o valor creditado é o do retorno.
     pub fn record_entry(
         conn: &mut Connection,
         app_secret: &[u8],
@@ -22,33 +34,47 @@ impl SqliteWalletRepository {
         event_bus: Option<&dyn EventBusPort>,
     ) -> Result<SignedWalletEntry, StorageError> {
         let tx = conn.transaction()?;
-        let (signed, inserted) = Self::record_entry_in_tx(&tx, app_secret, profile_id, draft)?;
+        let recorded = Self::record_entry_in_tx(&tx, app_secret, profile_id, draft)?;
         tx.commit()?;
 
-        if inserted && let Some(bus) = event_bus {
-            bus.publish(DomainEvent::WalletEntryRecorded {
-                profile_id: *profile_id,
-                seq: signed.seq,
-                delta: signed.amount,
-            });
+        match recorded {
+            Recorded::New(signed) => {
+                if let Some(bus) = event_bus {
+                    bus.publish(DomainEvent::WalletEntryRecorded {
+                        profile_id: *profile_id,
+                        seq: signed.seq,
+                        delta: signed.amount,
+                    });
+                }
+                Ok(signed)
+            }
+            Recorded::Repeated(signed) => Ok(signed),
+            Recorded::CapReached => Err(DomainError::DailyCoinCapReached.into()),
         }
-
-        Ok(signed)
     }
 
     pub(crate) fn record_entry_in_tx(
         tx: &Transaction<'_>,
         app_secret: &[u8],
         profile_id: &EntityId,
-        draft: WalletEntryDraft,
-    ) -> Result<(SignedWalletEntry, bool), StorageError> {
+        mut draft: WalletEntryDraft,
+    ) -> Result<Recorded, StorageError> {
         let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
         if let Some(existing) = find_by_idempotency_key(tx, &draft.idempotency_key)? {
-            return Ok((existing, false));
+            return Ok(Recorded::Repeated(existing));
         }
 
         let entries = load_entries_for_profile(tx, profile_id)?;
-        let current_balance = WalletChain::verify_chain(&key, &entries)?;
+        let checkpoint = load_checkpoint(tx, profile_id)?;
+        let current_balance =
+            WalletChain::verify_sealed_chain(&key, &entries, checkpoint.as_ref())?;
+        if draft.amount > 0 {
+            let earned = coins_earned_on(&entries, draft.created_at.date_naive());
+            draft.amount = WalletChain::apply_daily_cap(earned, draft.amount, draft.entry_type);
+            if draft.amount == 0 {
+                return Ok(Recorded::CapReached);
+            }
+        }
         let signed = WalletChain::sign_next_entry(&key, entries.last(), current_balance, draft)?;
 
         let created_at = signed
@@ -70,7 +96,12 @@ impl SqliteWalletRepository {
                 created_at,
             ],
         )?;
-        Ok((signed, true))
+        tx.execute(
+            "INSERT INTO wallet_checkpoints (profile_id, seq, hmac_sig) VALUES (?1, ?2, ?3)
+             ON CONFLICT(profile_id) DO UPDATE SET seq = excluded.seq, hmac_sig = excluded.hmac_sig",
+            params![profile_id.to_string(), signed.seq, signed.hmac_sig],
+        )?;
+        Ok(Recorded::New(signed))
     }
 
     /// Carrega todas as entradas do perfil em ordem e verifica a cadeia HMAC-SHA256.
@@ -81,8 +112,12 @@ impl SqliteWalletRepository {
     ) -> Result<i64, StorageError> {
         let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
         let entries = load_entries_for_profile(conn, profile_id)?;
-        let balance = WalletChain::verify_chain(&key, &entries)?;
-        Ok(balance)
+        let checkpoint = load_checkpoint(conn, profile_id)?;
+        Ok(WalletChain::verify_sealed_chain(
+            &key,
+            &entries,
+            checkpoint.as_ref(),
+        )?)
     }
 }
 
@@ -101,6 +136,24 @@ fn find_by_idempotency_key(
         .optional()?;
 
     row.transpose()
+}
+
+fn load_checkpoint(
+    conn: &Connection,
+    profile_id: &EntityId,
+) -> Result<Option<WalletCheckpoint>, StorageError> {
+    Ok(conn
+        .query_row(
+            "SELECT seq, hmac_sig FROM wallet_checkpoints WHERE profile_id = ?1",
+            [profile_id.to_string()],
+            |row| {
+                Ok(WalletCheckpoint {
+                    seq: row.get(0)?,
+                    hmac_sig: row.get(1)?,
+                })
+            },
+        )
+        .optional()?)
 }
 
 fn load_entries_for_profile(

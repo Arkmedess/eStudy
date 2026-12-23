@@ -1,0 +1,269 @@
+//! Carteira no `SQLite`: teto por dia, ponto de controle e o que acontece quando a cadeia não confere.
+
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
+use chrono::{DateTime, TimeZone, Utc};
+use estudy_domain::{
+    DAILY_COIN_CAP, DomainError, EntityId, FocusModality, FocusSessionDraft, LedgerEntryType,
+    Species, WalletEntryDraft,
+};
+use estudy_storage::{
+    AppPaths, BackupKind, SqliteFocusRepository, SqliteWalletRepository, StorageError,
+    apply_migrations, create_backup, open_connection, open_in_memory, restore_backup,
+};
+use rusqlite::Connection;
+
+const SECRET: &[u8] = b"carteira-de-teste";
+
+/// Hora do relógio de parede, como o app a entrega.
+fn at(day: u32, hour: u32) -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 12, day, hour, 0, 0).unwrap()
+}
+
+fn add_profile(conn: &Connection) -> EntityId {
+    let profile = EntityId::new_v7();
+    conn.execute(
+        "INSERT INTO local_profiles (id, display_name, created_at, updated_at)
+         VALUES (?1, 'Bia', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z')",
+        [profile.to_string()],
+    )
+    .unwrap();
+    profile
+}
+
+fn desk() -> (Connection, EntityId) {
+    let mut conn = open_in_memory().unwrap();
+    apply_migrations(&mut conn, None, at(1, 8)).unwrap();
+    let profile = add_profile(&conn);
+    (conn, profile)
+}
+
+fn record(
+    conn: &mut Connection,
+    profile: EntityId,
+    kind: LedgerEntryType,
+    amount: i64,
+    when: DateTime<Utc>,
+) -> Result<i64, StorageError> {
+    let id = EntityId::new_v7();
+    let draft = WalletEntryDraft {
+        id,
+        entry_type: kind,
+        amount,
+        reference_id: format!("teste:{id}"),
+        idempotency_key: id.to_string(),
+        created_at: when,
+    };
+    SqliteWalletRepository::record_entry(conn, SECRET, &profile, draft, None)
+        .map(|entry| entry.amount)
+}
+
+fn balance(conn: &Connection, profile: EntityId) -> Result<i64, StorageError> {
+    SqliteWalletRepository::verify_wallet_balance(conn, SECRET, &profile)
+}
+
+fn block(start: DateTime<Utc>, minutes: u32) -> FocusSessionDraft {
+    FocusSessionDraft {
+        id: EntityId::new_v7(),
+        modality: FocusModality::Focus,
+        duration_minutes: minutes,
+        questions_total: 0,
+        questions_right: 0,
+        note_capture: None,
+        task_id: None,
+        subject_id: None,
+        started_at: start,
+        ended_at: start + chrono::Duration::minutes(i64::from(minutes)),
+        title: None,
+        interrupted: false,
+        species: Species::Daisy,
+    }
+}
+
+fn is_locked<T>(result: &Result<T, StorageError>) -> bool {
+    matches!(
+        result,
+        Err(StorageError::Domain(
+            DomainError::WalletChainTampered { .. }
+        ))
+    )
+}
+
+#[test]
+fn the_daily_cap_adds_up_every_recurring_source() {
+    use LedgerEntryType::{AchievementReward, PomodoroFocus, RoutineGoal};
+    let (mut conn, bia) = desk();
+
+    assert_eq!(
+        record(&mut conn, bia, PomodoroFocus, 140, at(23, 22)).unwrap(),
+        140
+    );
+    assert_eq!(
+        record(&mut conn, bia, RoutineGoal, 30, at(23, 23)).unwrap(),
+        10,
+        "só entra o que cabe até {DAILY_COIN_CAP}"
+    );
+    assert!(matches!(
+        record(&mut conn, bia, PomodoroFocus, 5, at(23, 23)),
+        Err(StorageError::Domain(DomainError::DailyCoinCapReached))
+    ));
+    assert_eq!(
+        record(&mut conn, bia, AchievementReward, 40, at(23, 23)).unwrap(),
+        40
+    );
+    assert_eq!(
+        record(&mut conn, bia, PomodoroFocus, 5, at(24, 0)).unwrap(),
+        5,
+        "a meia-noite do computador abre outro dia"
+    );
+    assert_eq!(balance(&conn, bia).unwrap(), 195);
+}
+
+#[test]
+fn removing_the_last_entries_is_noticed() {
+    let (mut conn, bia) = desk();
+    record(
+        &mut conn,
+        bia,
+        LedgerEntryType::PomodoroFocus,
+        100,
+        at(22, 9),
+    )
+    .unwrap();
+    record(
+        &mut conn,
+        bia,
+        LedgerEntryType::ShopPurchase,
+        -80,
+        at(22, 10),
+    )
+    .unwrap();
+    assert_eq!(balance(&conn, bia).unwrap(), 20);
+
+    conn.execute("DELETE FROM wallet_ledger WHERE seq = 2", [])
+        .unwrap();
+    assert!(is_locked(&balance(&conn, bia)));
+    assert!(is_locked(&record(
+        &mut conn,
+        bia,
+        LedgerEntryType::PomodoroFocus,
+        5,
+        at(22, 11)
+    )));
+
+    conn.execute("DELETE FROM wallet_ledger", []).unwrap();
+    assert!(is_locked(&balance(&conn, bia)));
+}
+
+#[test]
+fn removing_only_the_checkpoint_is_noticed() {
+    let (mut conn, bia) = desk();
+    record(
+        &mut conn,
+        bia,
+        LedgerEntryType::PomodoroFocus,
+        10,
+        at(22, 9),
+    )
+    .unwrap();
+    conn.execute("DELETE FROM wallet_checkpoints", []).unwrap();
+    assert!(is_locked(&balance(&conn, bia)));
+}
+
+#[test]
+fn a_wallet_from_before_the_checkpoint_stays_valid() {
+    let (mut conn, bia) = desk();
+    for hour in 9..12 {
+        record(
+            &mut conn,
+            bia,
+            LedgerEntryType::PomodoroFocus,
+            10,
+            at(22, hour),
+        )
+        .unwrap();
+    }
+    conn.execute_batch(
+        "DROP TABLE wallet_checkpoints; DELETE FROM schema_migrations WHERE version = 3;",
+    )
+    .unwrap();
+
+    let report = apply_migrations(&mut conn, None, at(23, 8)).unwrap();
+    assert_eq!(report.applied_versions, vec![3]);
+    assert_eq!(balance(&conn, bia).unwrap(), 30);
+    record(&mut conn, bia, LedgerEntryType::PomodoroFocus, 5, at(23, 9)).unwrap();
+    assert_eq!(balance(&conn, bia).unwrap(), 35);
+
+    conn.execute("DELETE FROM wallet_ledger WHERE seq = 4", [])
+        .unwrap();
+    assert!(is_locked(&balance(&conn, bia)));
+}
+
+#[test]
+fn restoring_a_copy_is_not_fraud() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let paths = AppPaths::from_sandbox_root(temp.path());
+    paths.ensure_dirs().unwrap();
+    let mut conn = open_connection(&paths.db_path()).unwrap();
+    apply_migrations(&mut conn, None, at(1, 8)).unwrap();
+    let bia = add_profile(&conn);
+    let earn = |conn: &mut Connection, hour| {
+        record(conn, bia, LedgerEntryType::PomodoroFocus, 10, at(22, hour)).unwrap()
+    };
+    earn(&mut conn, 9);
+    let copy = create_backup(&conn, &paths.backups_dir(), BackupKind::Manual, at(22, 10)).unwrap();
+    earn(&mut conn, 11);
+    assert_eq!(balance(&conn, bia).unwrap(), 20);
+
+    restore_backup(&mut conn, &copy, &paths.backups_dir(), at(22, 12)).unwrap();
+    assert_eq!(balance(&conn, bia).unwrap(), 10);
+    earn(&mut conn, 13);
+    assert_eq!(balance(&conn, bia).unwrap(), 20);
+}
+
+#[test]
+fn a_block_of_focus_is_kept_even_when_the_wallet_is_locked() {
+    let (mut conn, bia) = desk();
+    let focus = |conn: &mut Connection, hour| {
+        SqliteFocusRepository::record_session(conn, SECRET, &bia, block(at(22, hour), 25), None)
+            .unwrap()
+            .awarded_coins
+    };
+    assert_eq!(focus(&mut conn, 9), 5);
+    conn.execute("UPDATE wallet_ledger SET amount = 9999", [])
+        .unwrap();
+
+    assert_eq!(focus(&mut conn, 10), 0);
+    let day = at(22, 0).date_naive();
+    assert_eq!(
+        SqliteFocusRepository::today_focus_minutes(&conn, day).unwrap(),
+        50
+    );
+}
+
+#[test]
+fn focus_reports_what_was_really_credited() {
+    let (mut conn, bia) = desk();
+    record(
+        &mut conn,
+        bia,
+        LedgerEntryType::PomodoroFocus,
+        140,
+        at(22, 8),
+    )
+    .unwrap();
+    let mut coins = |hour| {
+        SqliteFocusRepository::record_session(
+            &mut conn,
+            SECRET,
+            &bia,
+            block(at(22, hour), 25),
+            None,
+        )
+        .unwrap()
+        .awarded_coins
+    };
+    let credited = [coins(9), coins(10), coins(11)];
+    assert!(credited[0] == 5 && credited.iter().sum::<i64>() <= 10);
+    assert_eq!(credited[2], 0);
+}

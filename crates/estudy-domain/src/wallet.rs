@@ -1,6 +1,6 @@
 //! Razão contábil de moedas e cadeia criptográfica HMAC-SHA256 anti-adulteração.
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
@@ -123,6 +123,38 @@ pub struct SignedWalletEntry {
     pub hmac_sig: String,
 }
 
+impl SignedWalletEntry {
+    /// Dia do lançamento no calendário da pessoa.
+    ///
+    /// `created_at` vem do [`crate::ClockPort`], que entrega a hora do relógio de parede:
+    /// a virada do dia é a meia-noite do computador, não a de Greenwich.
+    #[must_use]
+    pub fn day(&self) -> NaiveDate {
+        self.created_at.date_naive()
+    }
+}
+
+/// Último lançamento conhecido da carteira.
+///
+/// Uma cadeia sem os últimos elos continua válida por si só; é este registro que denuncia a falta.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WalletCheckpoint {
+    /// Sequência do último lançamento.
+    pub seq: i64,
+    /// Assinatura do último lançamento.
+    pub hmac_sig: String,
+}
+
+/// Moedas de fontes recorrentes creditadas no dia.
+#[must_use]
+pub fn coins_earned_on(entries: &[SignedWalletEntry], day: NaiveDate) -> i64 {
+    entries
+        .iter()
+        .filter(|entry| entry.entry_type.counts_toward_daily_cap() && entry.day() == day)
+        .map(|entry| entry.amount)
+        .sum()
+}
+
 /// Motor puro para derivação de chave, assinatura encadeada e verificação da carteira.
 pub struct WalletChain;
 
@@ -222,6 +254,36 @@ impl WalletChain {
         }
 
         Ok(balance)
+    }
+
+    /// [`Self::verify_chain`] e a conferência de que nenhum dos últimos lançamentos sumiu.
+    ///
+    /// A cadeia pode passar do ponto de controle: uma versão antiga do app grava lançamentos
+    /// assinados sem atualizá-lo.
+    pub fn verify_sealed_chain(
+        key: &[u8; 32],
+        entries: &[SignedWalletEntry],
+        checkpoint: Option<&WalletCheckpoint>,
+    ) -> Result<i64, DomainError> {
+        let balance = Self::verify_chain(key, entries)?;
+        let missing = |seq| {
+            Err(DomainError::WalletChainTampered {
+                seq,
+                reason: "faltam os últimos lançamentos".to_string(),
+            })
+        };
+        match (checkpoint, entries.last()) {
+            (None, None) => Ok(balance),
+            (None, Some(last)) => missing(last.seq + 1),
+            (Some(mark), _) => {
+                let known = entries.iter().find(|entry| entry.seq == mark.seq);
+                if known.is_some_and(|entry| entry.hmac_sig == mark.hmac_sig) {
+                    Ok(balance)
+                } else {
+                    missing(entries.last().map_or(1, |last| last.seq + 1))
+                }
+            }
+        }
     }
 }
 

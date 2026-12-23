@@ -31,6 +31,10 @@ pub enum DomainError {
         required: i64,
     },
 
+    /// O teto de moedas do dia já foi atingido: não há o que creditar.
+    #[error("teto de moedas do dia atingido")]
+    DailyCoinCapReached,
+
     /// Quebra de sequência ou assinatura na cadeia HMAC do razão da carteira.
     #[error("adulteração detectada no razão da carteira na sequência {seq}: {reason}")]
     WalletChainTampered {

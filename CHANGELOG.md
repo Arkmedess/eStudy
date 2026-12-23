@@ -28,11 +28,14 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Foco: saem `Drone Quente` e `Alfa 10 Hz`; quem os usava passa a `Ruído marrom`.
 - Leitura: `Estante` e `Diário` cabem na janela sem rolagem; quando há mais livros ou registros, setas passam de página.
 - Início: a seta que abre cada módulo virou um botão, alinhado à borda do cartão.
+- Moedas: o teto de 150 por dia vale para todos os ganhos somados, contado pelo dia do seu computador.
 
 ### Corrigido
 
 - Foco: estalos ao trocar ou parar o som.
 - Leitura: faixa `Lendo agora` puxando para cinza à direita.
+- Moedas: a carteira percebe quando os últimos lançamentos são removidos do banco.
+- Foco: o bloco deixava de ser registrado quando a carteira não conferia; agora é salvo sem moedas.
 
 ## [0.8.3] - 2026-12-23
 

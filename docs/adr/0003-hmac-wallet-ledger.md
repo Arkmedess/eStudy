@@ -1,7 +1,7 @@
 # ADR-0003: Razão Contábil Append-Only com Cadeia HMAC-SHA256 na Carteira
 
 * **Status:** aceito
-* **Data:** 2026-11-22
+* **Data:** 2026-11-22 (revisto em 2026-12-23)
 * **Decisores:** Equipe eStudy
 * **Módulos Afetados:** `estudy-domain`, `estudy-storage`
 
@@ -19,7 +19,7 @@ Como o banco SQLite fica no disco do próprio usuário, guardar o saldo de moeda
 * **Opção 3:** Validação de saldo em servidor remoto
 
 ## 4. Decisão Escolhida
-Escolhida a **Opção 1 (cadeia HMAC-SHA256 encadeada)**, porque mantém o aplicativo 100% local e gratuito enquanto detecta imediatamente alterações, remoções ou inserções manuais no banco.
+Escolhida a **Opção 1 (cadeia HMAC-SHA256 encadeada)**, porque mantém o aplicativo 100% local e gratuito e detecta alteração, inserção ou remoção avulsa de lançamentos no banco. A cadeia sozinha não percebia a retirada dos **últimos** lançamentos (o que sobra continua encadeado); isso passou a ser conferido por um ponto de controle, descrito na seção 7.
 
 ## 5. Prós e Contras das Opções
 
@@ -36,6 +36,14 @@ Escolhida a **Opção 1 (cadeia HMAC-SHA256 encadeada)**, porque mantém o aplic
 * Ruim, porque quebra o princípio local-first e gera custo de infraestrutura.
 
 ## 6. Consequências e Trade-offs
-* **Impacto Positivo:** Rastreabilidade completa de ganhos/gastos, teto diário (`150` moedas/dia em fontes recorrentes) e proteção contra lançamentos duplicados via `idempotency_key`.
-* **Impacto Negativo / Débito Aceito:** Em caso de quebra da cadeia, a loja congela novas compras até que o usuário restaure um backup íntegro ou reinicie a carteira.
+* **Impacto Positivo:** Rastreabilidade completa de ganhos/gastos, teto por dia **local** (`150` moedas/dia somando todos os ganhos recorrentes, não só o foco) e proteção contra lançamentos duplicados via `idempotency_key`.
+* **Impacto Negativo / Débito Aceito:** Em caso de quebra da cadeia, ganhos e gastos ficam travados e a tela explica o motivo, até o usuário restaurar uma cópia íntegra. Nada é apagado, e o bloco de foco continua sendo registrado, só que sem moedas.
 * **Ações Mitigatórias:** Testes automatizados garantem detecção imediata de adulteração de valores e lacunas de sequência.
+
+## 7. Ponto de controle (revisão de 2026-12-23)
+* A tabela `wallet_checkpoints` guarda, por perfil, o `seq` e a assinatura do último lançamento, gravados na mesma transação dele. Se a cadeia termina antes desse ponto, ou se o ponto some com lançamentos ainda na tabela, a carteira não confere.
+* A migração 3 cria o ponto de controle das carteiras que já existiam, a partir do último lançamento de cada uma. Elas continuam válidas.
+* Restaurar uma cópia pelo próprio app é uso legítimo: a cópia leva junto a cadeia e o ponto de controle dela, e os dois conferem.
+* O dia de cada lançamento é o dia local, porque o relógio do app grava a hora local.
+
+**Limite honesto.** Isto dificulta a burla casual, não a impede. A chave está no binário e o banco é do usuário: quem apaga lançamentos e ajusta o ponto de controle junto, troca o arquivo por uma cópia antiga ou recalcula a cadeia com a chave consegue enganar a carteira. As moedas não valem dinheiro nem dão acesso a função de estudo, então o custo de proteger mais do que isso não se justifica.

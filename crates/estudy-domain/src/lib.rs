@@ -82,5 +82,5 @@ pub use study_topics::{
 };
 pub use wallet::{
     DAILY_COIN_CAP, GENESIS_PREV_HASH, LedgerEntryType, SignedWalletEntry, WalletChain,
-    WalletEntryDraft,
+    WalletCheckpoint, WalletEntryDraft, coins_earned_on,
 };
