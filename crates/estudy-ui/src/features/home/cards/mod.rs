@@ -7,6 +7,7 @@ pub(super) mod reading;
 pub(super) mod side;
 
 use crate::features::calendar::CalendarMessage;
+use crate::shared::hover::name_tip;
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_LG, FONT_SIZE_SM,
@@ -182,12 +183,15 @@ fn open_button<'a>(
     message: HomeDeskEvent,
     theme: EstudyTheme,
 ) -> Element<'a, HomeDeskEvent> {
-    let hint = if kind == HomeBlock::Clock {
-        "Tela cheia"
-    } else {
-        "Abrir"
+    let hint = match kind {
+        HomeBlock::Clock => "Tela cheia",
+        HomeBlock::Tasks => "Abrir Tarefas",
+        HomeBlock::Day => "Abrir o mês",
+        HomeBlock::Book => "Abrir Leitura",
+        HomeBlock::Garden => "Abrir Jardim",
+        HomeBlock::Finance => "Abrir Finanças",
     };
-    tooltip(
+    name_tip(
         button(
             container(icon_svg(Icon::ArrowUpRight, 17.0, theme.text_primary)).center(Length::Fill),
         )
@@ -211,10 +215,10 @@ fn open_button<'a>(
                 ..button::Style::default()
             }
         }),
-        shaped_text(hint, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
-        tooltip::Position::Left,
+        hint,
+        tooltip::Position::Top,
+        theme,
     )
-    .into()
 }
 
 /// Link discreto no rodapé de um bloco.

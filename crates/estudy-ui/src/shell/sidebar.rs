@@ -1,5 +1,6 @@
 //! Barra lateral sobreposta (`216px <-> 58px`) com badges fornecidos pelos módulos donos.
 
+use crate::shared::hover::name_tip;
 use estudy_domain::FocusPhase;
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
@@ -538,20 +539,7 @@ fn rail_tooltip<'a>(
     label: &'static str,
     theme: EstudyTheme,
 ) -> Element<'a, AppMessage> {
-    tooltip(
-        target,
-        container(shaped_text(
-            label,
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS_MEDIUM,
-            theme.text_primary,
-        ))
-        .padding([4.0, 9.0])
-        .style(move |_| theme.floating_menu_style()),
-        tooltip::Position::Right,
-    )
-    .gap(8.0)
-    .into()
+    name_tip(target, label, tooltip::Position::Right, theme)
 }
 
 const fn sidebar_route_tooltip(route: AppRoute) -> &'static str {

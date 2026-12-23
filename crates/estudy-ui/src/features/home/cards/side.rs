@@ -1,5 +1,6 @@
 //! Coluna lateral e rodapé: relógio, jardim, leitura e finanças.
 
+use crate::shared::hover::name_tip;
 use chrono::{Datelike, Timelike};
 use estudy_domain::{DspTrack, FocusPhase, PomodoroPreset, PomodoroTimer};
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
@@ -161,12 +162,7 @@ fn round_button<'a>(
         .on_press_maybe(message)
         .padding(SPACE_3)
         .style(move |_, status| pill_style(theme, false, status));
-    tooltip(
-        face,
-        shaped_text(name, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
-        tooltip::Position::Bottom,
-    )
-    .into()
+    name_tip(face, name, tooltip::Position::Bottom, theme)
 }
 
 /// Durações (só antes de começar) e o som de foco escolhido.

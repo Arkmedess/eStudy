@@ -8,12 +8,11 @@ use estudy_ui_kit::{
     FONT_SIZE_XS, Icon, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, ThemeMode,
 };
 use iced::widget::{
-    Column, Space, button, column, container, mouse_area, row, scrollable, text, tooltip,
+    Column, Space, button, column, container, mouse_area, row, scrollable, stack, text, tooltip,
 };
 use iced::{Alignment, Border, Color, Element, Length, Padding, mouse};
 
-use super::{BlockHead, HomeDeskEvent, block, text_link, truncate_card_label};
-use crate::command_palette::AppRoute;
+use super::{BlockHead, HomeDeskEvent, block, truncate_card_label};
 use crate::features::home::day_plan::{Segment, period_of, timeline, wall_minute};
 use crate::features::home::layout::{HomeBlock, LayoutMessage};
 use crate::features::home::popup::{HomePopup, clock, span_label};
@@ -28,13 +27,15 @@ const PENDING: usize = 3;
 const BAR: f32 = 4.0;
 /// Altura de uma hora na régua.
 const HOUR: f32 = 46.0;
+/// Altura do texto da hora, contada a partir da linha.
+const HOUR_TEXT: f32 = 16.0;
 /// Largura da coluna das horas.
 const GUTTER: f32 = 40.0;
 /// Lado do ponto do "agora".
 const DOT: f32 = 8.0;
 /// Faixa do dia mostrada mesmo sem compromissos.
 const DAY_FROM: u16 = 8 * 60;
-const DAY_TO: u16 = 21 * 60;
+const DAY_TO: u16 = 22 * 60;
 
 pub(in crate::features::home) fn view_day<'a>(
     props: &HomeViewProps<'a>,
@@ -67,15 +68,7 @@ pub(in crate::features::home) fn view_day<'a>(
             category: CategoryColor::Slate,
             title: "Seu dia".to_string(),
         },
-        column![
-            body,
-            text_link(
-                "Abrir Agenda",
-                HomeDeskEvent::Navigate(AppRoute::Calendar),
-                theme
-            ),
-        ]
-        .spacing(SPACE_2),
+        body,
         props.prefs.editing,
         height,
         theme,
@@ -95,18 +88,21 @@ fn view_timeline<'a>(props: &HomeViewProps<'a>, theme: EstudyTheme) -> Element<'
     let last = busy.iter().map(|(_, end)| end.div_ceil(60) * 60).max();
     let from = first.map_or(DAY_FROM, |start| start.min(DAY_FROM));
     let to = last.map_or(DAY_TO, |end| end.max(DAY_TO));
-    let segments = timeline(&busy, from, to, now);
+    let segments = timeline(&busy, from, to);
     let free: u16 = segments
         .iter()
         .map(|segment| match segment {
-            Segment::Free { start, end, .. } if *start >= now => end - start,
-            _ => 0,
+            Segment::Free { start, end, .. } => end.saturating_sub(now.max(*start)),
+            Segment::Busy { .. } => 0,
         })
         .sum();
 
     let summary = row![
         badge(
-            format!("{} compromissos", slots.len()),
+            match slots.len() {
+                1 => "1 compromisso".to_string(),
+                total => format!("{total} compromissos"),
+            },
             CategoryColor::Slate,
             theme
         ),
@@ -130,7 +126,6 @@ fn view_timeline<'a>(props: &HomeViewProps<'a>, theme: EstudyTheme) -> Element<'
                 window_end,
             } => view_free((start, end, window_end), now, theme),
             Segment::Busy { index } => view_slot(props, &slots[index], now, theme),
-            Segment::Now { minute } => view_now(minute, theme),
         });
     }
     column![summary, line].spacing(SPACE_3).into()
@@ -187,7 +182,7 @@ fn view_free<'a>(
     theme: EstudyTheme,
 ) -> Element<'a, HomeDeskEvent> {
     let on_hour = start.is_multiple_of(60);
-    let label = if on_hour { clock(start) } else { String::new() };
+    let mark = (start..end).contains(&now).then(|| height_of(now - start));
     let past = end <= now;
     let height = height_of(end - start);
     let hint = if past || height < HOUR / 2.0 {
@@ -227,7 +222,31 @@ fn view_free<'a>(
     if on_hour {
         track = track.push(hairline(rule, 1.0));
     }
-    row![hour_label(label, theme.text_muted, theme), track.push(slot),]
+    let track = track.push(slot);
+    let Some(mark) = mark else {
+        let label = if on_hour { clock(start) } else { String::new() };
+        return row![hour_label(label, theme.text_muted, theme), track]
+            .spacing(SPACE_2)
+            .height(Length::Fixed(height))
+            .into();
+    };
+    // O "agora" fica por cima da régua, sem empurrar as horas; perto de uma hora cheia, só ele
+    // aparece, para um texto não cobrir o outro.
+    let top = mark.min(height - HOUR_TEXT).max(0.0);
+    let label = if on_hour && top >= HOUR_TEXT {
+        clock(start)
+    } else {
+        String::new()
+    };
+    let ink = CategoryColor::Terracotta.solid(theme);
+    let hours = stack![
+        hour_label(label, theme.text_muted, theme),
+        container(hour_label(clock(now), ink, theme)).padding(Padding::ZERO.top(top)),
+    ]
+    .width(Length::Fixed(GUTTER))
+    .height(Length::Fill);
+    let line = container(now_line(ink)).padding(Padding::ZERO.top((mark - DOT / 2.0).max(0.0)));
+    row![hours, stack![track, line]]
         .spacing(SPACE_2)
         .height(Length::Fixed(height))
         .into()
@@ -251,8 +270,7 @@ fn free_style(theme: EstudyTheme, status: button::Status) -> button::Style {
     }
 }
 
-fn view_now<'a>(minute: u16, theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
-    let ink = CategoryColor::Terracotta.solid(theme);
+fn now_line<'a>(ink: Color) -> Element<'a, HomeDeskEvent> {
     let dot = container(Space::new().width(DOT).height(DOT)).style(move |_| container::Style {
         background: Some(ink.into()),
         border: Border {
@@ -261,13 +279,9 @@ fn view_now<'a>(minute: u16, theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
         },
         ..container::Style::default()
     });
-    row![
-        hour_label(clock(minute), ink, theme),
-        row![dot, hairline(ink, 2.0)].align_y(Alignment::Center),
-    ]
-    .spacing(SPACE_2)
-    .align_y(Alignment::Center)
-    .into()
+    row![dot, hairline(ink, 2.0)]
+        .align_y(Alignment::Center)
+        .into()
 }
 
 /// Compromisso: clique abre os detalhes, ponteiro parado mostra o resumo.
@@ -289,7 +303,7 @@ fn view_slot<'a>(
         clock(slot.end_minute),
         if running { " · agora" } else { "" }
     );
-    let height = height_of(slot.end_minute.saturating_sub(slot.start_minute)).max(HOUR + SPACE_2);
+    let height = height_of(slot.end_minute.saturating_sub(slot.start_minute)).max(HOUR);
     let event = props
         .calendar
         .events
@@ -380,7 +394,7 @@ fn event_face<'a>(
             .push(progress_track(done, tint, theme));
     }
     container(body)
-        .padding([SPACE_2, SPACE_3])
+        .padding([SPACE_1, SPACE_3])
         .width(Length::Fill)
         .height(Length::Fill)
         .clip(true)
@@ -418,6 +432,10 @@ fn event_block<'a>(
         .height(Length::Fill)
         .style(move |_| container::Style {
             background: Some(Color { a: 0.14, ..tint }.into()),
+            border: Border {
+                radius: RADIUS_CONTROL.into(),
+                ..Border::default()
+            },
             ..container::Style::default()
         });
     let base = container(fill).style(move |_| container::Style {

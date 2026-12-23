@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, FONT_SIZE_XS, Icon,
-    SPACE_2, SPACE_3,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_SM,
+    FONT_SIZE_XS, Icon, SPACE_1, SPACE_2, SPACE_3,
 };
 use iced::widget::{Space, column, container, row, tooltip};
 use iced::{Alignment, Border, Element, Length, Shadow, Vector};
@@ -32,6 +32,24 @@ pub(crate) fn lift<'a, Message: 'a>(
             ..container::Style::default()
         });
     iced::widget::hover(target, ring)
+}
+
+/// Nome curto de um botão só com ícone, em balão próprio para não se misturar ao que está atrás.
+pub(crate) fn name_tip<'a, Message: 'a>(
+    target: impl Into<Element<'a, Message>>,
+    name: &'a str,
+    position: tooltip::Position,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let balloon = container(shaped_text(
+        name,
+        theme.fs(FONT_SIZE_XS),
+        FONT_SANS_MEDIUM,
+        theme.text_primary,
+    ))
+    .padding([SPACE_1, SPACE_3])
+    .style(move |_| theme.floating_menu_style());
+    tooltip(target, balloon, position).gap(SPACE_2).into()
 }
 
 /// Conteúdo do cartão-resumo.

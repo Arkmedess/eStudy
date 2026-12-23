@@ -24,11 +24,11 @@ use estudy_storage::{
 use estudy_ui::features::focus::{FREE_BLOCK, FocusLogEntry, FocusMessage};
 use estudy_ui::{
     AgentEntry, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState,
-    CalendarMessage, CalendarState, CopyEntry, EstudyApp, GardenMessage, GardenTab, HabitsMessage,
-    HabitsTab, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup, LayoutMessage,
-    LibraryView, ModeChoice, PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage,
-    ProjectsState, ReadingTab, RoutineMessage, SecondBrainMessage, SettingsMessage, SettingsTab,
-    StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
+    BrainEditorTab, CalendarMessage, CalendarState, CopyEntry, EstudyApp, GardenMessage, GardenTab,
+    HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
+    LayoutMessage, LibraryView, ModeChoice, PaletteAction, PaletteCommand, PaletteMessage,
+    ProjectsMessage, ProjectsState, ReadingTab, RoutineMessage, SecondBrainMessage,
+    SettingsMessage, SettingsTab, StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, GardenSpan, GardenTouch, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -247,6 +247,8 @@ fn seed_studies(app: &mut EstudyApp, subview: &str) {
                         Comparar com [[Heaps]].";
             let page = TopicMessage::StartPage(title, body.to_string());
             send(app, StudiesMessage::Topic(page));
+            // O editor sai vazio nas capturas; a leitura mostra o texto.
+            app.second_brain_state.editor_tab = BrainEditorTab::Preview;
         }
         "studies-inbox" => app.update(AppMessage::Navigate(AppRoute::SecondBrain)),
         "studies-review" => {

@@ -15,6 +15,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Alterado
 
+- Início: em `Seu dia`, a linha do horário atual fica por cima da régua, sem empurrar nem cobrir as horas, e o dia vai até as 22h. Um compromisso de uma hora ocupa exatamente uma hora da régua.
+- Início: as setas dos blocos dizem para onde levam (`Abrir Tarefas`, `Abrir Leitura`), em um balão próprio.
 - `estudy-mcp`: opção desconhecida agora é recusada, em vez de abrir o banco padrão.
 
 ## [0.9.0] - 2026-12-23
