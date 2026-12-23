@@ -22,6 +22,7 @@ use crate::shared::weekday_full_pt;
 pub(super) fn view_today<'a>(
     state: &BookshelfState,
     today: NaiveDate,
+    tight: bool,
     theme: EstudyTheme,
 ) -> View<'a> {
     let ink = theme.on_accent;
@@ -61,9 +62,11 @@ pub(super) fn view_today<'a>(
             ]
             .spacing(SPACE_2)
             .align_y(Alignment::Center),
-            bars(&pages, 44.0, SPACE_1, |i, _| Color {
-                a: if i == 6 { 1.0 } else { 0.4 },
-                ..ink
+            bars(&pages, if tight { 26.0 } else { 44.0 }, SPACE_1, |i, _| {
+                Color {
+                    a: if i == 6 { 1.0 } else { 0.4 },
+                    ..ink
+                }
             }),
             names,
         ]
@@ -76,6 +79,7 @@ pub(super) fn view_today<'a>(
 pub(super) fn view_next(
     state: &BookshelfState,
     today: NaiveDate,
+    tight: bool,
     theme: EstudyTheme,
 ) -> Option<View<'_>> {
     let queue = |b: &&Book| b.status == BookStatus::WantToRead;
@@ -99,13 +103,20 @@ pub(super) fn view_next(
         faint(size, theme),
         row![
             link("Começar", start, theme),
-            link("Sortear outro", BookshelfMessage::PickRandomTbr, theme),
+            link(
+                if tight { "Outro" } else { "Sortear outro" },
+                BookshelfMessage::PickRandomTbr,
+                theme
+            ),
         ],
     ]
     .spacing(3.0);
-    let body = row![cover(state, book, 66.0, theme), text]
-        .spacing(SPACE_3)
-        .align_y(Alignment::Center);
+    let body = row![
+        cover(state, book, if tight { 50.0 } else { 66.0 }, theme),
+        text
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center);
     let title = tile_heading(
         Icon::Bookmark,
         CategoryColor::Ochre,

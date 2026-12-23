@@ -257,6 +257,8 @@ pub enum BookshelfMessage {
     StartReadingFocus(EntityId),
     /// Troca a visão.
     SetTab(ReadingTab),
+    /// Vai a uma página da biblioteca ou do diário, contando de zero.
+    TurnPage(usize),
     /// Página digitada em `parei na`.
     PageDraftChanged(String),
     /// Grava a página em que a leitura parou.
@@ -344,6 +346,8 @@ pub struct BookshelfState {
     pub next_pick: Option<EntityId>,
     /// Livro que filtra os trechos.
     pub quotes_book: Option<EntityId>,
+    /// Página da lista à vista; a tela a limita ao que existe.
+    pub page: usize,
     pub(super) quote_turn: usize,
     tbr_cursor: usize,
     pub(super) covers: CoverDesk,
@@ -396,6 +400,7 @@ impl BookshelfState {
             next_pick: None,
             quotes_book: None,
             quote_turn: 0,
+            page: 0,
             tbr_cursor: 0,
             covers: CoverDesk::default(),
             dirty_shelf_ids: BTreeSet::new(),
@@ -581,15 +586,6 @@ impl BookshelfState {
     /// Aplica uma transição MVU pura no estado da Estante.
     pub fn update(&mut self, message: BookshelfMessage, today: NaiveDate) {
         match message {
-            BookshelfMessage::SetFilter(filter) => {
-                self.filter = filter;
-            }
-            BookshelfMessage::SelectShelf(shelf_id) => {
-                self.active_shelf_id = shelf_id;
-            }
-            BookshelfMessage::SearchChanged(q) => {
-                self.search_query = q;
-            }
             BookshelfMessage::SelectBook(id) | BookshelfMessage::StartReadingFocus(id) => {
                 self.select_book(id);
             }
@@ -657,6 +653,10 @@ impl BookshelfState {
             BookshelfMessage::RemoveBook(id) => self.remove_book(&id),
             BookshelfMessage::RestoreBook(book) => self.restore_book(*book),
             message @ (BookshelfMessage::SetTab(_)
+            | BookshelfMessage::SetFilter(_)
+            | BookshelfMessage::SelectShelf(_)
+            | BookshelfMessage::SearchChanged(_)
+            | BookshelfMessage::TurnPage(_)
             | BookshelfMessage::PageDraftChanged(_)
             | BookshelfMessage::SavePage
             | BookshelfMessage::SetMood(_)
@@ -691,8 +691,23 @@ impl BookshelfState {
 
     /// Transições da tela nova: abas, página, reação, calendário e painéis.
     fn update_view(&mut self, message: BookshelfMessage, today: NaiveDate) {
+        if matches!(
+            message,
+            BookshelfMessage::SetFilter(_)
+                | BookshelfMessage::SelectShelf(_)
+                | BookshelfMessage::SearchChanged(_)
+                | BookshelfMessage::SetOrder(_)
+                | BookshelfMessage::SetLibraryView(_)
+                | BookshelfMessage::SetTab(_)
+        ) {
+            self.page = 0;
+        }
         match message {
+            BookshelfMessage::SetFilter(filter) => self.filter = filter,
+            BookshelfMessage::SelectShelf(shelf_id) => self.active_shelf_id = shelf_id,
+            BookshelfMessage::SearchChanged(text) => self.search_query = text,
             BookshelfMessage::SetTab(tab) => self.tab = tab,
+            BookshelfMessage::TurnPage(page) => self.page = page,
             BookshelfMessage::PageDraftChanged(text) => {
                 if text.len() <= 6 && text.chars().all(|c| c.is_ascii_digit()) {
                     self.page_draft = text;

@@ -2,13 +2,13 @@
 
 use chrono::{Datelike, NaiveDate};
 use estudy_domain::Book;
-use estudy_ui_kit::widgets::{book_cover, shaped_text};
+use estudy_ui_kit::widgets::{book_cover, icon_svg, shaped_text};
 use estudy_ui_kit::{
     EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_SM, FONT_SIZE_XS,
-    RADIUS_PILL, SPACE_2,
+    Icon, RADIUS_PILL, SPACE_1, SPACE_2,
 };
 use iced::widget::text::Wrapping;
-use iced::widget::{Text, button, column, container, row, space};
+use iced::widget::{Text, button, column, container, row, scrollable, space};
 use iced::{Alignment, Color, Element, Length, border};
 
 use super::drawings::gold;
@@ -44,6 +44,45 @@ pub(super) fn faint<'a>(content: impl Into<String>, theme: EstudyTheme) -> Text<
         FONT_SANS,
         theme.text_muted,
     )
+}
+
+/// `‹ 1 de 3 ›`; some quando tudo cabe em uma página.
+pub(super) fn pager<'a>(page: usize, pages: usize, theme: EstudyTheme) -> Option<View<'a>> {
+    let step = |icon, to: Option<usize>| {
+        let ink = if to.is_some() {
+            theme.text_primary
+        } else {
+            theme.border_subtle
+        };
+        button(icon_svg(icon, 15.0, ink))
+            .on_press_maybe(to.map(BookshelfMessage::TurnPage))
+            .padding(SPACE_1)
+            .style(move |_, status| theme.subtle_button_style(status))
+    };
+    (pages > 1).then(|| {
+        row![
+            step(Icon::ChevronLeft, page.checked_sub(1)),
+            faint(format!("{} de {pages}", page + 1), theme),
+            step(
+                Icon::ChevronRight,
+                Some(page + 1).filter(|next| *next < pages)
+            ),
+        ]
+        .spacing(2.0)
+        .align_y(Alignment::Center)
+        .into()
+    })
+}
+
+/// Rolagem de reserva: só aparece se o texto ampliado não couber na coluna.
+pub(super) fn spare_scroll<'a>(content: impl Into<View<'a>>, theme: EstudyTheme) -> View<'a> {
+    scrollable(content)
+        .direction(scrollable::Direction::Vertical(
+            scrollable::Scrollbar::new().width(5).scroller_width(5),
+        ))
+        .style(move |_, status| theme.subtle_scrollbar_style(status))
+        .height(Length::Fill)
+        .into()
 }
 
 /// Nome que fica em uma linha; o que passar da largura é cortado.

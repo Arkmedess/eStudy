@@ -36,7 +36,8 @@ const LANES: usize = 2;
 /// Tamanhos do calendário na coluna lateral e na aba do diário.
 #[derive(Clone, Copy)]
 pub(super) enum MonthSize {
-    Small,
+    /// Altura de cada semana.
+    Small(f32),
     /// Altura disponível para a grade.
     Large(f32),
 }
@@ -115,7 +116,7 @@ pub(super) fn view_calendar(
     .spacing(2.0)
     .align_y(Alignment::Center);
 
-    let shown = if matches!(size, MonthSize::Small) {
+    let shown = if matches!(size, MonthSize::Small(_)) {
         2
     } else {
         4
@@ -134,6 +135,15 @@ pub(super) fn view_calendar(
         .into()
 }
 
+/// Semanas que o mês ocupa na grade.
+pub(super) fn weeks_of(first: NaiveDate) -> i64 {
+    let lead = i64::from(first.weekday().num_days_from_monday());
+    let days = first
+        .checked_add_months(Months::new(1))
+        .map_or(31, |next| (next - first).num_days());
+    (lead + days + 6) / 7
+}
+
 fn grid<'a>(
     state: &BookshelfState,
     first: NaiveDate,
@@ -149,10 +159,10 @@ fn grid<'a>(
     let days = first
         .checked_add_months(Months::new(1))
         .map_or(31, |next| (next - first).num_days());
-    let weeks = (lead + days + 6) / 7;
+    let weeks = weeks_of(first);
     #[allow(clippy::cast_precision_loss)]
     let tall = match size {
-        MonthSize::Small => 36.0,
+        MonthSize::Small(week) => week,
         MonthSize::Large(room) => ((room - 20.0) / weeks as f32).max(72.0),
     };
     let mut grid = column![names].spacing(SPACE_2 / 2.0);
@@ -231,8 +241,8 @@ fn day_cell<'a>(
             .width(Length::Fill)
             .height(Length::Fixed(match size {
                 MonthSize::Large(_) => 23.0,
-                MonthSize::Small if books.len() > 1 => 5.0,
-                MonthSize::Small => 8.0,
+                MonthSize::Small(_) if books.len() > 1 => 5.0,
+                MonthSize::Small(_) => 8.0,
             }))
             .clip(true)
             .style(move |_| container::Style {

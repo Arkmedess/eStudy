@@ -23,6 +23,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Foco: bloco interrompido registra só os minutos focados, sem contar pausas. Com 5 minutos ou mais, vira uma muda no viveiro do Jardim.
 - Início: o cartão do Jardim mostra os canteiros de verdade e abre a tela nova.
 - Foco: saem `Drone Quente` e `Alfa 10 Hz`; quem os usava passa a `Ruído marrom`.
+- Leitura: `Estante` e `Diário` cabem na janela sem rolagem; quando há mais livros ou registros, setas passam de página.
+- Início: a seta que abre cada módulo virou um botão, alinhado à borda do cartão.
 
 ### Corrigido
 

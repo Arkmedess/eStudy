@@ -13,7 +13,9 @@ use iced::widget::{button, column, container, pick_list, row, space, stack, text
 use iced::{Alignment, Border, Length, Padding, Radians, Shadow, Vector};
 
 use super::drawings::{mix, view_plant, view_ribbon};
-use super::pieces::{View, cover, day_label, days_text, faint, one_line, short, span_bar, stars};
+use super::pieces::{
+    View, cover, day_label, days_text, faint, one_line, pager, short, span_bar, stars,
+};
 use super::state::{BookOrder, BookshelfFilter, BookshelfMessage, BookshelfState, LibraryView};
 use crate::shared::cards::{filled, tile_heading};
 use crate::shared::hover::lift;
@@ -26,6 +28,9 @@ const ONE_LINE_FROM: f32 = 820.0;
 const OVERHANG: f32 = 7.0;
 /// Recuo das capas em relação às pontas da tábua.
 const LEDGE_INSET: f32 = 14.0;
+/// Altura da linha de ferramentas e de cada livro na lista.
+const TOOLS: f32 = 36.0;
+const LIST_LINE: f32 = 59.0;
 
 /// Uma prateleira no seletor; `None` mostra todas.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +56,10 @@ struct Rack {
 impl Rack {
     fn for_width(inner: f32, roomy: bool) -> Self {
         let (cover, gap) = if roomy { (121.0, 12.0) } else { (96.0, 11.0) };
+        Self::with_cover(inner, cover, gap)
+    }
+
+    fn with_cover(inner: f32, cover: f32, gap: f32) -> Self {
         let slot = cover + OVERHANG + gap;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let per_row = ((inner - LEDGE_INSET * 2.0 + gap) / slot).floor() as usize;
@@ -59,6 +68,30 @@ impl Rack {
             gap,
             per_row: per_row.max(2),
         }
+    }
+
+    /// Altura de uma prateleira inteira: nome, capas, tábua e legenda.
+    fn shelf(self, theme: EstudyTheme) -> f32 {
+        let texts = theme.fs(FONT_SIZE_XS) * 1.4 * 3.0;
+        self.cover
+            .mul_add(1.5, OVERHANG + 11.0 + SPACE_2 + texts + SPACE_3 * 2.0)
+    }
+
+    /// Encolhe as capas até um sexto quando isso faz caber mais uma prateleira.
+    fn for_height(self, room: f32, inner: f32, theme: EstudyTheme) -> (Self, usize) {
+        let smaller = Self {
+            cover: self.cover * 0.84,
+            ..self
+        };
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let rows = |rack: Self| ((room + SPACE_3) / rack.shelf(theme)).floor() as usize;
+        let count = rows(smaller).max(1);
+        #[allow(clippy::cast_precision_loss)]
+        let spare = (room + SPACE_3) / count as f32 - self.shelf(theme);
+        // Sozinha na página, a prateleira aproveita a sobra com capas maiores.
+        let most = if count == 1 { 1.17 } else { 1.0 };
+        let cover = (self.cover + spare / 1.5).clamp(smaller.cover * 0.6, self.cover * most);
+        (Self::with_cover(inner, cover, self.gap), count)
     }
 
     const fn cell(self) -> f32 {
@@ -70,20 +103,39 @@ pub(super) fn view_library(
     state: &BookshelfState,
     today: NaiveDate,
     width: f32,
+    height: Option<f32>,
     theme: EstudyTheme,
 ) -> View<'_> {
     let roomy = width >= ROOMY_FROM;
-    let mut content = column![tools(state, width, theme)].spacing(SPACE_4);
     let books = state.filtered_books();
+    // Altura que sobra para os livros, sem a moldura e a linha de ferramentas.
+    let room = height.map(|height| height - SPACE_5 * 2.0 - TOOLS - SPACE_4);
+    let body: View<'_>;
+    let mut turn = None;
     if books.is_empty() {
-        content = content.push(empty(state, theme));
+        body = empty(state, theme);
     } else if state.library_view == LibraryView::List {
-        content = content.push(list(state, &books, today, theme));
+        let (lines, pager) = list(state, &books, today, room, theme);
+        body = lines;
+        turn = pager;
     } else {
-        let rack = Rack::for_width(width - SPACE_5 * 2.0, roomy);
-        content = content.push(shelves(state, &books, today, rack, theme));
+        let inner = width - SPACE_5 * 2.0;
+        let mut rack = Rack::for_width(inner, roomy);
+        let mut rows = usize::MAX;
+        if let Some(room) = room {
+            (rack, rows) = rack.for_height(room, inner, theme);
+        }
+        let (stand, pager) = shelves(state, &books, today, (rack, rows), theme);
+        body = stand;
+        turn = pager;
     }
-    card(content, theme).width(Length::Fill).into()
+    let content = column![tools(state, width, turn, theme), body].spacing(SPACE_4);
+    let frame = card(content, theme).width(Length::Fill);
+    if height.is_some() {
+        frame.height(Length::Fill).clip(true).into()
+    } else {
+        frame.into()
+    }
 }
 
 fn empty(state: &BookshelfState, theme: EstudyTheme) -> View<'_> {
@@ -115,7 +167,12 @@ fn empty(state: &BookshelfState, theme: EstudyTheme) -> View<'_> {
     line.push(text).into()
 }
 
-fn tools(state: &BookshelfState, width: f32, theme: EstudyTheme) -> View<'_> {
+fn tools<'a>(
+    state: &'a BookshelfState,
+    width: f32,
+    turn: Option<View<'a>>,
+    theme: EstudyTheme,
+) -> View<'a> {
     let title = tile_heading(
         Icon::BookOpen,
         CategoryColor::Lavender,
@@ -173,7 +230,7 @@ fn tools(state: &BookshelfState, width: f32, theme: EstudyTheme) -> View<'_> {
             120.0
         }))
         .style(move |_, status| theme.soft_input_style(status));
-    let mut right = row![].spacing(SPACE_2).align_y(Alignment::Center);
+    let mut right = row![turn].spacing(SPACE_2).align_y(Alignment::Center);
     if width >= ROOMY_FROM {
         right = right
             .push(shelf_menu(&state.shelves, state.active_shelf_id, theme))
@@ -288,10 +345,10 @@ fn shelves<'a>(
     state: &'a BookshelfState,
     books: &[&'a Book],
     today: NaiveDate,
-    rack: Rack,
+    (rack, on_page): (Rack, usize),
     theme: EstudyTheme,
-) -> View<'a> {
-    let mut content = column![].spacing(SPACE_3);
+) -> (View<'a>, Option<View<'a>>) {
+    let mut shelves: Vec<(&'static str, View<'a>)> = Vec::new();
     let mut first = true;
     for (at, name) in GROUPS.into_iter().enumerate() {
         let mut group: Vec<&'a Book> = books
@@ -303,13 +360,6 @@ fn shelves<'a>(
             continue;
         }
         group.sort_by_key(|book| book.status != BookStatus::Reading);
-        let label = shaped_text(
-            name,
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS_SEMIBOLD,
-            theme.text_muted,
-        );
-        content = content.push(container(label).padding(Padding::ZERO.left(LEDGE_INSET)));
         let rows = group.len().div_ceil(rack.per_row);
         for (i, chunk) in group.chunks(rack.per_row).enumerate() {
             let free = rack.per_row - chunk.len();
@@ -324,11 +374,35 @@ fn shelves<'a>(
                         .map_or(Decor::Plant, Decor::Pet),
                 ),
             };
-            content = content.push(shelf_row(state, chunk, end, rack, theme));
+            shelves.push((name, shelf_row(state, chunk, end, rack, theme)));
         }
         first = false;
     }
-    content.into()
+    let (page, pages) = page_of(state.page, shelves.len(), on_page);
+    let mut content = column![].spacing(SPACE_3);
+    let mut above = "";
+    let visible = shelves.into_iter().skip(page.saturating_mul(on_page));
+    for (name, shelf) in visible.take(on_page) {
+        // Com as prateleiras contadas, o nome se repete para todas terem a mesma altura.
+        if name != above || on_page != usize::MAX {
+            let label = shaped_text(
+                name,
+                theme.fs(FONT_SIZE_XS),
+                FONT_SANS_SEMIBOLD,
+                theme.text_muted,
+            );
+            content = content.push(container(label).padding(Padding::ZERO.left(LEDGE_INSET)));
+        }
+        above = name;
+        content = content.push(shelf);
+    }
+    (content.into(), pager(page, pages, theme))
+}
+
+/// Página pedida, limitada ao que existe, e o total de páginas.
+fn page_of(asked: usize, items: usize, on_page: usize) -> (usize, usize) {
+    let pages = items.div_ceil(on_page.max(1)).max(1);
+    (asked.min(pages - 1), pages)
 }
 
 #[derive(Clone, Copy)]
@@ -520,15 +594,20 @@ fn list<'a>(
     state: &'a BookshelfState,
     books: &[&'a Book],
     today: NaiveDate,
+    room: Option<f32>,
     theme: EstudyTheme,
-) -> View<'a> {
+) -> (View<'a>, Option<View<'a>>) {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let on_page = room.map_or(usize::MAX, |room| ((room / LIST_LINE) as usize).max(1));
+    let (page, pages) = page_of(state.page, books.len(), on_page);
     let mut lines = column![].spacing(2.0);
     let mut ordered = books.to_vec();
     ordered.sort_by_key(|book| group_of(book, today));
-    for book in ordered {
+    let visible = ordered.into_iter().skip(page.saturating_mul(on_page));
+    for book in visible.take(on_page) {
         lines = lines.push(list_line(state, book, today, theme));
     }
-    lines.into()
+    (lines.into(), pager(page, pages, theme))
 }
 
 fn list_line<'a>(
@@ -631,5 +710,30 @@ mod tests {
             assert!(rack.per_row == 2 || used <= inner - LEDGE_INSET * 2.0);
         }
         assert_eq!(Rack::for_width(1434.0, true).per_row, 10);
+    }
+
+    #[test]
+    fn shelves_on_a_page_fit_the_height() {
+        let theme = EstudyTheme::resolve(
+            estudy_ui_kit::ThemePreset::OlivaOrganico,
+            estudy_ui_kit::ThemeMode::Light,
+        );
+        for (room, inner, roomy) in [
+            (582.0, 1434.0, true),
+            (303.0, 946.0, false),
+            (900.0, 1900.0, true),
+        ] {
+            let (rack, rows) = Rack::for_width(inner, roomy).for_height(room, inner, theme);
+            #[allow(clippy::cast_precision_loss)]
+            let used = rack.shelf(theme) * rows as f32 - SPACE_3;
+            assert!(rows >= 1 && used <= room + 0.5, "{room}: {rows} de {used}");
+        }
+    }
+
+    #[test]
+    fn a_page_past_the_end_shows_the_last_one() {
+        assert_eq!(page_of(9, 5, 2), (2, 3));
+        assert_eq!(page_of(0, 0, 2), (0, 1));
+        assert_eq!(page_of(3, 5, usize::MAX), (0, 1));
     }
 }

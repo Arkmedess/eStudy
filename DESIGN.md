@@ -135,6 +135,7 @@ Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas
 - **Detalhes sob demanda:** o clique abre a janela de detalhes (`home/popup.rs`). O `Seu dia` é uma linha do tempo (`46px` por hora): compromissos em blocos proporcionais com horário e duração, o que está acontecendo com selo `agora` e barra de andamento, e `+ adicionar` ao passar o mouse num horário vazio.
 - **Barra do topo:** o compromisso atual ou o próximo fica no centro, a `12px` do alto; os controles de janela ficam à direita, sem fundo, alinhados à borda da faixa. `Painel` e claro/escuro ficam no rodapé da barra lateral.
 - **Fundo:** folhinhas, brilhos e grãos, um por célula de `58px` (`shell/backdrop.rs`); o céu das cenas é azul claro.
+- **Abrir o módulo:** botão de `30px` com seta, do tamanho do ícone do título e alinhado à borda direita do cartão; ao passar o mouse, ganha a cor da área.
 - **Charme:** cada bloco tem título com ícone de traço (`Icon`) na cor da área, sobre fundo pastel opaco (`CategoryColor::chip`, `icon_tile`, `heading`). Cor identifica área ou item, nunca é só enfeite.
 - **Pomodoro e Jardim:** o mostrador acompanha a coluna (`248px` a `296px`) e a planta cresce junto. O cartão do Jardim mostra seis canteiros e abre a tela inteira; abaixo vêm os ciclos, os minutos em foco e um trecho de barra por ciclo da meta.
 - **Cores ilustrativas:** céu, colinas, folhas, prateleira e sol vêm de `EstudyTheme::landscape()` e `sun_color()`; são mais vivas que as cores de texto e não servem para texto.
@@ -223,6 +224,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - O animal da estante é o pet do app (`estudy-ui-kit/src/pet.rs`), lendo.
 - Capa desenhada: `book_cover` (`estudy-ui-kit/src/book_art.rs`), com oito desenhos escolhidos pelo título e cores de `EstudyTheme::book_palette`; barras e faixas usam `book_cloth`. A capa real (Open Library) substitui a desenhada e fica guardada em `2:3`, até `240px` de largura.
 - `Frame::with_clip` do Iced não combina com `scale`: o que passa da borda é resolvido no próprio desenho.
+- `Estante` e `Diário` cabem na janela sem rolagem a partir de `1180×700`: a biblioteca e o diário passam de página (`‹ 1 de 3 ›`), ficha e troca de capa tomam o lugar da biblioteca, e a coluna da direita mostra só os cartões que cabem.
 - Nada presumido: livro novo não tem total de páginas, e a previsão só aparece com total e histórico.
 - A meta anual é opcional e vive em `Ritmo`.
 

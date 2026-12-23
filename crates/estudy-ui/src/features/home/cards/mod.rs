@@ -10,10 +10,10 @@ use crate::features::calendar::CalendarMessage;
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_LG, FONT_SIZE_SM,
-    FONT_SIZE_XS, Icon, SPACE_2, SPACE_3, SPACE_4, view_garnish,
+    FONT_SIZE_XS, Icon, RADIUS_CONTROL, SPACE_2, SPACE_3, SPACE_4, view_garnish,
 };
 use iced::widget::{button, column, container, row, tooltip};
-use iced::{Alignment, Element, Length};
+use iced::{Alignment, Border, Element, Length};
 
 /// Lado do ícone no título de um bloco.
 const TILE: f32 = 30.0;
@@ -132,6 +132,7 @@ pub(super) fn block<'a>(
         container(heading(icon, category, title, theme)).width(Length::Fill),
         view_garnish(theme),
     ]
+    .spacing(SPACE_2)
     .align_y(Alignment::Center);
     if editing {
         header = header.push(
@@ -147,7 +148,7 @@ pub(super) fn block<'a>(
         );
     }
     if let Some(open) = full_view(kind).filter(|_| !editing) {
-        header = header.push(open_button(kind, open, theme));
+        header = header.push(open_button(kind, category, open, theme));
     }
     let mut content = column![].spacing(SPACE_3);
     if editing || !head_is_hidden {
@@ -174,9 +175,10 @@ const fn full_view(kind: HomeBlock) -> Option<HomeDeskEvent> {
     }
 }
 
-/// Leva do bloco à tela inteira dele.
+/// Leva do bloco à tela inteira dele; do tamanho do ícone do título, na outra ponta.
 fn open_button<'a>(
     kind: HomeBlock,
+    category: CategoryColor,
     message: HomeDeskEvent,
     theme: EstudyTheme,
 ) -> Element<'a, HomeDeskEvent> {
@@ -186,10 +188,29 @@ fn open_button<'a>(
         "Abrir"
     };
     tooltip(
-        button(icon_svg(Icon::ArrowUpRight, 16.0, theme.text_muted))
-            .on_press(message)
-            .padding(SPACE_2)
-            .style(move |_, status| theme.subtle_button_style(status)),
+        button(
+            container(icon_svg(Icon::ArrowUpRight, 17.0, theme.text_primary)).center(Length::Fill),
+        )
+        .on_press(message)
+        .padding(0)
+        .width(Length::Fixed(TILE))
+        .height(Length::Fixed(TILE))
+        .style(move |_, status| {
+            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            let ground = if hovered {
+                category.chip(theme)
+            } else {
+                theme.surface_soft
+            };
+            button::Style {
+                background: Some(ground.into()),
+                border: Border {
+                    radius: RADIUS_CONTROL.into(),
+                    ..Border::default()
+                },
+                ..button::Style::default()
+            }
+        }),
         shaped_text(hint, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
         tooltip::Position::Left,
     )
