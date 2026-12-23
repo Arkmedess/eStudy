@@ -38,4 +38,5 @@ pub use features::settings::{
     AutoBackup, CopyEntry, DataRequest, ModeChoice, PetMessage, PetPrefs, SettingsMessage,
     SettingsState, SettingsTab, StartIn,
 };
+pub use features::shop::{ShopMessage, ShopState, ShopTab, WalletRequest, WalletView};
 pub use features::studies::{StudiesDirtyBatch, StudiesMessage, StudiesState, StudiesTab};

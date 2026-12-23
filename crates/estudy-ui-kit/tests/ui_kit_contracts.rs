@@ -10,7 +10,8 @@ use estudy_ui_kit::{
     FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, HeatmapData, Icon, IllustratedIcon,
     RADIUS_CARD, RADIUS_CHIP, RADIUS_CONTROL, RADIUS_DRAWER, RADIUS_PANEL, RADIUS_PILL,
     SIDEBAR_COMPACT_WIDTH, SIDEBAR_WIDTH, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
-    SPACE_8, SparklineData, ThemeMode, ThemePreset, contrast_ratio, embedded_fonts, meets_wcag_aa,
+    SPACE_8, ShelfWood, SparklineData, ThemeMode, ThemePreset, contrast_ratio, embedded_fonts,
+    meets_wcag_aa,
 };
 use iced::Color;
 use iced::font::{Style, Weight};
@@ -26,8 +27,8 @@ fn composite_over(fg: Color, bg: Color, alpha: f32) -> Color {
 }
 
 #[test]
-fn should_pass_wcag_aa_contrast_across_all_10_theme_variants() {
-    for preset in ThemePreset::ALL {
+fn should_pass_wcag_aa_contrast_across_every_theme_variant() {
+    for preset in ThemePreset::ALL.into_iter().chain(ThemePreset::PAID) {
         for mode in ThemeMode::ALL {
             let theme = EstudyTheme::resolve(preset, mode);
             assert!(
@@ -320,6 +321,22 @@ fn should_normalize_sparkline_series_safely() {
     assert!((ramp[0].1 - 1.0).abs() < f32::EPSILON);
     assert!((ramp[1].1 - 0.5).abs() < f32::EPSILON);
     assert!((ramp[2].1 - 0.0).abs() < f32::EPSILON);
+}
+
+#[test]
+fn the_shortcut_cycles_only_through_the_themes_that_come_with_the_app() {
+    assert_eq!(ThemePreset::VelvetSakura.next(), ThemePreset::OlivaOrganico);
+    for paid in ThemePreset::PAID {
+        assert_eq!(paid.next(), ThemePreset::OlivaOrganico);
+    }
+}
+
+#[test]
+fn the_shelf_follows_the_theme_until_another_wood_is_chosen() {
+    let mut theme = EstudyTheme::resolve(ThemePreset::SolarAmber, ThemeMode::Light);
+    assert_eq!(theme.shelf_wood(), theme.landscape().wood);
+    theme.shelf = ShelfWood::Indigo;
+    assert_ne!(theme.shelf_wood(), theme.landscape().wood);
 }
 
 #[test]

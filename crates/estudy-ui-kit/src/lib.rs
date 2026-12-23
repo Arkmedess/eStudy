@@ -1,6 +1,7 @@
 //! Design System oficial do **eStudy** em `Iced`.
 
 mod book_art;
+mod coin;
 pub mod fonts;
 mod garden_art;
 mod garden_view;
@@ -18,6 +19,7 @@ pub mod sparkline;
 pub mod theme;
 pub mod widgets;
 
+pub use coin::view_coin;
 pub use fonts::{
     FONT_MONO, FONT_MONO_MEDIUM, FONT_SANS, FONT_SANS_BOLD, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
     FONT_SERIF, FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE,
@@ -45,6 +47,6 @@ pub use theme::{
     BoardFrameStyle, BookPalette, CategoryColor, ClockFace, CosmeticLoadout, EstudyTheme,
     FontScale, INSET_BLOCK, INSET_CARD, INSET_CHIP, INSET_COLUMN, Landscape, RADIUS_CARD,
     RADIUS_CHIP, RADIUS_CONTROL, RADIUS_DRAWER, RADIUS_PANEL, RADIUS_PILL, SIDEBAR_COMPACT_WIDTH,
-    SIDEBAR_WIDTH, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6, SPACE_8, TOPBAR_HEIGHT,
-    ThemeMode, ThemePreset, contrast_ratio, meets_wcag_aa,
+    SIDEBAR_WIDTH, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6, SPACE_8, ShelfWood,
+    TOPBAR_HEIGHT, ThemeMode, ThemePreset, contrast_ratio, meets_wcag_aa,
 };

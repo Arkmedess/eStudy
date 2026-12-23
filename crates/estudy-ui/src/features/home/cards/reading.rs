@@ -137,7 +137,7 @@ fn view_cover<'a>(
         props.bookshelf.cover_handle(book.id),
         theme,
     );
-    let wood = theme.landscape().wood;
+    let wood = theme.shelf_wood();
     let shelf = container(Space::new().width(fit.cover + SPACE_3).height(5.0)).style(move |_| {
         container::Style {
             background: Some(wood.into()),

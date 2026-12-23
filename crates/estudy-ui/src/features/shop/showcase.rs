@@ -1,0 +1,365 @@
+//! Aba `Vitrine`: prateleiras à esquerda, o item escolhido e o check-in à direita.
+
+use chrono::{Datelike, Days, NaiveDate};
+use estudy_domain::{
+    CATALOG, CHECKIN_COINS, CheckinStatus, CosmeticSlot, SETS, checkin_days, checkin_status,
+    checkins_in_month, find_set,
+};
+use estudy_ui_kit::widgets::{card, icon_svg, shaped_text, soft_pill_chip};
+use estudy_ui_kit::{
+    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_MD, FONT_SIZE_XS, INSET_BLOCK,
+    INSET_CHIP, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3,
+};
+use iced::widget::{column, container, row};
+use iced::{Alignment, Border, Length};
+
+use super::parts::{
+    View, block, grid, item_card, muted, name_of, slot_label, standing_label, wide_button,
+    window_preview,
+};
+use super::state::{Aisle, ShopMessage, Standing};
+use super::view::{ShopProps, can_take_off};
+use crate::shared::cards::{badge, filled};
+use crate::shared::month_name_pt;
+use crate::shared::page::thin_scroll;
+
+const AISLES: [(Aisle, &str); 8] = [
+    (Aisle::All, "Tudo"),
+    (Aisle::Sets, "Conjuntos"),
+    (Aisle::Slot(CosmeticSlot::Theme), "Temas"),
+    (Aisle::Slot(CosmeticSlot::Banner), "Fundos"),
+    (Aisle::Slot(CosmeticSlot::Clock), "Relógios"),
+    (Aisle::Slot(CosmeticSlot::Pet), "Pets"),
+    (Aisle::Slot(CosmeticSlot::Accessory), "Acessórios"),
+    (Aisle::Slot(CosmeticSlot::Shelf), "Tábuas"),
+];
+/// O que `Tudo` mostra, na ordem: primeiro o que se troca por moedas.
+const OVERVIEW: [Aisle; 6] = [
+    Aisle::Sets,
+    Aisle::Slot(CosmeticSlot::Theme),
+    Aisle::Slot(CosmeticSlot::Shelf),
+    Aisle::Slot(CosmeticSlot::Pet),
+    Aisle::Slot(CosmeticSlot::Clock),
+    Aisle::Slot(CosmeticSlot::Banner),
+];
+/// Nome, preço, título da prateleira e respiros de uma linha de cartões.
+const AROUND_ART: f32 = 98.0;
+/// Filtros e margens do cartão.
+const AROUND_ROWS: f32 = 76.0;
+
+pub(super) fn view<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> View<'a> {
+    let side = if props.roomy() { 590.0 } else { 392.0 };
+    let detail = detail_card(props, f32::min(side, props.area.width - 64.0), theme);
+    if !props.columns() {
+        return thin_scroll(
+            column![
+                detail,
+                checkin_card(props, theme),
+                shelves(props, theme).width(Length::Fill)
+            ]
+            .spacing(SPACE_3),
+            theme,
+        );
+    }
+    row![
+        shelves(props, theme).height(Length::Fill),
+        container(thin_scroll(
+            column![detail, checkin_card(props, theme)].spacing(SPACE_3),
+            theme
+        ))
+        .width(Length::Fixed(side + INSET_BLOCK * 2.0 + SPACE_3)),
+    ]
+    .spacing(SPACE_3)
+    .into()
+}
+
+fn shelves<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> container::Container<'a, ShopMessage> {
+    let mut chips = row![].spacing(SPACE_1);
+    for (aisle, label) in AISLES {
+        chips = chips.push(soft_pill_chip(
+            label,
+            props.state.aisle == aisle,
+            theme.fs(FONT_SIZE_XS),
+            [SPACE_1, INSET_CHIP[0]],
+            ShopMessage::OpenAisle(aisle),
+            theme,
+        ));
+    }
+    let art = if props.roomy() { 116.0 } else { 76.0 };
+    let mut rows = column![].spacing(SPACE_3);
+    if props.state.aisle == Aisle::All {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let fit = ((props.body_height() - AROUND_ROWS) / (art + AROUND_ART)).max(2.0) as usize;
+        for aisle in OVERVIEW.into_iter().take(fit) {
+            rows = rows.push(shelf(props, aisle, art, true, theme));
+        }
+    } else {
+        rows = rows.push(shelf(props, props.state.aisle, art, false, theme));
+    }
+    let chips = chips.wrap().vertical_spacing(SPACE_1);
+    let body: View<'a> = if props.columns() {
+        thin_scroll(rows, theme)
+    } else {
+        rows.into()
+    };
+    card(column![chips, body].spacing(SPACE_3), theme)
+        .padding(INSET_BLOCK)
+        .width(Length::Fill)
+}
+
+/// Uma prateleira; em `Tudo` só a primeira linha, com o que está à venda na frente.
+fn shelf<'a>(
+    props: &ShopProps<'a>,
+    aisle: Aisle,
+    art: f32,
+    first_line: bool,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let (title, note) = match aisle {
+        Aisle::Slot(slot) => slot_label(slot),
+        _ => ("Conjuntos", "peças que combinam, com desconto no que falta"),
+    };
+    let columns = match (aisle, props.roomy()) {
+        (Aisle::Slot(_), true) => 6,
+        (Aisle::Sets, false) => 4,
+        _ => 5,
+    };
+    let mut keys = keys_of(aisle);
+    let standing = |key: &str| props.state.standing(key, &props.worn);
+    keys.sort_by_key(|key| match standing(key) {
+        Standing::ForSale(_) => 0,
+        Standing::Soon => 1,
+        _ => 2,
+    });
+    if first_line {
+        keys.truncate(columns);
+    }
+    let cards = keys
+        .into_iter()
+        .map(|key| {
+            let chosen = props.state.selected == key;
+            item_card(key, chosen, standing(key), art, &props.mine)
+        })
+        .collect();
+    column![
+        row![
+            shaped_text(
+                title,
+                theme.fs(FONT_SIZE_MD),
+                FONT_SANS_SEMIBOLD,
+                theme.text_primary,
+            ),
+            muted(note, theme),
+        ]
+        .spacing(SPACE_3)
+        .align_y(Alignment::Center),
+        grid(cards, columns),
+    ]
+    .spacing(SPACE_2)
+    .into()
+}
+
+fn keys_of(aisle: Aisle) -> Vec<&'static str> {
+    match aisle {
+        Aisle::Slot(slot) => CATALOG
+            .iter()
+            .filter(|item| item.slot == slot)
+            .map(|item| item.key)
+            .collect(),
+        _ => SETS.iter().map(|set| set.key).collect(),
+    }
+}
+
+/// O item escolhido: prévia, o que traz e o que dá para fazer com ele.
+fn detail_card<'a>(props: &ShopProps<'a>, width: f32, theme: EstudyTheme) -> View<'a> {
+    let key = props.state.selected;
+    let standing = props.state.standing(key, &props.worn);
+    let set = find_set(key);
+    let note = match (set, standing) {
+        (_, Standing::Soon) => {
+            "Ainda está sendo desenhado. Quando chegar, aparece aqui para comprar.".to_string()
+        }
+        (Some(set), _) => format!("{}.", set.note),
+        (None, _) => "Só essa peça trocada no seu visual.".to_string(),
+    };
+    let mut body = column![
+        container(window_preview(&props.tried, width)).center_x(Length::Fill),
+        muted(note, theme)
+    ]
+    .spacing(SPACE_3)
+    .width(Length::Fill);
+    if let Some(set) = set {
+        let mut tags = row![].spacing(SPACE_1);
+        for item in set.items {
+            tags = tags.push(badge(
+                name_of(item).to_string(),
+                theme.text_primary,
+                theme.surface_soft,
+                theme,
+            ));
+        }
+        body = body.push(tags.wrap().vertical_spacing(SPACE_1));
+    }
+    body = body.push(actions(props, key, standing, theme));
+    if let Standing::ForSale(price) = standing
+        && let Some(line) = price_note(props, key, price)
+    {
+        body = body.push(muted(line, theme));
+    }
+    let emblem = (Icon::Star, CategoryColor::Coral, name_of(key));
+    block(emblem, Some(standing_label(standing, theme)), body, theme).into()
+}
+
+fn actions<'a>(
+    props: &ShopProps<'a>,
+    key: &'static str,
+    standing: Standing,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let try_on = || wide_button("Provar no app", false, Some(ShopMessage::Try(key)), theme);
+    let main = match standing {
+        Standing::Soon => return wide_button("Em breve", false, None, theme),
+        Standing::Closed => return wide_button("Fora de venda", false, None, theme),
+        Standing::Worn if can_take_off(key) => {
+            return wide_button("Tirar", false, Some(ShopMessage::Equip(key)), theme);
+        }
+        Standing::Worn => return wide_button("Equipado", false, None, theme),
+        Standing::Owned => wide_button("Equipar", true, Some(ShopMessage::Equip(key)), theme),
+        Standing::ForSale(price) => {
+            if props.state.confirming == Some(key) {
+                return row![
+                    wide_button(
+                        format!("Confirmar · {price}"),
+                        true,
+                        Some(ShopMessage::ConfirmBuy),
+                        theme
+                    ),
+                    wide_button("Cancelar", false, Some(ShopMessage::CancelBuy), theme),
+                ]
+                .spacing(SPACE_2)
+                .into();
+            }
+            buy_button(props, key, price, theme)
+        }
+    };
+    row![main, try_on()].spacing(SPACE_2).into()
+}
+
+/// Comprar, ou o motivo de ainda não dar.
+pub(super) fn buy_button<'a>(
+    props: &ShopProps<'a>,
+    key: &'static str,
+    price: i64,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let balance = props.state.balance().unwrap_or(0);
+    if !props.state.usable() {
+        return wide_button("Compras paradas", false, None, theme);
+    }
+    if balance < price {
+        let missing = price - balance;
+        return wide_button(format!("Faltam {missing}"), false, None, theme);
+    }
+    let ask = Some(ShopMessage::AskBuy(key));
+    wide_button(format!("Comprar · {price}"), true, ask, theme)
+}
+
+/// `Separado sairia por 80. Sobram 20 moedas.`
+fn price_note(props: &ShopProps<'_>, key: &str, price: i64) -> Option<String> {
+    let balance = props.state.balance().filter(|_| props.state.usable())?;
+    let separate = props.state.separate_price(key);
+    let saving = if separate > price {
+        format!("Separado sairia por {separate}. ")
+    } else {
+        String::new()
+    };
+    if balance >= price {
+        return Some(format!("{saving}Sobram {} moedas.", balance - price));
+    }
+    let wait = match props.state.days_to_earn(price - balance, props.today) {
+        Some(1) => " No seu ritmo, cerca de 1 dia.".to_string(),
+        Some(days) => format!(" No seu ritmo, cerca de {days} dias."),
+        None => String::new(),
+    };
+    Some(format!("{saving}Você tem {balance}.{wait}"))
+}
+
+fn checkin_card<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> View<'a> {
+    let today = props.today;
+    let done = checkin_days(props.state.entries());
+    let mut week = row![].spacing(SPACE_1);
+    for back in (0..7).rev() {
+        let day = today - Days::new(back);
+        week = week.push(stamp(day, done.contains(&day), day == today, theme));
+    }
+    let count = checkins_in_month(&done, today);
+    let unit = if count == 1 { "dia" } else { "dias" };
+    let aside = muted(
+        format!("{count} {unit} em {}", month_name_pt(today.month())),
+        theme,
+    );
+    block(
+        (Icon::Calendar, CategoryColor::Sage, "Check-in"),
+        Some(aside),
+        column![week, muted(checkin_note(props), theme)].spacing(SPACE_2),
+        theme,
+    )
+    .into()
+}
+
+/// O que o check-in rende agora, sem cobrança por dia perdido.
+pub(super) fn checkin_note(props: &ShopProps<'_>) -> String {
+    let state = props.state;
+    if !state.usable() {
+        return "O check-in volta quando a carteira conferir.".to_string();
+    }
+    let first = match checkin_status(state.entries(), props.today) {
+        CheckinStatus::Open => format!("Hoje vale +{CHECKIN_COINS}."),
+        CheckinStatus::Done => "O de hoje já está feito.".to_string(),
+        CheckinStatus::ClockBehind(last) => {
+            return format!(
+                "O relógio do computador está antes do último registro ({}). O check-in volta nesse dia.",
+                last.format("%d/%m")
+            );
+        }
+    };
+    let next = state.bonuses(props.today).into_iter().find(|b| !b.paid);
+    let bonus = next.map_or_else(String::new, |bonus| {
+        format!(" No {}º dia do mês, +{}.", bonus.needed, bonus.coins)
+    });
+    format!("{first}{bonus} Faltar não apaga nada.")
+}
+
+const WEEKDAYS: [&str; 7] = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
+
+fn stamp<'a>(day: NaiveDate, done: bool, today: bool, theme: EstudyTheme) -> View<'a> {
+    let mark: View<'a> = if done {
+        icon_svg(Icon::PawPrint, 18.0, theme.accent)
+    } else {
+        muted("·", theme)
+    };
+    let name = WEEKDAYS[day.weekday().num_days_from_monday() as usize];
+    let paint = if today {
+        theme.card
+    } else {
+        theme.surface_soft
+    };
+    container(
+        column![
+            container(mark).center_y(Length::Fixed(20.0)),
+            muted(name, theme)
+        ]
+        .align_x(Alignment::Center),
+    )
+    .center_x(Length::Fill)
+    .padding([SPACE_2, 0.0])
+    .style(move |_| container::Style {
+        border: Border {
+            color: if today { theme.accent } else { paint },
+            width: if today { 2.0 } else { 0.0 },
+            radius: RADIUS_CONTROL.into(),
+        },
+        ..filled(paint, RADIUS_CONTROL)
+    })
+    .into()
+}

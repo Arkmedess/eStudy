@@ -4,7 +4,7 @@ use estudy_domain::DspTrack;
 use estudy_ui_kit::widgets::{modal_surface, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, ClockFace, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_XL, FontScale, Icon, SPACE_2, SPACE_3, SPACE_4, Scene,
+    FONT_SIZE_XL, FontScale, Icon, SPACE_2, SPACE_3, SPACE_4, ThemePreset,
 };
 use iced::widget::{column, row, space, stack};
 use iced::{Element, Length, Padding, Size};
@@ -13,6 +13,7 @@ use super::parts::{muted, pill};
 use super::state::{SettingsMessage, SettingsState, SettingsTab};
 use super::{PetPrefs, appearance, data, day, pet_tab, shortcuts};
 use crate::shared::page::{page_frame, page_title, thin_scroll};
+use crate::shared::theme_thumb::WallArt;
 
 const TABS: [(SettingsTab, &str); 5] = [
     (SettingsTab::Appearance, "Aparência"),
@@ -74,19 +75,6 @@ pub struct Preview {
     pub book: Option<(String, String, u8)>,
 }
 
-/// Desenho de um fundo da Início.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WallArt {
-    /// Colinas com sol.
-    Hills,
-    /// Papel pautado.
-    Paper,
-    /// Nada.
-    Plain,
-    /// Cena do kit.
-    Scene(Scene),
-}
-
 /// Uma opção de fundo da Início.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WallOption {
@@ -108,12 +96,16 @@ pub struct SettingsViewProps<'a> {
     pub name: &'a str,
     /// Cidade em digitação.
     pub city: &'a str,
+    /// Temas que a pessoa pode usar.
+    pub themes: Vec<ThemePreset>,
     /// Fundos da Início.
     pub wallpapers: Vec<WallOption>,
     /// Blocos da Início: nome e se aparece.
     pub blocks: Vec<(&'static str, bool)>,
     /// Mostrador escolhido; `None` acompanha o tema.
     pub clock: Option<ClockFace>,
+    /// Se moedas e Loja estão escondidas.
+    pub shop_hidden: bool,
     /// O pet.
     pub pet: &'a PetPrefs,
     /// Números de hoje: valor e legenda.

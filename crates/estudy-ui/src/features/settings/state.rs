@@ -142,6 +142,8 @@ pub enum SettingsMessage {
     SetTexture(bool),
     /// Liga ou desliga a busca de capas de livros.
     SetBookCovers(bool),
+    /// Esconde ou mostra moedas e Loja.
+    SetShopHidden(bool),
     /// Tela de abertura.
     SetStartIn(StartIn),
     /// Fundo do topo da Início, pela posição na lista.

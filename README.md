@@ -40,7 +40,7 @@ bash scripts/bench_and_validate.sh
 - `crates/estudy-audio`: motor procedural DSP lock-free (`cpal` com fallback silencioso) sintetizando chuva, vento, mar, lareira e ruído marrom em torno de `-24 LUFS`, sem buffers em RAM.
 - `crates/estudy-app`: casos de uso por módulo sobre o SQLite.
 - `apps/estudy-mcp`: servidor MCP somente leitura (`cargo run -p estudy-mcp`), com `estudos_resumo`, `tarefas_abertas` e `habitos_hoje`. Registrar em um agente dá a ele acesso de leitura aos seus dados.
-- `crates/estudy-ui-kit`: Design System em `Iced` (`0.14.0`) com 9 fontes estáticas OFL (`Shaping::Advanced`), 5 presets em modo Claro/Escuro validados em contraste WCAG 2.2 AA, 17 ícones ilustrados multi-cor com variante para Modo Escuro (`illustrated_svg_themed`) + 89 ícones de linha `1.75px`, curva Bézier no `SparklineCanvas`, `HeatmapGrid` anual e primitivos suaves.
+- `crates/estudy-ui-kit`: Design System em `Iced` (`0.14.0`) com 9 fontes estáticas OFL (`Shaping::Advanced`), 7 temas em modo Claro/Escuro validados em contraste WCAG 2.2 AA, 17 ícones ilustrados multi-cor com variante para Modo Escuro (`illustrated_svg_themed`) + 89 ícones de linha `1.75px`, curva Bézier no `SparklineCanvas`, `HeatmapGrid` anual e primitivos suaves.
 - `crates/estudy-ui`: interface MVU com barra lateral única (`216px` / `58px` com micro-rótulos), `Ctrl+K`, Início em três colunas personalizáveis (kanban, `Seu dia`, relógio e jardim), Tarefas (`Semana` | `Quadro` | `Mês`), Hábitos, **Estudos** (caderno com as anotações do Segundo Cérebro, `Ctrl+6`), **Estante** (`7fr / 5fr`, `Ctrl+7`), **Jardim** (cada bloco de foco vira uma planta, `Ctrl+8`), Modo Foco e Ajustes.
 - `apps/estudy-desktop`: binário principal com backend único `wgpu` (`--version`), persistência SQLite v2 em lote, escrita seletiva (*dirty tracking* + *soft delete*), descoberta automática de players MPRIS (`org.mpris.MediaPlayer2.*`), captura de telas via `--screenshot` / `--subview` (usada por [scripts/estudy_ui_mcp.py](./scripts/estudy_ui_mcp.py)) e logs diários em JSON.
 - `apps/estudy-preview`: sandbox visual conectado diretamente às telas reais de `estudy-ui` (alternância `Telas Reais | UI Kit`, rotas, temas e viewports `Fluido`, `1360×840` e `950×960`).
@@ -66,7 +66,7 @@ Medições coletadas após o build `release` (`wgpu` ativo por padrão) via `scr
 
 ## Documentação Adicional
 
-- [DESIGN.md](./DESIGN.md) — Sistema visual, tipografia, layout e os 5 presets de tema WCAG 2.2 AA.
+- [DESIGN.md](./DESIGN.md) — Sistema visual, tipografia, layout e os 7 temas WCAG 2.2 AA.
 - [ROADMAP.md](./ROADMAP.md) — Entregas planejadas da `v0.0.1` à `v1.0.0`.
 - [CHANGELOG.md](./CHANGELOG.md) — Histórico de alterações e comparações por versão.
 - [docs/architecture/c4-overview.md](./docs/architecture/c4-overview.md) — Visão de contexto, contêineres e fronteiras de dependência.

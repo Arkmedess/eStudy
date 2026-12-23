@@ -144,6 +144,8 @@ pub struct CommandPaletteState {
     pub selected_index: usize,
     /// Catálogo fixo de comandos disponíveis.
     pub commands: Vec<PaletteCommand>,
+    /// Ação fora do catálogo por escolha da pessoa.
+    hidden: Option<PaletteAction>,
     /// Itens dinâmicos vindos da busca global (projetos, tarefas, eventos, notas `FTS5`).
     pub search_entries: Vec<PaletteCommand>,
 }
@@ -163,8 +165,14 @@ impl CommandPaletteState {
             query: String::new(),
             selected_index: 0,
             commands: default_commands(),
+            hidden: None,
             search_entries: Vec::new(),
         }
+    }
+
+    /// Tira a ação do catálogo, ou a devolve.
+    pub(crate) fn hide(&mut self, action: PaletteAction, hidden: bool) {
+        self.hidden = hidden.then_some(action);
     }
 
     /// Abre a paleta limpando a busca anterior.
@@ -210,13 +218,15 @@ impl CommandPaletteState {
         }
 
         let needle = trimmed.to_lowercase();
-        if needle.is_empty() {
-            return self.commands.clone();
-        }
-
-        let mut results: Vec<PaletteCommand> = self
+        let visible = self
             .commands
             .iter()
+            .filter(|cmd| self.hidden.as_ref() != Some(&cmd.action));
+        if needle.is_empty() {
+            return visible.cloned().collect();
+        }
+
+        let mut results: Vec<PaletteCommand> = visible
             .filter(|cmd| matches_needle(cmd, &needle))
             .cloned()
             .collect();
@@ -623,7 +633,7 @@ fn navigation_commands() -> Vec<PaletteCommand> {
         cmd(
             "nav-shop",
             "Ir para Loja",
-            "Trocar moedas por temas, pets, molduras e faixas",
+            "Trocar moedas por temas, conjuntos e tábuas",
             None,
             Icon::ShoppingBag,
             PaletteAction::Navigate(AppRoute::Shop),

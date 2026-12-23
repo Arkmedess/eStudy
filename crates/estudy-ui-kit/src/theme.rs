@@ -1,4 +1,4 @@
-//! Tokens visuais, os 5 presets WCAG 2.2 AA e slots cosméticos do eStudy.
+//! Tokens visuais, os presets WCAG 2.2 AA e slots cosméticos do eStudy.
 
 use iced::gradient::Linear;
 use iced::overlay::menu;
@@ -103,10 +103,14 @@ pub enum ThemePreset {
     SolarAmber,
     /// Velvet Sakura.
     VelvetSakura,
+    /// Lavanda, vendido na loja.
+    Lavanda,
+    /// Barro, vendido na loja.
+    Barro,
 }
 
 impl ThemePreset {
-    /// Todos os 5 presets oficiais.
+    /// Presets que vêm com o app.
     pub const ALL: [Self; 5] = [
         Self::OlivaOrganico,
         Self::EstudyMenta,
@@ -114,6 +118,9 @@ impl ThemePreset {
         Self::SolarAmber,
         Self::VelvetSakura,
     ];
+
+    /// Presets que só entram depois de comprados na loja.
+    pub const PAID: [Self; 2] = [Self::Lavanda, Self::Barro];
 
     /// Nome legível exibido na interface.
     #[must_use]
@@ -124,6 +131,8 @@ impl ThemePreset {
             Self::CyberMinimalist => "Noite de estudo",
             Self::SolarAmber => "Café da tarde",
             Self::VelvetSakura => "Cerejeira",
+            Self::Lavanda => "Lavanda",
+            Self::Barro => "Barro",
         }
     }
 
@@ -131,19 +140,19 @@ impl ThemePreset {
     #[must_use]
     pub const fn clock(self) -> ClockFace {
         match self {
-            Self::OlivaOrganico => ClockFace::Marks,
-            Self::EstudyMenta => ClockFace::Ring,
+            Self::OlivaOrganico | Self::Barro => ClockFace::Marks,
+            Self::EstudyMenta | Self::Lavanda => ClockFace::Ring,
             Self::CyberMinimalist => ClockFace::Orbit,
             Self::SolarAmber => ClockFace::Kitchen,
             Self::VelvetSakura => ClockFace::Flower,
         }
     }
 
-    /// Cena da faixa da Início; o tema padrão usa as colinas, desenhadas pela própria tela.
+    /// Cena da faixa da Início; sem cena, valem as colinas, desenhadas pela própria tela.
     #[must_use]
     pub const fn scene(self) -> Option<Scene> {
         match self {
-            Self::OlivaOrganico => None,
+            Self::OlivaOrganico | Self::Lavanda | Self::Barro => None,
             Self::EstudyMenta => Some(Scene::Sea),
             Self::CyberMinimalist => Some(Scene::City),
             Self::SolarAmber => Some(Scene::Cafe),
@@ -151,14 +160,15 @@ impl ThemePreset {
         }
     }
 
-    /// Avança ciclicamente para o próximo preset oficial.
+    /// Avança ciclicamente para o próximo preset que vem com o app.
     #[must_use]
     pub fn next(self) -> Self {
-        let idx = Self::ALL
-            .iter()
-            .position(|preset| *preset == self)
-            .unwrap_or(0);
-        Self::ALL[(idx + 1) % Self::ALL.len()]
+        let mut presets = Self::ALL.iter().cycle();
+        presets
+            .by_ref()
+            .take(Self::ALL.len())
+            .find(|preset| **preset == self);
+        presets.next().copied().unwrap_or(Self::OlivaOrganico)
     }
 }
 
@@ -192,6 +202,22 @@ impl ThemeMode {
             Self::Dark => "Escuro",
         }
     }
+}
+
+/// Madeira das estantes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ShelfWood {
+    /// A do tema ativo.
+    #[default]
+    Theme,
+    /// Areia clara.
+    Sand,
+    /// Cerejeira clara, rosada.
+    Rose,
+    /// Pintada de anil.
+    Indigo,
+    /// Nogueira escura.
+    Walnut,
 }
 
 /// Estilos de moldura disponíveis para o Quadro Personalizável da Home.
@@ -310,6 +336,8 @@ pub struct CosmeticLoadout {
     pub board_frame: BoardFrameStyle,
     /// Mostrador escolhido; `None` acompanha o tema.
     pub clock: Option<ClockFace>,
+    /// Madeira das estantes.
+    pub shelf: ShelfWood,
 }
 
 impl Default for CosmeticLoadout {
@@ -320,6 +348,7 @@ impl Default for CosmeticLoadout {
             font_scale: FontScale::Comfortable,
             board_frame: BoardFrameStyle::Japandi,
             clock: None,
+            shelf: ShelfWood::Theme,
         }
     }
 }
@@ -363,6 +392,8 @@ pub struct EstudyTheme {
     pub danger: Color,
     /// Mostrador do relógio de foco.
     pub clock: ClockFace,
+    /// Madeira das estantes.
+    pub shelf: ShelfWood,
     /// O pet e onde ele aparece.
     pub companion: Companion,
 }
@@ -402,6 +433,8 @@ impl EstudyTheme {
             ThemePreset::CyberMinimalist => Self::cyber_minimalist(mode),
             ThemePreset::SolarAmber => Self::solar_amber(mode),
             ThemePreset::VelvetSakura => Self::velvet_sakura(mode),
+            ThemePreset::Lavanda => Self::lavanda(mode),
+            ThemePreset::Barro => Self::barro(mode),
         };
         resolved.font_scale = scale.multiplier();
         resolved
@@ -588,6 +621,76 @@ impl EstudyTheme {
         }
     }
 
+    const fn lavanda(mode: ThemeMode) -> Self {
+        match mode {
+            ThemeMode::Light => Self::make(
+                ThemePreset::Lavanda,
+                mode,
+                rgb(0xf5_f3_fa),
+                rgb(0xeb_e7_f5),
+                rgb(0xe4_df_f0),
+                rgb(0xff_ff_ff),
+                rgb(0xf0_ed_f8),
+                rgba(0x18_13_27, 0.09),
+                rgb(0x18_13_27),
+                rgb(0x46_3d_5e),
+                rgb(0x56_40_8a),
+                rgb(0xff_ff_ff),
+                rgba(0x56_40_8a, 0.13),
+            ),
+            ThemeMode::Dark => Self::make(
+                ThemePreset::Lavanda,
+                mode,
+                rgb(0x0f_0d_15),
+                rgb(0x1b_18_26),
+                rgb(0x15_12_1e),
+                rgb(0x22_1e_30),
+                rgb(0x2b_26_3c),
+                rgba(0xff_ff_ff, 0.11),
+                rgb(0xf6_f4_fc),
+                rgb(0xc7_bf_db),
+                rgb(0xbf_a9_f0),
+                rgb(0x12_0e_1f),
+                rgba(0xbf_a9_f0, 0.18),
+            ),
+        }
+    }
+
+    const fn barro(mode: ThemeMode) -> Self {
+        match mode {
+            ThemeMode::Light => Self::make(
+                ThemePreset::Barro,
+                mode,
+                rgb(0xf7_f1_ea),
+                rgb(0xef_e4_d8),
+                rgb(0xea_dc_cd),
+                rgb(0xff_fd_fb),
+                rgb(0xf4_ec_e2),
+                rgba(0x22_15_0e, 0.09),
+                rgb(0x22_15_0e),
+                rgb(0x52_39_2b),
+                rgb(0x8a_3f_26),
+                rgb(0xff_ff_ff),
+                rgba(0x8a_3f_26, 0.13),
+            ),
+            ThemeMode::Dark => Self::make(
+                ThemePreset::Barro,
+                mode,
+                rgb(0x13_0e_0b),
+                rgb(0x20_18_13),
+                rgb(0x19_13_0f),
+                rgb(0x27_1e_18),
+                rgb(0x31_26_1e),
+                rgba(0xff_ff_ff, 0.11),
+                rgb(0xfb_f4_ee),
+                rgb(0xd6_c1_b1),
+                rgb(0xee_a3_83),
+                rgb(0x17_0d_08),
+                rgba(0xee_a3_83, 0.18),
+            ),
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     const fn make(
         preset: ThemePreset,
@@ -628,6 +731,7 @@ impl EstudyTheme {
             warning,
             danger,
             clock: preset.clock(),
+            shelf: ShelfWood::Theme,
             companion: Companion::EVERYWHERE,
         }
     }
@@ -641,6 +745,8 @@ impl EstudyTheme {
             ThemePreset::CyberMinimalist => 10.0,
             ThemePreset::SolarAmber => 13.0,
             ThemePreset::VelvetSakura => 24.0,
+            ThemePreset::Lavanda => 18.0,
+            ThemePreset::Barro => 14.0,
         }
     }
 
@@ -653,6 +759,8 @@ impl EstudyTheme {
             ThemePreset::CyberMinimalist => 6.0,
             ThemePreset::SolarAmber => 8.0,
             ThemePreset::VelvetSakura => 16.0,
+            ThemePreset::Lavanda => 12.0,
+            ThemePreset::Barro => 9.0,
         }
     }
 
@@ -666,6 +774,8 @@ impl EstudyTheme {
             ThemePreset::CyberMinimalist => round.into(),
             ThemePreset::SolarAmber => border::top(tip).bottom(side * 0.46),
             ThemePreset::VelvetSakura => border::Radius::new(round).top_right(tip).bottom_left(tip),
+            ThemePreset::Lavanda => border::Radius::new(round).top_left(tip),
+            ThemePreset::Barro => border::top(side * 0.24).bottom(side * 0.4),
         }
     }
 
@@ -684,6 +794,10 @@ impl EstudyTheme {
             (ThemePreset::SolarAmber, false) => 0x00EE_A468,
             (ThemePreset::VelvetSakura, true) => 0x00DB_6A8C,
             (ThemePreset::VelvetSakura, false) => 0x00F2_96B8,
+            (ThemePreset::Lavanda, true) => 0x007C_62BE,
+            (ThemePreset::Lavanda, false) => 0x00B7_9DF0,
+            (ThemePreset::Barro, true) => 0x00BE_6240,
+            (ThemePreset::Barro, false) => 0x00EE_9C76,
         })
     }
 
@@ -1298,6 +1412,7 @@ impl EstudyTheme {
 
     /// Cores ilustrativas da Início (paisagem, plantas e prateleira).
     #[must_use]
+    #[allow(clippy::too_many_lines)] // tabela: um tema por linha
     pub const fn landscape(&self) -> Landscape {
         let light = matches!(self.mode, ThemeMode::Light);
         let [sky, far, near, leaf, wood] = match (self.preset, light) {
@@ -1371,6 +1486,34 @@ impl EstudyTheme {
                 0x008D_BB7F,
                 0x006D_4C48,
             ],
+            (ThemePreset::Lavanda, true) => [
+                0x00E6_E4F8,
+                0x00CB_C2E6,
+                0x00A9_9CD0,
+                0x006A_8A66,
+                0x00B4_9A86,
+            ],
+            (ThemePreset::Lavanda, false) => [
+                0x001B_1A36,
+                0x002F_2A4E,
+                0x0040_386A,
+                0x008A_B084,
+                0x006A_5854,
+            ],
+            (ThemePreset::Barro, true) => [
+                0x00F8_E8D6,
+                0x00E4_BE9E,
+                0x00CD_A07C,
+                0x0074_854A,
+                0x00B9_7F56,
+            ],
+            (ThemePreset::Barro, false) => [
+                0x002A_1D18,
+                0x004B_3226,
+                0x0060_422F,
+                0x009F_AA66,
+                0x007C_5538,
+            ],
         };
         Landscape {
             sky: rgb(sky),
@@ -1379,6 +1522,23 @@ impl EstudyTheme {
             leaf: rgb(leaf),
             wood: rgb(wood),
         }
+    }
+
+    /// Madeira das estantes: a escolhida ou a do tema.
+    #[must_use]
+    pub const fn shelf_wood(&self) -> Color {
+        let light = matches!(self.mode, ThemeMode::Light);
+        rgb(match (self.shelf, light) {
+            (ShelfWood::Theme, _) => return self.landscape().wood,
+            (ShelfWood::Sand, true) => 0x00C8_B287,
+            (ShelfWood::Sand, false) => 0x008C_7A58,
+            (ShelfWood::Rose, true) => 0x00C9_8F95,
+            (ShelfWood::Rose, false) => 0x0091_6068,
+            (ShelfWood::Indigo, true) => 0x005A_7098,
+            (ShelfWood::Indigo, false) => 0x004E_628A,
+            (ShelfWood::Walnut, true) => 0x006D_4830,
+            (ShelfWood::Walnut, false) => 0x0074_5038,
+        })
     }
 
     /// Cores da capa desenhada de um livro, estáveis por índice e iguais nos dois modos.

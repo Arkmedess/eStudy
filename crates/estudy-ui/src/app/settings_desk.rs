@@ -5,7 +5,7 @@ use estudy_domain::{
     BookStatus, BusyBlock, DAY_WINDOW_END, DAY_WINDOW_START, DspTrack, FocusPhase, RoutineKind,
     TaskStatus, busy_blocks, fit_block, free_gaps,
 };
-use estudy_ui_kit::{CategoryColor, EstudyTheme, Icon};
+use estudy_ui_kit::{CategoryColor, EstudyTheme, Icon, ThemePreset};
 use iced::{Element, Size};
 
 use super::{AppMessage, EstudyApp};
@@ -15,10 +15,11 @@ use crate::features::focus::FocusMessage;
 use crate::features::home::{HomeBlock, HomeLoadState, LayoutMessage, Wallpaper};
 use crate::features::projects::{ProjectsMessage, RoutineMessage};
 use crate::features::settings::{
-    ModeChoice, PlanBlock, PlanDay, Preview, SettingsMessage, SettingsViewProps, Stored, WallArt,
+    ModeChoice, PlanBlock, PlanDay, Preview, SettingsMessage, SettingsViewProps, Stored,
     WallOption, view_settings,
 };
 use crate::features::studies::StudiesMessage;
+use crate::shared::theme_thumb::WallArt;
 use crate::shared::weekday_full_pt;
 
 /// Antes das 9h o foco não é sugerido.
@@ -46,6 +47,7 @@ impl EstudyApp {
                     self.bookshelf_state.search_covers_again();
                 }
             }
+            SettingsMessage::SetShopHidden(hidden) => self.set_shop_hidden(hidden),
             SettingsMessage::SetStartIn(start) => self.settings_state.start_in = start,
             SettingsMessage::PickWallpaper(index) => {
                 if let Some(wallpaper) = Wallpaper::ALL.get(index) {
@@ -139,17 +141,19 @@ impl EstudyApp {
             font: self.loadout.font_scale,
             name: &self.display_name_draft,
             city: &prefs.city_draft,
+            themes: self.usable_themes(),
             wallpapers: Wallpaper::ALL
                 .map(|item| WallOption {
                     label: item.label(),
                     active: item == prefs.wallpaper,
-                    art: wall_art(item, theme),
+                    art: wall_art(item, theme.preset),
                 })
                 .to_vec(),
             blocks: HomeBlock::ALL
                 .map(|item| (item.label(), prefs.shows(item)))
                 .to_vec(),
             clock: self.loadout.clock,
+            shop_hidden: self.shop_state.hidden,
             pet: &self.pet,
             together: self.together_today(),
             track: self.focus_state.dsp_track,
@@ -291,8 +295,9 @@ impl EstudyApp {
     }
 }
 
-const fn wall_art(wallpaper: Wallpaper, theme: EstudyTheme) -> WallArt {
-    match (wallpaper.scene(theme.preset), wallpaper) {
+/// Desenho do fundo no tema dado.
+pub(super) const fn wall_art(wallpaper: Wallpaper, preset: ThemePreset) -> WallArt {
+    match (wallpaper.scene(preset), wallpaper) {
         (Some(scene), _) => WallArt::Scene(scene),
         (None, Wallpaper::Paper) => WallArt::Paper,
         (None, Wallpaper::Plain) => WallArt::Plain,

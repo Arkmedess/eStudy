@@ -9,4 +9,5 @@ pub mod home;
 pub mod projects;
 pub mod second_brain;
 pub mod settings;
+pub mod shop;
 pub mod studies;

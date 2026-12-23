@@ -1,0 +1,325 @@
+//! Peças repetidas nas abas da Loja.
+
+use estudy_domain::{CosmeticSlot, ShopItem, ShopSet, find_item, find_set};
+use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
+use estudy_ui_kit::{
+    CategoryColor, ClockFace, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
+    FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, Icon, Neckwear, PetLook, PetPlace, PetPose,
+    RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, view_coin,
+    view_pet,
+};
+use iced::widget::{Column, Space, button, column, container, row, stack};
+use iced::{Alignment, Border, Color, Element, Length, Padding, Shadow};
+
+use super::pet_slot::pet_portrait;
+use super::piece::{Piece, piece_of};
+use super::state::{ShopMessage, Standing};
+use super::view::Preview;
+use crate::shared::cards::{filled, tile_heading};
+use crate::shared::theme_thumb::{Drawing, WallArt, thumb};
+
+pub(super) type View<'a> = Element<'a, ShopMessage>;
+
+/// Cartão com título, informação à direita e corpo.
+pub(super) fn block<'a>(
+    (icon, category, title): (Icon, CategoryColor, &'static str),
+    aside: Option<View<'a>>,
+    body: impl Into<View<'a>>,
+    theme: EstudyTheme,
+) -> container::Container<'a, ShopMessage> {
+    let mut head = row![tile_heading(icon, category, title, None, theme)]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center);
+    if let Some(aside) = aside {
+        head = head.push(aside);
+    }
+    card(column![head, body.into()].spacing(SPACE_3), theme)
+        .padding(INSET_BLOCK)
+        .width(Length::Fill)
+}
+
+pub(super) fn muted<'a>(content: impl Into<String>, theme: EstudyTheme) -> View<'a> {
+    shaped_text(
+        content.into(),
+        theme.fs(FONT_SIZE_XS),
+        FONT_SANS,
+        theme.text_muted,
+    )
+    .into()
+}
+
+pub(super) fn strong<'a>(content: impl Into<String>, theme: EstudyTheme) -> View<'a> {
+    shaped_text(
+        content.into(),
+        theme.fs(FONT_SIZE_SM),
+        FONT_SANS_SEMIBOLD,
+        theme.text_primary,
+    )
+    .into()
+}
+
+/// Moeda e valor.
+pub(super) fn coins<'a>(amount: i64, theme: EstudyTheme) -> View<'a> {
+    row![
+        view_coin(theme.fs(14.0)),
+        shaped_text(
+            amount.to_string(),
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS_MEDIUM,
+            theme.text_primary,
+        ),
+    ]
+    .spacing(SPACE_1)
+    .align_y(Alignment::Center)
+    .into()
+}
+
+/// Situação do item em uma linha: preço, `Seu`, `Equipado` ou `Em breve`.
+pub(super) fn standing_label<'a>(standing: Standing, theme: EstudyTheme) -> View<'a> {
+    let with_icon = |icon: Icon, label: &'static str, ink: Color| {
+        row![
+            icon_svg(icon, 12.0, ink),
+            shaped_text(label, theme.fs(FONT_SIZE_XS), FONT_SANS_MEDIUM, ink),
+        ]
+        .spacing(SPACE_1)
+        .align_y(Alignment::Center)
+        .into()
+    };
+    match standing {
+        Standing::ForSale(price) => coins(price, theme),
+        Standing::Worn => with_icon(Icon::CheckCircle2, "Equipado", theme.accent),
+        Standing::Owned => with_icon(Icon::Check, "Seu", theme.text_muted),
+        Standing::Soon => with_icon(Icon::Clock, "Em breve", theme.text_muted),
+        Standing::Closed => with_icon(Icon::Lock, "Fora de venda", theme.text_muted),
+    }
+}
+
+/// Botão em pílula que ocupa a largura; sem mensagem, vira só um rótulo.
+pub(super) fn wide_button<'a>(
+    label: impl Into<String>,
+    main: bool,
+    message: Option<ShopMessage>,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let ink = match (&message, main) {
+        (None, _) => theme.text_muted,
+        (Some(_), true) => theme.on_accent,
+        (Some(_), false) => theme.text_primary,
+    };
+    let label = container(shaped_text(
+        label.into(),
+        theme.fs(FONT_SIZE_SM),
+        FONT_SANS_SEMIBOLD,
+        ink,
+    ))
+    .center_x(Length::Fill);
+    let Some(message) = message else {
+        return container(label)
+            .padding([SPACE_2, SPACE_4])
+            .width(Length::Fill)
+            .style(move |_| filled(theme.surface_soft, RADIUS_PILL))
+            .into();
+    };
+    button(label)
+        .on_press(message)
+        .padding([SPACE_2, SPACE_4])
+        .width(Length::Fill)
+        .style(move |_, status| theme.pill_button_style(main, status))
+        .into()
+}
+
+/// Moldura de item: contorno no acento quando está escolhido ou em uso.
+pub(super) fn item_frame(active: bool, hovered: bool, theme: EstudyTheme) -> button::Style {
+    button::Style {
+        background: Some(
+            if active {
+                theme.card
+            } else {
+                theme.surface_soft
+            }
+            .into(),
+        ),
+        text_color: theme.text_primary,
+        border: Border {
+            color: if active || hovered {
+                theme.accent
+            } else {
+                Color::TRANSPARENT
+            },
+            width: if active { 2.0 } else { 1.0 },
+            radius: RADIUS_PANEL.into(),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+/// Cartão da vitrine: desenho, nome e preço; o clique mostra o item ao lado.
+pub(super) fn item_card<'a>(
+    key: &'static str,
+    selected: bool,
+    standing: Standing,
+    height: f32,
+    look: &Preview,
+) -> View<'a> {
+    let theme = look.theme;
+    let body = column![
+        portrait(key, height, look),
+        column![strong(name_of(key), theme), standing_label(standing, theme)]
+            .spacing(2.0)
+            .padding([0.0, SPACE_1]),
+    ]
+    .spacing(SPACE_2);
+    button(body)
+        .on_press(ShopMessage::Select(key))
+        .padding(SPACE_2)
+        .width(Length::Fill)
+        .style(move |_, status| {
+            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            item_frame(selected, hovered, theme)
+        })
+        .into()
+}
+
+/// Cartões em linhas de mesma largura.
+pub(super) fn grid(cards: Vec<View<'_>>, columns: usize) -> Column<'_, ShopMessage> {
+    let mut lines = column![].spacing(SPACE_2);
+    let mut cards = cards.into_iter().peekable();
+    while cards.peek().is_some() {
+        let mut line = row![].spacing(SPACE_2);
+        for _ in 0..columns.max(1) {
+            line = line.push(
+                cards
+                    .next()
+                    .unwrap_or_else(|| Space::new().width(Length::Fill).into()),
+            );
+        }
+        lines = lines.push(line);
+    }
+    lines
+}
+
+/// Nome do item ou do conjunto.
+pub(crate) fn name_of(key: &str) -> &'static str {
+    find_item(key)
+        .map(|item: &ShopItem| item.name)
+        .or_else(|| find_set(key).map(|set: &ShopSet| set.name))
+        .unwrap_or("Item antigo")
+}
+
+/// Desenho do item na altura dada.
+pub(super) fn portrait<'a>(key: &str, height: f32, look: &Preview) -> View<'a> {
+    let theme = look.theme;
+    if let Some(set) = find_set(key) {
+        return set_portrait(set, height, theme);
+    }
+    let Some(piece) = piece_of(key) else {
+        return on_paper(
+            pet_portrait(key, still(theme), height * 0.9, theme),
+            height,
+            theme,
+        );
+    };
+    match piece {
+        Piece::Theme(preset) => thumb(
+            Drawing::Window,
+            height,
+            EstudyTheme::resolve(preset, theme.mode),
+        ),
+        Piece::Wall(wall) => {
+            let own = theme.preset.scene().map_or(WallArt::Hills, WallArt::Scene);
+            thumb(Drawing::Wall(wall.unwrap_or(own)), height, theme)
+        }
+        Piece::Clock(face) => on_paper(
+            thumb(Drawing::Clock(face), height * 0.76, theme),
+            height,
+            theme,
+        ),
+        Piece::Shelf(wood) => on_paper(thumb(Drawing::Shelf(wood), height, theme), height, theme),
+        Piece::Pet(_) => on_paper(
+            pet_portrait(key, still(theme), height * 0.9, theme),
+            height,
+            theme,
+        ),
+        Piece::Neck(neck) => {
+            let look = PetLook {
+                neck,
+                glasses: false,
+                ..still(theme)
+            };
+            on_paper(view_pet(look, PetPose::Sit, height * 0.9), height, theme)
+        }
+        Piece::Glasses => {
+            let look = PetLook {
+                neck: Neckwear::Bare,
+                glasses: true,
+                ..still(theme)
+            };
+            on_paper(view_pet(look, PetPose::Sit, height * 0.9), height, theme)
+        }
+    }
+}
+
+/// Muitos pets se mexendo ao mesmo tempo distraem: na loja, eles ficam parados.
+const fn still(theme: EstudyTheme) -> PetLook {
+    PetLook {
+        still: true,
+        ..theme.companion.look
+    }
+}
+
+fn on_paper(art: View<'_>, height: f32, theme: EstudyTheme) -> View<'_> {
+    container(art)
+        .center_x(Length::Fill)
+        .center_y(Length::Fixed(height))
+        .clip(true)
+        .style(move |_| filled(theme.card, RADIUS_CONTROL))
+        .into()
+}
+
+/// Fundo e mostrador do conjunto, nas cores do tema dele.
+fn set_portrait(set: &ShopSet, height: f32, theme: EstudyTheme) -> View<'static> {
+    let mut look = theme;
+    let mut wall = WallArt::Hills;
+    let mut face = ClockFace::Marks;
+    for piece in set.items.iter().filter_map(|key| piece_of(key)) {
+        match piece {
+            Piece::Theme(preset) => look = EstudyTheme::resolve(preset, theme.mode),
+            Piece::Wall(Some(art)) => wall = art,
+            Piece::Clock(clock) => face = clock,
+            _ => {}
+        }
+    }
+    thumb(Drawing::Set(wall, face), height, look)
+}
+
+/// A Início em miniatura com aquele visual, e o pet na borda da faixa.
+pub(super) fn window_preview<'a>(look: &Preview, width: f32) -> View<'a> {
+    let theme = look.theme;
+    let height = (width * 0.56).round();
+    let drawing = thumb(Drawing::Look(look.wall, theme.clock), height, theme);
+    let Some(pet) = theme.companion.at(PetPlace::Home) else {
+        return drawing;
+    };
+    let side = width * 0.11;
+    let pose = PetPose::Ledge;
+    let top = (height * 0.36 - pose.above_ledge(side)).max(0.0);
+    let pet = container(view_pet(PetLook { still: true, ..pet }, pose, side))
+        .padding(Padding::ZERO.left(width * 0.72).top(top));
+    stack![drawing, pet]
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(height))
+        .into()
+}
+
+/// Nome da prateleira e a explicação dela.
+pub(super) const fn slot_label(slot: CosmeticSlot) -> (&'static str, &'static str) {
+    match slot {
+        CosmeticSlot::Theme => ("Temas", "cores e formas do app inteiro"),
+        CosmeticSlot::Banner => ("Fundos", "faixa da Início"),
+        CosmeticSlot::Clock => ("Relógios", "Início e Foco"),
+        CosmeticSlot::Pet => ("Pets", "quem te acompanha"),
+        CosmeticSlot::Accessory => ("Acessórios", "o que o pet usa"),
+        CosmeticSlot::Shelf => ("Tábuas", "prateleiras da Leitura"),
+    }
+}

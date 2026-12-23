@@ -8,13 +8,15 @@ use estudy_storage::{AppPaths, SqlitePreferencesRepository as Prefs, StorageErro
 use estudy_ui::{
     AppRoute, AutoBackup, EstudyApp, HomeLoadState, HomePrefs, ModeChoice, PetPrefs, StartIn,
 };
-use estudy_ui_kit::{ClockFace, FontScale, ThemePreset};
+use estudy_ui_kit::{ClockFace, FontScale, ShelfWood, ThemePreset};
 use rusqlite::Connection;
 
 const THEME: &str = "appearance.theme";
 const MODE: &str = "appearance.mode";
 const FONT: &str = "appearance.font_scale";
 const CLOCK: &str = "appearance.clock";
+const SHELF: &str = "appearance.shelf";
+const SHOP_HIDDEN: &str = "shop.hidden";
 const PET: &str = "pet";
 const ANIMATIONS: &str = "appearance.animations";
 const TEXTURE: &str = "appearance.texture";
@@ -31,12 +33,14 @@ const FOCUS_SEED: &str = "focus.seed";
 const STUDY_HOURS: &str = "studies.weekly_hours";
 const AUTO_BACKUP: &str = "backup.every";
 
-const THEMES: [(ThemePreset, &str); 5] = [
+const THEMES: [(ThemePreset, &str); 7] = [
     (ThemePreset::OlivaOrganico, "oliva"),
     (ThemePreset::EstudyMenta, "menta"),
     (ThemePreset::CyberMinimalist, "cyber"),
     (ThemePreset::SolarAmber, "amber"),
     (ThemePreset::VelvetSakura, "sakura"),
+    (ThemePreset::Lavanda, "lavanda"),
+    (ThemePreset::Barro, "barro"),
 ];
 const MODES: [(ModeChoice, &str); 3] = [
     (ModeChoice::Light, "light"),
@@ -56,6 +60,13 @@ const CLOCKS: [(Option<ClockFace>, &str); 6] = [
     (Some(ClockFace::Orbit), "orbit"),
     (Some(ClockFace::Kitchen), "kitchen"),
     (Some(ClockFace::Flower), "flower"),
+];
+const SHELVES: [(ShelfWood, &str); 5] = [
+    (ShelfWood::Theme, "theme"),
+    (ShelfWood::Sand, "sand"),
+    (ShelfWood::Rose, "rose"),
+    (ShelfWood::Indigo, "indigo"),
+    (ShelfWood::Walnut, "walnut"),
 ];
 const SWITCH: [(bool, &str); 2] = [(true, "on"), (false, "off")];
 const STARTS: [(StartIn, &str); 2] = [(StartIn::Home, "home"), (StartIn::LastScreen, "last")];
@@ -115,6 +126,8 @@ impl AppPrefs {
                 (MODE, id_of(&MODES, &settings.mode)),
                 (FONT, id_of(&FONTS, &app.loadout.font_scale)),
                 (CLOCK, id_of(&CLOCKS, &app.loadout.clock)),
+                (SHELF, id_of(&SHELVES, &app.loadout.shelf)),
+                (SHOP_HIDDEN, id_of(&SWITCH, &app.shop_state.hidden)),
                 (PET, Some(app.pet.to_text())),
                 (ANIMATIONS, id_of(&SWITCH, &settings.animations)),
                 (TEXTURE, id_of(&SWITCH, &settings.texture)),
@@ -153,6 +166,8 @@ pub fn load(conn: &Connection, paths: &AppPaths, app: &mut EstudyApp) {
     pick(read(THEME), &THEMES, &mut app.loadout.theme_preset);
     pick(read(FONT), &FONTS, &mut app.loadout.font_scale);
     pick(read(CLOCK), &CLOCKS, &mut app.loadout.clock);
+    pick(read(SHELF), &SHELVES, &mut app.loadout.shelf);
+    pick(read(SHOP_HIDDEN), &SWITCH, &mut app.shop_state.hidden);
     if let Some(text) = read(PET) {
         app.pet = PetPrefs::from_text(&text);
     }
@@ -256,6 +271,7 @@ mod tests {
             SettingsMessage::SetAnimations(false),
             SettingsMessage::SetTexture(false),
             SettingsMessage::SetBookCovers(false),
+            SettingsMessage::SetShopHidden(true),
             SettingsMessage::SetStartIn(StartIn::LastScreen),
             SettingsMessage::PickWallpaper(1),
             SettingsMessage::ToggleHomeBlock(3),

@@ -172,6 +172,8 @@ fn parse_theme(raw: &str) -> Option<ThemePreset> {
         "cyber" | "cyber-minimalist" | "cyber_minimalist" => Some(ThemePreset::CyberMinimalist),
         "amber" | "solar-amber" | "solar_amber" => Some(ThemePreset::SolarAmber),
         "sakura" | "velvet-sakura" | "velvet_sakura" => Some(ThemePreset::VelvetSakura),
+        "lavanda" => Some(ThemePreset::Lavanda),
+        "barro" => Some(ThemePreset::Barro),
         _ => None,
     }
 }

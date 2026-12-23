@@ -19,6 +19,9 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Paisagens da Início e do Jardim se mexem ao abrir a tela e com o ponteiro em cima. Ajustes › Aparência desliga todos os movimentos.
 - Temas: cada um tem cena na Início, relógio, forma dos ícones e enfeite próprios nos títulos, nas barras e no fundo.
 - Ajustes › Aparência: escolha do relógio do foco e oito fundos para a Início.
+- Loja (`Ctrl+9`): temas `Lavanda` e `Barro`, quatro cores de tábua para a estante e conjuntos, trocados por moedas. Dá para provar no app inteiro antes de comprar. Tudo o que já era grátis continua grátis.
+- Loja: `Inventário` reúne o que está em uso e o que já é seu, e o extrato mostra cada ganho e gasto com o saldo do momento.
+- Moedas: saldo na barra do topo. Ajustes › Aparência esconde moedas e Loja sem apagar nada.
 - Moedas: check-in diário de 5 moedas, com bônus no 5º, 10º e 20º dia do mês. Faltar não zera a conta e voltar o relógio não rende de novo.
 
 ### Alterado
@@ -30,6 +33,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Leitura: `Estante` e `Diário` cabem na janela sem rolagem; quando há mais livros ou registros, setas passam de página.
 - Início: a seta que abre cada módulo virou um botão, alinhado à borda do cartão.
 - Moedas: o teto de 150 por dia vale para todos os ganhos somados, contado pelo dia do seu computador.
+- Foco: o aviso no fim do bloco mostra as moedas que entraram de fato, já com o teto do dia.
 
 ### Corrigido
 

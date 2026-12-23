@@ -5,17 +5,16 @@ use estudy_ui_kit::{
     CategoryColor, ClockFace, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
     FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, FontScale, INSET_BLOCK, INSET_CARD,
     INSET_CHIP, Icon, RADIUS_CARD, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_5, ThemeMode,
-    ThemePreset,
 };
 use iced::widget::{column, container, row};
 use iced::{Alignment, Border, Element, Length};
 
 use super::parts::{block, muted, option, rows, setting, switch};
 use super::state::{ModeChoice, SettingsMessage, StartIn};
-use super::theme_thumb::{Drawing, thumb};
 use super::view::{SettingsViewProps, WallOption};
 use crate::shared::cards::{badge, filled};
 use crate::shared::hover::icon_tile;
+use crate::shared::theme_thumb::{Drawing, thumb};
 
 const START: [(StartIn, &str); 2] = [
     (StartIn::Home, "Início"),
@@ -40,7 +39,10 @@ pub(super) fn view<'a>(
     } else {
         props.area.width - 44.0
     };
-    let thumb_height = ((left - SPACE_5 * 2.0 - SPACE_3 * 4.0) / 5.0 * 0.54).clamp(56.0, 150.0);
+    #[allow(clippy::cast_precision_loss)]
+    let shown = props.themes.len().max(1) as f32;
+    let thumb_height =
+        ((left - SPACE_5 * 2.0 - SPACE_3 * (shown - 1.0)) / shown * 0.54).clamp(56.0, 150.0);
     let home_height =
         ((props.body_height() - ABOVE_HOME - thumb_height - 34.0) / 2.0).clamp(44.0, 96.0);
     let bottom: Element<'a, SettingsMessage> = if left >= 700.0 {
@@ -92,7 +94,7 @@ fn theme_card<'a>(
         theme,
     );
     let mut line = row![].spacing(SPACE_3);
-    for preset in ThemePreset::ALL {
+    for &preset in &props.themes {
         let look = EstudyTheme::resolve(preset, theme.mode);
         let content = column![
             thumb(Drawing::Window, height, look),
@@ -275,6 +277,16 @@ fn behavior_card<'a>(
                 "Capas dos livros",
                 Some("Busca na Open Library pelo título e autor".to_string()),
                 switch(state.book_covers, SettingsMessage::SetBookCovers, theme),
+                theme,
+            ),
+            setting(
+                "Moedas e Loja",
+                Some("Esconder não apaga o saldo".to_string()),
+                switch(
+                    !props.shop_hidden,
+                    |on| SettingsMessage::SetShopHidden(!on),
+                    theme,
+                ),
                 theme,
             ),
             setting(

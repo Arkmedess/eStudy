@@ -271,11 +271,7 @@ pub(crate) fn view_module_placeholder<'a>(
     .padding([SPACE_2, SPACE_4])
     .style(move |_, status| theme.primary_button_style(status));
 
-    let body_text = if route == AppRoute::Shop {
-        "A loja e as moedas chegam na v0.11."
-    } else {
-        "Este módulo entra nos próximos marcos do Roadmap usando o mesmo sistema tipográfico e de ícones ilustrados."
-    };
+    let body_text = "Este módulo entra nos próximos marcos do Roadmap usando o mesmo sistema tipográfico e de ícones ilustrados.";
 
     container(
         card(

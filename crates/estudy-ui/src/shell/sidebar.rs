@@ -55,7 +55,10 @@ impl SidebarProps {
 const GROUPS: [(&str, &[AppRoute]); 3] = [
     ("Hoje", &[AppRoute::Home, AppRoute::Projects]),
     ("Estudar", &[AppRoute::Studies, AppRoute::Bookshelf]),
-    ("Cuidar", &[AppRoute::GardenAndPets, AppRoute::Habits]),
+    (
+        "Cuidar",
+        &[AppRoute::GardenAndPets, AppRoute::Habits, AppRoute::Shop],
+    ),
 ];
 /// Fundo do ícone de cada área.
 const TILE: f32 = 30.0;
@@ -73,7 +76,7 @@ const SEARCH_LEFT: f32 = 16.0;
 const fn route_category(route: AppRoute) -> Option<CategoryColor> {
     Some(match route {
         AppRoute::Projects => CategoryColor::Terracotta,
-        AppRoute::Calendar => CategoryColor::Slate,
+        AppRoute::Calendar | AppRoute::Shop => CategoryColor::Slate,
         AppRoute::Studies => CategoryColor::Ochre,
         AppRoute::Bookshelf => CategoryColor::Lavender,
         AppRoute::SecondBrain => CategoryColor::Moss,
@@ -92,6 +95,7 @@ const fn route_icon(route: AppRoute) -> Icon {
         AppRoute::SecondBrain => Icon::Brain,
         AppRoute::Habits => Icon::Flame,
         AppRoute::GardenAndPets => Icon::Sprout,
+        AppRoute::Shop => Icon::ShoppingBag,
         AppRoute::Settings => Icon::Settings,
         _ => Icon::Home,
     }

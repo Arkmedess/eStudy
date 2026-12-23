@@ -4,6 +4,7 @@ mod focus_desk;
 mod garden_desk;
 mod pet_desk;
 mod settings_desk;
+mod shop_desk;
 
 use crate::features::projects::modals::{view_drag_ghost, view_task_modal};
 use chrono::Timelike;
@@ -43,6 +44,7 @@ use crate::features::second_brain::{SecondBrainMessage, SecondBrainState, view_n
 use crate::features::settings::{
     DataRequest, ModeChoice, PetPrefs, SettingsMessage, SettingsState, SettingsTab,
 };
+use crate::features::shop::{ShopMessage, ShopState, WalletRequest};
 use crate::features::studies::{
     LinkItem, NoteLink, NotebookSlot, StudiesMessage, StudiesState, StudiesTab, StudyLinks,
     TopicMessage, view_studies,
@@ -115,6 +117,8 @@ pub enum AppMessage {
     Garden(GardenMessage),
     /// Mensagem destinada a Ajustes.
     Settings(SettingsMessage),
+    /// Mensagem destinada à Loja.
+    Shop(ShopMessage),
     /// Passou um minuto; só chega com o modo automático ligado.
     MinuteTick,
     /// Dispara o atalho rápido de Foco/Pomodoro em tela cheia.
@@ -289,6 +293,12 @@ pub struct EstudyApp {
     pub(crate) tasks_rewarded: usize,
     /// Pedido de Ajustes que mexe em arquivos, à espera do shell desktop.
     pub pending_data: Option<DataRequest>,
+    /// Estado da Loja.
+    pub shop_state: ShopState,
+    /// Pedido da Loja que mexe na carteira, à espera do shell desktop.
+    pub pending_wallet: Option<WalletRequest>,
+    /// Visual que a pessoa está provando; nunca é gravado.
+    trial: Option<shop_desk::Trial>,
     /// Cidade cujo clima o shell desktop deve buscar.
     pub pending_weather_city: Option<String>,
     /// Último resultado da busca de clima.
@@ -376,6 +386,9 @@ impl EstudyApp {
             cheer: None,
             tasks_rewarded: 0,
             pending_data: None,
+            shop_state: ShopState::default(),
+            pending_wallet: None,
+            trial: None,
             pending_weather_city: None,
             weather: None,
             focus_drawer_progress: 0.0,
@@ -408,22 +421,17 @@ impl EstudyApp {
             AppRoute::Bookshelf,
             AppRoute::GardenAndPets,
             AppRoute::Habits,
+            AppRoute::Shop,
         ]
     }
 
-    /// Retorna o tema `Iced` resolvido para o loadout atual.
-    #[must_use]
-    pub const fn active_theme(&self) -> EstudyTheme {
-        let mut theme = EstudyTheme::resolve_with_scale(
-            self.loadout.theme_preset,
-            self.loadout.theme_mode,
-            self.loadout.font_scale,
-        );
-        if let Some(clock) = self.loadout.clock {
-            theme.clock = clock;
+    /// Rotas da barra lateral; a Loja, a última, some quando está escondida.
+    fn nav_routes(&self) -> &'static [AppRoute] {
+        let routes = Self::primary_nav_routes();
+        match routes.split_last() {
+            Some((AppRoute::Shop, others)) if self.shop_state.hidden => others,
+            _ => routes,
         }
-        theme.companion = self.pet.companion().moving(self.settings_state.animations);
-        theme
     }
 
     /// Calcula a saudação adequada ao horário fornecido pelo [`ClockPort`].
@@ -503,10 +511,13 @@ impl EstudyApp {
         let screen_before = self.screen();
         let sessions_before = self.studies_state.sessions.len();
         // Desfazer uma exclusão devolve tarefas prontas: não é conquista nova.
+        self.end_trial_on(&message);
         let moment = (!matches!(message, AppMessage::UndoLastAction)).then(|| self.moment());
         match message {
             AppMessage::HomeLayout(message) => self.apply_home_layout(message),
             AppMessage::WeatherLoaded(result) => self.weather = Some(result),
+            // `Ctrl+9` não abre uma Loja escondida.
+            AppMessage::Navigate(AppRoute::Shop) if self.shop_state.hidden => {}
             AppMessage::Navigate(route) => {
                 self.projects_state.flush_deferred();
                 self.projects_state.context_menu = None;
@@ -534,6 +545,7 @@ impl EstudyApp {
             }
             AppMessage::UndoLastAction => self.apply_undo_action(),
             AppMessage::Settings(message) => self.handle_settings_message(message),
+            AppMessage::Shop(message) => self.handle_shop_message(message),
             AppMessage::MinuteTick => self.apply_mode(),
             AppMessage::CheerOver => self.cheer = None,
             AppMessage::QuickFocusShortcut => {
@@ -1643,6 +1655,7 @@ impl EstudyApp {
             ));
         }
 
+        layers.extend(self.view_trial(theme));
         self.push_active_overlay_layer(&mut layers, theme);
         self.push_home_popup(&mut layers, theme);
 
@@ -1734,7 +1747,7 @@ impl EstudyApp {
         let today = self.clock.now().date_naive();
         sidebar::SidebarProps {
             active_route: self.route,
-            routes: Self::primary_nav_routes(),
+            routes: self.nav_routes(),
             badges: sidebar::SidebarBadges {
                 tasks: self.projects_state.nav_badge(),
                 habits: self.habits_state.nav_badge(today),
@@ -1856,6 +1869,7 @@ impl EstudyApp {
 
     fn refresh_palette_search_entries(&mut self) {
         let mut entries = Vec::new();
+        self.sync_shop_command();
         entries.extend(self.projects_state.search_entries());
         entries.extend(self.calendar_state.search_entries());
         entries.extend(self.second_brain_state.search_entries());
@@ -2404,6 +2418,7 @@ impl EstudyApp {
                 view_garden_page(&self.garden_props(content_width), theme, AppMessage::Garden)
             }
             AppRoute::Settings => self.view_settings_route(content_width, theme),
+            AppRoute::Shop => self.view_shop_route(content_width, theme),
             other => overlays::view_module_placeholder(other, theme),
         };
 
@@ -2411,6 +2426,7 @@ impl EstudyApp {
             self.route,
             &self.focus_state,
             Some(self.next_commitment()),
+            self.wallet_glance(),
             theme,
         );
         column![top_bar, route_body]
@@ -2434,7 +2450,7 @@ impl EstudyApp {
             greeting: self.greeting(),
             content_width,
             content_height: self.window_size.1 - top_bar::BAR_HEIGHT,
-            prefs: &self.home_prefs,
+            prefs: self.shown_home_prefs(),
             breeze: self.settings_state.animations,
             weather: self.weather.as_ref(),
             pet_speech: self
@@ -2532,6 +2548,7 @@ fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
             "6" => return Some(AppMessage::Navigate(AppRoute::Studies)),
             "7" => return Some(AppMessage::Navigate(AppRoute::Bookshelf)),
             "8" => return Some(AppMessage::Navigate(AppRoute::GardenAndPets)),
+            "9" => return Some(AppMessage::Navigate(AppRoute::Shop)),
             _ => {}
         }
     }

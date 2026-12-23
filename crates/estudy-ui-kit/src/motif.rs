@@ -37,11 +37,11 @@ impl ThemePreset {
     #[must_use]
     pub const fn motif(self) -> Motif {
         match self {
-            Self::OlivaOrganico => Motif::Leaf,
+            Self::OlivaOrganico | Self::Barro => Motif::Leaf,
             Self::EstudyMenta => Motif::Wave,
             Self::CyberMinimalist => Motif::Star,
             Self::SolarAmber => Motif::Bean,
-            Self::VelvetSakura => Motif::Petal,
+            Self::VelvetSakura | Self::Lavanda => Motif::Petal,
         }
     }
 }
