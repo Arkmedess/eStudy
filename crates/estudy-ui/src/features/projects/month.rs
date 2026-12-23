@@ -16,7 +16,7 @@ use iced::widget::tooltip::Position;
 use iced::widget::{button, column, container, mouse_area, row, scrollable};
 use iced::{Alignment, Border, Color, Element, Length, Padding};
 
-use super::state::{ProjectsMessage, ProjectsState, extract_task_date};
+use super::state::{ProjectsMessage, ProjectsState};
 use super::week::{
     category_of, chip_style, clock, hours, label, occupation_bar, panel_style, short_clock,
     shorten, strong, total_free,
@@ -90,7 +90,7 @@ where
         self.state
             .filtered_tasks()
             .into_iter()
-            .filter(|task| extract_task_date(task) == Some(date))
+            .filter(|task| task.planned_day() == Some(date))
             .collect()
     }
 
@@ -164,6 +164,12 @@ where
                 .into_iter()
                 .map(|task| (task.title.clone(), CategoryColor::Sage)),
         );
+        let due = self.state.filtered_tasks().into_iter().filter(|task| {
+            task.status != TaskStatus::Done
+                && task.deadline() == Some(date)
+                && task.planned_day() != Some(date)
+        });
+        lines.extend(due.map(|task| (format!("Prazo: {}", task.title), CategoryColor::Terracotta)));
 
         let mut body = column![number].spacing(2.0);
         for (title, category) in lines.iter().take(CELL_LINES) {

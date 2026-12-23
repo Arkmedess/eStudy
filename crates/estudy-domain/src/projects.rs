@@ -1,6 +1,6 @@
 //! Entidades, enums e regras puras de Projetos, Tarefas, Checklists e Frameworks Leves.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 
 use crate::error::DomainError;
 use crate::ids::EntityId;
@@ -404,7 +404,47 @@ pub struct Task {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Hora que separa um prazo de um dia de fazer: os dois moram em `due_at`, e tarefas
+/// antigas repetem ali o dia de fazer.
+const DEADLINE_HOUR: &str = " 23:59";
+
 impl Task {
+    /// Dia em que a tarefa precisa estar entregue.
+    #[must_use]
+    pub fn deadline(&self) -> Option<NaiveDate> {
+        let due = self.due_at.as_deref()?.strip_suffix(DEADLINE_HOUR)?;
+        due.parse().ok()
+    }
+
+    /// Define ou tira o prazo, sem mexer no dia de fazer.
+    pub fn set_deadline(&mut self, deadline: Option<NaiveDate>) {
+        self.due_at = deadline.map_or_else(
+            || self.planned_stamp().map(str::to_string),
+            |day| Some(format!("{day}{DEADLINE_HOUR}")),
+        );
+    }
+
+    /// Dia e hora em que a pessoa pretende fazer a tarefa.
+    #[must_use]
+    pub fn planned_stamp(&self) -> Option<&str> {
+        let due = self.due_at.as_deref().filter(|_| self.deadline().is_none());
+        self.start_at.as_deref().or(due)
+    }
+
+    /// Dia em que a pessoa pretende fazer a tarefa.
+    #[must_use]
+    pub fn planned_day(&self) -> Option<NaiveDate> {
+        self.planned_stamp()?.trim().get(..10)?.parse().ok()
+    }
+
+    /// Marca quando fazer, ou tira o dia; o prazo continua o mesmo.
+    pub fn plan(&mut self, stamp: Option<String>) {
+        let deadline = self.deadline();
+        self.start_at = stamp;
+        self.due_at = None;
+        self.set_deadline(deadline);
+    }
+
     /// Valida e adiciona um item na checklist respeitando o limite máximo de 20 itens.
     pub fn add_checklist_item(&mut self, title: impl Into<String>) -> Result<(), DomainError> {
         if self.checklist.len() >= MAX_TASK_CHECKLIST_ITEMS {

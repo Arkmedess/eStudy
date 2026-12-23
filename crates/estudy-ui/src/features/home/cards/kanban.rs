@@ -1,5 +1,6 @@
 //! Kanban da Início: três colunas com arrastar e soltar, sobre a mesma lógica de Projetos.
 
+use chrono::{Datelike, NaiveDate};
 use estudy_domain::{Task, TaskStatus};
 use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
@@ -364,13 +365,6 @@ fn view_card<'a>(
     with_summary(props, task, target, theme)
 }
 
-/// `AAAA-MM-DD…` vira `DD/MM`; o que não for data passa como veio.
-fn day_month(raw: &str) -> String {
-    raw.get(..10)
-        .and_then(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
-        .map_or_else(|| raw.to_string(), |date| date.format("%d/%m").to_string())
-}
-
 /// Resumo ao pousar o ponteiro; some enquanto há um cartão sendo arrastado.
 fn with_summary<'a>(
     props: &HomeViewProps<'a>,
@@ -387,10 +381,11 @@ fn with_summary<'a>(
         .map(|(name, _)| name.to_string())
         .unwrap_or_default();
     let blocks = |count: i32| f32::from(u16::try_from(count).unwrap_or(0));
-    let due = task
-        .due_at
-        .as_deref()
-        .map(|due| format!("Prazo: {}", day_month(due)))
+    let named = |name: &str, day: Option<NaiveDate>| {
+        day.map(|day| format!("{name}: {:02}/{:02}", day.day(), day.month()))
+    };
+    let due = named("Prazo", task.deadline())
+        .or_else(|| named("Dia", task.planned_day()))
         .unwrap_or_default();
     let summary = Summary {
         icon: Icon::CheckSquare,
@@ -412,15 +407,4 @@ fn with_summary<'a>(
         hint: "Arraste para mover · duplo clique para editar",
     };
     hover_card(target, summary, tooltip::Position::Right, theme)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn day_month_shortens_dates_and_keeps_other_text() {
-        assert_eq!(day_month("2026-12-23T10:00"), "23/12");
-        assert_eq!(day_month("amanhã"), "amanhã");
-    }
 }

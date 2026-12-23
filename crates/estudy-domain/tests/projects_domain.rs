@@ -139,3 +139,22 @@ fn should_roundtrip_weekly_turns_framework_and_classify_task_turns() {
         TaskTurn::Anytime
     );
 }
+
+#[test]
+fn the_deadline_is_apart_from_the_day_to_work() {
+    let day = |day| chrono::NaiveDate::from_ymd_opt(2026, 12, day);
+    let mut task = empty_task(TaskStatus::Todo);
+    // Tarefa antiga: o mesmo carimbo nos dois campos é só o dia de fazer.
+    task.start_at = Some("2026-12-24 14:00".to_string());
+    task.due_at.clone_from(&task.start_at);
+    assert_eq!((task.planned_day(), task.deadline()), (day(24), None));
+
+    task.set_deadline(day(24));
+    assert_eq!((task.planned_day(), task.deadline()), (day(24), day(24)));
+    task.plan(Some("2026-12-23".to_string()));
+    assert_eq!((task.planned_day(), task.deadline()), (day(23), day(24)));
+    task.plan(None);
+    assert_eq!((task.planned_day(), task.deadline()), (None, day(24)));
+    task.set_deadline(None);
+    assert_eq!((task.planned_stamp(), &task.due_at), (None, &None));
+}

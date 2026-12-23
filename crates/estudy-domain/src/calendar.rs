@@ -333,25 +333,31 @@ fn append_task_deadline(
     range_end: NaiveDate,
     out: &mut Vec<CalendarOccurrence>,
 ) {
-    let Some(due_raw) = task.due_at.as_deref() else {
-        return;
-    };
-    let Some((date, opt_minute)) = parse_flexible_due(due_raw) else {
-        return;
-    };
-    if date < range_start || date > range_end {
-        return;
+    let planned = task.planned_stamp().and_then(parse_flexible_due);
+    let deadline = task.deadline().map(|day| (day, None));
+    let planned = planned.map(|when| (when, task.title.clone()));
+    let deadline = deadline.map(|when| (when, format!("Prazo: {}", task.title)));
+    for (when, title) in planned.into_iter().chain(deadline) {
+        if when.0 >= range_start && when.0 <= range_end {
+            out.push(task_occurrence(task, when, title));
+        }
     }
+}
 
+fn task_occurrence(
+    task: &Task,
+    (date, opt_minute): (NaiveDate, Option<u16>),
+    title: String,
+) -> CalendarOccurrence {
     let (all_day, start_minute, end_minute) = match opt_minute {
         Some(min) => (false, min, (min + 30).min(24 * 60)),
         None => (true, 0, 24 * 60),
     };
 
-    out.push(CalendarOccurrence {
+    CalendarOccurrence {
         date,
         source_id: task.id,
-        title: task.title.clone(),
+        title,
         is_task_deadline: true,
         is_completed: task.status == TaskStatus::Done,
         all_day,
@@ -359,7 +365,7 @@ fn append_task_deadline(
         end_minute,
         project_id: task.project_links.first().map(|link| link.project_id),
         tags: task.tags.clone(),
-    });
+    }
 }
 
 fn assemble_timeline_slots(timed: &[CalendarOccurrence]) -> Vec<TimelineSlot> {

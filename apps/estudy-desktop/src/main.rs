@@ -201,6 +201,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
             app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
         }
         name if name.starts_with("garden-") => seed_garden(app, name),
+        name if name.starts_with("tasks-") => seed_deadlines(app, name.ends_with("modal")),
         name if name.starts_with("habits-") => apply_habits_subview(app, name),
         name if name.starts_with("reading-") => apply_reading_subview(app, name),
         name if name.starts_with("settings-") => apply_settings_subview(app, name),
@@ -318,6 +319,27 @@ fn seed_focus_day(app: &mut EstudyApp, capture: bool) {
     if capture {
         app.update(AppMessage::Focus(FocusMessage::Start));
         app.update(AppMessage::Focus(FocusMessage::TickSeconds(25 * 60)));
+    }
+}
+
+/// Tarefas com dia de fazer e prazo para as capturas.
+fn seed_deadlines(app: &mut EstudyApp, open_modal: bool) {
+    let send = |app: &mut EstudyApp, message| app.update(AppMessage::Projects(message));
+    for text in [
+        "Lista 3 de Cálculo amanhã, prazo sexta",
+        "Ler capítulo 4 hoje, prazo sábado",
+        "Resumo de Redes sexta, prazo segunda",
+        "Trabalho final de Redes, prazo 08/01",
+    ] {
+        send(
+            app,
+            ProjectsMessage::QuickTaskTitleChanged(text.to_string()),
+        );
+        send(app, ProjectsMessage::CreateQuickTask);
+    }
+    let first = app.projects_state.tasks.iter().rev().nth(3).map(|t| t.id);
+    if let Some(id) = first.filter(|_| open_modal) {
+        send(app, ProjectsMessage::OpenEditTaskModal(id));
     }
 }
 

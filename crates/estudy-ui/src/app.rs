@@ -1738,7 +1738,8 @@ impl EstudyApp {
             layers.push(view_task_modal(
                 &self.projects_state,
                 modal,
-                self.clock.now().date_naive(),
+                &self.calendar_state.events,
+                (self.clock.now().date_naive(), self.window_size.1),
                 theme,
                 AppMessage::Projects,
             ));
@@ -2597,7 +2598,8 @@ impl EstudyApp {
                 view_task_modal(
                     &self.projects_state,
                     modal,
-                    today,
+                    &self.calendar_state.events,
+                    (today, self.window_size.1),
                     theme,
                     AppMessage::Projects,
                 )

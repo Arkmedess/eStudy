@@ -11,6 +11,8 @@ pub struct QuickEntry {
     pub title: String,
     /// Dia citado.
     pub date: Option<NaiveDate>,
+    /// Dia da entrega, escrito como `prazo sexta`.
+    pub deadline: Option<NaiveDate>,
     /// Período citado, ou o do horário informado.
     pub turn: Option<TaskTurn>,
     /// Horário exato `(hora, minuto)`.
@@ -21,8 +23,14 @@ pub struct QuickEntry {
 /// não confundir `Segunda lista de exercícios` com um dia da semana.
 #[must_use]
 pub fn parse_quick_entry(input: &str, today: NaiveDate) -> QuickEntry {
-    let words: Vec<&str> = input.split_whitespace().collect();
-    let plain: Vec<String> = words.iter().map(|word| normalize(word)).collect();
+    let mut words: Vec<&str> = input.split_whitespace().collect();
+    let mut plain: Vec<String> = words.iter().map(|word| normalize(word)).collect();
+    let mut deadline = None;
+    if let Some((from, day)) = trailing_deadline(&plain, today) {
+        deadline = Some(day);
+        words.truncate(from);
+        plain.truncate(from);
+    }
     let (mut end, mut date, mut turn, mut time) = (words.len(), None, None, None);
 
     loop {
@@ -47,18 +55,35 @@ pub fn parse_quick_entry(input: &str, today: NaiveDate) -> QuickEntry {
     let scheduled = date.is_some() || turn.is_some() || time.is_some();
     if end == 0 || !scheduled {
         return QuickEntry {
-            title: input.trim().to_string(),
+            title: joined(&words),
             date: None,
+            deadline,
             turn: None,
             time: None,
         };
     }
     QuickEntry {
-        title: words[..end].join(" "),
+        title: joined(&words[..end]),
         date: date.or(Some(today)),
+        deadline,
         turn: time.map(|(hour, _)| turn_of(hour)).or(turn),
         time,
     }
+}
+
+/// Junta as palavras sem a vírgula que separava a data.
+fn joined(words: &[&str]) -> String {
+    words.join(" ").trim_end_matches(',').to_string()
+}
+
+/// `prazo sexta`, `prazo para 28/12`: onde a expressão começa e o dia citado.
+fn trailing_deadline(words: &[String], today: NaiveDate) -> Option<(usize, NaiveDate)> {
+    let from = words.iter().rposition(|word| word == "prazo")?;
+    let day = &words[from + 1..];
+    let (used, date) = trailing_day(day, today)?;
+    let left = day.len() - used;
+    let prefixed = left == 0 || (left == 1 && matches!(day[0].as_str(), "para" | "e" | "ate"));
+    (from > 0 && prefixed).then_some((from, date))
 }
 
 /// Minúsculas sem acento nem pontuação final.
@@ -261,6 +286,23 @@ mod tests {
         assert_eq!(
             read("Planejar estudos semana que vem"),
             found("Planejar estudos", "29/12/2026", None, None)
+        );
+    }
+
+    #[test]
+    fn reads_the_deadline_apart_from_the_day() {
+        let entry = parse_quick_entry("Lista 3 quinta, prazo sexta", today());
+        assert_eq!(entry.title, "Lista 3");
+        assert_eq!(entry.date, NaiveDate::from_ymd_opt(2026, 12, 24));
+        assert_eq!(entry.deadline, NaiveDate::from_ymd_opt(2026, 12, 25));
+        let entry = parse_quick_entry("Trabalho final, prazo para 08/01", today());
+        assert_eq!(entry.title, "Trabalho final");
+        assert_eq!(entry.date, None);
+        assert_eq!(entry.deadline, NaiveDate::from_ymd_opt(2027, 1, 8));
+        let entry = parse_quick_entry("Negociar prazo", today());
+        assert_eq!(
+            (entry.title.as_str(), entry.deadline),
+            ("Negociar prazo", None)
         );
     }
 

@@ -1,7 +1,7 @@
 //! Modais previsíveis da tela de Tarefas: `Nova/Editar Tarefa` (multi-linha real), `Novo Projeto`, `Card do Dia` e `Menu de Contexto`.
 
-use chrono::{Datelike, Duration, NaiveDate};
-use estudy_domain::{Task, TaskPriority, TaskStatus, TaskTurn};
+use chrono::NaiveDate;
+use estudy_domain::{CalendarEvent, Task, TaskPriority, TaskStatus, TaskTurn};
 use estudy_ui_kit::widgets::{
     color_dot, hairline_divider, icon_svg, illustrated_svg_themed, modal_surface,
     radio_check_circle, shaped_text, strikethrough_text,
@@ -15,8 +15,9 @@ use iced::widget::{
     button, column, container, mouse_area, opaque, row, scrollable, stack, text, text_editor,
     text_input,
 };
-use iced::{Alignment, Border, Color, Element, Length};
+use iced::{Alignment, Border, Color, Element, Length, Padding};
 
+use super::deadline::view_modal_days;
 use super::state::{
     ContextSubmenu, ProjectsMessage, ProjectsState, TaskContextMenu, TaskModalMode, TaskModalState,
     project_color_index,
@@ -24,12 +25,16 @@ use super::state::{
 use super::view::priority_illustrated_icon;
 use crate::shared::editor_soft_style;
 
+/// Altura das margens, da moldura e das ações do modal.
+const MODAL_FRAME: f32 = 256.0;
+
 /// Renderiza o modal central estruturado de criação/edição de tarefa (com `text_editor` multi-linha real).
 #[allow(clippy::too_many_lines)]
 pub fn view_task_modal<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     modal: &'a TaskModalState,
-    today: NaiveDate,
+    events: &[CalendarEvent],
+    (today, window_height): (NaiveDate, f32),
     theme: EstudyTheme,
     map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
@@ -76,12 +81,14 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
         .style(move |_, status| editor_soft_style(theme, status));
 
     let checklist_block = view_modal_checklist(modal, theme, map_msg.clone());
-    let properties_block = view_modal_properties(state, modal, today, theme, map_msg.clone());
+    let days_block = view_modal_days(modal, events, today, theme, &map_msg);
+    let properties_block = view_modal_properties(state, modal, theme, map_msg.clone());
 
     let mut body = column![
         header,
         hairline_divider(theme),
         title_input,
+        days_block,
         notes_box,
         checklist_block,
         hairline_divider(theme),
@@ -147,10 +154,17 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
             .width(Length::Fill),
     );
 
-    body = body.push(footer_row);
+    // As ações ficam fora da rolagem, sempre à vista.
+    let room = (window_height - MODAL_FRAME).max(200.0);
+    let body = scrollable(container(body).padding(Padding::ZERO.right(SPACE_3)))
+        .direction(scrollable::Direction::Vertical(
+            scrollable::Scrollbar::new().width(5).scroller_width(5),
+        ))
+        .style(move |_, status| theme.subtle_scrollbar_style(status))
+        .height(Length::Shrink);
     modal_surface(
-        scrollable(body).height(Length::Shrink),
-        540.0,
+        column![container(body).max_height(room), footer_row].spacing(SPACE_3),
+        660.0,
         map_msg(ProjectsMessage::CloseTaskModal),
         theme,
     )
@@ -378,7 +392,6 @@ fn view_modal_checklist<'a, Message: Clone + 'a>(
 fn view_modal_properties<'a, Message: Clone + 'a>(
     state: &'a ProjectsState,
     modal: &'a TaskModalState,
-    today: NaiveDate,
     theme: EstudyTheme,
     map_msg: impl Fn(ProjectsMessage) -> Message + Clone + 'a,
 ) -> Element<'a, Message> {
@@ -413,17 +426,6 @@ fn view_modal_properties<'a, Message: Clone + 'a>(
         ));
     }
 
-    let has_date_btn = choice_chip(
-        if modal.has_date {
-            "Agendada"
-        } else {
-            "Sem dia"
-        },
-        modal.has_date,
-        map_msg(ProjectsMessage::ModalToggleHasDate),
-        theme,
-    );
-
     let mut rows = column![
         prop_row(
             "Status",
@@ -435,73 +437,8 @@ fn view_modal_properties<'a, Message: Clone + 'a>(
             prio_pills.wrap().vertical_spacing(6.0).into(),
             theme
         ),
-        prop_row("Tem dia", has_date_btn, theme),
     ]
     .spacing(SPACE_2);
-
-    if modal.has_date {
-        let date_chips = row![
-            button(icon_svg(Icon::ChevronLeft, 14.0, theme.text_muted))
-                .on_press(map_msg(ProjectsMessage::ModalShiftDate(-1)))
-                .padding(4.0)
-                .style(move |_, status| theme.subtle_button_style(status)),
-            shaped_text(
-                format!(
-                    "{:02}/{:02}/{}",
-                    modal.date.day(),
-                    modal.date.month(),
-                    modal.date.year()
-                ),
-                theme.fs(FONT_SIZE_SM),
-                FONT_MONO,
-                theme.text_primary,
-            ),
-            button(icon_svg(Icon::ChevronRight, 14.0, theme.text_muted))
-                .on_press(map_msg(ProjectsMessage::ModalShiftDate(1)))
-                .padding(4.0)
-                .style(move |_, status| theme.subtle_button_style(status)),
-            choice_chip(
-                "Hoje",
-                modal.date == today,
-                map_msg(ProjectsMessage::ModalSetDate(today)),
-                theme,
-            ),
-            choice_chip(
-                "Amanhã",
-                modal.date == today + Duration::days(1),
-                map_msg(ProjectsMessage::ModalSetDate(today + Duration::days(1))),
-                theme,
-            ),
-            choice_chip(
-                "+1 semana",
-                modal.date == today + Duration::days(7),
-                map_msg(ProjectsMessage::ModalSetDate(today + Duration::days(7))),
-                theme,
-            ),
-        ]
-        .spacing(6.0)
-        .align_y(Alignment::Center)
-        .wrap()
-        .vertical_spacing(6.0);
-
-        let mut turn_pills = row![].spacing(6.0);
-        for turn in TaskTurn::ALL {
-            turn_pills = turn_pills.push(choice_chip(
-                turn.label(),
-                modal.turn == turn,
-                map_msg(ProjectsMessage::ModalSetTurn(turn)),
-                theme,
-            ));
-        }
-
-        rows = rows
-            .push(prop_row("Dia", date_chips.into(), theme))
-            .push(prop_row(
-                "Período",
-                turn_pills.wrap().vertical_spacing(6.0).into(),
-                theme,
-            ));
-    }
 
     let mut proj_pills = row![choice_chip(
         "Nenhum",
@@ -513,7 +450,7 @@ fn view_modal_properties<'a, Message: Clone + 'a>(
     for proj in &state.projects {
         let active = modal.project_id.as_ref() == Some(&proj.id);
         proj_pills = proj_pills.push(choice_chip(
-            &proj.title,
+            proj.title.as_str(),
             active,
             map_msg(ProjectsMessage::ModalSetProject(Some(proj.id))),
             theme,
@@ -549,8 +486,8 @@ fn prop_row<'a, Message: 'a>(
     .into()
 }
 
-fn choice_chip<'a, Message: Clone + 'a>(
-    label: &'a str,
+pub(super) fn choice_chip<'a, Message: Clone + 'a>(
+    label: impl Into<String>,
     active: bool,
     on_press: Message,
     theme: EstudyTheme,
@@ -561,7 +498,7 @@ fn choice_chip<'a, Message: Clone + 'a>(
         theme.text_primary
     };
     button(shaped_text(
-        label,
+        label.into(),
         theme.fs(FONT_SIZE_XS),
         FONT_SANS_MEDIUM,
         fg,

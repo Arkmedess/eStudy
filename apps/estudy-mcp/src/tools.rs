@@ -59,7 +59,7 @@ const TOOLS: [Tool; 12] = [
     ),
     read(
         "tarefas_abertas",
-        "Tarefas ainda não concluídas, com id, prioridade e prazo.",
+        "Tarefas ainda não concluídas, com id, prioridade, dia de fazer e prazo de entrega.",
     ),
     read(
         "habitos_hoje",

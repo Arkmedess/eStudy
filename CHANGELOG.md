@@ -14,12 +14,15 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - `estudy-mcp`: consultas `agenda_dia` e `materias_lista`, identificador nas tarefas e nos hábitos, `--help` e `--version`.
 - Anotações: o texto aparece formatado (títulos, listas, tarefas, citações, destaques e fórmulas) e um clique abre a escrita. `[[nome]]` abre a página citada, com sugestões enquanto se digita, e a lateral mostra onde a página é citada.
 - Estudos › Dias: uma página por dia para escrever livremente, com calendário, busca, o que você escreveu na mesma data antes e, ao lado, o que o app registrou (foco, tarefas, leitura, revisões e hábitos).
+- Tarefas: `Dia de fazer` e `Prazo` são escolhas separadas, também na captura (`Lista 3 quinta, prazo sexta`). A semana mostra `Prazos perto` e marca o dia da entrega, e mudar a tarefa de dia não mexe no prazo.
 - Anotações: `- [ ] Resolver a lista @sexta` cria a tarefa naquele dia.
 
 ### Alterado
 
 - Início: em `Seu dia`, a linha do horário atual fica por cima da régua, sem empurrar nem cobrir as horas, e o dia vai até as 22h. Um compromisso de uma hora ocupa exatamente uma hora da régua.
 - Início: as setas dos blocos dizem para onde levam (`Abrir Tarefas`, `Abrir Leitura`), em um balão próprio.
+- Tarefas: `Cancelar` e `Salvar` ficam sempre à vista no cartão da tarefa, mesmo em telas baixas.
+- `estudy-mcp`: `tarefas_abertas` devolve `day` (dia de fazer) e `deadline` (prazo) no lugar de `due_at`.
 - `estudy-mcp`: opção desconhecida agora é recusada, em vez de abrir o banco padrão.
 
 ## [0.9.0] - 2026-12-23

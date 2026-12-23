@@ -19,10 +19,9 @@ use iced::widget::tooltip::Position;
 use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text_input};
 use iced::{Alignment, Border, Color, Element, Length, Padding};
 
+use super::deadline::{deadline_label, short_day};
 use super::routine::RoutineMessage;
-use super::state::{
-    DragTarget, ProjectsMessage, ProjectsState, extract_task_date, project_color_index,
-};
+use super::state::{DragTarget, ProjectsMessage, ProjectsState, project_color_index};
 use super::view::{turn_illustrated_icon, turn_label_color};
 use crate::shared::hover::{Summary, hover_card, lift};
 use crate::shared::weekday_full_pt;
@@ -34,6 +33,11 @@ const MIN_GAP: u16 = 30;
 /// Duração de um pomodoro, usada para saber se uma tarefa cabe na janela.
 const POMODORO_MINUTES: u16 = 25;
 
+/// Prazos listados em `Prazos perto` e até quantos dias à frente.
+const DEADLINES: usize = 4;
+const DEADLINE_REACH: i64 = 14;
+/// Itens por coluna a partir dos quais a lateral comporta todos os blocos.
+const ROOMY: usize = 6;
 /// Tarefas listadas em `Depois desta semana`.
 const AHEAD: usize = 4;
 /// Letras de um título nas colunas estreitas; o texto completo aparece no resumo.
@@ -130,27 +134,115 @@ where
             .iter()
             .copied()
             .filter(|task| task.status != TaskStatus::Done)
-            .filter(|task| extract_task_date(task).is_some_and(|date| date < self.today))
+            .filter(|task| task.planned_day().is_some_and(|date| date < self.today))
             .collect();
         let unscheduled: Vec<&Task> = tasks
             .iter()
             .copied()
-            .filter(|task| extract_task_date(task).is_none())
+            .filter(|task| task.planned_day().is_none())
             .collect();
 
         let mut panel = column![].spacing(SPACE_3);
         if !overdue.is_empty() {
             panel = panel.push(self.overdue_block(&overdue));
         }
+        let deadlines = self.deadlines_block();
+        let crowded = deadlines.is_some() && self.capacity < ROOMY;
+        if let Some(deadlines) = deadlines {
+            panel = panel.push(deadlines);
+        }
         panel = panel.push(self.unscheduled_block(&unscheduled));
-        panel = panel.push(self.week_block());
-        if let Some(ahead) = self.ahead_block() {
-            panel = panel.push(ahead);
+        // Em tela baixa os prazos ocupam o lugar do resumo; as horas já estão nas colunas.
+        if !crowded {
+            panel = panel.push(self.week_block()).extend(self.ahead_block());
         }
         container(panel)
             .width(Length::Fixed(width))
             .height(Length::Fill)
             .into()
+    }
+
+    /// Entregas das próximas duas semanas, da mais próxima para a mais longe.
+    fn deadlines_block(&self) -> Option<Element<'a, Message>> {
+        let theme = self.theme;
+        let mut near: Vec<(NaiveDate, &'a Task)> = self
+            .state
+            .filtered_tasks()
+            .into_iter()
+            .filter(|task| task.status != TaskStatus::Done)
+            .filter_map(|task| Some((task.deadline()?, task)))
+            .filter(|(day, _)| (*day - self.today).num_days() <= DEADLINE_REACH)
+            .collect();
+        if near.is_empty() {
+            return None;
+        }
+        near.sort_by_key(|(day, _)| *day);
+        let mut rows = column![self.block_title("Prazos perto", near.len())].spacing(SPACE_2);
+        for (day, task) in near.into_iter().take(DEADLINES) {
+            let tint = self.project_of(task).map_or(theme.accent, |(_, tint)| tint);
+            let ink = if day <= self.today {
+                CategoryColor::Terracotta.solid(theme)
+            } else {
+                theme.text_muted
+            };
+            let name = label(
+                task.title.as_str(),
+                theme.fs(FONT_SIZE_SM),
+                theme.text_primary,
+            );
+            let line = row![
+                color_dot(tint),
+                container(name).width(Length::Fill),
+                strong(short_day(day, self.today), theme.fs(FONT_SIZE_XS), ink),
+            ]
+            .spacing(SPACE_2)
+            .align_y(Alignment::Center);
+            rows = rows.push(
+                button(line)
+                    .on_press(self.send(ProjectsMessage::OpenEditTaskModal(task.id)))
+                    .padding(0.0)
+                    .width(Length::Fill)
+                    .style(move |_, status| theme.subtle_button_style(status)),
+            );
+        }
+        let block = container(rows)
+            .padding(INSET_BLOCK)
+            .width(Length::Fill)
+            .style(move |_| panel_style(theme, theme.card));
+        Some(block.into())
+    }
+
+    /// Aviso no dia da entrega de uma tarefa marcada para outro dia.
+    fn deadline_marks(&self, date: NaiveDate) -> Vec<Element<'a, Message>> {
+        let theme = self.theme;
+        let ink = CategoryColor::Terracotta.solid(theme);
+        let tasks = self.state.filtered_tasks().into_iter();
+        tasks
+            .filter(|task| task.status != TaskStatus::Done)
+            .filter(|task| task.deadline() == Some(date) && task.planned_day() != Some(date))
+            .map(|task| {
+                let text = row![
+                    icon_svg(Icon::Flag, 12.0, ink),
+                    container(label(
+                        format!("Prazo: {}", task.title),
+                        theme.fs(FONT_SIZE_XS),
+                        ink
+                    ))
+                    .width(Length::Fill),
+                ]
+                .spacing(SPACE_1);
+                let face = dashed_frame(
+                    container(text).padding(INSET_CHIP).width(Length::Fill),
+                    CategoryColor::Terracotta.border(theme),
+                    None,
+                    RADIUS_CONTROL,
+                );
+                mouse_area(lift(face, RADIUS_CONTROL, theme))
+                    .on_press(self.send(ProjectsMessage::OpenEditTaskModal(task.id)))
+                    .interaction(Interaction::Pointer)
+                    .into()
+            })
+            .collect()
     }
 
     /// Horas livres e ocupadas da semana exibida.
@@ -189,7 +281,8 @@ where
             .filtered_tasks()
             .into_iter()
             .filter(|task| {
-                extract_task_date(task).is_some_and(|date| (0..7).any(|day| date == self.day(day)))
+                task.planned_day()
+                    .is_some_and(|date| (0..7).any(|day| date == self.day(day)))
             })
             .collect();
         let done = tasks
@@ -235,7 +328,7 @@ where
             .filtered_tasks()
             .into_iter()
             .filter(|task| task.status != TaskStatus::Done)
-            .filter_map(|task| Some((extract_task_date(task)?, task)))
+            .filter_map(|task| Some((task.planned_day()?, task)))
             .filter(|(date, _)| *date > last)
             .collect();
         if ahead.is_empty() {
@@ -388,7 +481,7 @@ where
             .state
             .filtered_tasks()
             .into_iter()
-            .filter(|task| extract_task_date(task) == Some(date))
+            .filter(|task| task.planned_day() == Some(date))
             .collect();
         tasks.sort_by_key(|task| {
             let turn = TaskTurn::ALL.iter().position(|turn| *turn == turn_of(task));
@@ -400,7 +493,9 @@ where
         // Com poucos itens a coluna se estica até o fim; com muitos, ela rola.
         // `Hoje` ainda leva os três períodos, a tarefa em andamento e a janela livre.
         let extra = if is_today { 4 } else { 0 };
-        let stretches = !dragging && tasks.len() + blocks.len() + extra <= self.capacity;
+        let marks = self.deadline_marks(date);
+        let stretches =
+            !dragging && tasks.len() + blocks.len() + marks.len() + extra <= self.capacity;
         let mut content = column![].spacing(SPACE_2);
         if stretches {
             content = content.height(Length::Fill);
@@ -415,6 +510,7 @@ where
                 content = content.push(self.drop_slot(date, turn, &tasks));
             }
         } else if is_today {
+            content = content.extend(marks);
             content = content.push(self.today_agenda(&tasks, &blocks, stretches));
         } else {
             for block in &blocks {
@@ -423,6 +519,7 @@ where
             for task in tasks {
                 content = content.push(self.card(task, false));
             }
+            content = content.extend(marks);
             if stretches {
                 content = content.push(self.add_zone(date, TaskTurn::Anytime, Length::Fill));
             }
@@ -767,6 +864,14 @@ where
         ]
         .spacing(2.0)
         .width(Length::Fill);
+        if let Some((due, close)) = deadline_label(task, self.today) {
+            let ink = if close {
+                CategoryColor::Terracotta.solid(theme)
+            } else {
+                theme.text_muted
+            };
+            text = text.push(label(due, theme.fs(FONT_SIZE_XS), ink));
+        }
         let detail = self.detail_of(task);
         if detailed && !detail.is_empty() {
             text = text.push(label(detail, self.theme.fs(FONT_SIZE_XS), theme.text_muted));
@@ -836,8 +941,9 @@ where
 
     /// Lado do resumo: nas últimas colunas ele abre para a esquerda.
     fn side_of(&self, task: &Task) -> Position {
-        let late =
-            extract_task_date(task).is_some_and(|date| date >= self.day(4) && date <= self.day(6));
+        let late = task
+            .planned_day()
+            .is_some_and(|date| date >= self.day(4) && date <= self.day(6));
         if late {
             Position::Left
         } else {
@@ -846,7 +952,7 @@ where
     }
 
     fn summary_of(&self, task: &Task) -> Summary {
-        let when = extract_task_date(task).map_or_else(
+        let when = task.planned_day().map_or_else(
             || "Sem dia".to_string(),
             |date| {
                 let day = format!("{:02}/{:02}", date.day(), date.month());
@@ -872,6 +978,10 @@ where
             title: task.title.clone(),
             rows: vec![
                 (Icon::Calendar, when),
+                (
+                    Icon::Flag,
+                    deadline_label(task, self.today).map_or_else(String::new, |(due, _)| due),
+                ),
                 (Icon::FolderKanban, project),
                 (Icon::Check, steps),
                 (
@@ -1068,7 +1178,7 @@ fn suggest(state: &ProjectsState, today: NaiveDate, minutes: u16) -> Option<&Tas
         .filtered_tasks()
         .into_iter()
         .filter(|task| task.status == TaskStatus::Todo)
-        .filter(|task| extract_task_date(task).is_none_or(|date| date <= today))
+        .filter(|task| task.planned_day().is_none_or(|date| date <= today))
         .filter(|task| {
             let pomodoros = u16::try_from(task.estimated_pomos.max(1)).unwrap_or(u16::MAX);
             pomodoros.saturating_mul(POMODORO_MINUTES) <= minutes
@@ -1077,11 +1187,7 @@ fn suggest(state: &ProjectsState, today: NaiveDate, minutes: u16) -> Option<&Tas
 }
 
 fn turn_of(task: &Task) -> TaskTurn {
-    classify_task_turn(
-        task.start_at.as_deref(),
-        task.due_at.as_deref(),
-        task.priority,
-    )
+    classify_task_turn(task.planned_stamp(), None, task.priority)
 }
 
 const fn turn_at(minute: u16) -> TaskTurn {

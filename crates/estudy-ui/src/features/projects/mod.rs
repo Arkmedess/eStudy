@@ -1,5 +1,6 @@
 //! Fatia Tarefas & Projetos (`Semana | Calendário | Kanban`, Drag & Drop, Menu de Contexto e Modais).
 
+pub(crate) mod deadline;
 pub mod focus_request;
 pub mod modals;
 mod month;

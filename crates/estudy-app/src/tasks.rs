@@ -20,8 +20,10 @@ pub struct OpenTask {
     pub status: &'static str,
     /// Prioridade.
     pub priority: &'static str,
-    /// Prazo, quando houver.
-    pub due_at: Option<String>,
+    /// Dia de fazer, com a hora quando a pessoa a escolheu.
+    pub day: Option<String>,
+    /// Prazo de entrega, quando houver.
+    pub deadline: Option<String>,
 }
 
 /// Tarefa a criar.
@@ -61,10 +63,11 @@ impl TasksService {
             .filter(|task| task.status != TaskStatus::Done)
             .map(|task| OpenTask {
                 id: task.id.to_string(),
+                day: task.planned_stamp().map(str::to_string),
+                deadline: task.deadline().map(|day| day.to_string()),
                 title: task.title,
                 status: task.status.label(),
                 priority: task.priority.label(),
-                due_at: task.due_at,
             })
             .collect())
     }
@@ -133,8 +136,7 @@ impl TasksService {
         task.priority = change.priority.unwrap_or(task.priority);
         if let Some(day) = change.day {
             let stamp = day.map(|day| moved(&task, day));
-            task.start_at.clone_from(&stamp);
-            task.due_at = stamp;
+            task.plan(stamp);
         }
         task.updated_at = now;
         SqliteProjectRepository::save_task(conn, &task, None)?;
@@ -142,16 +144,13 @@ impl TasksService {
     }
 }
 
-fn stamp_of(task: &Task) -> Option<&str> {
-    task.start_at.as_deref().or(task.due_at.as_deref())
-}
-
 fn day_of(task: &Task) -> Option<&str> {
-    stamp_of(task).map(|stamp| stamp.get(..10).unwrap_or(stamp))
+    let stamp = task.planned_stamp();
+    stamp.map(|stamp| stamp.get(..10).unwrap_or(stamp))
 }
 
 /// Troca o dia e mantém o horário que a pessoa escolheu.
 fn moved(task: &Task, day: NaiveDate) -> String {
-    let hour = stamp_of(task).and_then(|stamp| stamp.get(10..));
+    let hour = task.planned_stamp().and_then(|stamp| stamp.get(10..));
     format!("{day}{}", hour.unwrap_or_default())
 }

@@ -7,15 +7,16 @@ use estudy_ui_kit::widgets::{
     segmented_switch, shaped_text, soft_surface, strikethrough_text,
 };
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE,
-    FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, Icon, IllustratedIcon, RADIUS_CARD, RADIUS_CONTROL,
-    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
+    CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
+    FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, Icon, IllustratedIcon, RADIUS_CARD,
+    RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
 };
 use iced::widget::{
     button, column, container, mouse_area, row, scrollable, space, stack, text_input,
 };
 use iced::{Alignment, Border, Color, Element, Length};
 
+use super::deadline::deadline_label;
 use super::modals::{
     project_tag_inline, task_status_visual, view_create_project_modal, view_drag_ghost,
     view_task_context_menu, view_task_modal,
@@ -23,8 +24,7 @@ use super::modals::{
 use super::month::view_month;
 use super::routine::view_routine_modal;
 use super::state::{
-    DragTarget, ProjectsMessage, ProjectsState, TasksViewMode, extract_task_date,
-    project_color_index,
+    DragTarget, ProjectsMessage, ProjectsState, TasksViewMode, project_color_index,
 };
 use super::week::{mini_progress, view_routine_button, view_week};
 use crate::shared::month_name_pt;
@@ -76,7 +76,14 @@ pub fn view_projects<'a, Message: Clone + 'a>(
         layers.push(ghost);
     }
     if let Some(modal) = &state.task_modal {
-        layers.push(view_task_modal(state, modal, today, theme, map_msg.clone()));
+        layers.push(view_task_modal(
+            state,
+            modal,
+            events,
+            (today, window_size.1),
+            theme,
+            map_msg.clone(),
+        ));
     }
     if let Some(draft) = &state.routine_draft {
         layers.push(view_routine_modal(draft, events, theme, map_msg.clone()));
@@ -127,7 +134,7 @@ fn view_page_header<'a, Message: Clone + 'a>(
     .push(space().width(Length::Fill))
     // A data escrita no fim do texto vale mais que o dia atual.
     .push(entry_field(
-        "+ Ex.: revisar capítulo 4 amanhã à tarde",
+        "+ Ex.: Lista 3 quinta, prazo sexta",
         &state.quick_task_title,
         window_width,
         move |v| on_quick(ProjectsMessage::QuickTaskTitleChanged(v)),
@@ -441,7 +448,7 @@ pub fn view_task_card<'a, Message: Clone + 'a>(
     if let Some(pills_row) = view_task_card_pills(task, today, theme, map_msg) {
         card_col = card_col.push(pills_row);
     }
-    card_col = card_col.push(view_task_card_footer(state, task, theme));
+    card_col = card_col.push(view_task_card_footer(state, task, today, theme));
 
     let card_surface = container(card_col)
         .padding([10.0, 12.0])
@@ -500,7 +507,7 @@ fn view_task_card_pills<'a, Message: Clone + 'a>(
     }
 
     if !is_done
-        && let Some(task_date) = extract_task_date(task)
+        && let Some(task_date) = task.planned_day()
         && task_date < today
     {
         let label = if task_date == today - Duration::days(1) {
@@ -518,6 +525,7 @@ fn view_task_card_pills<'a, Message: Clone + 'a>(
 fn view_task_card_footer<'a, Message: 'a>(
     state: &'a ProjectsState,
     task: &'a Task,
+    today: NaiveDate,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
     let (done_chk, total_chk) = task.checklist_progress();
@@ -532,6 +540,21 @@ fn view_task_card_footer<'a, Message: 'a>(
                     FONT_MONO,
                     theme.text_muted,
                 ),
+            ]
+            .spacing(3.0)
+            .align_y(Alignment::Center),
+        );
+    }
+    if let Some((due, close)) = deadline_label(task, today) {
+        let ink = if close {
+            CategoryColor::Terracotta.solid(theme)
+        } else {
+            theme.text_muted
+        };
+        footer_row = footer_row.push(
+            row![
+                icon_svg(Icon::Flag, 12.0, ink),
+                shaped_text(due, theme.fs(FONT_SIZE_XS), FONT_SANS, ink),
             ]
             .spacing(3.0)
             .align_y(Alignment::Center),

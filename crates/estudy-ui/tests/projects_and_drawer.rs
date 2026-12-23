@@ -259,3 +259,30 @@ fn should_switch_to_weekly_turns_create_task_in_turn_and_start_focus_from_task()
         Some("Revisar Álgebra")
     );
 }
+
+#[test]
+fn moving_a_task_keeps_its_deadline() {
+    let mut app = make_projects_app();
+    let send = |app: &mut EstudyApp, message| app.update(AppMessage::Projects(message));
+    let title = "Lista 3 amanhã, prazo domingo".to_string();
+    send(&mut app, ProjectsMessage::QuickTaskTitleChanged(title));
+    send(&mut app, ProjectsMessage::CreateQuickTask);
+    let task = app.projects_state.tasks.last().expect("tarefa").clone();
+    let deadline = task.deadline();
+    assert_eq!(task.title, "Lista 3");
+    assert!(deadline.is_some() && task.planned_day().is_some());
+    assert_ne!(deadline, task.planned_day());
+
+    send(&mut app, ProjectsMessage::OpenEditTaskModal(task.id));
+    send(&mut app, ProjectsMessage::ModalClearDate);
+    send(&mut app, ProjectsMessage::SaveTaskModal);
+    let task = app.projects_state.tasks.last().expect("tarefa").clone();
+    assert_eq!((task.planned_day(), task.deadline()), (None, deadline));
+
+    send(&mut app, ProjectsMessage::OpenEditTaskModal(task.id));
+    send(&mut app, ProjectsMessage::ModalSetDeadline(None));
+    send(&mut app, ProjectsMessage::SaveTaskModal);
+    let task = app.projects_state.tasks.last().expect("tarefa");
+    assert_eq!((task.planned_day(), task.deadline()), (None, None));
+    let _ = app.view();
+}

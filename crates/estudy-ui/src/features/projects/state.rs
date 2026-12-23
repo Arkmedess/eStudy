@@ -106,6 +106,8 @@ pub struct TaskModalState {
     pub has_date: bool,
     /// Data selecionada.
     pub date: NaiveDate,
+    /// Dia da entrega.
+    pub deadline: Option<NaiveDate>,
     /// Período do dia selecionado.
     pub turn: TaskTurn,
     /// Projeto vinculado principal (`None` = Nenhum).
@@ -126,6 +128,7 @@ impl Clone for TaskModalState {
             priority: self.priority,
             has_date: self.has_date,
             date: self.date,
+            deadline: self.deadline,
             turn: self.turn,
             project_id: self.project_id,
             notice: self.notice.clone(),
@@ -323,8 +326,10 @@ pub enum ProjectsMessage {
     ModalSetStatus(TaskStatus),
     /// Altera prioridade no modal.
     ModalSetPriority(TaskPriority),
-    /// Liga/desliga agendamento com data (`Tem dia`).
-    ModalToggleHasDate,
+    /// Tira o dia de fazer.
+    ModalClearDate,
+    /// Define ou tira o prazo.
+    ModalSetDeadline(Option<NaiveDate>),
     /// Define a data agendada no modal.
     ModalSetDate(NaiveDate),
     /// Avança ou recua a data agendada no modal em `delta` dias.
@@ -715,10 +720,9 @@ impl ProjectsState {
             ProjectsMessage::ContextSetTurn(id, turn) => {
                 let fallback_day = self.selected_day;
                 if let Some(task) = self.tasks.iter_mut().find(|t| t.id == id) {
-                    let day = extract_task_date(task).unwrap_or(fallback_day);
+                    let day = task.planned_day().unwrap_or(fallback_day);
                     let stamp = format_date_and_turn(day, turn);
-                    task.start_at = Some(stamp.clone());
-                    task.due_at = Some(stamp);
+                    task.plan(Some(stamp));
                     task.updated_at = now_utc;
                     self.dirty_task_ids.insert(id);
                 }
@@ -739,11 +743,9 @@ impl ProjectsState {
                         let target_day = base_day + Duration::days(offset);
                         let turn = classify_existing_or_anytime(task);
                         let stamp = format_date_and_turn(target_day, turn);
-                        task.start_at = Some(stamp.clone());
-                        task.due_at = Some(stamp);
+                        task.plan(Some(stamp));
                     } else {
-                        task.start_at = None;
-                        task.due_at = None;
+                        task.plan(None);
                     }
                     task.updated_at = now_utc;
                     self.dirty_task_ids.insert(id);
@@ -877,8 +879,7 @@ impl ProjectsState {
     fn move_to_today(&mut self, task_id: EntityId, now_utc: chrono::DateTime<chrono::Utc>) {
         if let Some(task) = self.tasks.iter_mut().find(|t| t.id == task_id) {
             let stamp = format_date_and_turn(now_utc.date_naive(), TaskTurn::Anytime);
-            task.start_at = Some(stamp.clone());
-            task.due_at = Some(stamp);
+            task.plan(Some(stamp));
             task.updated_at = now_utc;
             self.dirty_task_ids.insert(task_id);
         }
@@ -895,13 +896,11 @@ impl ProjectsState {
         if let Some(task) = self.tasks.iter_mut().find(|t| t.id == task_id) {
             match target {
                 DragTarget::Unscheduled => {
-                    task.start_at = None;
-                    task.due_at = None;
+                    task.plan(None);
                 }
                 DragTarget::DayTurn { date, turn } => {
                     let stamp = format_date_and_turn(date, turn);
-                    task.start_at = Some(stamp.clone());
-                    task.due_at = Some(stamp);
+                    task.plan(Some(stamp));
                 }
                 DragTarget::KanbanStatus(status) => {
                     task.status = status;
@@ -971,6 +970,7 @@ impl ProjectsState {
             priority: TaskPriority::Medium,
             has_date: date.is_some(),
             date: date.unwrap_or(self.selected_day),
+            deadline: None,
             turn,
             project_id: default_proj,
             notice: None,
@@ -981,7 +981,7 @@ impl ProjectsState {
         let Some(task) = self.tasks.iter().find(|t| t.id == *task_id) else {
             return;
         };
-        let parsed_date = extract_task_date(task);
+        let parsed_date = task.planned_day();
         let turn = classify_existing_or_anytime(task);
         let project_id = task.project_links.first().map(|l| l.project_id);
         self.task_modal = Some(TaskModalState {
@@ -994,6 +994,7 @@ impl ProjectsState {
             priority: task.priority,
             has_date: parsed_date.is_some(),
             date: parsed_date.unwrap_or(self.selected_day),
+            deadline: task.deadline(),
             turn,
             project_id,
             notice: None,
@@ -1029,7 +1030,7 @@ impl ProjectsState {
         match modal.mode {
             TaskModalMode::Create => {
                 let id = EntityId::new_v7();
-                self.tasks.push(Task {
+                let mut task = Task {
                     id,
                     title: clean_title,
                     description_md: notes_md,
@@ -1047,7 +1048,9 @@ impl ProjectsState {
                     checklist: modal.checklist,
                     created_at: now_utc,
                     updated_at: now_utc,
-                });
+                };
+                task.set_deadline(modal.deadline);
+                self.tasks.push(task);
                 self.dirty_task_ids.insert(id);
             }
             TaskModalMode::Edit(id) => {
@@ -1056,8 +1059,8 @@ impl ProjectsState {
                     task.description_md = notes_md;
                     task.status = modal.status;
                     task.priority = modal.priority;
-                    task.start_at.clone_from(&stamp);
-                    task.due_at = stamp;
+                    task.plan(stamp);
+                    task.set_deadline(modal.deadline);
                     task.project_links = links;
                     task.checklist = modal.checklist;
                     task.updated_at = now_utc;
@@ -1160,9 +1163,14 @@ impl ProjectsState {
                     m.priority = prio;
                 }
             }
-            ProjectsMessage::ModalToggleHasDate => {
+            ProjectsMessage::ModalClearDate => {
                 if let Some(m) = &mut self.task_modal {
-                    m.has_date = !m.has_date;
+                    m.has_date = false;
+                }
+            }
+            ProjectsMessage::ModalSetDeadline(deadline) => {
+                if let Some(m) = &mut self.task_modal {
+                    m.deadline = deadline;
                 }
             }
             ProjectsMessage::ModalSetDate(date) => {
@@ -1353,14 +1361,14 @@ impl ProjectsState {
         let date = entry.date.or(date);
         let turn = entry.turn.unwrap_or(turn);
         let id = self.insert_inline_task(entry.title, TaskStatus::Todo, date, turn, now_utc);
-        let (Some(date), Some((hour, minute))) = (date, entry.time) else {
+        let Some(task) = self.tasks.iter_mut().find(|task| task.id == id) else {
             return;
         };
-        if let Some(task) = self.tasks.iter_mut().find(|task| task.id == id) {
+        if let (Some(date), Some((hour, minute))) = (date, entry.time) {
             let stamp = format!("{} {hour:02}:{minute:02}", date.format("%Y-%m-%d"));
-            task.start_at = Some(stamp.clone());
-            task.due_at = Some(stamp);
+            task.plan(Some(stamp));
         }
+        task.set_deadline(entry.deadline);
     }
 
     fn create_quick_task(&mut self, now_utc: chrono::DateTime<chrono::Utc>) {
@@ -1420,13 +1428,12 @@ impl ProjectsState {
     /// Mantém o período de cada tarefa ao trocar a data.
     fn bring_overdue_to(&mut self, today: NaiveDate, now_utc: chrono::DateTime<chrono::Utc>) {
         for task in &mut self.tasks {
-            let overdue = extract_task_date(task).is_some_and(|date| date < today);
+            let overdue = task.planned_day().is_some_and(|date| date < today);
             if !overdue || task.status == TaskStatus::Done {
                 continue;
             }
             let stamp = format_date_and_turn(today, classify_existing_or_anytime(task));
-            task.start_at = Some(stamp.clone());
-            task.due_at = Some(stamp);
+            task.plan(Some(stamp));
             task.updated_at = now_utc;
             self.dirty_task_ids.insert(task.id);
         }
@@ -1726,7 +1733,7 @@ impl ProjectsState {
         self.tasks
             .iter()
             .filter(|task| task.status != TaskStatus::Done)
-            .filter(|task| extract_task_date(task).is_some_and(|date| date < today))
+            .filter(|task| task.planned_day().is_some_and(|date| date < today))
             .collect()
     }
 
@@ -1751,7 +1758,7 @@ impl ProjectsState {
         ordered.sort_by_key(|task| {
             let done_rank = u8::from(task.status == TaskStatus::Done);
             let doing_rank = u8::from(task.status != TaskStatus::InProgress);
-            let overdue_rank = u8::from(extract_task_date(task).is_none_or(|d| d > today));
+            let overdue_rank = u8::from(task.planned_day().is_none_or(|d| d > today));
             (done_rank, doing_rank, overdue_rank)
         });
         ordered.truncate(limit);
@@ -1786,26 +1793,10 @@ const fn color_token_for_index(index: usize) -> &'static str {
     }
 }
 
-/// Extrai a data (`YYYY-MM-DD`) de `start_at` ou `due_at` de uma tarefa, se agendada.
-#[must_use]
-pub fn extract_task_date(task: &Task) -> Option<NaiveDate> {
-    let raw = task.start_at.as_deref().or(task.due_at.as_deref())?.trim();
-    if raw.len() < 10 {
-        return None;
-    }
-    NaiveDate::parse_from_str(&raw[..10], "%Y-%m-%d").ok()
-}
-
 fn classify_existing_or_anytime(task: &Task) -> TaskTurn {
-    if task.start_at.is_some() || task.due_at.is_some() {
-        classify_task_turn(
-            task.start_at.as_deref(),
-            task.due_at.as_deref(),
-            task.priority,
-        )
-    } else {
-        TaskTurn::Anytime
-    }
+    task.planned_stamp().map_or(TaskTurn::Anytime, |stamp| {
+        classify_task_turn(Some(stamp), None, task.priority)
+    })
 }
 
 fn format_date_and_turn(date: NaiveDate, turn: TaskTurn) -> String {
@@ -1931,7 +1922,7 @@ mod home_board_tests {
 
         let moved = format!("{today} 14:00");
         assert_eq!(state.tasks[0].start_at.as_deref(), Some(moved.as_str()));
-        assert_eq!(extract_task_date(&state.tasks[1]), Some(yesterday));
+        assert_eq!(state.tasks[1].planned_day(), Some(yesterday));
     }
 
     #[test]
