@@ -5,6 +5,7 @@ use estudy_domain::{
     EntityId, REDO_PREFIX, RecallRating, StudySubject, StudyTopic, SyllabusEntry, same_topic,
 };
 
+use super::notebook::NotebookPlace;
 use super::state::StudiesState;
 
 /// Novo nome e parte de um assunto.
@@ -47,10 +48,18 @@ pub enum TopicMessage {
     CardDraft(String),
     /// Cria o cartão digitado, já ligado ao assunto.
     CreateCard(String),
-    /// Cria uma nota no Segundo Cérebro ligada ao assunto.
+    /// Cria uma anotação a mais, ligada ao assunto.
     CreateNote(String),
-    /// Abre uma nota no Segundo Cérebro.
+    /// Abre uma anotação na página dela.
     OpenNote(EntityId),
+    /// Abre as anotações sem assunto.
+    OpenInbox,
+    /// Começa a página em branco de um assunto com o texto dado.
+    StartPage(String, String),
+    /// Guarda uma anotação solta numa matéria.
+    FileNote(EntityId, EntityId),
+    /// O trecho selecionado na página vira cartão do assunto.
+    CardFromSelection(String),
 }
 
 impl StudiesState {
@@ -136,7 +145,12 @@ impl StudiesState {
                 }
             }
             // A nota é criada pelo aplicativo, que conhece o Segundo Cérebro.
-            TopicMessage::CreateNote(_) | TopicMessage::OpenNote(_) => {}
+            TopicMessage::OpenInbox => self.notebook = NotebookPlace::Inbox,
+            TopicMessage::CreateNote(_)
+            | TopicMessage::OpenNote(_)
+            | TopicMessage::StartPage(..)
+            | TopicMessage::FileNote(..)
+            | TopicMessage::CardFromSelection(_) => {}
             message => {
                 if let Some(subject_id) = self.active_subject().map(|s| s.id) {
                     self.change_topic(subject_id, message, today);

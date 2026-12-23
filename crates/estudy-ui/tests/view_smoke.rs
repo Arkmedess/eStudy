@@ -44,9 +44,10 @@ fn should_build_view_across_all_routes_and_viewports_without_panicking() {
         app.update(AppMessage::WindowResized(size.0, size.1));
         for route in routes {
             app.update(AppMessage::Navigate(route));
-            // A Agenda é uma aba de Tarefas: pedir por ela leva até lá.
+            // A Agenda é uma aba de Tarefas e o Segundo Cérebro é o caderno dos Estudos.
             let expected = match route {
                 AppRoute::Calendar => AppRoute::Projects,
+                AppRoute::SecondBrain => AppRoute::Studies,
                 other => other,
             };
             assert_eq!(app.route, expected);

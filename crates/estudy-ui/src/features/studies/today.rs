@@ -94,6 +94,9 @@ impl StudiesState {
             return None;
         }
         let entry = parse_study_entry(&self.quick_entry, &self.subjects);
+        if entry.minutes.is_none() && entry.questions.is_none() && entry.subject.is_none() {
+            return Some("Enter guarda em Soltas.".to_string());
+        }
         let target = self.entry_target(&entry)?;
         let mut parts = Vec::new();
         if let Some(minutes) = entry.minutes {

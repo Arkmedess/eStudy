@@ -1,31 +1,25 @@
-//! Aba **Central**: matérias à esquerda, o sumário no meio e o marcador à direita.
+//! Matérias da estante e o sumário, a folha da esquerda do caderno.
 
 use estudy_domain::{
     EntityId, StudySubject, SyllabusEntry, current_cycle_subject, same_topic, week_study_minutes,
 };
-use estudy_ui_kit::widgets::{card, color_dot, progress_track, shaped_text};
+use estudy_ui_kit::widgets::{card, progress_track, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, CategoryColor, Density, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_2XL, FONT_SIZE_SM, FONT_SIZE_XS, INSET_CARD, INSET_CHIP, Icon, RADIUS_CONTROL,
-    SPACE_1, SPACE_2, SPACE_3, SPACE_4,
+    ActionKind, CategoryColor, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_SM,
+    FONT_SIZE_XL, FONT_SIZE_XS, INSET_CARD, INSET_CHIP, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2,
+    SPACE_3, SPACE_4,
 };
-use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, space, text_editor};
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::blocks::{badge, filled, hours, tile_heading};
+use super::notebook_view::spine;
 use super::state::{PartChoice, StudiesMessage};
 use super::today::ReviewItem;
 use super::today_view::{Today, exam_label, short};
 use super::topics::TopicMessage;
 use crate::shared::editor_soft_style;
 
-/// Largura da coluna de matérias.
-const SUBJECTS_WIDTH: f32 = 210.0;
-/// Largura do marcador.
-const MARKER_WIDTH: f32 = 248.0;
-/// A partir daqui o marcador fica ao lado da página.
-const THREE_COLUMNS: f32 = 900.0;
 /// Quantos assuntos vencidos aparecem em "Para hoje".
 const TODAY_PREVIEW: usize = 6;
 /// Memória a partir da qual o assunto conta como firme.
@@ -36,58 +30,6 @@ where
     Message: Clone + 'a,
     F: Fn(StudiesMessage) -> Message + Clone + 'a,
 {
-    /// Sumário da matéria selecionada, ou a revisão em andamento.
-    pub(super) fn view(
-        &self,
-        content_width: f32,
-        details: Option<Element<'a, Message>>,
-    ) -> Element<'a, Message> {
-        if let Some(session) = &self.state.review {
-            return self.review(session);
-        }
-        let Some(subject) = self.state.active_subject() else {
-            return self.first_use();
-        };
-        let density = Density::for_width(content_width);
-        let entries = self.state.syllabus_of(subject.id);
-        let marked = self.marked(&entries);
-        let mut middle = column![].spacing(density.gap()).width(Length::Fill);
-        if let Some(details) = details {
-            middle = middle.push(details);
-        }
-        middle = middle.push(self.page(subject, &entries, marked));
-        let side = if self.state.editing_subject().is_some() {
-            self.editor(density)
-        } else {
-            self.marker(subject, marked)
-        };
-        let line = row![container(self.subjects()).width(Length::Fixed(SUBJECTS_WIDTH))]
-            .spacing(density.gap());
-        let line = if content_width >= THREE_COLUMNS {
-            line.push(middle)
-                .push(container(side).width(Length::Fixed(MARKER_WIDTH)))
-        } else {
-            line.push(middle.push(side))
-        };
-        line.into()
-    }
-
-    /// O assunto clicado; sem clique, o que vence primeiro.
-    fn marked<'e>(&self, entries: &'e [SyllabusEntry]) -> Option<&'e SyllabusEntry> {
-        let chosen = self
-            .state
-            .selected_topic
-            .as_deref()
-            .and_then(|title| entries.iter().find(|e| same_topic(&e.title, title)));
-        chosen.or_else(|| {
-            entries
-                .iter()
-                .filter(|e| e.due.is_some())
-                .min_by_key(|e| e.due)
-                .or_else(|| entries.first())
-        })
-    }
-
     pub(super) fn heading(&self, content: &'static str) -> Element<'a, Message> {
         shaped_text(
             content,
@@ -98,7 +40,7 @@ where
         .into()
     }
 
-    fn subjects(&self) -> Element<'a, Message> {
+    pub(super) fn subjects(&self) -> Element<'a, Message> {
         let theme = self.theme;
         let turn = current_cycle_subject(&self.state.subjects).map(|s| s.id);
         let active = self.state.active_subject().map(|s| s.id);
@@ -114,7 +56,7 @@ where
             let chosen = active == Some(subject.id);
             let color = CategoryColor::from_index(subject.color_index).solid(theme);
             let mut face = row![
-                color_dot(color),
+                spine(color),
                 container(shaped_text(
                     subject.name.clone(),
                     theme.fs(FONT_SIZE_SM),
@@ -153,6 +95,7 @@ where
                     }),
             );
         }
+        list = list.push(self.inbox_entry());
         list = list.push(self.new_subject_input("+ Matéria"));
         let found = self.found();
         let list = column![self.search(), found.unwrap_or_else(|| list.into())].spacing(SPACE_3);
@@ -337,13 +280,12 @@ where
         body.into()
     }
 
-    fn page(
+    pub(super) fn page(
         &self,
         subject: &StudySubject,
         entries: &[SyllabusEntry],
         marked: Option<&SyllabusEntry>,
     ) -> Element<'a, Message> {
-        let theme = self.theme;
         let mut body = column![self.page_head(subject, entries)].spacing(SPACE_1);
         if let Some(draft) = &self.state.syllabus_draft {
             body = body.push(self.syllabus_form(draft));
@@ -366,10 +308,7 @@ where
                 );
             }
         }
-        card(body, theme)
-            .padding([SPACE_4, SPACE_4])
-            .width(Length::Fill)
-            .into()
+        body.into()
     }
 
     fn page_head(&self, subject: &StudySubject, entries: &[SyllabusEntry]) -> Element<'a, Message> {
@@ -386,7 +325,7 @@ where
         facts.push(format!("faltam {left} min nesta volta"));
         facts.extend(exam_label(subject, self.date));
         let mut actions = row![self.button(
-            "▶ Estudar matéria",
+            "▶ Estudar",
             ActionKind::Primary,
             StudiesMessage::StartSubjectFocus(subject.id),
         )]
@@ -408,7 +347,7 @@ where
             self.heading("Sumário"),
             shaped_text(
                 subject.name.clone(),
-                theme.fs(FONT_SIZE_2XL),
+                theme.fs(FONT_SIZE_XL),
                 FONT_SERIF_MEDIUM,
                 theme.text_primary,
             ),
@@ -418,12 +357,11 @@ where
                 CategoryColor::from_index(subject.color_index).solid(theme),
                 theme,
             ))
-            .width(Length::Fixed(220.0)),
-            actions,
+            .width(Length::Fill),
+            actions.wrap(),
             space().height(SPACE_2),
         ]
         .spacing(SPACE_2)
-        .align_x(Alignment::Center)
         .width(Length::Fill)
         .into()
     }
@@ -473,38 +411,26 @@ where
         let (when, hot) = self.when(entry);
         let category = CategoryColor::from_index(subject.color_index);
         let terracotta = CategoryColor::Terracotta;
-        let when: Element<'a, Message> = if hot {
-            badge(when, terracotta.solid(theme), terracotta.chip(theme), theme)
-        } else {
-            shaped_text(when, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted).into()
-        };
-        let leader = container(
-            shaped_text(
-                " .".repeat(120),
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS,
-                Color {
-                    a: 0.4,
-                    ..theme.text_muted
-                },
-            )
-            .wrapping(Wrapping::None),
-        )
-        .width(Length::Fill)
-        .clip(true);
-        let face = row![
-            shaped_text(
-                short(&entry.title),
+        let mut face = row![
+            container(shaped_text(
+                entry.title.clone(),
                 theme.fs(FONT_SIZE_SM),
                 FONT_SERIF_MEDIUM,
                 theme.text_primary,
-            ),
-            leader,
+            ))
+            .width(Length::Fill),
             self.dots(entry.level, category.solid(theme)),
-            container(when).align_right(Length::Fixed(76.0)),
         ]
-        .spacing(SPACE_3)
+        .spacing(SPACE_2)
         .align_y(Alignment::Center);
+        if hot {
+            face = face.push(badge(
+                when,
+                terracotta.solid(theme),
+                terracotta.chip(theme),
+                theme,
+            ));
+        }
         let message = StudiesMessage::SelectTopic(subject.id, entry.title.clone());
         button(face)
             .on_press(self.send(message))
@@ -565,21 +491,12 @@ where
     fn composer(&self, subject: &StudySubject, entries: &[SyllabusEntry]) -> Element<'a, Message> {
         let add = row![
             self.input(
-                "Novo assunto (Enter adiciona)",
+                "Novo assunto",
                 &self.state.topic_draft,
                 StudiesMessage::TopicDraftChanged,
                 Some(StudiesMessage::SubmitTopicDraft),
             ),
-            self.button(
-                "Adicionar",
-                ActionKind::Primary,
-                StudiesMessage::SubmitTopicDraft
-            ),
-            self.button(
-                "Colar ementa",
-                ActionKind::Quiet,
-                StudiesMessage::OpenSyllabus
-            ),
+            self.button("+", ActionKind::Primary, StudiesMessage::SubmitTopicDraft),
         ]
         .spacing(SPACE_2)
         .align_y(Alignment::Center);
@@ -592,7 +509,12 @@ where
                 None,
             ));
         }
-        body.into()
+        body.push(self.button(
+            "Colar ementa",
+            ActionKind::Quiet,
+            StudiesMessage::OpenSyllabus,
+        ))
+        .into()
     }
 
     /// Fichas com as partes do sumário; a marcada recebe o próximo assunto.
@@ -621,7 +543,12 @@ where
         chips.wrap().into()
     }
 
-    fn chip(&self, label: &str, chosen: bool, message: StudiesMessage) -> Element<'a, Message> {
+    pub(super) fn chip(
+        &self,
+        label: &str,
+        chosen: bool,
+        message: StudiesMessage,
+    ) -> Element<'a, Message> {
         let theme = self.theme;
         button(shaped_text(
             label.to_string(),
@@ -630,7 +557,7 @@ where
             theme.text_primary,
         ))
         .on_press(self.send(message))
-        .padding(INSET_CHIP)
+        .padding([SPACE_1, SPACE_3])
         .style(move |_, status| theme.soft_pill_button_style(chosen, status))
         .into()
     }

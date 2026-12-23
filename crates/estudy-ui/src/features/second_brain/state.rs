@@ -15,8 +15,6 @@ pub enum BrainEditorTab {
     Write,
     /// Modo de visualização limpa.
     Preview,
-    /// Mapa de conexões entre notas estilo Obsidian.
-    Graph,
 }
 
 /// Motivo da conexão entre duas notas no grafo do Segundo Cérebro.
@@ -131,8 +129,6 @@ pub enum SecondBrainMessage {
     CreateNote,
     /// Captura uma nota rápida apenas pelo título sem abrir editor modal.
     QuickCaptureNote(String),
-    /// Alterna recolhimento da lista lateral no modo Split-View.
-    ToggleListPane,
     /// Fecha o popup rápido de leitura/edição de nota.
     CloseNoteModal,
     /// Alterna aba `Escrever | Visualizar` no modal.
@@ -182,8 +178,6 @@ pub struct SecondBrainState {
     pub editor_tab: BrainEditorTab,
     /// Campo temporário de nova tag.
     pub new_tag_input: String,
-    /// Indica se o painel esquerdo da lista de notas está recolhido no Split-View.
-    pub list_collapsed: bool,
     dirty_note_ids: BTreeSet<EntityId>,
     deleted_note_ids: BTreeSet<EntityId>,
 }
@@ -200,7 +194,6 @@ impl Clone for SecondBrainState {
             body_editor: text_editor::Content::with_text(&self.body_editor.text()),
             editor_tab: self.editor_tab,
             new_tag_input: self.new_tag_input.clone(),
-            list_collapsed: self.list_collapsed,
             dirty_note_ids: self.dirty_note_ids.clone(),
             deleted_note_ids: self.deleted_note_ids.clone(),
         }
@@ -272,7 +265,6 @@ impl SecondBrainState {
             body_editor,
             editor_tab: BrainEditorTab::Write,
             new_tag_input: String::new(),
-            list_collapsed: false,
             dirty_note_ids: BTreeSet::new(),
             deleted_note_ids: BTreeSet::new(),
         }
@@ -354,9 +346,6 @@ impl SecondBrainState {
             SecondBrainMessage::CreateNote => self.create_new_note(now_utc),
             SecondBrainMessage::QuickCaptureNote(raw_title) => {
                 self.quick_capture_note(&raw_title, now_utc);
-            }
-            SecondBrainMessage::ToggleListPane => {
-                self.list_collapsed = !self.list_collapsed;
             }
             SecondBrainMessage::CloseNoteModal => {
                 self.note_modal_open = false;

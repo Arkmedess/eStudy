@@ -8,6 +8,9 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Adicionado
 
+- Estudos e Segundo Cérebro num caderno só: sumário à esquerda, anotação do assunto à direita, `Soltas` para o que ainda não tem assunto e um mapa do que está ligado.
+- Caderno: página em branco com começos prontos, trecho selecionado vira cartão e o campo do topo guarda ideias e links.
+
 - Leitura redesenhada: livro aberto, estante de lombadas, calendário, diário, trechos e ritmo. O campo do topo aceita `p. 260`.
 - Leitura: um trecho vira nota do Segundo Cérebro ou cartão da matéria, e salvar a página marca o hábito de leitura.
 - Estudos: aba **Central** com o sumário de cada matéria (assuntos, partes, memória e próxima revisão), assunto digitado direto no sumário com a parte em fichas, ementa colada em uma caixa, anotação por assunto e revisão de um assunto só.
@@ -26,6 +29,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Alterado
 
+- A tela separada do Segundo Cérebro (lista, filtros e grafo) saiu; as notas continuam, no caderno dos Estudos.
 - Estudos abre na `Central`: matérias, `Para hoje` e a semana à esquerda, o sumário no meio e o marcador do assunto à direita. O banner e os quatro indicadores saíram.
 - Um assunto registrado de novo antecipa a revisão que já existia, em vez de criar outra igual.
 - O cabeçalho de Estudos segue o de Tarefas: ícone, título, visões, registro rápido e `Registrar`.

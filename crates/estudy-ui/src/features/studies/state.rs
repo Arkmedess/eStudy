@@ -11,6 +11,7 @@ use estudy_ui_kit::Icon;
 use iced::widget::text_editor;
 use std::collections::BTreeSet;
 
+use super::notebook::NotebookPlace;
 use super::today::{ReviewSession, past_day, redo_title};
 use super::topics::{RenameDraft, TopicMessage};
 use crate::command_palette::{AppRoute, PaletteAction, PaletteCommand};
@@ -397,6 +398,8 @@ pub struct StudiesState {
     pub topic_draft: String,
     /// Parte que recebe o próximo assunto.
     pub part_choice: PartChoice,
+    /// Página aberta no caderno.
+    pub notebook: NotebookPlace,
     /// Ementa sendo colada; `None` é caixa fechada.
     pub syllabus_draft: Option<text_editor::Content>,
     /// Busca de assuntos em todas as matérias.
@@ -497,6 +500,7 @@ impl StudiesState {
             selected_topic: None,
             topic_draft: String::new(),
             part_choice: PartChoice::Last,
+            notebook: NotebookPlace::Topic,
             syllabus_draft: None,
             topic_search: String::new(),
             rename: None,

@@ -33,7 +33,7 @@ where
             let topic = self.state.topic(subject.id, &entry.title);
             side = side
                 .push(self.hero(subject, entry))
-                .push(self.panel(self.bookmark(subject, entry)));
+                .push(self.panel(self.bookmark(entry)));
             if let Some(score) = topic.and_then(|t| self.score(t)) {
                 side = side.push(self.panel(score));
             }
@@ -107,24 +107,16 @@ where
             .into()
     }
 
-    /// Anotação e ajustes do assunto.
-    fn bookmark(&self, subject: &StudySubject, entry: &SyllabusEntry) -> Element<'a, Message> {
+    /// Ordem, nome e remoção do assunto.
+    fn bookmark(&self, entry: &SyllabusEntry) -> Element<'a, Message> {
         if let Some(draft) = &self.state.rename
             && same_topic(&draft.from, &entry.title)
         {
             return self.rename_form(draft);
         }
-        let title = entry.title.clone();
-        let note = self.input(
-            "Anotação sobre este assunto",
-            self.state.topic_note(subject.id, &entry.title),
-            move |note| StudiesMessage::TopicNoteChanged(title.clone(), note),
-            None,
-        );
         let title = || entry.title.clone();
         column![
-            self.title(Icon::Pencil, CategoryColor::Ochre, "Anotação"),
-            note,
+            self.title(Icon::Pencil, CategoryColor::Ochre, "Assunto"),
             row![
                 self.topic_button("↑", ActionKind::Quiet, TopicMessage::Move(title(), -1)),
                 self.topic_button("↓", ActionKind::Quiet, TopicMessage::Move(title(), 1)),
@@ -230,8 +222,11 @@ where
     ) -> Element<'a, Message> {
         let linking = self.state.linking.as_deref() == Some(entry.title.as_str());
         let title = entry.title.clone();
-        let head = self.title(Icon::Brain, CategoryColor::Sage, "Ligados");
+        let head = self.title(Icon::Brain, CategoryColor::Sage, "Ligado a este assunto");
         let mut body = column![head].spacing(SPACE_2);
+        if let Some(map) = self.link_map(subject, entry) {
+            body = body.push(map);
+        }
         let cards = self.state.flashcards.iter();
         for card in cards.filter(|f| f.subject_id == subject.id) {
             let linked = topic.is_some_and(|t| t.card_ids.contains(&card.id));

@@ -54,14 +54,7 @@ impl SidebarProps {
 /// Grupos da barra, na ordem em que aparecem.
 const GROUPS: [(&str, &[AppRoute]); 3] = [
     ("Hoje", &[AppRoute::Home, AppRoute::Projects]),
-    (
-        "Estudar",
-        &[
-            AppRoute::Studies,
-            AppRoute::Bookshelf,
-            AppRoute::SecondBrain,
-        ],
-    ),
+    ("Estudar", &[AppRoute::Studies, AppRoute::Bookshelf]),
     ("Cuidar", &[AppRoute::Habits]),
 ];
 /// Fundo do ícone de cada área.

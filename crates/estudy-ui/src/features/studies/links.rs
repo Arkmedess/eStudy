@@ -31,6 +31,8 @@ pub struct NoteLink {
     pub id: EntityId,
     /// Título.
     pub title: String,
+    /// Tipo da anotação, já no rótulo da tela.
+    pub kind: &'static str,
     /// Nomes citados como `[[nome]]`.
     pub cites: Vec<String>,
 }

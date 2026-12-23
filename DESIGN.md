@@ -16,7 +16,7 @@ Estas seis regras governam todas as telas atuais e os próximos módulos (`Jardi
 2. **Fechamento externo obrigatório (`click-outside` + `Esc`):** todo modal, gaveta, barra lateral expandida em overlay, paleta `Ctrl+K`, menu de contexto, painel de notificações, popup rápido ou balão deve isolar cliques internos com `iced::widget::opaque` sobre um fundo `mouse_area` e responder ao `Esc` uma camada por vez.
 3. **Zero reflow na navegação lateral (`Sidebar Overlay`):** o trilho recolhido (`58px`) permanece fixo na base; ao expandir para `216px` (`Ctrl+B` ou `[◧]`), a barra lateral flutua em camada sobreposta com sombra e fundo esmaecido, mantendo `effective_content_width` constante e evitando quebra ou colisão de cartões.
 4. **Captura básica em 1 linha (`inline-first`), detalhes sob demanda:** ações cotidianas têm campo direto de 1 linha (`Enter` salva na hora), deixando modais completos apenas para detalhamento opcional.
-5. **Aproveitamento total da janela (`Split-View` sem modais desnecessários):** módulos densos de escrita, leitura, estudo e agenda usam painéis divididos em altura cheia (lista retrátil à esquerda + palco principal amplo à direita), empilhando em coluna única abaixo de `960px` (`680px` no Segundo Cérebro).
+5. **Aproveitamento total da janela (`Split-View` sem modais desnecessários):** módulos densos de escrita, leitura, estudo e agenda usam painéis divididos em altura cheia (lista retrátil à esquerda + palco principal amplo à direita), empilhando em coluna única abaixo de `960px`.
 6. **Repouso limpo:** não repetir caixas tracejadas vazias (`"Arraste para cá"`) nem selos óbvios de estado padrão; áreas de soltura e ações secundárias aparecem apenas durante a interação.
 
 ---
@@ -92,7 +92,7 @@ Toda visualização de dados no eStudy é desenhada em `iced::widget::canvas` co
 
 | Visualização | Struct / Local | Uso | Regras Visuais & Interação |
 | :--- | :--- | :--- | :--- |
-| **Grafo de Conhecimento** | `NotesGraphProgram` (`second_brain/view.rs`) | Segundo Cérebro (`Grafo`) | Layout `layout_graph_nodes_for` por atração ao longo de arestas (`[[wikilink]]` e `#tags`) + repulsão entre nós e gravidade central proporcional ao grau. Suporta **pan natural arrastando com o mouse**, **zoom no scroll** e clique direito/meio para centralizar; no hover em um nó específico, destaca exclusivamente o nó e suas conexões, esmaecendo os demais (`0.18`) e ocultando rótulos não conectados ao estilo Obsidian. |
+| **Mapa de ligações** | `LinkMap` (`studies/map.rs`) | Estudos · Caderno | O assunto no centro e, em volta, páginas citadas, cartões, erros e livros. Clicar em um ponto abre o item. |
 | **Sparkline de Constância** | `SparklineCanvas` (`estudy-ui-kit/src/sparkline.rs`) | `Estudos` (`Ritmo`) | Curva Bézier cúbica suave com preenchimento em gradiente vertical (`0.14` de opacidade), guias horizontais tracejadas (`0.25 / 0.5 / 0.75`), ponto final destacado e cache de geometria invalidado por hash de valores, cor e dimensões. |
 | **Anel de Foco / Pomodoro** | `PomodoroDial` (`focus/dial.rs`) | Mini anel (`78px`) e `Modo Foco` (`34%` da altura da janela, entre `260px` e `420px`) | Anel contínuo com trilha em `text_muted` translúcido; ponteiro visível mesmo em 0%. Foco enche em `accent`, pausado congela em `warning`, pausa curta esvazia em `success`. Uma marca por minuto do bloco (maior a cada 5) quando o diâmetro passa de `240px`. |
 | **Onda Sonora DSP** | `DspWaveformProgram` (`focus/view.rs`) | Card `Foco` em rotas secundárias / popup (`22px` altura) | Forma de onda acústica minimalista refletindo a trilha DSP selecionada (`Silêncio`, `Chuva Marrom`, `Vento Rosa`, `Drone Quente`, `Alfa 10 Hz`), em `accent` quando tocando e neutra em repouso. |
@@ -169,7 +169,13 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ## 4.2 Estudos
 
-- **Central**, o sumário da matéria em três colunas: matérias, `Para hoje` e semana (`210px`); a página (o restante); ação, anotação, placar e ligações (`248px`, abaixo da página se faltar `900px`). Usa a largura toda, alinhada ao cabeçalho, como `Início` e `Tarefas`.
+- **Caderno**, o módulo que reúne Estudos e Segundo Cérebro: estante de matérias, `Soltas`,
+  `Para hoje` e semana (`210px`); o caderno aberto, com o sumário na folha esquerda (`300px`) e a
+  anotação do assunto na direita; ação, assunto, placar, mapa e últimas anotações (`248px`).
+  Cada coluna rola sozinha. Abaixo de `1080px` as folhas empilham e o lado desce.
+- O campo do topo guarda em `Soltas` o que não tiver tempo, questões nem nome de matéria.
+  Uma anotação solta vai para um assunto em `Guardar em`.
+- A rota `Segundo Cérebro` (`Ctrl+4`) abre o caderno em `Soltas`.
 - Mesmas peças das outras telas: cada cartão lateral tem ícone em quadrado pastel, título e contador; `Para hoje` usa blocos pastel na cor da matéria; a próxima ação é um destaque em `accent`, como o `Focar` das Tarefas.
 - A página é um índice de livro: título serifado centrado, partes, e em cada linha o nome, o pontilhado, cinco pontos de memória e a próxima revisão. A cor da matéria marca as partes, os pontos e a linha escolhida, sempre em tom pastel; `hoje` é uma etiqueta terracota.
 - Os pontos seguem o intervalo da revisão: menos de 7 dias `1`, depois 7, 14, 30 e 60. Assunto sem revisão é `não visto`.
@@ -216,8 +222,8 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ### 5.2 Cobertura dos 5 Estados Obrigatórios
 
-- **Loading / Empty / Error:** tratados explicitamente em `view_home`, `view_notes_list_pane`, `view_note_workspace_stage` e `view_notes_graph_workspace` com ações de recuperação ou criação imediata.
-- **Overflow / Partial:** empilhamento responsivo abaixo de `1040px` (`Início`) e `680px` (`Segundo Cérebro`), truncamento controlado nos nós do grafo (`22` chars) e `wrap()` em filtros/chips de som/tags.
+- **Loading / Empty / Error:** tratados explicitamente em `view_home`, `view_note_page` e na página em branco do caderno com ações de recuperação ou criação imediata.
+- **Overflow / Partial:** empilhamento responsivo abaixo de `1040px` (`Início`) e `1080px` (caderno dos Estudos), nomes curtos no mapa de ligações e `wrap()` em filtros/chips de som/tags.
 - **Success / Populated:** feedback visual imediato em seleção, conclusão de tarefas e áudio DSP.
 
 ---
@@ -226,11 +232,11 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ### Pontos Coesos Validados
 - **Fluxo direto entre módulos:** tarefas, matérias do ciclo e livros na Estante possuem disparo `▶` direto para o Pomodoro sem troca manual de contexto.
-- **Captura sem fricção:** barra unificada na `Início`, adição inline em `Tarefas` e captura rápida em `Segundo Cérebro` obedecem à regra *inline-first*.
-- **Segundo Cérebro integrado:** a escrita em papel limpo (`card`), leitura Markdown, faixa clicável de conexões (`[[wikilink]]` e `#tag`) e o grafo em altura cheia conectam captura e revisão sem modais extras.
+- **Captura sem fricção:** barra unificada na `Início`, adição inline em `Tarefas` e captura no campo do topo dos `Estudos` obedecem à regra *inline-first*.
+- **Segundo Cérebro integrado:** a anotação é a página do assunto, no caderno dos Estudos; `[[assunto]]` liga páginas e o mapa mostra o que está em volta.
 
 ### Pontos de Atenção e Evolução Concluída / Planejada
 1. **Barra superior em repouso nas rotas secundárias (`view_top_shell_bar`):** entregue na `v0.7.1` como gatilho discreto à esquerda dos controles de janela (`25:00 · Focar · Expandir`) com abertura sob demanda e ativação automática da pílula flutuante durante ciclos em andamento.
-2. **Autocomplete de `[[wikilink]]`:** ao digitar `[[` no editor do Segundo Cérebro, oferecer sugestão inline dos títulos existentes para acelerar a criação do grafo de conhecimento.
+2. **Autocomplete de `[[wikilink]]`:** ao digitar `[[` no editor do caderno, oferecer sugestão inline dos títulos existentes para acelerar a ligação entre páginas.
 3. **Limpeza dos campos legados em `HomeDashboardData`:** remover os 5 campos herdados da `v0.1.0` (`today_items`, `projects`, `focus_items`, `mood_week`, `pinboard`) em uma entrega dedicada após atualizar os testes legados.
 4. **Economia e Loja do `Jardim & Enfeites` (`v0.9.0`):** conectar a prévia visual da `Início` à persistência real de inventário, moedas HMAC e pets no SQLite.

@@ -1,6 +1,6 @@
 # eStudy
 
-Aplicativo desktop local-first de produtividade pessoal em **Rust**, reunindo **Início Pessoal, Tarefas (Semana, Quadro e Mês), Hábitos, Segundo Cérebro, Estudos, Estante de Leituras, Foco/Áudio e Gamificação leve** em um único binário nativo com memória privada alvo abaixo de **45 MiB (`RssAnon`)** e aceleração **`wgpu` (`sRGB`)** ativa por padrão.
+Aplicativo desktop local-first de produtividade pessoal em **Rust**, reunindo **Início Pessoal, Tarefas (Semana, Quadro e Mês), Hábitos, Estudos (com o Segundo Cérebro), Estante de Leituras, Foco/Áudio e Gamificação leve** em um único binário nativo com memória privada alvo abaixo de **45 MiB (`RssAnon`)** e aceleração **`wgpu` (`sRGB`)** ativa por padrão.
 
 > **Status atual:** `v0.8.1` — `Tarefas` em `Semana` e `Mês` com tempo livre e rotina, sobre a `Início` em três colunas com modo `Personalizar` e clima opcional; serviços por módulo em `estudy-app` expostos pelo MCP somente leitura `estudy-mcp`; renderizador único **`wgpu`** ([ADR-0004](./docs/adr/0004-modular-ui-and-wgpu-only.md)).
 
@@ -41,7 +41,7 @@ bash scripts/bench_and_validate.sh
 - `crates/estudy-app`: casos de uso por módulo sobre o SQLite.
 - `apps/estudy-mcp`: servidor MCP somente leitura (`cargo run -p estudy-mcp`), com `estudos_resumo`, `tarefas_abertas` e `habitos_hoje`. Registrar em um agente dá a ele acesso de leitura aos seus dados.
 - `crates/estudy-ui-kit`: Design System em `Iced` (`0.14.0`) com 9 fontes estáticas OFL (`Shaping::Advanced`), 5 presets em modo Claro/Escuro validados em contraste WCAG 2.2 AA, 17 ícones ilustrados multi-cor com variante para Modo Escuro (`illustrated_svg_themed`) + 89 ícones de linha `1.75px`, curva Bézier no `SparklineCanvas`, `HeatmapGrid` anual e primitivos suaves.
-- `crates/estudy-ui`: interface MVU com barra lateral única (`216px` / `58px` com micro-rótulos), `Ctrl+K`, Início em três colunas personalizáveis (kanban, `Seu dia`, relógio e jardim), Tarefas (`Semana` | `Quadro` | `Mês`), Hábitos, Segundo Cérebro, **Estudos** (`4fr / 8fr`, `Ctrl+6`), **Estante** (`7fr / 5fr`, `Ctrl+7`), Modo Foco e Ajustes.
+- `crates/estudy-ui`: interface MVU com barra lateral única (`216px` / `58px` com micro-rótulos), `Ctrl+K`, Início em três colunas personalizáveis (kanban, `Seu dia`, relógio e jardim), Tarefas (`Semana` | `Quadro` | `Mês`), Hábitos, **Estudos** (caderno com as anotações do Segundo Cérebro, `Ctrl+6`), **Estante** (`7fr / 5fr`, `Ctrl+7`), Modo Foco e Ajustes.
 - `apps/estudy-desktop`: binário principal com backend único `wgpu` (`--version`), persistência SQLite v2 em lote, escrita seletiva (*dirty tracking* + *soft delete*), descoberta automática de players MPRIS (`org.mpris.MediaPlayer2.*`), captura de telas via `--screenshot` / `--subview` (usada por [scripts/estudy_ui_mcp.py](./scripts/estudy_ui_mcp.py)) e logs diários em JSON.
 - `apps/estudy-preview`: sandbox visual conectado diretamente às telas reais de `estudy-ui` (alternância `Telas Reais | UI Kit`, rotas, temas e viewports `Fluido`, `1360×840` e `950×960`).
 

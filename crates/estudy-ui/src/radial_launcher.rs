@@ -26,7 +26,7 @@ pub struct RadialRouteSlot {
 }
 
 /// As 7 rotas principais distribuídas ao longo do anel radial.
-pub const RADIAL_ROUTES: [RadialRouteSlot; 7] = [
+pub const RADIAL_ROUTES: [RadialRouteSlot; 6] = [
     RadialRouteSlot {
         route: AppRoute::Home,
         icon: IllustratedIcon::Home,
@@ -44,12 +44,6 @@ pub const RADIAL_ROUTES: [RadialRouteSlot; 7] = [
         icon: IllustratedIcon::Habits,
         summary: "Rotina e constância",
         shortcut: "Ctrl+3",
-    },
-    RadialRouteSlot {
-        route: AppRoute::SecondBrain,
-        icon: IllustratedIcon::SecondBrain,
-        summary: "Notas e grafo",
-        shortcut: "Ctrl+4",
     },
     RadialRouteSlot {
         route: AppRoute::Calendar,

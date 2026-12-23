@@ -222,7 +222,7 @@ fn uf05_should_navigate_directly_to_project_from_home_and_trigger_hero_quick_act
     assert!(!app.calendar_state.create_draft.open);
 }
 
-/// UF-06: Segundo Cérebro edita notas multi-linha reais (`Enter` insere `\n`) em Split-View sem modal e Ajustes troca temas.
+/// UF-06: Segundo Cérebro edita notas multi-linha reais (`Enter` insere `\n`) na página do caderno e Ajustes troca temas.
 #[test]
 fn uf06_should_edit_multiline_note_in_second_brain_modal_and_switch_themes() {
     let mut app = make_app();
@@ -249,9 +249,6 @@ fn uf06_should_edit_multiline_note_in_second_brain_modal_and_switch_themes() {
     if let Some(note) = app.second_brain_state.selected_note() {
         assert_eq!(note.body_md, "Ideia A\nIdeia B");
     }
-
-    app.update(AppMessage::SecondBrain(SecondBrainMessage::ToggleListPane));
-    assert!(app.second_brain_state.list_collapsed);
 
     app.update(AppMessage::Navigate(AppRoute::Settings));
     app.update(AppMessage::SelectThemePreset(ThemePreset::VelvetSakura));

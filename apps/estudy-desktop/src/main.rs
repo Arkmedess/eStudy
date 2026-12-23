@@ -18,7 +18,6 @@ use estudy_storage::{
     open_connection,
 };
 use estudy_ui::features::focus::FocusMessage;
-use estudy_ui::features::second_brain::BrainEditorTab;
 use estudy_ui::{
     ActiveOverlay, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState,
     CalendarMessage, CalendarState, EstudyApp, HomeDashboardData, HomeLoadState, HomeMessage,
@@ -179,9 +178,6 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "analytics" => {
             app.studies_state.active_tab = StudiesTab::Analytics;
         }
-        "graph" | "grafo" => {
-            app.second_brain_state.editor_tab = BrainEditorTab::Graph;
-        }
         "month-event" => {
             app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
         }
@@ -220,6 +216,19 @@ fn seed_studies(app: &mut EstudyApp, subview: &str) {
             send(app, StudiesMessage::EditSubject(None));
             send(app, StudiesMessage::OpenSyllabus);
         }
+        "studies-note" => {
+            use estudy_ui::features::studies::TopicMessage;
+            send(app, StudiesMessage::EditSubject(None));
+            let Some(title) = app.studies_state.current_topic() else {
+                return;
+            };
+            let body = "Só as folhas guardam os dados; os nós internos guardam chaves.\n\
+                        As folhas formam uma lista ligada: busca por intervalo não volta à raiz.\n\n\
+                        Comparar com [[Heaps]].";
+            let page = TopicMessage::StartPage(title, body.to_string());
+            send(app, StudiesMessage::Topic(page));
+        }
+        "studies-inbox" => app.update(AppMessage::Navigate(AppRoute::SecondBrain)),
         "studies-review" => {
             send(app, StudiesMessage::EditSubject(None));
             send(app, StudiesMessage::StartReview);

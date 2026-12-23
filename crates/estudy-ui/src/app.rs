@@ -3,8 +3,8 @@
 use crate::features::projects::modals::view_drag_ghost;
 use chrono::Timelike;
 use estudy_domain::{
-    BookStatus, ClockPort, EntityId, PomodoroPreset, RecallRating, TaskStatus, TaskTurn,
-    parse_quick_entry, parse_study_tag, wikilinks,
+    BookStatus, ClockPort, EntityId, NoteKind, PomodoroPreset, RecallRating, TaskStatus, TaskTurn,
+    parse_quick_entry, parse_study_entry, parse_study_tag, wikilinks,
 };
 use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, FontScale, SIDEBAR_COMPACT_WIDTH, ThemePreset};
 use iced::keyboard::{self, Key, Modifiers};
@@ -31,11 +31,11 @@ use crate::features::projects::{
     ProjectsMessage, ProjectsState, RoutineMessage, TasksViewMode, view_focus_request,
     view_projects,
 };
-use crate::features::second_brain::{SecondBrainMessage, SecondBrainState, view_second_brain};
+use crate::features::second_brain::{SecondBrainMessage, SecondBrainState, view_note_page};
 use crate::features::settings::{SettingsMessage, SettingsViewProps, view_settings};
 use crate::features::studies::{
-    LinkItem, NoteLink, StudiesMessage, StudiesState, StudiesTab, StudyLinks, TopicMessage,
-    view_studies,
+    LinkItem, NoteLink, NotebookSlot, StudiesMessage, StudiesState, StudiesTab, StudyLinks,
+    TopicMessage, view_studies,
 };
 use crate::shared::focus_chooser::{ChooserText, view_focus_chooser};
 use crate::shell::{backdrop, overlays, sidebar, top_bar};
@@ -381,7 +381,6 @@ impl EstudyApp {
             AppRoute::Home,
             AppRoute::Studies,
             AppRoute::Projects,
-            AppRoute::SecondBrain,
             AppRoute::Bookshelf,
             AppRoute::Habits,
         ]
@@ -548,10 +547,125 @@ impl EstudyApp {
             AppMessage::Bookshelf(msg) => self.handle_bookshelf_message(msg),
         }
         self.open_agenda_in_tasks();
+        self.open_brain_in_notebook();
+        self.sync_notebook_page();
         if self.projects_state.tasks.len() > tasks_before {
             self.link_tagged_tasks(tasks_before);
         }
         effects
+    }
+
+    /// O Segundo Cérebro mora no caderno dos Estudos: quem pede por ele cai nas soltas.
+    fn open_brain_in_notebook(&mut self) {
+        if self.route == AppRoute::SecondBrain {
+            self.open_studies(StudiesMessage::Topic(TopicMessage::OpenInbox));
+        }
+    }
+
+    fn open_studies(&mut self, message: StudiesMessage) {
+        let now = self.clock.now();
+        self.route = AppRoute::Studies;
+        self.studies_state
+            .update(StudiesMessage::SetTab(StudiesTab::CycleAndReviews), now);
+        self.studies_state.update(message, now);
+    }
+
+    /// Mantém no editor uma anotação da página que o caderno está mostrando.
+    fn sync_notebook_page(&mut self) {
+        if self.route != AppRoute::Studies {
+            return;
+        }
+        let existing: Vec<EntityId> = self.second_brain_state.notes.iter().map(|n| n.id).collect();
+        let page = self.studies_state.page_notes(&existing);
+        let selected = self.second_brain_state.selected_note_id;
+        if !selected.is_some_and(|id| page.contains(&id))
+            && let Some(first) = page.first()
+        {
+            self.select_note(*first);
+        }
+    }
+
+    fn select_note(&mut self, id: EntityId) {
+        let now = self.clock.now();
+        self.second_brain_state
+            .update(SecondBrainMessage::SelectNote(id), now);
+    }
+
+    /// Abre a anotação na página onde ela está guardada.
+    fn open_note_in_notebook(&mut self, id: EntityId) {
+        self.route = AppRoute::Studies;
+        let now = self.clock.now();
+        self.studies_state
+            .update(StudiesMessage::SetTab(StudiesTab::CycleAndReviews), now);
+        self.studies_state.show_note(id);
+        self.select_note(id);
+    }
+
+    /// Texto sem tempo, questões nem matéria é uma anotação solta.
+    fn capture_loose_note(&mut self) -> bool {
+        let line = self.studies_state.quick_entry.trim().to_string();
+        let entry = parse_study_entry(&line, &self.studies_state.subjects);
+        let study = entry.minutes.is_some() || entry.questions.is_some() || entry.subject.is_some();
+        if line.is_empty() || study {
+            return false;
+        }
+        let is_url =
+            line.starts_with("http://") || line.starts_with("https://") || line.starts_with("www.");
+        let title: String = line.chars().take(60).collect();
+        let Some(id) = self.add_note(&title) else {
+            return false;
+        };
+        self.select_note(id);
+        let now = self.clock.now();
+        if is_url {
+            self.second_brain_state
+                .update(SecondBrainMessage::KindChanged(NoteKind::Link), now);
+            self.second_brain_state
+                .update(SecondBrainMessage::SourceUrlChanged(line), now);
+        } else {
+            self.second_brain_state
+                .update(SecondBrainMessage::KindChanged(NoteKind::Idea), now);
+        }
+        self.studies_state.quick_entry.clear();
+        self.open_studies(StudiesMessage::Topic(TopicMessage::OpenInbox));
+        self.status_banner = Some("Guardado em Soltas.".to_string());
+        true
+    }
+
+    /// Cria a anotação e devolve o identificador dela.
+    fn add_note(&mut self, title: &str) -> Option<EntityId> {
+        let now = self.clock.now();
+        let before: Vec<EntityId> = self.second_brain_state.notes.iter().map(|n| n.id).collect();
+        self.second_brain_state
+            .update(SecondBrainMessage::QuickCaptureNote(title.to_string()), now);
+        let mut created = self.second_brain_state.notes.iter().map(|n| n.id);
+        created.find(|id| !before.contains(id))
+    }
+
+    fn card_from_selection(&mut self, title: &str) {
+        let excerpt = self.second_brain_state.body_editor.selection();
+        let Some(excerpt) = excerpt.filter(|text| !text.trim().is_empty()) else {
+            self.status_banner = Some("Selecione um trecho para virar cartão.".to_string());
+            return;
+        };
+        let today = self.clock.now().date_naive();
+        self.studies_state
+            .card_from_excerpt(title, excerpt.trim().to_string(), today);
+        self.status_banner = Some(format!("Cartão criado para \"{title}\"."));
+    }
+
+    fn file_loose_note(&mut self, note_id: EntityId, subject_id: EntityId) {
+        let notes = self.second_brain_state.notes.iter();
+        let Some(title) = notes
+            .clone()
+            .find(|n| n.id == note_id)
+            .map(|n| n.title.clone())
+        else {
+            return;
+        };
+        self.studies_state.file_note(subject_id, &title, note_id);
+        let subject = self.studies_state.subject_name(&subject_id).to_string();
+        self.status_banner = Some(format!("Guardada em {subject}."));
     }
 
     /// A Agenda não tem mais tela própria: quem pede por ela cai em `Tarefas · Mês`.
@@ -936,12 +1050,20 @@ impl EstudyApp {
             StudiesMessage::ConfirmSubjectFocus(preset) => self.start_subject_focus(*preset),
             StudiesMessage::CreateSubjectTask => self.create_subject_task(),
             StudiesMessage::Topic(TopicMessage::CreateNote(title)) => {
-                self.create_topic_note(title);
+                self.create_topic_note(title, "");
             }
+            StudiesMessage::Topic(TopicMessage::StartPage(title, body)) => {
+                self.create_topic_note(title, body);
+            }
+            StudiesMessage::Topic(TopicMessage::CardFromSelection(title)) => {
+                self.card_from_selection(title);
+            }
+            StudiesMessage::Topic(TopicMessage::FileNote(note_id, subject_id)) => {
+                self.file_loose_note(*note_id, *subject_id);
+            }
+            StudiesMessage::SubmitQuickEntry if self.capture_loose_note() => return,
             StudiesMessage::Topic(TopicMessage::OpenNote(id)) => {
-                self.route = AppRoute::SecondBrain;
-                self.second_brain_state
-                    .update(SecondBrainMessage::SelectNote(*id), now);
+                self.open_note_in_notebook(*id);
             }
             StudiesMessage::RemoveSubject(id) => {
                 if let Some(subject) = self
@@ -960,16 +1082,17 @@ impl EstudyApp {
         self.studies_state.update(msg, now);
     }
 
-    /// Cria a nota com o nome do assunto e a liga a ele.
-    fn create_topic_note(&mut self, title: &str) {
-        let now = self.clock.now();
-        let before: Vec<EntityId> = self.second_brain_state.notes.iter().map(|n| n.id).collect();
-        self.second_brain_state
-            .update(SecondBrainMessage::QuickCaptureNote(title.to_string()), now);
-        let created = self.second_brain_state.notes.iter();
-        let created = created.map(|n| n.id).find(|id| !before.contains(id));
-        if let Some(id) = created {
-            self.studies_state.link_note(title, id);
+    /// Cria a anotação com o nome do assunto, liga a ele e a abre.
+    fn create_topic_note(&mut self, title: &str, body: &str) {
+        let Some(id) = self.add_note(title) else {
+            return;
+        };
+        self.studies_state.link_note(title, id);
+        self.select_note(id);
+        if !body.is_empty() {
+            let now = self.clock.now();
+            self.second_brain_state
+                .update(SecondBrainMessage::BodyChanged(body.to_string()), now);
         }
     }
 
@@ -1036,9 +1159,12 @@ impl EstudyApp {
             title: task.title.clone(),
             done: task.status == TaskStatus::Done,
         });
-        let notes = self.second_brain_state.notes.iter().map(|note| NoteLink {
+        let mut recent: Vec<_> = self.second_brain_state.notes.iter().collect();
+        recent.sort_by_key(|note| std::cmp::Reverse((note.pinned, note.updated_at)));
+        let notes = recent.into_iter().map(|note| NoteLink {
             id: note.id,
             title: note.title.clone(),
+            kind: note.kind.label(),
             cites: wikilinks(&note.body_md),
         });
         StudyLinks {
@@ -1648,9 +1774,7 @@ impl EstudyApp {
                     .update(ProjectsMessage::OpenTaskDrawer(task_id), now);
             }
             PaletteAction::OpenNote(note_id) => {
-                self.route = AppRoute::SecondBrain;
-                self.second_brain_state
-                    .update(SecondBrainMessage::SelectNote(note_id), now);
+                self.open_note_in_notebook(note_id);
             }
             PaletteAction::OpenTopic(subject_id, title) => {
                 self.route = AppRoute::Studies;
@@ -2124,12 +2248,6 @@ impl EstudyApp {
                 theme,
                 AppMessage::Habits,
             ),
-            AppRoute::SecondBrain => view_second_brain(
-                &self.second_brain_state,
-                content_width,
-                theme,
-                AppMessage::SecondBrain,
-            ),
             // A Agenda vive em `Tarefas · Mês`; `open_agenda_in_tasks` troca a rota.
             AppRoute::Calendar | AppRoute::Projects => view_projects(
                 &self.projects_state,
@@ -2139,9 +2257,14 @@ impl EstudyApp {
                 theme,
                 AppMessage::Projects,
             ),
-            AppRoute::Studies => view_studies(
+            // O Segundo Cérebro é o caderno; `open_brain_in_notebook` troca a rota.
+            AppRoute::SecondBrain | AppRoute::Studies => view_studies(
                 &self.studies_state,
                 self.study_links(),
+                NotebookSlot {
+                    note: view_note_page(&self.second_brain_state, theme, AppMessage::SecondBrain),
+                    open: self.second_brain_state.selected_note_id,
+                },
                 today,
                 content_width,
                 theme,

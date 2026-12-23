@@ -88,7 +88,7 @@ fn should_rotate_study_cycle_and_start_pomodoro_on_active_subject() {
 fn should_schedule_a_review_and_log_a_detailed_question_session() {
     let mut app = make_app();
     app.update(AppMessage::Studies(StudiesMessage::QuickEntryChanged(
-        "Derivadas parciais".to_string(),
+        "cálculo Derivadas parciais".to_string(),
     )));
     app.update(AppMessage::Studies(StudiesMessage::SubmitQuickEntry));
     let created = &app.studies_state.reviews[0];

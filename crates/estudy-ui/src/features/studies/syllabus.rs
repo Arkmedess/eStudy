@@ -6,6 +6,7 @@ use estudy_domain::{
 };
 use iced::widget::text_editor;
 
+use super::notebook::NotebookPlace;
 use super::state::{PartChoice, StudiesMessage, StudiesState};
 use super::today::{ReviewItem, ReviewSession};
 
@@ -24,6 +25,7 @@ impl StudiesState {
     }
 
     pub(super) fn select_subject(&mut self, id: EntityId) {
+        self.notebook = NotebookPlace::Topic;
         if self.selected_subject_id != Some(id) {
             self.rename = None;
             self.selected_topic = None;

@@ -14,12 +14,14 @@ use super::blocks::Kit;
 use super::cards_view::view_cards;
 use super::errors_view::view_errors;
 use super::links::StudyLinks;
+use super::notebook::NotebookPlace;
+use super::notebook_view::NotebookSlot;
 use super::state::{StudiesMessage, StudiesState, StudiesTab};
 use super::stats_view::view_stats;
 use super::today_view::Today;
 
 const TAB_SWITCH_ITEMS: [(StudiesTab, &str); 4] = [
-    (StudiesTab::CycleAndReviews, "Central"),
+    (StudiesTab::CycleAndReviews, "Caderno"),
     (StudiesTab::Flashcards, "Cartões"),
     (StudiesTab::ErrorNotebook, "Erros"),
     (StudiesTab::Analytics, "Desempenho"),
@@ -35,6 +37,7 @@ const MODALITY_SWITCH_ITEMS: [(StudyModality, &str); 3] = [
 pub fn view_studies<'a, Message: Clone + 'a>(
     state: &'a StudiesState,
     links: StudyLinks,
+    slot: NotebookSlot<'a, Message>,
     today: NaiveDate,
     content_width: f32,
     theme: EstudyTheme,
@@ -53,19 +56,26 @@ pub fn view_studies<'a, Message: Clone + 'a>(
             .align_right(Length::Fill),
         );
     }
-    let body = match state.active_tab {
+    let open_book = state.active_tab == StudiesTab::CycleAndReviews
+        && state.review.is_none()
+        && (state.active_subject().is_some() || state.notebook == NotebookPlace::Inbox);
+    let body: Element<'a, Message> = match state.active_tab {
         StudiesTab::CycleAndReviews => {
             let details = state
                 .details_open
                 .then(|| view_quick_session_card(state, theme, content_width, map_msg.clone()));
-            Today {
+            let page = Today {
                 state,
                 links,
                 date: today,
                 theme,
                 map: map_msg,
+            };
+            match &state.review {
+                Some(session) => page.review(session),
+                None if open_book => page.notebook(content_width, slot, details),
+                None => page.first_use(),
             }
-            .view(content_width, details)
         }
         StudiesTab::Flashcards => {
             let kit = Kit::new(content_width, theme, map_msg.clone());
@@ -74,19 +84,23 @@ pub fn view_studies<'a, Message: Clone + 'a>(
         StudiesTab::ErrorNotebook => view_errors(state, &Kit::new(content_width, theme, map_msg)),
         StudiesTab::Analytics => view_stats(state, today, &Kit::new(content_width, theme, map_msg)),
     };
+    // O caderno preenche a janela e cada coluna rola sozinha.
+    let body: Element<'a, Message> = if open_book {
+        body
+    } else {
+        scrollable(container(body).padding(Padding::ZERO.right(SPACE_3)))
+            .direction(scrollable::Direction::Vertical(
+                scrollable::Scrollbar::new().width(5).scroller_width(5),
+            ))
+            .style(move |_, status| theme.subtle_scrollbar_style(status))
+            .height(Length::Fill)
+            .into()
+    };
     container(
-        column![
-            header,
-            scrollable(container(body).padding(Padding::ZERO.right(SPACE_3)))
-                .direction(scrollable::Direction::Vertical(
-                    scrollable::Scrollbar::new().width(5).scroller_width(5),
-                ))
-                .style(move |_, status| theme.subtle_scrollbar_style(status))
-                .height(Length::Fill)
-        ]
-        .spacing(SPACE_3)
-        .width(Length::Fill)
-        .height(Length::Fill),
+        column![header, container(body).height(Length::Fill)]
+            .spacing(SPACE_3)
+            .width(Length::Fill)
+            .height(Length::Fill),
     )
     .padding([SPACE_3, SPACE_4])
     .width(Length::Fill)
@@ -133,38 +147,39 @@ fn view_page_header<'a, Message: Clone + 'a>(
     ]
     .spacing(SPACE_3)
     .align_y(Alignment::Center);
-    // Sem matéria não há onde registrar.
-    if !state.subjects.is_empty() {
+    {
         let width = if content_width < 920.0 { 208.0 } else { 320.0 };
         let on_quick = map_msg.clone();
-        line = line
-            .push(
-                text_input("+ Ex.: 40min cálculo ou um assunto", &state.quick_entry)
-                    .on_input(move |v| on_quick(StudiesMessage::QuickEntryChanged(v)))
-                    .on_submit(map_msg(StudiesMessage::SubmitQuickEntry))
-                    .padding([8.0, 12.0])
-                    .size(theme.fs(FONT_SIZE_BASE))
-                    .width(Length::Fixed(width))
-                    .style(move |_, status| theme.soft_input_style(status)),
+        line = line.push(
+            text_input("Ideia, link ou 40min cálculo", &state.quick_entry)
+                .on_input(move |v| on_quick(StudiesMessage::QuickEntryChanged(v)))
+                .on_submit(map_msg(StudiesMessage::SubmitQuickEntry))
+                .padding([8.0, 12.0])
+                .size(theme.fs(FONT_SIZE_BASE))
+                .width(Length::Fixed(width))
+                .style(move |_, status| theme.soft_input_style(status)),
+        );
+    }
+    // Sem matéria não há onde registrar.
+    if !state.subjects.is_empty() {
+        line = line.push(
+            button(
+                row![
+                    icon_svg(Icon::Plus, 15.0, theme.on_accent),
+                    shaped_text(
+                        "Registrar",
+                        theme.fs(FONT_SIZE_BASE),
+                        FONT_SANS_SEMIBOLD,
+                        theme.on_accent,
+                    ),
+                ]
+                .spacing(5.0)
+                .align_y(Alignment::Center),
             )
-            .push(
-                button(
-                    row![
-                        icon_svg(Icon::Plus, 15.0, theme.on_accent),
-                        shaped_text(
-                            "Registrar",
-                            theme.fs(FONT_SIZE_BASE),
-                            FONT_SANS_SEMIBOLD,
-                            theme.on_accent,
-                        ),
-                    ]
-                    .spacing(5.0)
-                    .align_y(Alignment::Center),
-                )
-                .on_press(map_msg(StudiesMessage::ToggleDetails))
-                .padding([8.0, 14.0])
-                .style(move |_, status| theme.pill_button_style(true, status)),
-            );
+            .on_press(map_msg(StudiesMessage::ToggleDetails))
+            .padding([8.0, 14.0])
+            .style(move |_, status| theme.pill_button_style(true, status)),
+        );
     }
     line.into()
 }

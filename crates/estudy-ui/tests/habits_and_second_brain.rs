@@ -69,7 +69,7 @@ fn should_create_filter_edit_and_open_second_brain_notes_from_home() {
     assert_eq!(app.active_popup(), None);
 
     app.update(AppMessage::Navigate(AppRoute::SecondBrain));
-    assert_eq!(app.route, AppRoute::SecondBrain);
+    assert_eq!(app.route, AppRoute::Studies, "o cérebro abre no caderno");
 
     // Criar nova nota abre em modo escrita e permite editar título, corpo, tipo e tags
     app.update(AppMessage::SecondBrain(SecondBrainMessage::CreateNote));
@@ -148,40 +148,8 @@ fn should_sync_body_editor_when_loading_deleting_or_restoring_notes() {
 }
 
 #[test]
-fn should_compute_obsidian_note_connections_and_switch_to_graph_tab() {
-    use estudy_ui::features::second_brain::{BrainEditorTab, compute_note_connections};
-
-    let mut app = make_app();
-    app.update(AppMessage::SecondBrain(SecondBrainMessage::SetEditorTab(
-        BrainEditorTab::Graph,
-    )));
-    assert_eq!(app.second_brain_state.editor_tab, BrainEditorTab::Graph);
-
-    // Garante vínculo explícito por [[wikilink]] e por tag compartilhada.
-    app.update(AppMessage::SecondBrain(
-        SecondBrainMessage::QuickCaptureNote("Arquitetura Hexagonal".to_string()),
-    ));
-    let first_id = app.second_brain_state.notes[0].id;
-    app.update(AppMessage::SecondBrain(SecondBrainMessage::SelectNote(
-        first_id,
-    )));
-    app.update(AppMessage::SecondBrain(SecondBrainMessage::BodyChanged(
-        "Relacionado com [[Arquitetura Hexagonal]].".to_string(),
-    )));
-
-    let edges = compute_note_connections(&app.second_brain_state.notes);
-    assert!(
-        !edges.is_empty(),
-        "deve detectar conexões entre notas por wikilink ou tags"
-    );
-}
-
-#[test]
-fn should_list_connected_notes_with_reason_and_keep_graph_nodes_bounded_and_clustered() {
-    use estudy_ui::features::second_brain::{
-        NoteLinkReason, compute_note_connections, connected_notes_for, layout_graph_nodes_for,
-    };
-    use iced::Size;
+fn should_list_connected_notes_with_their_reason() {
+    use estudy_ui::features::second_brain::{NoteLinkReason, connected_notes_for};
 
     let mut app = make_app();
     app.update(AppMessage::SecondBrain(
@@ -202,29 +170,4 @@ fn should_list_connected_notes_with_reason_and_keep_graph_nodes_bounded_and_clus
             .any(|item| item.title == "Rust Async" && item.reason == NoteLinkReason::Wikilink),
         "deve expor backlinks/conexões por wikilink na nota selecionada"
     );
-
-    let size = Size::new(640.0, 380.0);
-    let edges = compute_note_connections(&app.second_brain_state.notes);
-    let points = layout_graph_nodes_for(&app.second_brain_state.notes, &edges, size);
-    assert_eq!(points.len(), app.second_brain_state.notes.len());
-    for pt in &points {
-        assert!(pt.x >= 36.0 && pt.x <= size.width - 36.0);
-        assert!(pt.y >= 24.0 && pt.y <= size.height - 28.0);
-    }
-}
-
-#[test]
-fn should_round_trip_obsidian_graph_pan_and_zoom_coordinates() {
-    use estudy_ui::features::second_brain::{graph_screen_to_world, graph_world_to_screen};
-    use iced::{Point, Size, Vector};
-
-    let size = Size::new(600.0, 400.0);
-    let pan = Vector::new(42.0, -18.5);
-    let zoom = 1.4;
-    let world = Point::new(210.0, 155.0);
-
-    let screen = graph_world_to_screen(world, size, pan, zoom);
-    let back = graph_screen_to_world(screen, size, pan, zoom);
-    assert!((back.x - world.x).abs() < 1e-3);
-    assert!((back.y - world.y).abs() < 1e-3);
 }
