@@ -1,5 +1,6 @@
 //! Fatias verticais da interface do eStudy.
 
+pub mod achievements;
 pub mod bookshelf;
 pub mod calendar;
 pub mod days;

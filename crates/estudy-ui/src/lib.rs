@@ -15,6 +15,9 @@ pub use app::{
 pub use command_palette::{
     AppRoute, CommandPaletteState, PaletteAction, PaletteCommand, PaletteMessage,
 };
+pub use features::achievements::{
+    AchievementsMessage, AchievementsState, AchievementsTab, MedalFilter,
+};
 pub use features::bookshelf::{
     BookOrder, BookshelfDirtyBatch, BookshelfFilter, BookshelfMessage, BookshelfState, CoverBatch,
     CoverJob, CoverOption, CoverOutcome, LibraryView, ReadingTab,

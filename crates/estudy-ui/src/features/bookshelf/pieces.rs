@@ -8,7 +8,7 @@ use estudy_ui_kit::{
     Icon, RADIUS_PILL, SPACE_1, SPACE_2,
 };
 use iced::widget::text::Wrapping;
-use iced::widget::{Text, button, column, container, row, scrollable, space};
+use iced::widget::{Text, button, column, container, row, space};
 use iced::{Alignment, Color, Element, Length, border};
 
 use super::drawings::gold;
@@ -72,17 +72,6 @@ pub(super) fn pager<'a>(page: usize, pages: usize, theme: EstudyTheme) -> Option
         .align_y(Alignment::Center)
         .into()
     })
-}
-
-/// Rolagem de reserva: só aparece se o texto ampliado não couber na coluna.
-pub(super) fn spare_scroll<'a>(content: impl Into<View<'a>>, theme: EstudyTheme) -> View<'a> {
-    scrollable(content)
-        .direction(scrollable::Direction::Vertical(
-            scrollable::Scrollbar::new().width(5).scroller_width(5),
-        ))
-        .style(move |_, status| theme.subtle_scrollbar_style(status))
-        .height(Length::Fill)
-        .into()
 }
 
 /// Nome que fica em uma linha; o que passar da largura é cortado.

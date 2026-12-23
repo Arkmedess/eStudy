@@ -110,3 +110,17 @@ pub(crate) fn thin_scroll<'a, Message: 'a>(
         .height(Length::Fill)
         .into()
 }
+
+/// Rolagem de reserva: só aparece se o texto ampliado não couber na coluna.
+pub(crate) fn spare_scroll<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    scrollable(content)
+        .direction(scrollable::Direction::Vertical(
+            scrollable::Scrollbar::new().width(5).scroller_width(5),
+        ))
+        .style(move |_, status| theme.subtle_scrollbar_style(status))
+        .height(Length::Fill)
+        .into()
+}

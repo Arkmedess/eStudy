@@ -3,7 +3,7 @@
 //! Tudo mora no banco para que uma cópia leve o app inteiro.
 
 use chrono::{DateTime, Utc};
-use estudy_domain::{DspTrack, EntityId, PomodoroPreset, Species};
+use estudy_domain::{AchievementLog, DspTrack, EntityId, PomodoroPreset, Species};
 use estudy_storage::{AppPaths, SqlitePreferencesRepository as Prefs, StorageError};
 use estudy_ui::{
     AppRoute, AutoBackup, EstudyApp, HomeLoadState, HomePrefs, ModeChoice, PetPrefs, Rituals,
@@ -32,6 +32,7 @@ const FOCUS_SEED: &str = "focus.seed";
 const STUDY_HOURS: &str = "studies.weekly_hours";
 const AGENT_MAY_WRITE: &str = estudy_storage::AGENT_WRITES;
 const RITUALS: &str = "rituals";
+const ACHIEVEMENTS: &str = "achievements";
 const AUTO_BACKUP: &str = "backup.every";
 
 const THEMES: [(ThemePreset, &str); 5] = [
@@ -62,13 +63,14 @@ const CLOCKS: [(Option<ClockFace>, &str); 6] = [
 ];
 const SWITCH: [(bool, &str); 2] = [(true, "on"), (false, "off")];
 const STARTS: [(StartIn, &str); 2] = [(StartIn::Home, "home"), (StartIn::LastScreen, "last")];
-const ROUTES: [(AppRoute, &str); 7] = [
+const ROUTES: [(AppRoute, &str); 8] = [
     (AppRoute::Home, "home"),
     (AppRoute::Projects, "projects"),
     (AppRoute::Habits, "habits"),
     (AppRoute::Studies, "studies"),
     (AppRoute::Bookshelf, "bookshelf"),
     (AppRoute::GardenAndPets, "garden"),
+    (AppRoute::Achievements, "achievements"),
     (AppRoute::Settings, "settings"),
 ];
 const PRESETS: [(PomodoroPreset, &str); 3] = [
@@ -137,6 +139,7 @@ impl AppPrefs {
                     Some(app.studies_state.weekly_goal_hours.to_string()),
                 ),
                 (RITUALS, Some(app.rituals.to_text())),
+                (ACHIEVEMENTS, Some(app.achievements.log.to_text())),
                 (AUTO_BACKUP, id_of(&BACKUPS, &settings.auto_backup)),
             ],
             name: match &app.home_state {
@@ -163,6 +166,9 @@ pub fn load(conn: &Connection, paths: &AppPaths, app: &mut EstudyApp) {
     }
     if let Some(text) = read(RITUALS) {
         app.rituals = Rituals::from_text(&text);
+    }
+    if let Some(text) = read(ACHIEVEMENTS) {
+        app.achievements.log = AchievementLog::from_text(&text);
     }
     let settings = &mut app.settings_state;
     pick(read(MODE), &MODES, &mut settings.mode);
@@ -239,6 +245,7 @@ pub fn save(
 mod tests {
     use super::*;
     use crate::DesktopShell;
+    use estudy_domain::{ClockPort as _, Headwear, Medal, Prize, SystemClock};
     use estudy_ui::features::focus::FocusMessage;
     use estudy_ui::{AppMessage, PetMessage, RitualMessage, SettingsMessage};
     use estudy_ui_kit::PetCoat;
@@ -292,6 +299,10 @@ mod tests {
         let _ = shell.update(crate::ShellMessage::App(AppMessage::Ritual(
             RitualMessage::SetReview(false),
         )));
+        let log = &mut shell.app.achievements.log;
+        log.earned
+            .insert(Medal::TenBlocks, SystemClock.now().date_naive());
+        log.toggle(Prize::Pet(Headwear::Flower));
         let _ = shell.update(crate::ShellMessage::App(AppMessage::Navigate(
             AppRoute::Habits,
         )));
@@ -303,6 +314,8 @@ mod tests {
         assert!(shell.app.settings_state.agents.may_write);
         assert!(shell.app.focus_state.auto_continue);
         assert!(!shell.app.rituals.review_on);
+        assert!(shell.app.achievements.has(Medal::TenBlocks));
+        assert_eq!(shell.app.achievements.log.worn, Some(Headwear::Flower));
         assert_eq!(shell.app.focus_state.seed, Species::Cactus);
         assert_eq!(chosen.name.as_deref(), Some("Bia"));
         assert_eq!(shell.app.display_name_draft, "Bia");

@@ -167,6 +167,8 @@ pub enum Icon {
     Lock,
     /// Escudo / Auditoria.
     ShieldCheck,
+    /// Presente / Item ganho.
+    Gift,
     /// Terminal / MCP.
     Terminal,
     /// Usuário / Perfil.
@@ -593,6 +595,11 @@ const ICON_SPECS: &[IconSpec] = &[
         geometry: r#"<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>"#,
     },
     IconSpec {
+        icon: Icon::Gift,
+        name: "gift",
+        geometry: r#"<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>"#,
+    },
+    IconSpec {
         icon: Icon::Terminal,
         name: "terminal",
         geometry: r#"<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>"#,
@@ -685,8 +692,8 @@ const ICON_SPECS: &[IconSpec] = &[
 ];
 
 impl Icon {
-    /// Lista completa dos 94 ícones suportados pelo eStudy.
-    pub const ALL: [Self; 94] = [
+    /// Lista completa dos 95 ícones suportados pelo eStudy.
+    pub const ALL: [Self; 95] = [
         Self::Home,
         Self::Search,
         Self::Command,
@@ -759,6 +766,7 @@ impl Icon {
         Self::Cloud,
         Self::Lock,
         Self::ShieldCheck,
+        Self::Gift,
         Self::Terminal,
         Self::User,
         Self::Bell,
@@ -807,6 +815,10 @@ impl Icon {
             .position(|candidate| *candidate == self)
             .unwrap_or(0);
         CACHED_SVG_HANDLES[idx].clone()
+    }
+
+    pub(crate) fn geometry(self) -> &'static str {
+        self.spec().geometry
     }
 
     fn spec(self) -> &'static IconSpec {

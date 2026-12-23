@@ -16,7 +16,7 @@ use crate::shared::cards::filled;
 /// Tecla com função: rótulo, o que faz e a cor do grupo.
 type Bound = (&'static str, &'static str, CategoryColor);
 
-const BOUND: [Bound; 17] = [
+const BOUND: [Bound; 18] = [
     ("Esc", "Fechar", CategoryColor::Slate),
     ("1", "Início", CategoryColor::Sage),
     ("2", "Tarefas", CategoryColor::Sage),
@@ -26,6 +26,7 @@ const BOUND: [Bound; 17] = [
     ("6", "Estudos", CategoryColor::Sage),
     ("7", "Leitura", CategoryColor::Sage),
     ("8", "Jardim", CategoryColor::Sage),
+    ("9", "Conquistas", CategoryColor::Ochre),
     ("T", "Hoje", CategoryColor::Coral),
     ("J", "Foco", CategoryColor::Coral),
     ("K", "Buscar", CategoryColor::Coral),

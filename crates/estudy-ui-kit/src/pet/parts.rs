@@ -1,6 +1,6 @@
 //! Peças que todo bicho usa: traço, olhos, boca, óculos, acessórios e o molde de cada espécie.
 
-use super::{Neckwear, PetLook};
+use super::{Neckwear, PetLook, hats};
 use crate::pet_motion::{Lids, Moment};
 
 pub(super) const INK: &str = "#3b2c25";
@@ -98,6 +98,8 @@ pub(super) struct Build {
     pub(super) eyes: EyeSpot,
     /// Quanto o acessório desce e alarga para assentar no pescoço.
     pub(super) neck: Option<(f32, f32)>,
+    /// Quanto o chapéu desce para assentar na cabeça.
+    pub(super) crown: f32,
     pub(super) marks: fn(&Fur, Part) -> String,
     /// Crânio e orelhas.
     pub(super) skull: fn(&Fur, &Head) -> String,
@@ -394,8 +396,15 @@ impl Pet {
         if self.look.glasses {
             face += &glasses(fur, spot);
         }
+        let hat = self.look.head.map_or_else(String::new, |wear| {
+            let art = hats::draw(wear);
+            format!(
+                "<g transform=\"translate({} {})\">{art}</g>",
+                head.turn, self.build.crown
+            )
+        });
         format!(
-            "<g transform=\"{}\">{}{}</g>",
+            "<g transform=\"{}\">{}{}{hat}</g>",
             head.transform,
             (self.build.skull)(fur, &head),
             head.turned(face),

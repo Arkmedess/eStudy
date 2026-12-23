@@ -56,7 +56,14 @@ impl SidebarProps {
 const GROUPS: [(&str, &[AppRoute]); 3] = [
     ("Hoje", &[AppRoute::Home, AppRoute::Projects]),
     ("Estudar", &[AppRoute::Studies, AppRoute::Bookshelf]),
-    ("Cuidar", &[AppRoute::GardenAndPets, AppRoute::Habits]),
+    (
+        "Cuidar",
+        &[
+            AppRoute::GardenAndPets,
+            AppRoute::Habits,
+            AppRoute::Achievements,
+        ],
+    ),
 ];
 /// Fundo do ícone de cada área.
 const TILE: f32 = 30.0;
@@ -75,7 +82,7 @@ const fn route_category(route: AppRoute) -> Option<CategoryColor> {
     Some(match route {
         AppRoute::Projects => CategoryColor::Terracotta,
         AppRoute::Calendar => CategoryColor::Slate,
-        AppRoute::Studies => CategoryColor::Ochre,
+        AppRoute::Studies | AppRoute::Achievements => CategoryColor::Ochre,
         AppRoute::Bookshelf => CategoryColor::Lavender,
         AppRoute::SecondBrain => CategoryColor::Moss,
         AppRoute::Habits => CategoryColor::Coral,
@@ -93,6 +100,7 @@ const fn route_icon(route: AppRoute) -> Icon {
         AppRoute::SecondBrain => Icon::Brain,
         AppRoute::Habits => Icon::Flame,
         AppRoute::GardenAndPets => Icon::Sprout,
+        AppRoute::Achievements => Icon::Trophy,
         AppRoute::Settings => Icon::Settings,
         _ => Icon::Home,
     }
@@ -552,6 +560,7 @@ const fn sidebar_route_tooltip(route: AppRoute) -> &'static str {
         AppRoute::Studies => "Estudos  ·  Ctrl+6",
         AppRoute::Bookshelf => "Estante  ·  Ctrl+7",
         AppRoute::GardenAndPets => "Jardim  ·  Ctrl+8",
+        AppRoute::Achievements => "Conquistas  ·  Ctrl+9",
         AppRoute::Settings => "Ajustes",
         _ => route.label(),
     }

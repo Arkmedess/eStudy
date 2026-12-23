@@ -248,7 +248,7 @@ pub(in crate::features::home) fn view_garden<'a>(
     } else {
         Length::Fill
     };
-    let mut scene = stack![view_patio(light, looks, theme.card)].height(patio);
+    let mut scene = stack![view_patio(light, looks, props.ornament, theme.card)].height(patio);
     // Um pet por tela: aqui só quando ele não está na faixa do topo.
     let pet = theme
         .companion

@@ -19,6 +19,9 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - `Fechar o dia`: mostra o que rendeu, pergunta para onde vai cada tarefa que sobrou, guarda uma linha na página do dia e mostra como fica amanhã. A Início convida na hora marcada (21h30, ajustável em Tarefas › Rotina), e a página de hoje tem o botão.
 - Tarefas › Revisão: a semana por matéria, o que você escreveu, tarefas adiadas ou sem dia para decidir, prazos e provas à frente e o tempo livre da próxima semana. Até três prioridades ficam no topo da Início.
 - Anotações: `- [ ] Resolver a lista @sexta` cria a tarefa naquele dia.
+- Conquistas (`Ctrl+9`): 20 medalhas de foco, estudos, leitura, tarefas, constância e Jardim, com o andamento de cada uma e as que estão mais perto. O que você já fez no app conta desde a primeira abertura.
+- Conquistas › Sequência: dias seguidos com qualquer estudo, leitura, tarefa ou hábito. Sete dias ativos guardam uma proteção (até duas), usada sozinha quando um dia passa em branco. Não se compra.
+- Conquistas › Itens: nove itens ganhos com medalhas. Cinco vestem o pet em todas as telas e quatro enfeitam o Jardim.
 
 ### Alterado
 

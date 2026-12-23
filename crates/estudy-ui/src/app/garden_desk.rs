@@ -155,6 +155,7 @@ impl EstudyApp {
         let focus = &self.focus_state;
         GardenProps {
             state: &self.garden_state,
+            ornament: self.achievements.log.placed,
             seed: focus.seed,
             running: focus.block_running(),
             cycles: (focus.completed_cycles_today, focus.daily_cycles_goal.max(1)),

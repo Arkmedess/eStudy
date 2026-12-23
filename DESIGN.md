@@ -294,7 +294,18 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ---
 
-## 4.9 Movimento do pet e das paisagens
+## 4.9 Conquistas
+
+- **Medalha (`estudy-ui-kit/src/medal.rs`):** anel de andamento na cor da área, flor de doze pétalas e o ícone. Cinza enquanto falta, colorida quando ganha. O desenho leva a cor do cartão no fundo, senão a borda suavizada escurece; por isso o cartão não muda de cor sob o ponteiro.
+- **Cores por área:** foco `Slate`, estudos `Ochre`, leitura `Lavender`, tarefas `Terracotta`, constância `Coral`, Jardim `Sage`.
+- **Sequência:** dia ativo em `Sage` com broto, dia protegido em `Slate` com escudo, hoje com contorno. Dia protegido não soma nem quebra. O recorde nunca some.
+- **Itens:** o do pet é um chapéu desenhado sobre o crânio (`pet/hats.rs`), com a altura própria de cada bicho (`Build::crown`); o do Jardim tem um lugar só na cena (`ornaments.rs`). Item não ganho aparece esmaecido, com o que falta.
+- **Aviso:** quem conta a medalha nova é o pet; com ele desligado, o aviso comum.
+- **O que é gravado:** só as medalhas ganhas, os itens em uso e as datas que nenhum outro módulo guarda. O andamento é recalculado do histórico.
+
+---
+
+## 4.10 Movimento do pet e das paisagens
 
 - **Pet (`estudy-ui-kit/src/pet_motion.rs`):** uma linha do tempo por pose, igual para qualquer bicho. O tempo vira um `Moment` (passo, pálpebras, rabo, olhar, orelhas, lado) e o pet só sabe se desenhar nele; um pet novo ganha todos os movimentos de graça. Entre dois momentos nada é redesenhado.
 - **Bichos (`estudy-ui-kit/src/pet/`):** cada um é um molde (`parts::Build`): corpo, crânio, focinho, rabo e onde assentam óculos e acessório. As poses (`poses.rs`) são uma só para todos. Quem quase não tem rabo abana as orelhas; o coelho é desenhado menor para as orelhas caberem no quadro, com folga para o pulo.

@@ -16,6 +16,8 @@ Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, cad
 | ![Estante com os livros em leitura e lidos](docs/images/leitura.webp) | ![Hábitos marcados na semana](docs/images/habitos.webp) |
 | **Foco**: relógio em tela cheia, com sons gerados pelo próprio app. | **Jardim**: cada bloco de foco vira uma planta. |
 | ![Relógio de foco com a planta crescendo e o pet dormindo](docs/images/foco.webp) | ![Jardim com as plantas do dia](docs/images/jardim.webp) |
+| **Conquistas**: medalhas, dias seguidos com proteção e itens para o pet e o Jardim. | **Dias**: uma página por dia, com o que você escreveu e o que o app registrou. |
+| ![Medalhas ganhas e as que estão perto](docs/images/conquistas.webp) | ![Página do dia com calendário e registros](docs/images/dias.webp) |
 | **Pet**: um gato que acompanha o seu dia, com nome, pelagem e acessórios. | **Temas**: cinco, cada um com claro, escuro e enfeites próprios. |
 | ![Ajustes do pet](docs/images/ajustes-pet.webp) | ![Tela Início no modo escuro](docs/images/inicio-escuro.webp) |
 

@@ -27,6 +27,7 @@ ROUTES = [
     "finance",
     "focus",
     "garden",
+    "achievements",
     "shop",
     "settings",
 ]

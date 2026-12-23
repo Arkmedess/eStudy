@@ -1,5 +1,6 @@
 //! Shell principal do aplicativo **eStudy** (MVU puro, sem Topbar global nem segunda sidebar).
 
+mod achievements_desk;
 mod day_desk;
 mod focus_desk;
 mod garden_desk;
@@ -22,6 +23,9 @@ use iced::{Element, Event, Length, Padding, Subscription, mouse};
 use std::sync::Arc;
 
 use crate::command_palette::{AppRoute, CommandPaletteState, PaletteAction, PaletteMessage};
+use crate::features::achievements::{
+    AchievementsMessage, AchievementsState, AchievementsTab, view_achievements,
+};
 use crate::features::bookshelf::{
     BookshelfMessage, BookshelfState, ReadingLinks, ReadingTab, view_bookshelf,
 };
@@ -120,6 +124,8 @@ pub enum AppMessage {
     WindowClose,
     /// Desfaz a última exclusão registrada no toast de status.
     UndoLastAction,
+    /// Mensagem destinada às Conquistas.
+    Achievements(AchievementsMessage),
     /// Mensagem destinada ao Jardim.
     Garden(GardenMessage),
     /// Fechar o dia e revisar a semana.
@@ -270,6 +276,9 @@ pub struct EstudyApp {
     pub focus_state: FocusState,
     /// Estado do Jardim.
     pub garden_state: GardenState,
+    /// Conquistas: medalhas, sequência e itens.
+    pub achievements: AchievementsState,
+    known: Option<achievements_desk::Known>,
     /// Estado da fatia Hábitos.
     pub habits_state: HabitsState,
     /// Estado da fatia Segundo Cérebro.
@@ -375,6 +384,8 @@ impl EstudyApp {
             calendar_state,
             focus_state: FocusState::default(),
             garden_state: GardenState::default(),
+            achievements: AchievementsState::default(),
+            known: None,
             habits_state,
             second_brain_state,
             studies_state,
@@ -429,6 +440,7 @@ impl EstudyApp {
             AppRoute::Bookshelf,
             AppRoute::GardenAndPets,
             AppRoute::Habits,
+            AppRoute::Achievements,
         ]
     }
 
@@ -444,6 +456,7 @@ impl EstudyApp {
             theme.clock = clock;
         }
         theme.companion = self.pet.companion().moving(self.settings_state.animations);
+        theme.companion.look.head = self.achievements.log.worn;
         theme
     }
 
@@ -582,6 +595,7 @@ impl EstudyApp {
             AppMessage::Calendar(msg) => self.handle_calendar_message(msg),
             AppMessage::Focus(msg) => self.handle_focus_message(msg),
             AppMessage::FocusDesk(event) => self.handle_focus_desk(event),
+            AppMessage::Achievements(msg) => self.achievements.update(msg),
             AppMessage::Garden(msg) => self.handle_garden_message(msg),
             AppMessage::Days(msg) => self.handle_days_message(msg),
             AppMessage::Ritual(msg) => self.handle_ritual(msg),
@@ -604,6 +618,9 @@ impl EstudyApp {
         self.mark_study_habits(sessions_before);
         if let Some(before) = moment {
             self.celebrate(before);
+        }
+        if effects.persist_dirty {
+            self.follow_achievements();
         }
         let screen = self.screen();
         if screen != screen_before {
@@ -1546,6 +1563,7 @@ impl EstudyApp {
         HabitsTab,
         bool,
         GardenTab,
+        AchievementsTab,
     ) {
         (
             self.route,
@@ -1555,6 +1573,7 @@ impl EstudyApp {
             self.habits_state.tab,
             self.in_focus(),
             self.garden_state.tab,
+            self.achievements.tab,
         )
     }
 
@@ -2511,6 +2530,11 @@ impl EstudyApp {
             AppRoute::GardenAndPets => {
                 view_garden_page(&self.garden_props(content_width), theme, AppMessage::Garden)
             }
+            AppRoute::Achievements => view_achievements(
+                self.achievements_props(content_width, theme),
+                theme,
+                AppMessage::Achievements,
+            ),
             AppRoute::Settings => self.view_settings_route(content_width, theme),
             other => overlays::view_module_placeholder(other, theme),
         };
@@ -2536,6 +2560,7 @@ impl EstudyApp {
             calendar: &self.calendar_state,
             focus: &self.focus_state,
             garden: &self.garden_state,
+            ornament: self.achievements.log.placed,
             studies: &self.studies_state,
             bookshelf: &self.bookshelf_state,
             now_utc: self.clock.now(),
@@ -2642,6 +2667,7 @@ fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
             "6" => return Some(AppMessage::Navigate(AppRoute::Studies)),
             "7" => return Some(AppMessage::Navigate(AppRoute::Bookshelf)),
             "8" => return Some(AppMessage::Navigate(AppRoute::GardenAndPets)),
+            "9" => return Some(AppMessage::Navigate(AppRoute::Achievements)),
             _ => {}
         }
     }

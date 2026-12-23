@@ -4,6 +4,7 @@
 //! Concentra identificadores ordenáveis (`EntityId`), abstração de relógio (`ClockPort`),
 //! barramento de eventos (`EventBusPort`) e a cadeia criptográfica do razão da carteira.
 
+pub mod achievements;
 pub mod bookshelf;
 pub mod calendar;
 pub mod clock;
@@ -26,6 +27,10 @@ pub mod study_stats;
 pub mod study_topics;
 pub mod wallet;
 
+pub use achievements::{
+    AchievementLog, DAYS_PER_SHIELD, DayStreak, Headwear, MAX_SHIELDS, Medal, MedalArea, Ornament,
+    Prize,
+};
 pub use bookshelf::{
     Book, BookFormat, BookQuote, BookStatus, Bookshelf, ProgressUnit, ReadingLog, pick_tbr_book,
 };

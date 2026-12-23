@@ -38,6 +38,7 @@ fn should_build_view_across_all_routes_and_viewports_without_panicking() {
         AppRoute::Focus,
         AppRoute::Settings,
         AppRoute::GardenAndPets,
+        AppRoute::Achievements,
         AppRoute::Shop,
     ];
 

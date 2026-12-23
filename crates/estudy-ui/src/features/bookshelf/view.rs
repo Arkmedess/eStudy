@@ -13,10 +13,11 @@ use super::hero::view_hero;
 use super::library::view_library;
 use super::pace::view_pace;
 use super::picker::view_picker;
-use super::pieces::{View, spare_scroll};
+use super::pieces::View;
 use super::quotes::{view_quote_form, view_quotes};
 use super::side::{view_mood, view_next, view_reread, view_today};
 use super::state::{BookshelfMessage, BookshelfState, ReadingTab};
+use crate::shared::page::spare_scroll;
 use crate::shared::page::{entry_field, main_action, page_frame, page_title, thin_scroll};
 
 const TABS: [(ReadingTab, &str); 4] = [

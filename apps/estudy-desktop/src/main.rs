@@ -12,8 +12,8 @@ use app_prefs::AppPrefs;
 use chrono::{Datelike, SecondsFormat, Utc};
 use estudy_audio::AudioController;
 use estudy_domain::{
-    CalendarViewMode, ClockPort, EntityId, FocusDetails, FocusSessionDraft, GardenBlock,
-    PomodoroPreset, RoutineKind, Species, SystemClock, TaskTurn,
+    CalendarViewMode, ClockPort, DayStreak, EntityId, FocusDetails, FocusSessionDraft, GardenBlock,
+    Headwear, Medal, Ornament, PomodoroPreset, Prize, RoutineKind, Species, SystemClock, TaskTurn,
 };
 use estudy_storage::{
     AppPaths, SearchEntityKind, SqliteBookshelfRepository, SqliteCalendarRepository,
@@ -23,13 +23,13 @@ use estudy_storage::{
 };
 use estudy_ui::features::focus::{FREE_BLOCK, FocusLogEntry, FocusMessage};
 use estudy_ui::{
-    AgentEntry, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState,
-    BrainEditorTab, CalendarMessage, CalendarState, CopyEntry, EstudyApp, GardenMessage, GardenTab,
-    HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup, Invite,
-    LayoutMessage, LibraryView, ModeChoice, NextStep, PaletteAction, PaletteCommand,
-    PaletteMessage, ProjectsMessage, ProjectsState, ReadingTab, RitualMessage, RoutineMessage,
-    SecondBrainMessage, SettingsMessage, SettingsTab, StudiesDirtyBatch, StudiesState, StudiesTab,
-    TasksViewMode,
+    AchievementsTab, AgentEntry, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage,
+    BookshelfState, BrainEditorTab, CalendarMessage, CalendarState, CopyEntry, EstudyApp,
+    GardenMessage, GardenTab, HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState,
+    HomeMessage, HomePopup, Invite, LayoutMessage, LibraryView, ModeChoice, NextStep,
+    PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState, ReadingTab,
+    RitualMessage, RoutineMessage, SecondBrainMessage, SettingsMessage, SettingsTab,
+    StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
 };
 use estudy_ui_kit::{FONT_SANS, GardenSpan, GardenTouch, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -205,6 +205,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
             app.rituals.close_at = 0;
             choose_priorities(app, today - chrono::Duration::days(7));
         }
+        name if name.starts_with("awards-") => seed_awards(app, name),
         name if name.starts_with("garden-") => seed_garden(app, name),
         name if name.starts_with("tasks-") => seed_deadlines(app, name.ends_with("modal")),
         name if name.starts_with("habits-") => apply_habits_subview(app, name),
@@ -475,6 +476,11 @@ fn seed_garden(app: &mut EstudyApp, subview: &str) {
             })
         })
         .collect();
+    let today = now.date_naive();
+    app.achievements.log.earned.insert(Medal::FirstBook, today);
+    app.achievements
+        .log
+        .toggle(Prize::Garden(Ornament::Lantern));
     let mut send = |message| app.update(AppMessage::Garden(message));
     match subview {
         "garden-week" => send(GardenMessage::SetSpan(GardenSpan::Week)),
@@ -488,6 +494,53 @@ fn seed_garden(app: &mut EstudyApp, subview: &str) {
     app.focus_state.seed = Species::Ipe;
     app.focus_state.completed_cycles_today = 6;
     app.focus_state.daily_cycles_goal = 8;
+}
+
+/// Conquistas no meio do caminho; em `awards-missed`, com uma proteção usada ontem.
+fn seed_awards(app: &mut EstudyApp, subview: &str) {
+    let today = SystemClock.now().date_naive();
+    let back = |days: u64| today - chrono::Days::new(days);
+    let state = &mut app.achievements;
+    state.tally = [
+        (Medal::HundredBlocks, 64),
+        (Medal::FirmTopics, 8),
+        (Medal::LearnedFromErrors, 6),
+        (Medal::ConnectedNotes, 11),
+        (Medal::FullShelf, 2),
+        (Medal::ThousandPages, 742),
+        (Medal::Highlighter, 9),
+        (Medal::CleanDesk, 4),
+        (Medal::LookingBack, 1),
+        (Medal::NoRush, 7),
+        (Medal::HandsInSoil, 38),
+    ]
+    .into();
+    state.log.earned = [
+        (Medal::FirstBlock, back(21)),
+        (Medal::TenBlocks, back(14)),
+        (Medal::BeforeSunrise, back(11)),
+        (Medal::CardsOnTable, back(8)),
+        (Medal::FirstBook, back(5)),
+        (Medal::RoundDay, back(19)),
+        (Medal::OneWeek, back(10)),
+        (Medal::WelcomeBack, back(17)),
+    ]
+    .into();
+    state.log.toggle(Prize::Pet(Headwear::Flower));
+    state.log.toggle(Prize::Garden(Ornament::Lantern));
+    let blank = [12, 30, 31, 32];
+    let missed = subview == "awards-missed";
+    state.active = (0..45)
+        .filter(|days| !blank.contains(days) && (!missed || *days != 1))
+        .map(back)
+        .collect();
+    state.streak = DayStreak::of(&state.active, today);
+    state.tally.insert(Medal::OneMonth, state.streak.best);
+    state.tab = match subview {
+        "awards-streak" | "awards-missed" => AchievementsTab::Streak,
+        "awards-items" => AchievementsTab::Items,
+        _ => AchievementsTab::Medals,
+    };
 }
 
 /// Play numa tarefa: a escolha da duração ou, em `focus-capsule`, o foco já em andamento.
@@ -866,6 +919,8 @@ impl DesktopShell {
         app_prefs::load(&conn, &app_paths, &mut app);
         data_desk::refresh(&mut app, &app_paths);
         let saved_prefs = screenshot_opts.is_none().then(|| AppPrefs::of(&app));
+        // Depois do retrato: medalha entregue agora ainda precisa ser gravada.
+        app.start_achievements();
         // A captura de tela não consulta a rede.
         if screenshot_opts.is_none() {
             app.pending_weather_city =

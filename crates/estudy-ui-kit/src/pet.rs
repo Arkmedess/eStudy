@@ -5,7 +5,9 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
+use estudy_domain::Headwear;
 use iced::widget::svg;
+use iced::{Element, Length};
 
 use self::parts::{Build, Fur, Pet};
 use crate::pet_motion::Moment;
@@ -13,6 +15,7 @@ use crate::pet_motion::Moment;
 mod capybara;
 mod cat;
 mod dog;
+mod hats;
 mod parts;
 mod poses;
 mod rabbit;
@@ -65,6 +68,8 @@ pub struct PetLook {
     pub neck: Neckwear,
     /// Óculos de leitura.
     pub glasses: bool,
+    /// Item ganho em Conquistas.
+    pub head: Option<Headwear>,
     /// Fica parado: animações desligadas.
     pub still: bool,
 }
@@ -134,6 +139,7 @@ impl Companion {
             coat: PetCoat::Calico,
             neck: Neckwear::Collar,
             glasses: false,
+            head: None,
             still: false,
         },
         places: u8::MAX,
@@ -376,6 +382,20 @@ pub(crate) fn pet_handle(look: PetLook, pose: PetPose, m: Moment) -> svg::Handle
         .clone()
 }
 
+/// O pet espiando, parado; `opacity` menor que um mostra um item ainda não ganho.
+#[must_use]
+pub fn view_pet_sample<'a, Message: 'a>(
+    look: PetLook,
+    width: f32,
+    opacity: f32,
+) -> Element<'a, Message> {
+    svg(pet_handle(look, PetPose::Peek, Moment::default()))
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(PetPose::Peek.height(width)))
+        .opacity(opacity)
+        .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -389,6 +409,7 @@ mod tests {
                     coat,
                     neck,
                     glasses: true,
+                    head: Some(Headwear::StrawHat),
                     still: false,
                 };
                 let busy = Moment {

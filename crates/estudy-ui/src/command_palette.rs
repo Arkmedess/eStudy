@@ -33,6 +33,8 @@ pub enum AppRoute {
     Focus,
     /// Jardim dos blocos de foco.
     GardenAndPets,
+    /// Medalhas, sequência de dias e itens ganhos.
+    Achievements,
     /// Loja modular de cosméticos.
     Shop,
     /// Configurações e backups.
@@ -54,6 +56,7 @@ impl AppRoute {
             Self::Finance => "Financeiro",
             Self::Focus => "Pomodoro",
             Self::GardenAndPets => "Jardim",
+            Self::Achievements => "Conquistas",
             Self::Shop => "Loja",
             Self::Settings => "Ajustes",
         }
@@ -538,6 +541,7 @@ fn action_commands() -> Vec<PaletteCommand> {
     ]
 }
 
+#[allow(clippy::too_many_lines)] // É só a lista.
 fn navigation_commands() -> Vec<PaletteCommand> {
     vec![
         cmd(
@@ -619,6 +623,14 @@ fn navigation_commands() -> Vec<PaletteCommand> {
             None,
             Icon::Sprout,
             PaletteAction::Navigate(AppRoute::GardenAndPets),
+        ),
+        cmd(
+            "nav-achievements",
+            "Ir para Conquistas",
+            "Medalhas, dias seguidos e itens do pet e do Jardim",
+            None,
+            Icon::Trophy,
+            PaletteAction::Navigate(AppRoute::Achievements),
         ),
         cmd(
             "nav-shop",

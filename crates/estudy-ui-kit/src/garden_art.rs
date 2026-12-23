@@ -3,10 +3,11 @@
 
 use std::fmt::Write as _;
 
-use estudy_domain::{Species, Stage};
+use estudy_domain::{Ornament, Species, Stage};
 use iced::Color;
 
 use crate::motion::{Actor, Motion};
+use crate::ornaments;
 use crate::plants::{Pen, at, mix};
 use crate::scene::{covered_corners, hex};
 use crate::theme::ThemeMode;
@@ -712,7 +713,7 @@ pub(crate) fn scenery(
     light: GardenLight,
     (w, h): (f32, f32),
     k: f32,
-    seedlings: &[Species],
+    (seedlings, ornament): (&[Species], Option<Ornament>),
     beds: &str,
     corners: (f32, Color),
 ) -> String {
@@ -720,6 +721,11 @@ pub(crate) fn scenery(
     let mut around = Pen(meadow(light, (w, h), hz));
     props(&mut around, (w, h), hz, k, seedlings);
     around.0.push_str(beds);
+    if let Some(ornament) = ornament {
+        around.group((w * 0.215, h - 22.0 * k), k * 1.05, |pen| {
+            ornaments::draw(pen, ornament);
+        });
+    }
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\">{}<rect width=\"{w}\" height=\"{h}\" fill=\"url(#sky)\"/>{}{}{}{}</svg>",
         gradients(light),
@@ -782,10 +788,48 @@ pub(crate) fn portrait(
     )
 }
 
+/// O enfeite sozinho no gramado, com lugar para o pet ao lado.
+pub(crate) fn ornament_scene(
+    light: GardenLight,
+    ornament: Option<Ornament>,
+    (w, h): (f32, f32),
+    corners: (f32, Color),
+) -> String {
+    let mut pen = backdrop(light, (w, h), 0.68);
+    let orb = if light.is_night() {
+        "#f4efd8"
+    } else {
+        "#f2c27d"
+    };
+    pen.dot(w * 0.8, h * 0.2, h * 0.08, orb);
+    if let Some(ornament) = ornament {
+        pen.group((w * 0.74, h * 0.88), h / 210.0, |pen| {
+            ornaments::draw(pen, ornament);
+        });
+    }
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\">{}{}{}</svg>",
+        gradients(light),
+        light.wash(&pen.0),
+        covered_corners((w, h), corners.0, corners.1)
+    )
+}
+
+/// Só o enfeite, com fundo transparente.
+pub(crate) fn lone_ornament(ornament: Ornament) -> String {
+    let mut pen = Pen::default();
+    ornaments::draw(&mut pen, ornament);
+    let [x, y, w, h] = ornaments::FRAME;
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{x} {y} {w} {h}\">{}</svg>",
+        pen.0
+    )
+}
+
 /// Pedaço do jardim para o cartão da Início: seis canteiros atrás da cerca.
 pub(crate) fn patio(
     light: GardenLight,
-    plants: &[(Species, Stage)],
+    (plants, ornament): (&[(Species, Stage)], Option<Ornament>),
     (w, h): (f32, f32),
     corners: (f32, Color),
 ) -> String {
@@ -837,6 +881,11 @@ pub(crate) fn patio(
         pen.group((x, y + 3.0), half / 84.0, |pen| {
             pen.mound(21.0);
             pen.plant(*species, *stage);
+        });
+    }
+    if let Some(ornament) = ornament {
+        pen.group((w * 0.88, h * 0.95), h / 330.0, |pen| {
+            ornaments::draw(pen, ornament);
         });
     }
     format!(

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
-use estudy_domain::{Species, Stage};
+use estudy_domain::{Ornament, Species, Stage};
 use iced::time::Instant;
 use iced::widget::canvas::{self, Canvas, Event, Frame, Geometry, Path, Stroke, Text};
 use iced::widget::{Stack, svg};
@@ -16,8 +16,8 @@ use iced::{
 
 use crate::fonts::{FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM};
 use crate::garden_art::{
-    GardenLight, Iso, PLANT_FRAME, Plot, Soil, airborne, bed, horizon, lone_plant, next_spot,
-    nursery_center, patio, portrait, scenery, tag,
+    GardenLight, Iso, PLANT_FRAME, Plot, Soil, airborne, bed, horizon, lone_ornament, lone_plant,
+    next_spot, nursery_center, ornament_scene, patio, portrait, scenery, tag,
 };
 use crate::motion::{Breeze, Sprite, redraw};
 use crate::pet::{PetLook, PetPose, pet_handle};
@@ -36,7 +36,7 @@ const NARROW: f32 = 1200.0;
 static DRAWN: LazyLock<Mutex<HashMap<u64, svg::Handle>>> = LazyLock::new(Mutex::default);
 
 /// Desenho guardado pela chave; monta só na primeira vez.
-fn drawn(key: impl Hash, art: impl FnOnce() -> String) -> svg::Handle {
+pub(crate) fn drawn(key: impl Hash, art: impl FnOnce() -> String) -> svg::Handle {
     let mut hasher = DefaultHasher::new();
     key.hash(&mut hasher);
     let mut kept = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -119,6 +119,8 @@ pub struct GardenView {
     pub follow: bool,
     /// Luz da hora.
     pub light: GardenLight,
+    /// Enfeite ganho em Conquistas.
+    pub ornament: Option<Ornament>,
 }
 
 /// Onde a pessoa tocou.
@@ -473,7 +475,12 @@ impl<Message> canvas::Program<Message> for Backdrop {
             })
             .collect();
         let key = (
-            (garden.view.span, looks, &garden.view.nursery),
+            (
+                garden.view.span,
+                looks,
+                &garden.view.nursery,
+                garden.view.ornament,
+            ),
             garden.view.light,
             [w.to_bits(), h.to_bits()],
             garden.theme.bg.into_rgba8(),
@@ -484,7 +491,7 @@ impl<Message> canvas::Program<Message> for Backdrop {
                 garden.view.light,
                 (w, h),
                 map.props,
-                &garden.view.nursery,
+                (&garden.view.nursery, garden.view.ornament),
                 &beds_art(&map, garden.theme),
                 (RADIUS_CARD, garden.theme.bg),
             )
@@ -918,7 +925,8 @@ pub fn view_plant<'a, Message: 'a>(
 
 enum Picture {
     Portrait(Species, Stage),
-    Patio(Vec<(Species, Stage)>),
+    Patio(Vec<(Species, Stage)>, Option<Ornament>),
+    Ornament(Option<Ornament>),
 }
 
 struct Framed {
@@ -949,8 +957,11 @@ impl<Message> canvas::Program<Message> for Framed {
             Picture::Portrait(species, stage) => drawn(("portrait", species, stage, place), || {
                 portrait(self.light, (*species, *stage), size, corners)
             }),
-            Picture::Patio(plants) => drawn(("patio", plants, place), || {
-                patio(self.light, plants, size, corners)
+            Picture::Patio(plants, ornament) => drawn(("patio", plants, ornament, place), || {
+                patio(self.light, (plants, *ornament), size, corners)
+            }),
+            Picture::Ornament(ornament) => drawn(("ornament", ornament, place), || {
+                ornament_scene(self.light, *ornament, size, corners)
             }),
         };
         let mut frame = Frame::new(renderer, bounds.size());
@@ -973,15 +984,44 @@ pub fn view_plant_portrait<'a, Message: 'a>(
     })
 }
 
+/// O enfeite em uso num pedaço de gramado, ocupando o espaço.
+#[must_use]
+pub fn view_ornament_scene<'a, Message: 'a>(
+    light: GardenLight,
+    ornament: Option<Ornament>,
+    behind: Color,
+) -> Element<'a, Message> {
+    filling(Framed {
+        picture: Picture::Ornament(ornament),
+        light,
+        behind,
+    })
+}
+
+/// Um enfeite sozinho; `opacity` menor que um mostra o que ainda não foi ganho.
+#[must_use]
+pub fn view_ornament<'a, Message: 'a>(
+    ornament: Ornament,
+    side: f32,
+    opacity: f32,
+) -> Element<'a, Message> {
+    svg(drawn(("lone", ornament), || lone_ornament(ornament)))
+        .width(Length::Fixed(side))
+        .height(Length::Fixed(side))
+        .opacity(opacity)
+        .into()
+}
+
 /// Seis canteiros do jardim, para o cartão da Início.
 #[must_use]
 pub fn view_patio<'a, Message: 'a>(
     light: GardenLight,
     plants: Vec<(Species, Stage)>,
+    ornament: Option<Ornament>,
     behind: Color,
 ) -> Element<'a, Message> {
     filling(Framed {
-        picture: Picture::Patio(plants),
+        picture: Picture::Patio(plants, ornament),
         light,
         behind,
     })
@@ -1014,6 +1054,7 @@ mod tests {
             selected: None,
             follow: false,
             light: GardenLight::at(14, 12, ThemeMode::Light),
+            ornament: None,
         }
     }
 
@@ -1064,7 +1105,7 @@ mod tests {
             garden.light,
             (1474.0, 795.0),
             1.0,
-            &[Species::Rose],
+            (&[Species::Rose], None),
             &beds_art(&map, theme),
             (16.0, theme.bg),
         );

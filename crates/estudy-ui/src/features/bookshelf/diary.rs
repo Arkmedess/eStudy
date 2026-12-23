@@ -13,13 +13,13 @@ use iced::{Alignment, Length, Size};
 
 use super::calendar::{MonthSize, month_by_book, month_in_view, view_calendar};
 use super::pieces::{
-    View, cover, day_label, days_text, fact, faint, one_line, pager, short, span_bar, spare_scroll,
-    spotlight,
+    View, cover, day_label, days_text, fact, faint, one_line, pager, short, span_bar, spotlight,
 };
 use super::side::view_mood;
 use super::state::BookshelfState;
 use super::view::FITS_FROM;
 use crate::shared::cards::tile_heading;
+use crate::shared::page::spare_scroll;
 use crate::shared::weekday_full_pt;
 
 /// Registros mostrados.

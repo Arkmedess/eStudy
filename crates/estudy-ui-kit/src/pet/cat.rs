@@ -81,6 +81,7 @@ pub(super) const BUILD: Build = Build {
         size: 1.0,
     },
     neck: None,
+    crown: 0.0,
     marks,
     skull,
     snout,

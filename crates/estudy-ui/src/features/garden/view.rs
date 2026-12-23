@@ -1,7 +1,7 @@
 //! Tela do Jardim: cabeçalho, abas e a cena com os canteiros.
 
 use chrono::{DateTime, Datelike, NaiveDate, Timelike, Utc};
-use estudy_domain::{GardenStats, Species, StudySubject};
+use estudy_domain::{GardenStats, Ornament, Species, StudySubject};
 use estudy_ui_kit::widgets::{icon_svg, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE, GardenLight, GardenSpan,
@@ -41,6 +41,8 @@ const STACKED_DETAILS: f32 = 500.0;
 pub struct GardenProps<'a> {
     /// Estado da fatia.
     pub state: &'a GardenState,
+    /// Enfeite ganho em Conquistas.
+    pub ornament: Option<Ornament>,
     /// Semente do próximo bloco.
     pub seed: Species,
     /// Há um bloco em andamento.
@@ -187,6 +189,7 @@ fn scene<'a>(props: &GardenProps<'a>, theme: EstudyTheme) -> View<'a> {
         selected: state.blocks.iter().position(|b| Some(b.id) == current),
         follow: state.follow,
         light: props.light(theme),
+        ornament: props.ornament,
     };
     let companion = theme.companion.at(PetPlace::Garden);
     let (plants, minutes) = state.totals(&period);

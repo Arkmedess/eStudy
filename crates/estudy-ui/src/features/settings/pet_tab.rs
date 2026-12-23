@@ -154,6 +154,7 @@ fn since(pet: &PetPrefs) -> String {
 const fn chosen(pet: &PetPrefs, theme: EstudyTheme) -> PetLook {
     PetLook {
         still: theme.companion.look.still,
+        head: theme.companion.look.head,
         ..pet.choice.look
     }
 }

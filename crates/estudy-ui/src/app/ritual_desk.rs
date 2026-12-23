@@ -65,6 +65,8 @@ impl EstudyApp {
             RitualMessage::SeeDays => self.open_day(today),
             RitualMessage::FinishReview => {
                 self.rituals.answer(Invite::ReviewWeek, today);
+                let week = week_in_review(today);
+                self.achievements.log.reviewed.insert(week);
                 self.route = AppRoute::Home;
                 self.status_banner = Some("Semana revisada.".to_string());
             }
@@ -99,6 +101,7 @@ impl EstudyApp {
                 .append_to_day(today, day_title(today), &entry, now);
         }
         self.rituals.answer(Invite::CloseDay, today);
+        self.achievements.log.closed.insert(today);
         self.status_banner = Some("Dia fechado. Até amanhã.".to_string());
     }
 

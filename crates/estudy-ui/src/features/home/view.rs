@@ -40,6 +40,8 @@ pub struct HomeViewProps<'a> {
     pub calendar: &'a CalendarState,
     /// Estado do Pomodoro e Foco.
     pub focus: &'a FocusState,
+    /// Enfeite do Jardim, ganho em Conquistas.
+    pub ornament: Option<estudy_domain::Ornament>,
     /// Estado do Jardim.
     pub garden: &'a GardenState,
     /// Estado do módulo de Estudos.
