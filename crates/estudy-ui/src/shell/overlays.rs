@@ -2,13 +2,14 @@
 
 use chrono::NaiveDate;
 use estudy_ui_kit::widgets::{
-    card, category_pill, empty_placeholder, hairline_divider, icon_svg, illustrated_svg_themed,
-    modal_surface, section_header, shaped_text,
+    card, category_pill, empty_placeholder, hairline_divider, icon_svg, modal_surface,
+    section_header, shaped_text,
 };
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF,
     FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS,
-    Icon, IllustratedIcon, RADIUS_PILL, SIDEBAR_COMPACT_WIDTH, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    INSET_CHIP, Icon, PetLook, PetPose, RADIUS_PILL, SIDEBAR_COMPACT_WIDTH, SPACE_2, SPACE_3,
+    SPACE_4, SPACE_5, view_pet,
 };
 use iced::widget::{button, column, container, mouse_area, opaque, row, stack, text};
 use iced::{Alignment, Border, Element, Length};
@@ -21,50 +22,24 @@ use crate::features::home::botanical_stage_for_cycles;
 use crate::features::projects::ProjectsState;
 use crate::features::second_brain::{SecondBrainState, view_note_editor_modal};
 
-/// Renderiza o balão contextual flutuante do mascote Mochi.
-pub(crate) fn view_floating_mascot_bubble<'a>(
-    mascot_message: String,
-    theme: EstudyTheme,
-) -> Element<'a, AppMessage> {
-    let bubble = container(
-        row![
-            illustrated_svg_themed(IllustratedIcon::MascotMochi, 28.0, theme),
-            shaped_text(
-                mascot_message,
-                theme.fs(FONT_SIZE_SM),
-                FONT_SANS_MEDIUM,
-                theme.text_primary,
-            ),
-        ]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center),
-    )
-    .max_width(280.0)
-    .padding([SPACE_2, SPACE_3])
+/// O pet comemorando no canto direito; não segura cliques e some sozinho.
+pub(crate) fn view_cheer(line: &str, look: PetLook, theme: EstudyTheme) -> Element<'_, AppMessage> {
+    let note = container(shaped_text(
+        line,
+        theme.fs(FONT_SIZE_SM),
+        FONT_SANS_MEDIUM,
+        theme.text_primary,
+    ))
+    .padding(INSET_CHIP)
     .style(move |_| theme.floating_menu_style());
-
-    let backdrop = mouse_area(
-        container(text("").size(1))
-            .width(Length::Fill)
-            .height(Length::Fill),
+    container(
+        column![view_pet(look, PetPose::Cheer, 104.0), note]
+            .spacing(SPACE_2)
+            .align_x(Alignment::Center),
     )
-    .on_press(AppMessage::ToggleMascotBubble);
-
-    stack![
-        backdrop,
-        container(opaque(bubble))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_y(Alignment::End)
-            .padding(iced::Padding {
-                top: 0.0,
-                right: 0.0,
-                bottom: 58.0,
-                left: SIDEBAR_COMPACT_WIDTH + 10.0,
-            }),
-    ]
-    .width(Length::Fill)
-    .height(Length::Fill)
+    .align_right(Length::Fill)
+    .align_bottom(Length::Fill)
+    .padding(SPACE_5)
     .into()
 }
 
@@ -301,7 +276,7 @@ pub(crate) fn view_module_placeholder<'a>(
     let body_text = if matches!(route, AppRoute::GardenAndPets | AppRoute::Shop) {
         let stage = botanical_stage_for_cycles(completed_cycles_today);
         format!(
-            "Estágio botânico atual hoje: Nível {} ({}). O jardim e o pet chegam na v0.9; a loja e as moedas, na v0.11.",
+            "Estágio botânico atual hoje: Nível {} ({}). O jardim chega na v0.9; a loja e as moedas, na v0.11.",
             stage.level, stage.title
         )
     } else {

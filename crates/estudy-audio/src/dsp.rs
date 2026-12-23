@@ -1,176 +1,308 @@
-//! Síntese procedural de paisagens sonoras em `-16 LUFS` sem buffers gravados em RAM.
-
-use std::f64::consts::TAU;
+//! Sons de foco sintetizados em tempo real: ruídos macios, sem tons puros nem gravações.
 
 use estudy_domain::DspTrack;
 
-/// Amplitude RMS alvo correspondente a aproximadamente `-16 LUFS` (`10^(-16/20)`).
-pub const TARGET_RMS_MINUS_16_LUFS: f32 = 0.1585;
+/// Volume percebido de todos os sons com o controle no máximo, para ficarem atrás do estudo.
+/// Os ganhos abaixo foram acertados com o medidor `ebur128` do `ffmpeg`.
+pub const TARGET_LUFS: f32 = -24.0;
 
-/// Estado puro de síntese DSP (sem alocações por amostra).
+/// Tempo que o som leva para surgir ou sumir, inclusive ao trocar de faixa.
+const FADE_SECONDS: f32 = 0.6;
+const DROPS: usize = 8;
+
+/// Filtro de um polo: deixa passar o que está abaixo do corte.
+#[derive(Debug, Clone, Copy, Default)]
+struct Low(f32);
+
+impl Low {
+    fn pass(&mut self, input: f32, amount: f32) -> f32 {
+        self.0 += (input - self.0) * amount;
+        self.0
+    }
+}
+
+/// Dois polos embaixo e um em cima: a faixa de ruído de cada som.
+#[derive(Debug, Clone, Copy, Default)]
+struct Band {
+    low: [Low; 2],
+    floor: Low,
+}
+
+impl Band {
+    fn pass(&mut self, input: f32, top: f32, bottom: f32) -> f32 {
+        let first = self.low[0].pass(input, top);
+        let soft = self.low[1].pass(first, top);
+        soft - self.floor.pass(soft, bottom)
+    }
+}
+
+/// Valor que passeia devagar entre 0 e 1, sem repetir como um LFO.
+#[derive(Debug, Clone, Copy)]
+struct Drift {
+    target: f32,
+    left: f32,
+    smooth: [Low; 2],
+}
+
+impl Drift {
+    const fn new() -> Self {
+        Self {
+            target: 0.5,
+            left: 0.0,
+            smooth: [Low(0.5); 2],
+        }
+    }
+}
+
+/// Um estalo da lareira ou um pingo da chuva: seno curto que some sozinho.
+#[derive(Debug, Clone, Copy, Default)]
+struct Drop {
+    /// Seno e cosseno da oscilação.
+    wave: (f32, f32),
+    turn: (f32, f32),
+    level: f32,
+    rise: f32,
+    decay: f32,
+    pan: f32,
+}
+
+/// Estado da síntese; nada é alocado por amostra.
 #[derive(Debug, Clone)]
 pub struct DspSynthesizer {
-    sample_rate: f64,
-    rng_state: u64,
-    brown_left: f32,
-    brown_right: f32,
-    pink_rows: [f32; 8],
-    pink_running_sum: f32,
-    pink_index: u32,
-    lfo_phase: f64,
-    drone_phase: f64,
-    binaural_phase_left: f64,
-    binaural_phase_right: f64,
-    rain_drop_env: f32,
-    smooth_gain: f32,
+    rate: f32,
+    noise: u64,
+    playing: DspTrack,
+    fade: f32,
+    volume: f32,
+    beds: [Band; 2],
+    hums: [Band; 2],
+    drift: Drift,
+    drops: [Drop; DROPS],
+    next_drop: usize,
+    /// Posição na onda do mar (`0..1`) e a duração dela em segundos.
+    wave: (f32, f32),
 }
 
 impl DspSynthesizer {
-    /// Inicializa o sintetizador para a taxa de amostragem informada (`Hz`).
+    /// Prepara a síntese para a taxa de amostragem informada (`Hz`).
     #[must_use]
+    #[allow(clippy::cast_precision_loss)]
     pub fn new(sample_rate_hz: u32) -> Self {
-        let rate = f64::from(sample_rate_hz.max(8_000));
         Self {
-            sample_rate: rate,
-            rng_state: 0x5EED_CAFE_BABE_1337,
-            brown_left: 0.0,
-            brown_right: 0.0,
-            pink_rows: [0.0; 8],
-            pink_running_sum: 0.0,
-            pink_index: 0,
-            lfo_phase: 0.0,
-            drone_phase: 0.0,
-            binaural_phase_left: 0.0,
-            binaural_phase_right: 0.0,
-            rain_drop_env: 0.0,
-            smooth_gain: 0.0,
+            rate: sample_rate_hz.max(8_000) as f32,
+            noise: 0x5EED_CAFE_BABE_1337,
+            playing: DspTrack::Silence,
+            fade: 0.0,
+            volume: 0.0,
+            beds: [Band::default(); 2],
+            hums: [Band::default(); 2],
+            drift: Drift::new(),
+            drops: [Drop::default(); DROPS],
+            next_drop: 0,
+            wave: (0.0, 10.0),
         }
     }
 
-    /// Preenche um buffer estéreo intercalado (`L, R, L, R...`) sem alocações no heap.
+    /// Preenche um buffer estéreo intercalado (`L, R, L, R...`).
     pub fn render_interleaved(&mut self, track: DspTrack, volume: f32, output: &mut [f32]) {
-        let clamped_vol = volume.clamp(0.0, 1.0);
-        if track == DspTrack::Silence || clamped_vol <= f32::EPSILON {
-            self.smooth_gain = 0.0;
-            output.fill(0.0);
-            return;
-        }
-
         for pair in output.as_chunks_mut::<2>().0 {
-            let (left, right) = self.next_stereo_frame(track, clamped_vol);
+            let (left, right) = self.next_stereo_frame(track, volume);
             pair[0] = left;
             pair[1] = right;
         }
     }
 
-    /// Gera o próximo par de amostras estéreo `(L, R)` com suavização anti-clique.
-    #[allow(clippy::cast_possible_truncation)]
+    /// Próximo par de amostras. Trocar de som ou parar passa sempre pelo silêncio, sem estalo.
     pub fn next_stereo_frame(&mut self, track: DspTrack, volume: f32) -> (f32, f32) {
-        let target_gain = if track == DspTrack::Silence {
-            0.0
+        let step = 1.0 / (FADE_SECONDS * self.rate);
+        if track == self.playing {
+            self.fade = (self.fade + step).min(1.0);
         } else {
-            volume.clamp(0.0, 1.0)
-        };
-        self.smooth_gain += (target_gain - self.smooth_gain) * 0.002;
-        if self.smooth_gain <= 1e-5 && target_gain == 0.0 {
+            self.fade -= step;
+            if self.fade <= 0.0 {
+                self.fade = 0.0;
+                self.playing = track;
+            }
+        }
+        if self.playing == DspTrack::Silence {
             return (0.0, 0.0);
         }
-
-        let (raw_left, raw_right) = match track {
+        // O ouvido percebe volume em razão, não em soma: ao quadrado, metade soa como metade.
+        let wanted = volume.clamp(0.0, 1.0).powi(2);
+        self.volume += (wanted - self.volume) * self.cut(8.0);
+        let (left, right) = match self.playing {
             DspTrack::Silence => (0.0, 0.0),
-            DspTrack::BrownRain => self.sample_brown_rain(),
-            DspTrack::PinkWind => self.sample_pink_wind(),
-            DspTrack::WarmDrone => self.sample_warm_drone(),
-            DspTrack::BinauralAlpha => self.sample_binaural_alpha(),
+            DspTrack::Rain => self.rain(),
+            DspTrack::Wind => self.wind(),
+            DspTrack::Sea => self.sea(),
+            DspTrack::Fireplace => self.fireplace(),
+            DspTrack::BrownNoise => self.brown_noise(),
         };
-
-        let left = (raw_left * self.smooth_gain).tanh().clamp(-0.90, 0.90);
-        let right = (raw_right * self.smooth_gain).tanh().clamp(-0.90, 0.90);
-        (left, right)
+        let curve = self.fade * self.fade * (3.0 - 2.0 * self.fade);
+        let gain = curve * self.volume;
+        (soft_limit(left * gain), soft_limit(right * gain))
     }
 
-    fn next_white_bipolar(&mut self) -> f32 {
-        // Xorshift64 determinístico e extremamente leve para áudio em tempo real.
-        let mut x = self.rng_state;
+    /// Quanto um filtro de um polo anda por amostra para cortar em `hertz`.
+    fn cut(&self, hertz: f32) -> f32 {
+        let x = std::f32::consts::TAU * hertz / self.rate;
+        x / (1.0 + x)
+    }
+
+    fn unit(&mut self) -> f32 {
+        let mut x = self.noise;
         x ^= x << 13;
         x ^= x >> 7;
         x ^= x << 17;
-        self.rng_state = x;
+        self.noise = x;
         #[allow(clippy::cast_precision_loss)]
         let unit = ((x >> 40) as f32) / 16_777_215.0;
-        unit * 2.0 - 1.0
+        unit
     }
 
-    fn sample_brown_rain(&mut self) -> (f32, f32) {
-        let w_left = self.next_white_bipolar();
-        let w_right = self.next_white_bipolar();
+    /// Ruído nos dois canais; `shared` é o quanto eles têm em comum.
+    fn hiss(&mut self, shared: f32) -> [f32; 2] {
+        let middle = (self.unit() * 2.0 - 1.0) * shared;
+        [0, 1].map(|_| middle + (self.unit() * 2.0 - 1.0) * (1.0 - shared))
+    }
 
-        self.brown_left = (self.brown_left * 0.985 + w_left * 0.06).clamp(-1.0, 1.0);
-        self.brown_right = (self.brown_right * 0.985 + w_right * 0.06).clamp(-1.0, 1.0);
+    fn bed(&mut self, noise: [f32; 2], top: f32, bottom: f32) -> [f32; 2] {
+        let (top, bottom) = (self.cut(top), self.cut(bottom));
+        [
+            self.beds[0].pass(noise[0], top, bottom),
+            self.beds[1].pass(noise[1], top, bottom),
+        ]
+    }
 
-        if self.rng_state.trailing_zeros() >= 10 {
-            self.rain_drop_env = 0.08;
+    fn hum(&mut self, noise: [f32; 2], top: f32) -> [f32; 2] {
+        let (top, bottom) = (self.cut(top), self.cut(25.0));
+        [
+            self.hums[0].pass(noise[0], top, bottom),
+            self.hums[1].pass(noise[1], top, bottom),
+        ]
+    }
+
+    /// Passeio lento: escolhe um alvo novo a cada `seconds`, mais ou menos.
+    fn wander(&mut self, seconds: f32) -> f32 {
+        self.drift.left -= 1.0 / self.rate;
+        if self.drift.left <= 0.0 {
+            self.drift.target = self.unit();
+            self.drift.left = seconds * (0.6 + 0.8 * self.unit());
         }
-        self.rain_drop_env *= 0.996;
-        let droplet = w_left * self.rain_drop_env;
-
-        let gain = TARGET_RMS_MINUS_16_LUFS / 0.14;
-        (
-            (self.brown_left + droplet) * gain,
-            (self.brown_right - droplet * 0.5) * gain,
-        )
+        let pace = self.cut(0.5 / seconds);
+        let first = self.drift.smooth[0].pass(self.drift.target, pace);
+        self.drift.smooth[1].pass(first, pace)
     }
 
-    #[allow(clippy::cast_possible_truncation)]
-    fn sample_pink_wind(&mut self) -> (f32, f32) {
-        self.pink_index = self.pink_index.wrapping_add(1);
-        let bit = (self.pink_index.trailing_zeros() as usize).min(self.pink_rows.len() - 1);
-        let prev = self.pink_rows[bit];
-        let next = self.next_white_bipolar();
-        self.pink_rows[bit] = next;
-        self.pink_running_sum += next - prev;
-
-        let white = self.next_white_bipolar();
-        let pink = (self.pink_running_sum + white) * 0.11;
-
-        self.lfo_phase = (self.lfo_phase + 0.18 / self.sample_rate) % 1.0;
-        let breeze = 0.72 + 0.28 * (self.lfo_phase * TAU).sin() as f32;
-        let pan_r = 0.78 + 0.22 * (self.lfo_phase * TAU).cos() as f32;
-
-        let scale = TARGET_RMS_MINUS_16_LUFS / 0.16;
-        (pink * breeze * scale, pink * pan_r * scale)
+    /// Solta um pingo com a chance pedida (`per_second`).
+    fn maybe_drop(&mut self, per_second: f32, tone: (f32, f32), seconds: f32, level: f32) {
+        if self.unit() * self.rate >= per_second {
+            return;
+        }
+        let hertz = tone.0 + (tone.1 - tone.0) * self.unit();
+        let (sin, cos) = (std::f32::consts::TAU * hertz / self.rate).sin_cos();
+        let strength = self.unit();
+        let length = seconds * (0.5 + self.unit());
+        self.drops[self.next_drop] = Drop {
+            wave: (0.0, 1.0),
+            turn: (sin, cos),
+            level: level * strength * strength,
+            rise: 0.0,
+            decay: 1.0 - 1.0 / (length * self.rate),
+            pan: 0.2 + 0.6 * self.unit(),
+        };
+        self.next_drop = (self.next_drop + 1) % DROPS;
     }
 
-    #[allow(clippy::cast_possible_truncation)]
-    fn sample_warm_drone(&mut self) -> (f32, f32) {
-        self.drone_phase = (self.drone_phase + 110.0 / self.sample_rate) % 1.0;
-        self.lfo_phase = (self.lfo_phase + 0.12 / self.sample_rate) % 1.0;
-
-        let fundamental = (self.drone_phase * TAU).sin() as f32;
-        let fifth = ((self.drone_phase * 1.5) * TAU).sin() as f32 * 0.55;
-        let octave = ((self.drone_phase * 2.0) * TAU).sin() as f32 * 0.25;
-        let breath = 0.82 + 0.18 * (self.lfo_phase * TAU).sin() as f32;
-        let air = self.next_white_bipolar() * 0.015;
-
-        let mono = (fundamental + fifth + octave) * 0.22 * breath + air;
-        let scale = TARGET_RMS_MINUS_16_LUFS / 0.16;
-        (mono * scale, mono * scale)
+    fn falling_drops(&mut self) -> [f32; 2] {
+        let rise = self.cut(300.0);
+        let mut mix = [0.0; 2];
+        for drop in self.drops.iter_mut().filter(|d| d.level > 1e-5) {
+            let (sin, cos) = drop.wave;
+            drop.wave = (
+                sin * drop.turn.1 + cos * drop.turn.0,
+                cos * drop.turn.1 - sin * drop.turn.0,
+            );
+            drop.level *= drop.decay;
+            drop.rise += (1.0 - drop.rise) * rise;
+            let sound = drop.wave.0 * drop.level * drop.rise;
+            mix[0] += sound * (1.0 - drop.pan);
+            mix[1] += sound * drop.pan;
+        }
+        mix
     }
 
-    #[allow(clippy::cast_possible_truncation)]
-    fn sample_binaural_alpha(&mut self) -> (f32, f32) {
-        // 200 Hz no canal esquerdo e 210 Hz no direito produzem batimento alfa suave de 10 Hz.
-        self.binaural_phase_left = (self.binaural_phase_left + 200.0 / self.sample_rate) % 1.0;
-        self.binaural_phase_right = (self.binaural_phase_right + 210.0 / self.sample_rate) % 1.0;
+    /// Chuva na janela: chiado macio, fundo grave e pingos discretos.
+    fn rain(&mut self) -> (f32, f32) {
+        let noise = self.hiss(0.25);
+        let bed = self.bed(noise, 1_900.0, 220.0);
+        let hum = self.hum(noise, 160.0);
+        let swell = 0.88 + 0.24 * self.wander(7.0);
+        self.maybe_drop(14.0, (500.0, 1_500.0), 0.012, 0.05);
+        let drops = self.falling_drops();
+        stereo(|i| (bed[i] * 0.42 + hum[i] * 0.9) * swell + drops[i])
+    }
 
-        let tone_l = (self.binaural_phase_left * TAU).sin() as f32;
-        let tone_r = (self.binaural_phase_right * TAU).sin() as f32;
-        let warm_noise = self.next_white_bipolar() * 0.025;
+    /// Vento entre as árvores: a rajada abre o som e aumenta o volume junto.
+    fn wind(&mut self) -> (f32, f32) {
+        let gust = self.wander(5.0);
+        let noise = self.hiss(0.45);
+        let bed = self.bed(noise, 260.0 + 640.0 * gust, 130.0);
+        let hum = self.hum(noise, 110.0);
+        let force = 0.45 + 0.9 * gust;
+        stereo(|i| bed[i] * 0.95 * force + hum[i] * 0.75)
+    }
 
-        let scale = TARGET_RMS_MINUS_16_LUFS / 0.20;
-        (
-            (tone_l * 0.26 + warm_noise) * scale,
-            (tone_r * 0.26 + warm_noise) * scale,
-        )
+    /// Ondas de 9 a 14 segundos: a água sobe depressa e recua devagar.
+    fn sea(&mut self) -> (f32, f32) {
+        self.wave.0 += 1.0 / (self.wave.1 * self.rate);
+        if self.wave.0 >= 1.0 {
+            self.wave = (0.0, 9.0 + 5.0 * self.unit());
+        }
+        let at = self.wave.0;
+        let side = if at < 0.35 {
+            at / 0.35
+        } else {
+            (1.0 - at) / 0.65
+        };
+        let crest = side * side * (3.0 - 2.0 * side);
+        let noise = self.hiss(0.35);
+        let bed = self.bed(noise, 380.0 + 1_100.0 * crest, 120.0);
+        let hum = self.hum(noise, 130.0);
+        let force = 0.22 + 0.62 * crest;
+        stereo(|i| bed[i] * 0.96 * force + hum[i] * 1.05)
+    }
+
+    /// Lareira: fogo grave que oscila e estalos espaçados.
+    fn fireplace(&mut self) -> (f32, f32) {
+        let flame = 0.75 + 0.5 * self.wander(0.9);
+        let noise = self.hiss(0.6);
+        let bed = self.bed(noise, 420.0, 90.0);
+        let hum = self.hum(noise, 95.0);
+        self.maybe_drop(3.5, (700.0, 2_200.0), 0.006, 0.2);
+        let sparks = self.falling_drops();
+        stereo(|i| (bed[i] * 0.85 + hum[i] * 2.1) * flame + sparks[i])
+    }
+
+    /// Ruído marrom: grave e parejo, para cobrir conversa e trânsito.
+    fn brown_noise(&mut self) -> (f32, f32) {
+        let noise = self.hiss(0.5);
+        let hum = self.hum(noise, 140.0);
+        let bed = self.bed(noise, 500.0, 60.0);
+        stereo(|i| hum[i] * 1.7 + bed[i] * 0.55)
+    }
+}
+
+fn stereo(channel: impl Fn(usize) -> f32) -> (f32, f32) {
+    (channel(0), channel(1))
+}
+
+/// Reto até metade da escala; acima disso arredonda o pico em vez de cortar.
+fn soft_limit(sample: f32) -> f32 {
+    let size = sample.abs();
+    if size <= 0.5 {
+        sample
+    } else {
+        (0.5 + 0.3 * ((size - 0.5) / 0.3).tanh()).copysign(sample)
     }
 }

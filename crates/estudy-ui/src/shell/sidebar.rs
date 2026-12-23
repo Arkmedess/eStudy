@@ -408,7 +408,7 @@ fn route_tile<'a>(route: AppRoute, icon_size: f32, theme: EstudyTheme) -> Elemen
         .style(move |_| container::Style {
             background: Some(chip.into()),
             border: Border {
-                radius: RADIUS_CONTROL.into(),
+                radius: theme.tile_radius(TILE),
                 ..Border::default()
             },
             ..container::Style::default()

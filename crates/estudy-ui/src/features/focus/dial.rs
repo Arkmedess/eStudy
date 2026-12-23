@@ -4,9 +4,11 @@ use std::cell::Cell;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use estudy_domain::FocusPhase;
-use estudy_ui_kit::{EstudyTheme, ThemeMode, ThemePreset};
+use estudy_ui_kit::{ClockFace, EstudyTheme, ThemeMode, ThemePreset};
 use iced::widget::canvas::{self, Geometry, LineCap, Path, Stroke};
 use iced::{Color, Point, Radians, Rectangle, Renderer, Theme};
+
+use crate::shared::clock_face::Dial;
 
 /// Abaixo deste diâmetro as marcas de minuto viram ruído e são omitidas.
 const MIN_SIZE_WITH_TICKS: f32 = 240.0;
@@ -36,7 +38,7 @@ pub(super) const fn phase_color(phase: FocusPhase, theme: EstudyTheme) -> Color 
     match phase {
         FocusPhase::Paused => theme.warning,
         FocusPhase::ShortBreak | FocusPhase::Completed => theme.success,
-        FocusPhase::Idle | FocusPhase::Focusing => theme.accent,
+        FocusPhase::Idle | FocusPhase::Focusing => theme.vivid(),
     }
 }
 
@@ -62,6 +64,9 @@ pub(super) struct PomodoroDial {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct FaceKey {
+    clock: ClockFace,
+    /// Só os mostradores de tema: neles o andamento faz parte do desenho guardado.
+    progress: Option<(FocusPhase, u32)>,
     preset: ThemePreset,
     mode: ThemeMode,
     size: u32,
@@ -190,7 +195,11 @@ impl<Message> canvas::Program<Message> for PomodoroDial {
         bounds: Rectangle,
         _cursor: iced::mouse::Cursor,
     ) -> Vec<Geometry> {
+        let sweep = dial_sweep(self.phase, self.progress);
+        let themed = self.theme.clock != ClockFace::Marks;
         let key = FaceKey {
+            clock: self.theme.clock,
+            progress: themed.then_some((self.phase, (sweep * 2000.0).round() as u32)),
             preset: self.theme.preset,
             mode: self.theme.mode,
             size: bounds.width.min(bounds.height).max(0.0) as u32,
@@ -198,6 +207,18 @@ impl<Message> canvas::Program<Message> for PomodoroDial {
         if state.key.get() != Some(key) {
             state.face.clear();
             state.key.set(Some(key));
+        }
+        if themed {
+            let dial = Dial {
+                face: self.theme.clock,
+                center: Rectangle::with_size(bounds.size()).center(),
+                half: bounds.width.min(bounds.height) * 0.5,
+                progress: sweep,
+                color: phase_color(self.phase, self.theme),
+            };
+            return vec![state.face.draw(renderer, bounds.size(), |frame| {
+                dial.draw(frame, self.theme);
+            })];
         }
         let metrics = DialMetrics::new(bounds);
         let face = state.face.draw(renderer, bounds.size(), |frame| {

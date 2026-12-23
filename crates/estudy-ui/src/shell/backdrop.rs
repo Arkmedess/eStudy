@@ -1,8 +1,8 @@
-//! Textura leve do fundo da janela: folhinhas, brilhos e grãos espalhados.
+//! Textura leve do fundo da janela: o enfeite do tema, brilhos e grãos espalhados.
 
 use std::cell::Cell;
 
-use estudy_ui_kit::{EstudyTheme, ThemeMode, ThemePreset};
+use estudy_ui_kit::{EstudyTheme, ThemeMode, ThemePreset, draw_motif};
 use iced::widget::Canvas;
 use iced::widget::canvas::{self, Frame, Geometry, Path};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme};
@@ -72,7 +72,7 @@ fn draw_motifs(frame: &mut Frame, size: Size, theme: EstudyTheme) {
     };
     let leaf = Color {
         a: alpha,
-        ..theme.landscape().leaf
+        ..theme.vivid()
     };
     let spark = Color {
         a: (alpha * 2.2).min(1.0),
@@ -89,7 +89,14 @@ fn draw_motifs(frame: &mut Frame, size: Size, theme: EstudyTheme) {
             );
             let turn = scatter(index.wrapping_add(431)) * std::f32::consts::TAU;
             match index % 5 {
-                0 | 3 => frame.fill(&leaf_shape(center, turn), leaf),
+                0 | 3 => draw_motif(
+                    frame,
+                    theme.preset.motif(),
+                    center,
+                    5.5,
+                    turn,
+                    (leaf, theme.bg),
+                ),
                 1 => frame.fill(&sparkle(center), spark),
                 _ => frame.fill(&Path::circle(center, 1.2), leaf),
             }
@@ -98,23 +105,6 @@ fn draw_motifs(frame: &mut Frame, size: Size, theme: EstudyTheme) {
         }
         y += CELL;
     }
-}
-
-/// Folha de duas curvas apontando para `turn` radianos.
-fn leaf_shape(center: Point, turn: f32) -> Path {
-    let (sin, cos) = turn.sin_cos();
-    let at = |along: f32, across: f32| {
-        Point::new(
-            center.x + along * cos - across * sin,
-            center.y + along * sin + across * cos,
-        )
-    };
-    Path::new(|path| {
-        path.move_to(at(-5.5, 0.0));
-        path.quadratic_curve_to(at(0.0, -4.5), at(5.5, 0.0));
-        path.quadratic_curve_to(at(0.0, 4.5), at(-5.5, 0.0));
-        path.close();
-    })
 }
 
 /// Brilho de quatro pontas.

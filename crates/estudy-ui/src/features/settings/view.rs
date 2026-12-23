@@ -3,19 +3,20 @@
 use estudy_domain::DspTrack;
 use estudy_ui_kit::widgets::{modal_surface, segmented_switch, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_XL,
-    FontScale, Icon, SPACE_2, SPACE_3, SPACE_4,
+    CategoryColor, ClockFace, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
+    FONT_SIZE_XL, FontScale, Icon, SPACE_2, SPACE_3, SPACE_4, Scene,
 };
 use iced::widget::{column, row, space, stack};
 use iced::{Element, Length, Padding, Size};
 
 use super::parts::{muted, pill};
 use super::state::{SettingsMessage, SettingsState, SettingsTab};
-use super::{appearance, data, day, shortcuts};
+use super::{PetPrefs, appearance, data, day, pet_tab, shortcuts};
 use crate::shared::page::{page_frame, page_title, thin_scroll};
 
-const TABS: [(SettingsTab, &str); 4] = [
+const TABS: [(SettingsTab, &str); 5] = [
     (SettingsTab::Appearance, "Aparência"),
+    (SettingsTab::Pet, "Pet"),
     (SettingsTab::Day, "Seu dia"),
     (SettingsTab::Data, "Seus dados"),
     (SettingsTab::Shortcuts, "Atalhos"),
@@ -73,6 +74,30 @@ pub struct Preview {
     pub book: Option<(String, String, u8)>,
 }
 
+/// Desenho de um fundo da Início.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WallArt {
+    /// Colinas com sol.
+    Hills,
+    /// Papel pautado.
+    Paper,
+    /// Nada.
+    Plain,
+    /// Cena do kit.
+    Scene(Scene),
+}
+
+/// Uma opção de fundo da Início.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WallOption {
+    /// Nome exibido.
+    pub label: &'static str,
+    /// Se é o atual.
+    pub active: bool,
+    /// O que a miniatura mostra.
+    pub art: WallArt,
+}
+
 /// O que Ajustes mostra dos outros módulos, montado pelo app.
 pub struct SettingsViewProps<'a> {
     /// Estado próprio da tela.
@@ -83,10 +108,16 @@ pub struct SettingsViewProps<'a> {
     pub name: &'a str,
     /// Cidade em digitação.
     pub city: &'a str,
-    /// Fundos da Início: nome e se é o atual.
-    pub wallpapers: Vec<(&'static str, bool)>,
+    /// Fundos da Início.
+    pub wallpapers: Vec<WallOption>,
     /// Blocos da Início: nome e se aparece.
     pub blocks: Vec<(&'static str, bool)>,
+    /// Mostrador escolhido; `None` acompanha o tema.
+    pub clock: Option<ClockFace>,
+    /// O pet.
+    pub pet: &'a PetPrefs,
+    /// Números de hoje: valor e legenda.
+    pub together: [(String, &'static str); 3],
     /// Som do foco.
     pub track: DspTrack,
     /// Volume do som.
@@ -137,6 +168,7 @@ pub fn view_settings<'a>(
     }
     let body = match props.state.tab {
         SettingsTab::Appearance => appearance::view(props, theme),
+        SettingsTab::Pet => pet_tab::view(props, theme),
         SettingsTab::Day => day::view(props, theme),
         SettingsTab::Data => data::view(props, theme),
         SettingsTab::Shortcuts => shortcuts::view(props, theme),

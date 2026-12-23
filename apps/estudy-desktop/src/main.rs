@@ -345,7 +345,8 @@ fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
     let tab = match subview {
         "settings-day" => SettingsTab::Day,
         "settings-shortcuts" => SettingsTab::Shortcuts,
-        "settings-plain" => SettingsTab::Appearance,
+        "settings-plain" | "settings-look" => SettingsTab::Appearance,
+        "settings-pet" => SettingsTab::Pet,
         _ => SettingsTab::Data,
     };
     seed_tasks_demo(app);
@@ -413,6 +414,8 @@ fn apply_home_subview(app: &mut EstudyApp, subview: &str) {
                 end: 10 * 60,
             })));
         }
+        "home-pet" => app.update(AppMessage::ToggleMascotBubble),
+        "home-cheer" => app.cheer = Some("Tarefa concluída!".to_string()),
         "home-pending" => {
             if let Some(task) = app.projects_state.tasks.first_mut() {
                 let late = SystemClock.now().date_naive() - chrono::Days::new(2);

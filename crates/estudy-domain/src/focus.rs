@@ -243,37 +243,45 @@ impl PomodoroTimer {
     }
 }
 
-/// Paisagens sonoras sintetizadas pelo motor procedural DSP em `-16 LUFS`.
+/// Sons de foco sintetizados na hora, sem gravações.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DspTrack {
-    /// Motor silenciado.
+    /// Sem som.
     Silence,
-    /// Chuva suave baseada em ruído marrom filtrado e pingos leves.
-    BrownRain,
-    /// Brisa contínua baseada em ruído rosa modulado.
-    PinkWind,
-    /// Acorde harmônico suave em baixa frequência.
-    WarmDrone,
-    /// Leito contínuo com batimento alfa sutil de 10 Hz entre canais L/R.
-    BinauralAlpha,
+    /// Chuva na janela.
+    Rain,
+    /// Vento em rajadas lentas.
+    Wind,
+    /// Ondas que chegam e recuam.
+    Sea,
+    /// Fogo baixo com estalos espaçados.
+    Fireplace,
+    /// Ruído grave e parejo, que cobre conversa e trânsito.
+    BrownNoise,
 }
 
+/// As chaves de chuva e vento são as antigas, para manter a escolha já gravada.
 const DSP_TRACK_MAP: &[(DspTrack, &str, &str)] = &[
     (DspTrack::Silence, "silence", "Silêncio"),
-    (DspTrack::BrownRain, "brown_rain", "Chuva Marrom"),
-    (DspTrack::PinkWind, "pink_wind", "Vento Rosa"),
-    (DspTrack::WarmDrone, "warm_drone", "Drone Quente"),
-    (DspTrack::BinauralAlpha, "binaural_alpha", "Alfa 10 Hz"),
+    (DspTrack::Rain, "brown_rain", "Chuva"),
+    (DspTrack::Wind, "pink_wind", "Vento"),
+    (DspTrack::Sea, "sea", "Mar"),
+    (DspTrack::Fireplace, "fireplace", "Lareira"),
+    (DspTrack::BrownNoise, "brown_noise", "Ruído marrom"),
 ];
+
+/// Tons contínuos que saíram por cansarem o ouvido; quem os usava passa ao som mais parecido.
+const RETIRED_TRACKS: [&str; 2] = ["warm_drone", "binaural_alpha"];
 
 impl DspTrack {
     /// Lista completa de paisagens sonoras disponíveis no motor DSP.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Silence,
-        Self::BrownRain,
-        Self::PinkWind,
-        Self::WarmDrone,
-        Self::BinauralAlpha,
+        Self::Rain,
+        Self::Wind,
+        Self::Sea,
+        Self::Fireplace,
+        Self::BrownNoise,
     ];
 
     /// Chave estável para persistência no `cosmetic_loadout` e preferência.
@@ -297,6 +305,9 @@ impl DspTrack {
     /// Converte uma chave persistida em [`DspTrack`].
     pub fn parse(raw: &str) -> Result<Self, DomainError> {
         let trimmed = raw.trim();
+        if RETIRED_TRACKS.contains(&trimmed) {
+            return Ok(Self::BrownNoise);
+        }
         DSP_TRACK_MAP
             .iter()
             .find(|(_, key, _)| *key == trimmed)

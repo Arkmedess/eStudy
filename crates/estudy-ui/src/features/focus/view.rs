@@ -616,14 +616,11 @@ impl<Message> canvas::Program<Message> for DspWaveformProgram {
                 let envelope = (phase * std::f32::consts::PI).sin();
                 let shape = match self.track {
                     DspTrack::Silence => 0.0,
-                    DspTrack::BrownRain => {
-                        (phase * 14.0).sin() * 0.65 + (phase * 27.0).cos() * 0.35
-                    }
-                    DspTrack::PinkWind => {
-                        (phase * 9.0).sin() * 0.7 + (phase * 21.0 + 0.7).sin() * 0.3
-                    }
-                    DspTrack::WarmDrone => (phase * 7.5).sin() * 0.85 + (phase * 15.0).sin() * 0.15,
-                    DspTrack::BinauralAlpha => (phase * 26.0).sin(),
+                    DspTrack::Rain => (phase * 14.0).sin() * 0.65 + (phase * 27.0).cos() * 0.35,
+                    DspTrack::Wind => (phase * 9.0).sin() * 0.7 + (phase * 21.0 + 0.7).sin() * 0.3,
+                    DspTrack::Sea => (phase * 7.5).sin() * 0.85 + (phase * 15.0).sin() * 0.15,
+                    DspTrack::Fireplace => (phase * 12.0).sin() * 0.6 + (phase * 33.0).sin() * 0.4,
+                    DspTrack::BrownNoise => (phase * 18.0).sin() * 0.6,
                 };
                 let pos_x = f32::from(idx) * step_x;
                 let pos_y = mid_y + envelope * shape * amp;

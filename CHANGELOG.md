@@ -6,6 +6,24 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Adicionado
+
+- Início: `Pomodoro` abre em tela cheia pelo botão do cartão ou clicando no relógio; Tarefas, Seu dia e Leitura ganham o mesmo botão.
+- Foco: sons `Mar`, `Lareira` e `Ruído marrom`.
+- Pet: um gato que aparece na faixa da Início, na estante, ao lado do relógio do Foco, nas telas vazias e ao concluir tarefas e blocos. Em Ajustes › Pet dá para escolher nome, pelagem, acessório e onde ele aparece.
+- Temas: cada um tem cena na Início, relógio, forma dos ícones e enfeite próprios nos títulos, nas barras e no fundo.
+- Ajustes › Aparência: escolha do relógio do foco e oito fundos para a Início.
+
+### Alterado
+
+- Foco: `Chuva` e `Vento` refeitos, mais graves e com volume menor; os sons surgem, trocam e param aos poucos.
+- Foco: saem `Drone Quente` e `Alfa 10 Hz`; quem os usava passa a `Ruído marrom`.
+
+### Corrigido
+
+- Foco: estalos ao trocar ou parar o som.
+- Leitura: faixa `Lendo agora` puxando para cinza à direita.
+
 ## [0.8.3] - 2026-12-23
 
 ### Adicionado

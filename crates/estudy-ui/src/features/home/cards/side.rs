@@ -1,12 +1,12 @@
 //! Coluna lateral e rodapé: relógio, jardim, leitura e finanças.
 
 use estudy_domain::{DspTrack, FocusPhase, PomodoroPreset, PomodoroTimer};
-use estudy_ui_kit::widgets::{icon_svg, illustrated_svg_themed, shaped_text};
+use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, Icon,
-    IllustratedIcon, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
-    action_button,
+    FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, Icon, PetPlace,
+    PetPose, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, action_button,
+    view_pet,
 };
 use iced::widget::{Row, Space, button, column, container, row, stack, tooltip};
 use iced::{Alignment, Border, Element, Length};
@@ -17,6 +17,7 @@ use crate::features::home::botanical_stage_for_cycles;
 use crate::features::home::dial::view_dial;
 use crate::features::home::garden_scene::view_garden_backdrop;
 use crate::features::home::layout::HomeBlock;
+use crate::features::home::pet_perch::has_perch;
 use crate::features::home::plant_pot_canvas::view_plant_pot_canvas;
 use crate::features::home::view::{HomeViewProps, home_width};
 
@@ -90,12 +91,16 @@ pub(in crate::features::home) fn view_clock<'a>(
         ),
     ]
     .align_x(Alignment::Center);
-    let face = stack![
+    let clock = stack![
         view_dial(progress, running, dial, theme),
         container(center)
             .center_x(Length::Fixed(dial))
             .center_y(Length::Fixed(dial)),
     ];
+    let face = button(clock)
+        .on_press(HomeDeskEvent::OpenFocusFullscreen)
+        .padding(0)
+        .style(|_, _| button::Style::default());
 
     let body = column![
         face,
@@ -254,14 +259,17 @@ pub(in crate::features::home) fn view_garden<'a>(
     } else {
         0.78
     };
+    // Um pet por tela: aqui só quando ele não está na faixa do topo.
+    let pet = theme
+        .companion
+        .at(PetPlace::Home)
+        .filter(|_| !has_perch(props, theme));
     let mut shelf = Row::new().align_y(Alignment::End);
     for index in 0..goal {
-        if index == goal / 2 {
-            shelf = shelf.push(illustrated_svg_themed(
-                IllustratedIcon::MascotMochi,
-                MASCOT * scale,
-                theme,
-            ));
+        if index == goal / 2
+            && let Some(look) = pet
+        {
+            shelf = shelf.push(view_pet(look, PetPose::Sit, MASCOT * scale));
         }
         let grown = if index < cycles { index + 1 } else { 0 };
         shelf = shelf.push(
@@ -365,7 +373,7 @@ fn goal_segments<'a>(done: u32, goal: u32, theme: EstudyTheme) -> Element<'a, Ho
     let mut line = Row::new().spacing(SPACE_1);
     for index in 0..goal {
         let color = if index < done {
-            theme.landscape().leaf
+            theme.vivid()
         } else {
             theme.surface_soft
         };

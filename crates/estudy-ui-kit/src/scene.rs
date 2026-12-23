@@ -1,0 +1,502 @@
+//! Cenas da faixa da Início que acompanham os temas, montadas em SVG na largura pedida.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::sync::{LazyLock, Mutex, PoisonError};
+
+use iced::widget::svg;
+use iced::{Color, Element, Length};
+
+use crate::theme::{EstudyTheme, RADIUS_CARD, ThemeMode};
+
+/// Altura das cenas nas medidas em que foram desenhadas.
+const H: f32 = 200.0;
+/// Cenas guardadas; redimensionar a janela gera uma por largura.
+const KEPT: usize = 24;
+
+/// Cenário desenhado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Scene {
+    /// Mar com veleiro.
+    Sea,
+    /// Cidade com janelas acesas.
+    City,
+    /// Canto do café.
+    Cafe,
+    /// Cerejeira em flor.
+    Cherry,
+}
+
+/// Valor entre `0` e `1` que parece aleatório e não muda entre quadros.
+fn noise(index: u16) -> f32 {
+    let wave = (f32::from(index) * 12.9898 + 4.1).sin() * 4375.85;
+    wave - wave.floor()
+}
+
+struct Brush {
+    width: f32,
+    dark: bool,
+    art: String,
+}
+
+impl Brush {
+    /// Escolhe entre a cor do claro e a do escuro.
+    const fn tone(&self, light: &'static str, dark: &'static str) -> &'static str {
+        if self.dark { dark } else { light }
+    }
+
+    /// Posição a partir da borda direita.
+    const fn right(&self, distance: f32) -> f32 {
+        self.width - distance
+    }
+
+    /// Relevo desenhado em 1800 de largura, esticado até a borda.
+    fn land(&mut self, path: &str, fill: &str) {
+        let _ = write!(
+            self.art,
+            "<path d=\"{path}\" fill=\"{fill}\" transform=\"scale({} 1)\"/>",
+            self.width / 1800.0
+        );
+    }
+
+    fn sky(&mut self, light: (&'static str, &'static str), dark: (&'static str, &'static str)) {
+        let (top, bottom) = if self.dark { dark } else { light };
+        let _ = write!(
+            self.art,
+            "<linearGradient id=\"sky\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{top}\"/><stop offset=\"1\" stop-color=\"{bottom}\"/></linearGradient><rect width=\"{}\" height=\"{H}\" fill=\"url(#sky)\"/>",
+            self.width
+        );
+    }
+
+    fn stars(&mut self, count: u16) {
+        for i in 0..count {
+            let _ = write!(
+                self.art,
+                "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"#fdf3d0\" opacity=\"{}\"/>",
+                noise(i) * self.width,
+                noise(i + 50) * 105.0,
+                1.0 + noise(i + 9) * 1.4,
+                0.35 + noise(i + 3) * 0.5,
+            );
+        }
+    }
+
+    fn cloud(&mut self, x: f32, y: f32, scale: f32) {
+        let _ = write!(
+            self.art,
+            "<path transform=\"translate({x} {y}) scale({scale})\" d=\"M0 20a12 12 0 0 1 14-12a17 17 0 0 1 31 1a12 12 0 0 1 15 11Z\" fill=\"#fff\" opacity=\".9\"/>"
+        );
+    }
+
+    /// Sol ou lua com halo.
+    fn orb(&mut self, light: &'static str, dark: &'static str) {
+        let (x, y) = (self.width * 0.66, 46.0);
+        let color = self.tone(light, dark);
+        for (r, opacity) in [(44.0, 0.16), (33.0, 0.28), (24.0, 1.0)] {
+            let _ = write!(
+                self.art,
+                "<circle cx=\"{x}\" cy=\"{y}\" r=\"{r}\" fill=\"{color}\" opacity=\"{opacity}\"/>"
+            );
+        }
+    }
+
+    fn blossom(&mut self, x: f32, y: f32, r: f32, color: &str) {
+        let _ = write!(self.art, "<g transform=\"translate({x} {y})\">");
+        for turn in [0, 72, 144, 216, 288] {
+            let _ = write!(
+                self.art,
+                "<ellipse cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{color}\" transform=\"rotate({turn})\"/>",
+                r * -0.62,
+                r * 0.46,
+                r * 0.62,
+            );
+        }
+        let _ = write!(
+            self.art,
+            "<circle r=\"{}\" fill=\"#f3cf72\"/></g>",
+            r * 0.28
+        );
+    }
+}
+
+fn draw_cherry(b: &mut Brush) {
+    b.sky(("#fbe0e8", "#fef4ee"), ("#2b1a2a", "#3d2536"));
+    if b.dark {
+        b.stars(40);
+    } else {
+        b.cloud(b.width * 0.42, 24.0, 1.1);
+        b.cloud(b.width * 0.27, 40.0, 0.7);
+    }
+    b.orb("#f9c9a8", "#e8d5df");
+    b.land(
+        "M0 132L240 104L420 126L700 84L960 124L1200 98L1500 126L1800 96V200H0Z",
+        b.tone("#ecd3df", "#3f2839"),
+    );
+    b.land(
+        "M0 156C300 118 520 170 820 148S1400 126 1800 156V200H0Z",
+        b.tone("#efc4cf", "#4a2c40"),
+    );
+    b.land(
+        "M0 178C340 152 700 196 1100 172S1600 166 1800 176V200H0Z",
+        b.tone("#dfa3b4", "#5a374c"),
+    );
+    for i in 0..9_u16 {
+        let x = b.width * (0.05 + 0.11 * f32::from(i)) + noise(i + 20) * 40.0;
+        let r = 9.0 + noise(i + 70) * 8.0;
+        let base = 172.0 + noise(i + 5) * 8.0;
+        let (trunk, crown, light) = (
+            b.tone("#8a5f57", "#2a1820"),
+            b.tone("#f0a3b8", "#8d4a68"),
+            b.tone("#f8c3d0", "#a5607f"),
+        );
+        let _ = write!(
+            b.art,
+            "<path d=\"M{x} {base}v-{0}\" stroke=\"{trunk}\" stroke-width=\"3\"/><circle cx=\"{1}\" cy=\"{2}\" r=\"{3}\" fill=\"{crown}\"/><circle cx=\"{4}\" cy=\"{5}\" r=\"{3}\" fill=\"{crown}\"/><circle cx=\"{x}\" cy=\"{6}\" r=\"{r}\" fill=\"{crown}\"/><circle cx=\"{7}\" cy=\"{8}\" r=\"{9}\" fill=\"{light}\"/>",
+            r * 1.4,
+            x - r * 0.75,
+            base - r * 1.45,
+            r * 0.75,
+            x + r * 0.75,
+            base - r * 1.4,
+            base - r * 2.0,
+            x - r * 0.3,
+            base - r * 2.3,
+            r * 0.5,
+        );
+    }
+    let bark = b.tone("#7a5047", "#1e1218");
+    let origin = b.right(1800.0);
+    let _ = write!(
+        b.art,
+        "<g transform=\"translate({origin} 0)\" fill=\"none\" stroke=\"{bark}\" stroke-linecap=\"round\"><path d=\"M1820 10C1720 26 1640 14 1560 34S1450 54 1405 46\" stroke-width=\"10\"/><path d=\"M1640 20q-26 26-70 34M1520 42q-20-26-58-30M1716 20q-6 26-36 42\" stroke-width=\"4.5\"/></g>"
+    );
+    for (i, (x, y, r)) in [
+        (1405.0, 46.0, 15.0),
+        (1440.0, 36.0, 10.0),
+        (1464.0, 12.0, 13.0),
+        (1510.0, 46.0, 17.0),
+        (1560.0, 56.0, 14.0),
+        (1582.0, 26.0, 11.0),
+        (1630.0, 12.0, 16.0),
+        (1676.0, 64.0, 14.0),
+        (1706.0, 34.0, 12.0),
+        (1756.0, 14.0, 17.0),
+        (1786.0, 34.0, 11.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let color = if i % 3 == 0 { "#fbc1d0" } else { "#f59cb4" };
+        b.blossom(origin + x, y, r, color);
+    }
+    for i in 0..26_u16 {
+        let (x, y) = (noise(i + 2) * b.width, 40.0 + noise(i + 11) * 145.0);
+        let _ = write!(
+            b.art,
+            "<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"5.4\" ry=\"3\" fill=\"#f59cb4\" opacity=\".7\" transform=\"rotate({} {x} {y})\"/>",
+            noise(i + 90) * 160.0
+        );
+    }
+}
+
+/// Uma fileira de prédios; `tall` é a altura extra máxima.
+fn skyline(b: &mut Brush, seed: u16, (low, tall): (f32, f32), wall: [&str; 2], lit: &str) {
+    let mut x = -14.0 - noise(seed) * 30.0;
+    let mut index = 0_u16;
+    while x < b.width {
+        let wide = 46.0 + noise(seed + index) * 62.0;
+        let rise = low + noise(seed + index + 31) * tall;
+        let top = H - rise;
+        let fill = wall[usize::from(index % 2)];
+        let _ = write!(
+            b.art,
+            "<rect x=\"{x}\" y=\"{top}\" width=\"{wide}\" height=\"{rise}\" fill=\"{fill}\"/>"
+        );
+        // Um em cada quatro prédios tem caixa d'água ou antena.
+        if index % 4 == 1 {
+            let _ = write!(
+                b.art,
+                "<path d=\"M{} {top}v-14M{} {top}v-8h14v8\" stroke=\"{fill}\" stroke-width=\"3\" fill=\"{fill}\"/>",
+                x + 10.0,
+                x + wide - 26.0
+            );
+        }
+        let mut y = top + 10.0;
+        let mut cell = 0_u16;
+        while y < H - 8.0 {
+            let mut left = x + 9.0;
+            while left < x + wide - 12.0 {
+                if noise(seed + index * 31 + cell) > 0.58 {
+                    let _ = write!(
+                        b.art,
+                        "<rect x=\"{left}\" y=\"{y}\" width=\"7\" height=\"9\" rx=\"1.5\" fill=\"{lit}\"/>"
+                    );
+                }
+                left += 16.0;
+                cell += 1;
+            }
+            y += 18.0;
+        }
+        x += wide + 4.0;
+        index += 1;
+    }
+}
+
+fn draw_city(b: &mut Brush) {
+    b.sky(("#c3d3f3", "#f3e4ea"), ("#0b1024", "#25346a"));
+    if b.dark {
+        b.stars(90);
+    } else {
+        b.cloud(b.width * 0.40, 22.0, 1.2);
+        b.cloud(b.width * 0.83, 26.0, 0.9);
+    }
+    b.orb("#fff3d2", "#f4ead0");
+    let far = [b.tone("#b9c6e6", "#1a2447"), b.tone("#b1bfe2", "#1d294f")];
+    let glow = b.tone("#dfe6f7", "#5c6796");
+    skyline(b, 400, (62.0, 44.0), far, glow);
+    let near = [b.tone("#8c9cc6", "#101833"), b.tone("#97a6cf", "#141d3c")];
+    let lamp = b.tone("#fdf0c4", "#f4cf7e");
+    skyline(b, 90, (26.0, 46.0), near, lamp);
+}
+
+fn draw_cafe(b: &mut Brush) {
+    b.sky(("#f9ead2", "#f3dcbc"), ("#2c2018", "#382a1e"));
+    let stripe = b.tone("#a86a2c", "#ffffff");
+    let opacity = b.tone(".07", ".03");
+    let mut x = 0.0;
+    while x < b.width {
+        let _ = write!(
+            b.art,
+            "<path d=\"M{x} 0v158\" stroke=\"{stripe}\" stroke-opacity=\"{opacity}\" stroke-width=\"22\"/>"
+        );
+        x += 62.0;
+    }
+    let frame = b.tone("#b58a5c", "#6d533a");
+    let _ = write!(
+        b.art,
+        "<g transform=\"translate({} 14)\"><rect width=\"190\" height=\"112\" rx=\"56\" fill=\"{}\" stroke=\"{frame}\" stroke-width=\"9\"/><path d=\"M10 82q40-22 86-4t84-8q-10 32-48 38H60q-38-6-50-26Z\" fill=\"{}\"/><circle cx=\"142\" cy=\"34\" r=\"13\" fill=\"{}\"/><path d=\"M95 4v104M4 58h182\" stroke=\"{frame}\" stroke-width=\"5\"/></g>",
+        b.width * 0.80 - 95.0,
+        b.tone("#cfe7f2", "#17283a"),
+        b.tone("#a9c59a", "#2b4033"),
+        b.tone("#f2c27d", "#e9dfc0"),
+    );
+    // Luminárias penduradas sobre o meio da faixa.
+    for share in [0.30, 0.45, 0.60] {
+        let x = b.width * share;
+        let _ = write!(
+            b.art,
+            "<path d=\"M{x} 0v16\" stroke=\"{frame}\" stroke-width=\"3\"/><circle cx=\"{x}\" cy=\"36\" r=\"26\" fill=\"#f7d58c\" opacity=\"{}\"/><path d=\"M{} 34a17 17 0 0 1 34 0Z\" fill=\"{}\"/><circle cx=\"{x}\" cy=\"36\" r=\"5\" fill=\"#fff3cf\"/>",
+            b.tone(".28", ".16"),
+            x - 17.0,
+            b.tone("#a8563f", "#8d4a38"),
+        );
+    }
+    let (top, front) = (b.tone("#d9b384", "#63462c"), b.tone("#c09668", "#4b3421"));
+    let _ = write!(
+        b.art,
+        "<rect y=\"156\" width=\"{w}\" height=\"44\" fill=\"{front}\"/><rect y=\"156\" width=\"{w}\" height=\"8\" fill=\"{top}\"/>",
+        w = b.width
+    );
+    for (dx, color, tall) in [
+        (330.0, "#a8564a", 66.0),
+        (308.0, "#5f7d62", 78.0),
+        (282.0, "#d39a45", 58.0),
+        (260.0, "#4f6788", 72.0),
+        (234.0, "#8a6590", 62.0),
+    ] {
+        let (x, y) = (b.right(dx), 156.0 - tall);
+        let _ = write!(
+            b.art,
+            "<rect x=\"{x}\" y=\"{y}\" width=\"20\" height=\"{tall}\" rx=\"3\" fill=\"{color}\"/><path d=\"M{} {}h12\" stroke=\"#fff\" stroke-opacity=\".5\" stroke-width=\"3\"/>",
+            x + 4.0,
+            y + 10.0
+        );
+    }
+    let steam = b.tone("#ffffff", "#8a7a68");
+    for (x, color) in [(b.right(150.0), "#c96a52"), (b.width * 0.31, "#5f8f8b")] {
+        let _ = write!(
+            b.art,
+            "<g transform=\"translate({x} 118) scale(.82)\"><path d=\"M0 0h48v28a18 18 0 0 1-18 18H18A18 18 0 0 1 0 28Z\" fill=\"{color}\"/><path d=\"M48 8a13 13 0 0 1 0 24\" fill=\"none\" stroke=\"{color}\" stroke-width=\"7\"/><path d=\"M14-10q-9-12 0-24M32-10q-9-12 0-24\" fill=\"none\" stroke=\"{steam}\" stroke-width=\"4\" stroke-linecap=\"round\"/></g>"
+        );
+    }
+}
+
+fn draw_sea(b: &mut Brush) {
+    b.sky(("#cdebf0", "#fdeedb"), ("#0d2030", "#1d3b4a"));
+    if b.dark {
+        b.stars(45);
+    } else {
+        b.cloud(b.width * 0.37, 26.0, 1.2);
+        b.cloud(b.width * 0.52, 14.0, 0.7);
+        b.cloud(b.width * 0.90, 30.0, 0.9);
+    }
+    b.orb("#f4b97f", "#e9dfc0");
+    // Ilha com farol, longe do texto e do campo.
+    b.land(
+        "M1240 118C1290 96 1350 92 1400 104S1480 114 1500 118Z",
+        b.tone("#9fc3b4", "#1f3f44"),
+    );
+    let x = b.width * 0.755;
+    let _ = write!(
+        b.art,
+        "<path d=\"M{} 100l3-34h12l3 34Z\" fill=\"{}\"/><rect x=\"{}\" y=\"58\" width=\"14\" height=\"9\" rx=\"2\" fill=\"{}\"/><path d=\"M{} 78h15\" stroke=\"#c9654f\" stroke-width=\"6\"/>",
+        x,
+        b.tone("#fdf6e8", "#8d8a7c"),
+        x + 2.0,
+        b.tone("#f2c27d", "#f4cf7e"),
+        x + 1.5,
+    );
+    let sail = b.width * 0.86;
+    let _ = write!(
+        b.art,
+        "<g transform=\"translate({sail} 84) scale(.9)\"><path d=\"M0 30h78l-12 18H14Z\" fill=\"#a8564a\"/><path d=\"M40 28V-34l34 54Z\" fill=\"{}\"/><path d=\"M36 28V-18L12 24Z\" fill=\"{}\"/></g>",
+        b.tone("#fdf6e8", "#c9c3b2"),
+        b.tone("#f3d9b0", "#a08f70"),
+    );
+    for (row, (y, light, dark)) in (0_u16..).zip([
+        (114.0, "#a9d3d2", "#285868"),
+        (134.0, "#86bdbf", "#1f4a5a"),
+        (156.0, "#66a4a9", "#173c4b"),
+        (178.0, "#4d8a92", "#10303d"),
+    ]) {
+        let mut path = format!("M{} {y}", f32::from(row) * -23.0);
+        let mut x = f32::from(row) * -23.0;
+        while x < b.width {
+            path += "q25 -10 50 0t50 0";
+            x += 100.0;
+        }
+        let fill = b.tone(light, dark);
+        let _ = write!(
+            b.art,
+            "<path d=\"{path}V{H}H-80Z\" fill=\"{fill}\"/><path d=\"{path}\" fill=\"none\" stroke=\"#fff\" stroke-opacity=\"{}\" stroke-width=\"1.6\"/>",
+            b.tone(".45", ".12"),
+        );
+    }
+    let gull = b.tone("#6f8f94", "#5f7f88");
+    for (share, y) in [(0.33, 58.0), (0.35, 46.0), (0.72, 32.0)] {
+        let _ = write!(
+            b.art,
+            "<path d=\"M{} {y}q5-7 9 0q4-7 9 0\" fill=\"none\" stroke=\"{gull}\" stroke-width=\"1.8\"/>",
+            b.width * share
+        );
+    }
+}
+
+/// Documento SVG da cena com a proporção dada e cantos arredondados.
+#[must_use]
+pub fn scene_svg(
+    (scene, mode): (Scene, ThemeMode),
+    (width, height): (f32, f32),
+    radius: f32,
+    behind: Color,
+) -> String {
+    let scale = H / height.max(1.0);
+    let mut brush = Brush {
+        width: (width * scale).max(H),
+        dark: mode == ThemeMode::Dark,
+        art: String::with_capacity(16 * 1024),
+    };
+    match scene {
+        Scene::Sea => draw_sea(&mut brush),
+        Scene::City => draw_city(&mut brush),
+        Scene::Cafe => draw_cafe(&mut brush),
+        Scene::Cherry => draw_cherry(&mut brush),
+    }
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {H}\">{}{}</svg>",
+        brush.art,
+        covered_corners((brush.width, H), radius * scale, behind),
+        w = brush.width,
+    )
+}
+
+/// Cor no formato do SVG, sem a transparência.
+pub(crate) fn hex(color: Color) -> String {
+    let [r, g, b, _] = color.into_rgba8();
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+/// Os quatro cantos pintados com a cor de trás.
+///
+/// Recortar o desenho deixaria pontos translúcidos na curva, que o renderizador escurece.
+pub(crate) fn covered_corners((w, h): (f32, f32), radius: f32, behind: Color) -> String {
+    format!(
+        "<path d=\"M0 0H{r}A{r} {r} 0 0 0 0 {r}ZM{w} 0V{r}A{r} {r} 0 0 0 {right} 0ZM{w} {h}H{right}A{r} {r} 0 0 0 {w} {low}ZM0 {h}V{low}A{r} {r} 0 0 0 {r} {h}Z\" fill=\"{}\"/>",
+        hex(behind),
+        r = radius,
+        right = w - radius,
+        low = h - radius,
+    )
+}
+
+type SceneKey = (Scene, ThemeMode, [u32; 3], [u8; 4]);
+
+static DRAWN: LazyLock<Mutex<HashMap<SceneKey, svg::Handle>>> = LazyLock::new(Mutex::default);
+
+/// Cena pronta para o tamanho dado, reaproveitada entre quadros; `behind` é a cor da superfície
+/// em volta, usada nos cantos.
+#[must_use]
+pub fn scene_handle(
+    (scene, mode): (Scene, ThemeMode),
+    (width, height): (f32, f32),
+    radius: f32,
+    behind: Color,
+) -> svg::Handle {
+    let (width, height) = (width.round(), height.round());
+    let key = (
+        scene,
+        mode,
+        [width.to_bits(), height.to_bits(), radius.to_bits()],
+        behind.into_rgba8(),
+    );
+    let mut drawn = DRAWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if drawn.len() >= KEPT && !drawn.contains_key(&key) {
+        drawn.clear();
+    }
+    drawn
+        .entry(key)
+        .or_insert_with(|| {
+            let art = scene_svg((scene, mode), (width, height), radius, behind);
+            svg::Handle::from_memory(art.into_bytes())
+        })
+        .clone()
+}
+
+/// A cena como faixa de cantos arredondados.
+#[must_use]
+pub fn view_scene<'a, Message: 'a>(
+    scene: Scene,
+    theme: EstudyTheme,
+    (width, height): (f32, f32),
+) -> Element<'a, Message> {
+    let art = scene_handle((scene, theme.mode), (width, height), RADIUS_CARD, theme.bg);
+    svg(art)
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(height))
+        .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scenes_fill_the_width_and_close_every_group() {
+        for scene in [Scene::Sea, Scene::City, Scene::Cafe, Scene::Cherry] {
+            for mode in ThemeMode::ALL {
+                for width in [480.0, 1260.0, 1800.0] {
+                    let art = scene_svg((scene, mode), (width, 192.0), 16.0, Color::WHITE);
+                    let opened = art.matches("<g").count();
+                    assert_eq!(opened, art.matches("</g>").count(), "{scene:?} {width}");
+                    assert!(art.len() < 120 * 1024, "{scene:?} pesa {}", art.len());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn noise_is_stable_and_bounded() {
+        assert!((0..500).all(|i| (0.0..=1.0).contains(&noise(i))));
+        assert!((noise(7) - noise(7)).abs() < f32::EPSILON);
+    }
+}

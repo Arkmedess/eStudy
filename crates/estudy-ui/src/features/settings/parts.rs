@@ -3,11 +3,11 @@
 use estudy_ui_kit::widgets::{card, hairline_divider, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE,
-    FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, Icon, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
-    SPACE_5,
+    FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, Icon, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2,
+    SPACE_3, SPACE_4, SPACE_5, view_garnish,
 };
 use iced::widget::{Column, button, column, container, row, toggler};
-use iced::{Alignment, Border, Element, Length};
+use iced::{Alignment, Border, Element, Length, Shadow};
 
 use super::state::SettingsMessage;
 use crate::shared::cards::tile_heading;
@@ -24,9 +24,7 @@ pub(super) fn block<'a>(
     let mut head = row![tile_heading(icon, category, title, None, theme)]
         .spacing(SPACE_2)
         .align_y(Alignment::Center);
-    if let Some(action) = action {
-        head = head.push(action);
-    }
+    head = head.push(action.unwrap_or_else(|| view_garnish(theme)));
     card(column![head, body.into()].spacing(SPACE_3), theme)
         .padding([INSET_BLOCK, SPACE_5])
         .width(Length::Fill)
@@ -191,4 +189,44 @@ pub(super) fn pill<'a>(
     .padding([SPACE_2, SPACE_4])
     .style(move |_, status| theme.pill_button_style(strong, status))
     .into()
+}
+
+/// Opção em cartão: contorno no acento quando é a atual.
+pub(super) fn option<'a>(
+    content: impl Into<View<'a>>,
+    active: bool,
+    soft: bool,
+    message: SettingsMessage,
+    theme: EstudyTheme,
+) -> View<'a> {
+    button(content)
+        .on_press(message)
+        .padding(SPACE_2)
+        .width(Length::Fill)
+        .style(move |_, status| {
+            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            button::Style {
+                background: Some(
+                    match (soft, hovered) {
+                        (true, _) => theme.surface_soft,
+                        (false, true) => theme.card_hover,
+                        (false, false) => theme.card,
+                    }
+                    .into(),
+                ),
+                text_color: theme.text_primary,
+                border: Border {
+                    color: if active || hovered {
+                        theme.accent
+                    } else {
+                        theme.border_subtle
+                    },
+                    width: if active { 2.0 } else { 1.0 },
+                    radius: RADIUS_PANEL.into(),
+                },
+                shadow: Shadow::default(),
+                snap: true,
+            }
+        })
+        .into()
 }

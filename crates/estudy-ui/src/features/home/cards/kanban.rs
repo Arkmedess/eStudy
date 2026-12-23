@@ -129,7 +129,7 @@ fn view_column<'a>(
                     } else {
                         0.16
                     },
-                    ..theme.landscape().leaf
+                    ..theme.vivid()
                 }
                 .into()
             } else {
@@ -167,7 +167,7 @@ fn column_header<'a>(
 ) -> Element<'a, HomeDeskEvent> {
     let ink = match status {
         TaskStatus::Backlog | TaskStatus::Todo => CategoryColor::Terracotta.solid(theme),
-        TaskStatus::InProgress => theme.landscape().leaf,
+        TaskStatus::InProgress => theme.vivid(),
         TaskStatus::Done => CategoryColor::Slate.solid(theme),
     };
     let dot = container(Space::new().width(DOT).height(DOT)).style(move |_| container::Style {

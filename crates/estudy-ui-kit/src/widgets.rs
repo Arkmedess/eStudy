@@ -4,8 +4,7 @@ use iced::border;
 use iced::widget::canvas::{self, Canvas, Geometry, LineCap, LineDash, Path, Stroke};
 use iced::widget::text::{LineHeight, Shaping};
 use iced::widget::{
-    Stack, button, column, container, mouse_area, opaque, progress_bar, rich_text, row, span,
-    stack, svg, text,
+    Stack, button, column, container, mouse_area, opaque, rich_text, row, span, stack, svg, text,
 };
 use iced::{
     Alignment, Border, Color, Element, Font, Length, Point, Rectangle, Renderer, Size, Theme,
@@ -17,10 +16,13 @@ use crate::fonts::{
     FONT_SIZE_LG, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS,
 };
 use crate::icons::{Icon, IllustratedIcon};
+use crate::pet::{PetPlace, PetPose, view_pet};
 use crate::theme::{
     CategoryColor, EstudyTheme, RADIUS_CHIP, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2,
     SPACE_3, SPACE_4, SPACE_5,
 };
+
+pub use crate::motif::progress_track;
 
 /// Garante a normalização de uma razão de progresso no intervalo fechado `0.0..=1.0`.
 #[must_use]
@@ -535,27 +537,6 @@ where
         .into()
 }
 
-/// Barra de progresso fina e arredondada seguindo as cores do tema.
-#[must_use]
-pub fn progress_track<'a, Message: 'a>(
-    ratio: f32,
-    tint: Color,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    progress_bar(0.0..=1.0, clamp_progress(ratio))
-        .length(Length::Fill)
-        .girth(Length::Fixed(6.0))
-        .style(move |_| progress_bar::Style {
-            background: theme.surface_soft.into(),
-            bar: tint.into(),
-            border: Border {
-                radius: RADIUS_PILL.into(),
-                ..Border::default()
-            },
-        })
-        .into()
-}
-
 /// Bloco compacto de métrica com valor em destaque e legenda secundária.
 pub fn metric_stat<'a, Message: 'a>(
     label: impl Into<String>,
@@ -598,8 +579,9 @@ pub fn empty_placeholder<'a, Message: 'a>(
     action: Option<Element<'a, Message>>,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
-    let mut body = column![
-        container(icon_svg(icon, 24.0, theme.accent))
+    let emblem: Element<'a, Message> = match theme.companion.at(PetPlace::Empty) {
+        Some(look) => view_pet(look, PetPose::Peek, 84.0),
+        None => container(icon_svg(icon, 24.0, theme.accent))
             .padding(SPACE_2)
             .style(move |_| container::Style {
                 background: Some(theme.accent_subtle.into()),
@@ -608,7 +590,11 @@ pub fn empty_placeholder<'a, Message: 'a>(
                     ..Border::default()
                 },
                 ..container::Style::default()
-            }),
+            })
+            .into(),
+    };
+    let mut body = column![
+        emblem,
         shaped_text(
             title.into(),
             theme.fs(FONT_SIZE_LG),

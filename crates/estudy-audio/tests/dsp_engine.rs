@@ -2,71 +2,73 @@
 
 #![allow(clippy::expect_used)]
 
-use estudy_audio::{AudioCommandState, AudioController, DspSynthesizer, TARGET_RMS_MINUS_16_LUFS};
+use estudy_audio::{AudioCommandState, AudioController, DspSynthesizer, TARGET_LUFS};
 use estudy_domain::DspTrack;
 
+const RATE: usize = 48_000;
+
+fn largest_step(samples: &[f32]) -> f32 {
+    let pairs = samples.iter().zip(&samples[2..]);
+    pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max)
+}
+
 #[test]
-fn should_render_silence_and_bounded_minus_16_lufs_procedural_tracks() {
-    let mut buffer = vec![0.0_f32; 48_000 * 2];
-
-    let mut synth = DspSynthesizer::new(48_000);
-    synth.render_interleaved(DspTrack::Silence, 1.0, &mut buffer);
-    assert!(buffer.iter().all(|&sample| sample == 0.0));
-
-    for track in [
-        DspTrack::BrownRain,
-        DspTrack::PinkWind,
-        DspTrack::WarmDrone,
-        DspTrack::BinauralAlpha,
-    ] {
-        buffer.fill(0.0);
+fn every_sound_is_soft_and_sits_near_the_same_volume() {
+    for track in DspTrack::ALL {
+        let mut synth = DspSynthesizer::new(48_000);
+        let mut buffer = vec![0.0_f32; RATE * 2 * 30];
         synth.render_interleaved(track, 1.0, &mut buffer);
-        let peak = buffer.iter().map(|s| s.abs()).fold(0.0_f32, f32::max);
+        if track == DspTrack::Silence {
+            assert!(buffer.iter().all(|&sample| sample == 0.0));
+            continue;
+        }
+        let settled = &buffer[RATE * 4..];
         #[allow(clippy::cast_precision_loss)]
-        let rms = (buffer.iter().map(|s| s * s).sum::<f32>() / buffer.len() as f32).sqrt();
-
-        assert!(
-            buffer.iter().all(|s| s.is_finite()),
-            "amostras inválidas na faixa {track:?}"
-        );
-        assert!(
-            peak > 0.01 && peak <= 0.90,
-            "pico fora da faixa {track:?}: {peak}"
-        );
-        assert!(
-            (rms - TARGET_RMS_MINUS_16_LUFS).abs() <= 0.10,
-            "RMS fora da meta -16 LUFS em {track:?}: {rms}"
-        );
+        let power = settled.iter().map(|s| s * s).sum::<f32>() / settled.len() as f32;
+        let level = 10.0 * power.log10();
+        assert!((level - TARGET_LUFS).abs() < 4.5, "{track:?}: {level} dB");
+        let peak = settled.iter().fold(0.0_f32, |top, s| top.max(s.abs()));
+        assert!(peak < 0.6, "{track:?} com pico {peak}");
+        // Um salto grande entre amostras é estalo ou chiado agudo.
+        let step = largest_step(&buffer);
+        assert!(step < 0.08, "{track:?} salta {step}");
     }
+}
 
-    buffer.fill(0.0);
-    synth.render_interleaved(DspTrack::BinauralAlpha, 1.0, &mut buffer);
-    let differs_lr = buffer
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .any(|pair| (pair[0] - pair[1]).abs() > 0.005);
-    assert!(
-        differs_lr,
-        "BinauralAlpha deve gerar batimento L/R distinto"
-    );
+#[test]
+fn starting_changing_and_stopping_never_click() {
+    let mut synth = DspSynthesizer::new(48_000);
+    let mut heard = Vec::new();
+    for track in [
+        DspTrack::Rain,
+        DspTrack::BrownNoise,
+        DspTrack::Sea,
+        DspTrack::Silence,
+    ] {
+        let mut second = vec![0.0_f32; RATE * 2 * 2];
+        synth.render_interleaved(track, 1.0, &mut second);
+        heard.extend(second);
+    }
+    assert!(heard[0].abs() < 0.001);
+    assert!(largest_step(&heard) < 0.08);
+    assert!(heard[heard.len() - 200..].iter().all(|&s| s == 0.0));
 }
 
 #[test]
 fn should_update_lock_free_audio_commands_and_start_gracefully() {
     let state = AudioCommandState::new();
-    state.set_track(DspTrack::BrownRain);
+    state.set_track(DspTrack::Rain);
     state.set_volume_percent(65);
     state.set_muted(false);
     state.set_playing(true);
 
     let snap = state.snapshot();
-    assert_eq!(snap.track, DspTrack::BrownRain);
+    assert_eq!(snap.track, DspTrack::Rain);
     assert_eq!(snap.volume_percent, 65);
     assert!(!snap.muted);
     assert!(snap.playing);
 
     let controller = AudioController::start_silent_for_test();
-    controller.apply(DspTrack::PinkWind, 80, false, true);
-    assert_eq!(controller.commands().snapshot().track, DspTrack::PinkWind);
+    controller.apply(DspTrack::Wind, 80, false, true);
+    assert_eq!(controller.commands().snapshot().track, DspTrack::Wind);
 }

@@ -6,6 +6,7 @@ pub(crate) mod dial;
 mod garden_scene;
 mod hills;
 pub mod layout;
+mod pet_perch;
 mod plant_pot_canvas;
 pub(crate) mod popup;
 pub(crate) mod scenery;

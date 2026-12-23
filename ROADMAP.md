@@ -74,7 +74,7 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - Cada módulo sai num incremento da linha `0.8`. `v0.8.1`: `Tarefas` com `Semana`, `Mês` (antiga `Agenda`), tempo livre, rotina e escolha da duração antes do foco. `v0.8.2`: caderno de Estudos com o Segundo Cérebro, estante da Leitura, Hábitos redesenhado, animações e saída do Foco corrigida. `v0.8.3`: Ajustes e Foco redesenhados, cabeçalho e moldura iguais em todas as telas e Leitura com capas guardadas no computador. Em seguida: Finanças.
 
 - **v0.9.0 — Jardim e Pet**
-  - Jardim interativo em sprites WebP (< 1,5 MB RAM), que cresce com o uso, e o pet do app com vida própria.
+  - Jardim interativo em desenho vetorial, que cresce com o uso, e o pet do app com vida própria.
 
 - **v0.10.0 — Escrita pelo MCP**
   - Trilha `mcp_audit_log`, atualização da UI via `PRAGMA data_version` e modo Admin (`--admin`).

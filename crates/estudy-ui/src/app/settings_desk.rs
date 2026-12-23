@@ -15,8 +15,8 @@ use crate::features::focus::FocusMessage;
 use crate::features::home::{HomeBlock, HomeLoadState, LayoutMessage, Wallpaper};
 use crate::features::projects::{ProjectsMessage, RoutineMessage};
 use crate::features::settings::{
-    ModeChoice, PlanBlock, PlanDay, Preview, SettingsMessage, SettingsViewProps, Stored,
-    view_settings,
+    ModeChoice, PlanBlock, PlanDay, Preview, SettingsMessage, SettingsViewProps, Stored, WallArt,
+    WallOption, view_settings,
 };
 use crate::features::studies::StudiesMessage;
 use crate::shared::weekday_full_pt;
@@ -35,6 +35,8 @@ impl EstudyApp {
                 self.settings_state.mode = mode;
                 self.apply_mode();
             }
+            SettingsMessage::SetClock(clock) => self.loadout.clock = clock,
+            SettingsMessage::Pet(message) => self.pet.apply(message),
             SettingsMessage::SetFontScale(scale) => self.loadout.font_scale = scale,
             SettingsMessage::SetAnimations(on) => self.settings_state.animations = on,
             SettingsMessage::SetTexture(on) => self.settings_state.texture = on,
@@ -138,11 +140,18 @@ impl EstudyApp {
             name: &self.display_name_draft,
             city: &prefs.city_draft,
             wallpapers: Wallpaper::ALL
-                .map(|item| (item.label(), item == prefs.wallpaper))
+                .map(|item| WallOption {
+                    label: item.label(),
+                    active: item == prefs.wallpaper,
+                    art: wall_art(item, theme),
+                })
                 .to_vec(),
             blocks: HomeBlock::ALL
                 .map(|item| (item.label(), prefs.shows(item)))
                 .to_vec(),
+            clock: self.loadout.clock,
+            pet: &self.pet,
+            together: self.together_today(),
             track: self.focus_state.dsp_track,
             volume: self.focus_state.volume_percent,
             cycles: self.focus_state.daily_cycles_goal,
@@ -154,6 +163,19 @@ impl EstudyApp {
             area: Size::new(content_width, self.window_size.1),
         };
         view_settings(&props, theme).map(AppMessage::Settings)
+    }
+
+    /// O que a pessoa fez hoje, com o pet por perto.
+    fn together_today(&self) -> [(String, &'static str); 3] {
+        let focus = &self.focus_state;
+        let (habits, _) = self
+            .habits_state
+            .today_progress(self.clock.now().date_naive());
+        [
+            (focus.completed_cycles_today.to_string(), "blocos de foco"),
+            (format!("{} min", focus.today_focused_minutes), "em foco"),
+            (habits.to_string(), "hábitos feitos"),
+        ]
     }
 
     /// A semana atual com a meta de foco no primeiro horário em que cabe inteira.
@@ -266,6 +288,15 @@ impl EstudyApp {
             self.focus_state
                 .update(FocusMessage::SelectPreset(preset), self.clock.now());
         }
+    }
+}
+
+const fn wall_art(wallpaper: Wallpaper, theme: EstudyTheme) -> WallArt {
+    match (wallpaper.scene(theme.preset), wallpaper) {
+        (Some(scene), _) => WallArt::Scene(scene),
+        (None, Wallpaper::Paper) => WallArt::Paper,
+        (None, Wallpaper::Plain) => WallArt::Plain,
+        (None, _) => WallArt::Hills,
     }
 }
 

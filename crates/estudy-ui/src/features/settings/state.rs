@@ -1,7 +1,9 @@
 //! Escolhas de Ajustes e o que elas pedem ao app.
 
 use estudy_domain::{DspTrack, PomodoroPreset};
-use estudy_ui_kit::{FontScale, ThemeMode, ThemePreset};
+use estudy_ui_kit::{ClockFace, FontScale, ThemeMode, ThemePreset};
+
+use super::pet::PetMessage;
 
 /// Abas da tela.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -9,6 +11,8 @@ pub enum SettingsTab {
     /// Tema, letra, Início e movimento.
     #[default]
     Appearance,
+    /// O pet, as roupas dele e onde aparece.
+    Pet,
     /// Nome, foco, metas e a semana.
     Day,
     /// Cópias, exportação e agentes.
@@ -124,6 +128,10 @@ pub enum SettingsMessage {
     SetTab(SettingsTab),
     /// Seleciona um tema.
     SelectThemePreset(ThemePreset),
+    /// Mostrador do foco; `None` acompanha o tema.
+    SetClock(Option<ClockFace>),
+    /// Escolha da aba do pet.
+    Pet(PetMessage),
     /// Claro, escuro ou automático.
     SetMode(ModeChoice),
     /// Tamanho da letra.

@@ -12,7 +12,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, SampleFormat, Stream, StreamConfig};
 use estudy_domain::DspTrack;
 
-pub use dsp::{DspSynthesizer, TARGET_RMS_MINUS_16_LUFS};
+pub use dsp::{DspSynthesizer, TARGET_LUFS};
 
 /// Fotografia imutável dos comandos atuais do canal de controle lock-free.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +47,7 @@ impl AudioCommandState {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            track_code: AtomicU8::new(track_to_u8(DspTrack::BrownRain)),
+            track_code: AtomicU8::new(track_to_u8(DspTrack::Rain)),
             volume_percent: AtomicU8::new(70),
             muted: AtomicBool::new(false),
             playing: AtomicBool::new(false),
@@ -271,19 +271,21 @@ fn f32_to_u16(sample: f32) -> u16 {
 const fn track_to_u8(track: DspTrack) -> u8 {
     match track {
         DspTrack::Silence => 0,
-        DspTrack::BrownRain => 1,
-        DspTrack::PinkWind => 2,
-        DspTrack::WarmDrone => 3,
-        DspTrack::BinauralAlpha => 4,
+        DspTrack::Rain => 1,
+        DspTrack::Wind => 2,
+        DspTrack::Sea => 3,
+        DspTrack::Fireplace => 4,
+        DspTrack::BrownNoise => 5,
     }
 }
 
 const fn u8_to_track(code: u8) -> DspTrack {
     match code {
-        1 => DspTrack::BrownRain,
-        2 => DspTrack::PinkWind,
-        3 => DspTrack::WarmDrone,
-        4 => DspTrack::BinauralAlpha,
+        1 => DspTrack::Rain,
+        2 => DspTrack::Wind,
+        3 => DspTrack::Sea,
+        4 => DspTrack::Fireplace,
+        5 => DspTrack::BrownNoise,
         _ => DspTrack::Silence,
     }
 }

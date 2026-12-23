@@ -16,7 +16,7 @@ flowchart LR
     App -->|"dirty_ids / pending_sessions"| Sync["DesktopShell::flush_dirty\n(Write-Behind Transacional)"]
     Sync -->|"BEGIN IMMEDIATE"| DB[("SQLite WAL + FTS5\n(Single-Writer)")]
     App -->|"dsp_track, volume, muted, playing"| AudioBridge["AudioController::apply\n(Atômicos Lock-Free)"]
-    AudioBridge --> AudioThread["Thread cpal\n(DspSynthesizer -16 LUFS)"]
+    AudioBridge --> AudioThread["Thread cpal\n(DspSynthesizer -24 LUFS)"]
     App --> View["EstudyApp::view\n(Iced wgpu sRGB)"]
 ```
 
@@ -35,7 +35,7 @@ flowchart LR
 - **Resiliência:** antes de aplicar novas migrações (`schema_migrations`), o `estudy-storage` gera backup automático do `.db`. A busca global (`Ctrl+K`) consulta o índice `FTS5` (`notes_fts` com tokenizador `unicode61 remove_diacritics 2`).
 
 ### 2.2 Subsistema de Áudio Procedural (`estudy-audio`)
-- O áudio é sintetizado em tempo real em `-16 LUFS` (`Silence`, `BrownRain`, `PinkWind`, `WarmDrone`, `BinauralAlpha`) sem arquivos MP3/WAV em disco.
+- O áudio é sintetizado em tempo real em torno de `-24 LUFS` (`Silence`, `Rain`, `Wind`, `Sea`, `Fireplace`, `BrownNoise`) sem arquivos MP3/WAV em disco.
 - A comunicação entre a UI e a callback `cpal` ocorre exclusivamente via `AudioCommandState` (`AtomicU8` / `AtomicBool`), garantindo zero alocação e zero mutex no thread de áudio. Caso o sistema não tenha dispositivo de áudio ativo, o controlador degrada silenciosamente (`silent_fallback`).
 
 ### 2.3 Cadeia Criptográfica da Carteira (`wallet_ledger`)

@@ -5,13 +5,14 @@ use estudy_domain::{Book, BookStatus, Bookshelf, days_left, pace_per_day, readin
 use estudy_ui_kit::widgets::{card, dashed_frame, icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS,
-    Icon, RADIUS_CHIP, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    Icon, PetLook, PetPlace, PetPose, RADIUS_CHIP, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2,
+    SPACE_3, SPACE_4, SPACE_5, view_pet,
 };
 use iced::gradient::Linear;
 use iced::widget::{button, column, container, pick_list, row, space, stack, text_input};
 use iced::{Alignment, Border, Length, Padding, Radians, Shadow, Vector};
 
-use super::drawings::{mix, view_pet, view_plant, view_ribbon};
+use super::drawings::{mix, view_plant, view_ribbon};
 use super::pieces::{View, cover, day_label, days_text, faint, one_line, short, span_bar, stars};
 use super::state::{BookOrder, BookshelfFilter, BookshelfMessage, BookshelfState, LibraryView};
 use crate::shared::cards::{filled, tile_heading};
@@ -107,6 +108,9 @@ fn empty(state: &BookshelfState, theme: EstudyTheme) -> View<'_> {
     let mut line = row![].spacing(SPACE_4).align_y(Alignment::Center);
     if state.books.is_empty() {
         line = line.push(new_book_slot(state, 121.0, theme));
+    }
+    if let Some(look) = theme.companion.at(PetPlace::Empty) {
+        line = line.push(view_pet(look, PetPose::Peek, 72.0));
     }
     line.push(text).into()
 }
@@ -312,11 +316,13 @@ fn shelves<'a>(
             let last = i + 1 == rows;
             let end = End {
                 slot: last && first && free > 0,
-                decor: (last && free > usize::from(first)).then_some(if first {
-                    Decor::Pet
-                } else {
-                    Decor::Plant
-                }),
+                decor: (last && free > usize::from(first)).then_some(
+                    theme
+                        .companion
+                        .at(PetPlace::Shelf)
+                        .filter(|_| first)
+                        .map_or(Decor::Plant, Decor::Pet),
+                ),
             };
             content = content.push(shelf_row(state, chunk, end, rack, theme));
         }
@@ -327,7 +333,7 @@ fn shelves<'a>(
 
 #[derive(Clone, Copy)]
 enum Decor {
-    Pet,
+    Pet(PetLook),
     Plant,
 }
 
@@ -356,7 +362,7 @@ fn shelf_row<'a>(
     }
     if let Some(decor) = end.decor {
         stand = stand.push(space().width(Length::Fill)).push(match decor {
-            Decor::Pet => view_pet(rack.cover * 0.68, theme),
+            Decor::Pet(look) => view_pet(look, PetPose::Read, rack.cover * 0.86),
             Decor::Plant => view_plant(rack.cover * 0.88, theme),
         });
     }

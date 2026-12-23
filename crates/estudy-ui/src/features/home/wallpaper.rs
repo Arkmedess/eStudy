@@ -1,8 +1,8 @@
-//! Papel de parede suave da faixa superior da Início (`Colinas`, `Papel` ou `Sem fundo`).
+//! Fundo da faixa superior da Início: a cena do tema, colinas, papel ou nada.
 
 use std::cell::Cell;
 
-use estudy_ui_kit::{CategoryColor, EstudyTheme, RADIUS_CARD, ThemeMode, ThemePreset};
+use estudy_ui_kit::{CategoryColor, EstudyTheme, RADIUS_CARD, ThemeMode, ThemePreset, view_scene};
 use iced::time::{Duration, Instant};
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{Canvas, Space};
@@ -60,7 +60,7 @@ const fn with_alpha(color: Color, alpha: f32) -> Color {
     Color { a: alpha, ..color }
 }
 
-/// Programa `Canvas` que desenha o fundo suave (`Hills` ou `Paper`).
+/// Programa `Canvas` do fundo desenhado pela própria tela (`Hills` ou `Paper`).
 pub(crate) struct WallpaperProgram {
     kind: Wallpaper,
     breeze: bool,
@@ -69,7 +69,7 @@ pub(crate) struct WallpaperProgram {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct WallpaperCacheKey {
-    kind: u8,
+    kind: Wallpaper,
     preset: ThemePreset,
     mode: ThemeMode,
     width: u32,
@@ -111,14 +111,6 @@ pub(crate) struct WallpaperCache {
     breeze: Breeze,
 }
 
-const fn wallpaper_key_id(kind: Wallpaper) -> u8 {
-    match kind {
-        Wallpaper::Hills => 0,
-        Wallpaper::Paper => 1,
-        Wallpaper::Plain => 2,
-    }
-}
-
 impl<Message> canvas::Program<Message> for WallpaperProgram {
     type State = WallpaperCache;
 
@@ -156,7 +148,7 @@ impl<Message> canvas::Program<Message> for WallpaperProgram {
         _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let key = WallpaperCacheKey {
-            kind: wallpaper_key_id(self.kind),
+            kind: self.kind,
             preset: self.theme.preset,
             mode: self.theme.mode,
             width: bounds.width.round().to_bits(),
@@ -170,9 +162,8 @@ impl<Message> canvas::Program<Message> for WallpaperProgram {
         let geometry = state
             .cache
             .draw(renderer, bounds.size(), |frame| match self.kind {
-                Wallpaper::Hills => draw_hills(frame, bounds.size(), self.theme),
                 Wallpaper::Paper => draw_paper(frame, bounds.size(), self.theme),
-                Wallpaper::Plain => {}
+                _ => draw_hills(frame, bounds.size(), self.theme),
             });
         let mut layers = vec![geometry];
         if self.kind == Wallpaper::Hills {
@@ -184,14 +175,17 @@ impl<Message> canvas::Program<Message> for WallpaperProgram {
     }
 }
 
-/// Renderiza o papel de parede escolhido na largura disponível e cantos arredondados.
+/// Renderiza o fundo escolhido na largura dada, com cantos arredondados.
 #[must_use]
 pub(crate) fn view_wallpaper<'a, Message: 'a>(
     kind: Wallpaper,
     breeze: bool,
-    height: f32,
+    (width, height): (f32, f32),
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
+    if let Some(scene) = kind.scene(theme.preset) {
+        return view_scene(scene, theme, (width, height));
+    }
     if kind == Wallpaper::Plain {
         return Space::new()
             .width(Length::Fill)
@@ -199,6 +193,11 @@ pub(crate) fn view_wallpaper<'a, Message: 'a>(
             .into();
     }
 
+    let kind = if kind == Wallpaper::Paper {
+        kind
+    } else {
+        Wallpaper::Hills
+    };
     Canvas::new(WallpaperProgram {
         kind,
         breeze,

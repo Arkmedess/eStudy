@@ -13,6 +13,7 @@ use iced::{Alignment, Element, Length};
 pub use super::cards::HomeDeskEvent;
 use super::cards::{banner, day, kanban, reading, side};
 use super::layout::{HomeBlock, HomeColumn, HomePrefs, LayoutMessage};
+use super::pet_perch::with_pet;
 use super::state::{HomeDashboardData, HomeLoadState, HomeMessage};
 use super::weather::WeatherSnapshot;
 use crate::features::bookshelf::BookshelfState;
@@ -55,6 +56,8 @@ pub struct HomeViewProps<'a> {
     pub breeze: bool,
     /// Último clima buscado; `None` enquanto não há resposta.
     pub weather: Option<&'a Result<WeatherSnapshot, String>>,
+    /// Fala do pet enquanto o balão está aberto.
+    pub pet_speech: Option<String>,
 }
 
 /// Renderiza a Home cobrindo Loading, Error, Empty e Populated ocupando 100% da largura útil.
@@ -359,7 +362,7 @@ fn view_desk_home<'a>(
     page = page.push(view_grid(props, width, theme));
 
     let content = scrollable(
-        container(page)
+        container(with_pet(page.into(), props, theme))
             .width(Length::Fill)
             .center_x(Length::Fill)
             .padding([SPACE_4, 0.0]),

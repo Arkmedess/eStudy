@@ -5,13 +5,17 @@
 use chrono::{DateTime, Utc};
 use estudy_domain::{DspTrack, EntityId, PomodoroPreset};
 use estudy_storage::{AppPaths, SqlitePreferencesRepository as Prefs, StorageError};
-use estudy_ui::{AppRoute, AutoBackup, EstudyApp, HomeLoadState, HomePrefs, ModeChoice, StartIn};
-use estudy_ui_kit::{FontScale, ThemePreset};
+use estudy_ui::{
+    AppRoute, AutoBackup, EstudyApp, HomeLoadState, HomePrefs, ModeChoice, PetPrefs, StartIn,
+};
+use estudy_ui_kit::{ClockFace, FontScale, ThemePreset};
 use rusqlite::Connection;
 
 const THEME: &str = "appearance.theme";
 const MODE: &str = "appearance.mode";
 const FONT: &str = "appearance.font_scale";
+const CLOCK: &str = "appearance.clock";
+const PET: &str = "pet";
 const ANIMATIONS: &str = "appearance.animations";
 const TEXTURE: &str = "appearance.texture";
 const BOOK_COVERS: &str = "books.fetch_covers";
@@ -42,6 +46,14 @@ const FONTS: [(FontScale, &str); 4] = [
     (FontScale::Comfortable, "comfortable"),
     (FontScale::Large, "large"),
     (FontScale::ExtraLarge, "extra-large"),
+];
+const CLOCKS: [(Option<ClockFace>, &str); 6] = [
+    (None, "theme"),
+    (Some(ClockFace::Marks), "marks"),
+    (Some(ClockFace::Ring), "ring"),
+    (Some(ClockFace::Orbit), "orbit"),
+    (Some(ClockFace::Kitchen), "kitchen"),
+    (Some(ClockFace::Flower), "flower"),
 ];
 const SWITCH: [(bool, &str); 2] = [(true, "on"), (false, "off")];
 const STARTS: [(StartIn, &str); 2] = [(StartIn::Home, "home"), (StartIn::LastScreen, "last")];
@@ -99,6 +111,8 @@ impl AppPrefs {
                 (THEME, id_of(&THEMES, &app.loadout.theme_preset)),
                 (MODE, id_of(&MODES, &settings.mode)),
                 (FONT, id_of(&FONTS, &app.loadout.font_scale)),
+                (CLOCK, id_of(&CLOCKS, &app.loadout.clock)),
+                (PET, Some(app.pet.to_text())),
                 (ANIMATIONS, id_of(&SWITCH, &settings.animations)),
                 (TEXTURE, id_of(&SWITCH, &settings.texture)),
                 (BOOK_COVERS, id_of(&SWITCH, &settings.book_covers)),
@@ -133,6 +147,10 @@ pub fn load(conn: &Connection, paths: &AppPaths, app: &mut EstudyApp) {
     let read = |key| Prefs::get(conn, key).ok().flatten();
     pick(read(THEME), &THEMES, &mut app.loadout.theme_preset);
     pick(read(FONT), &FONTS, &mut app.loadout.font_scale);
+    pick(read(CLOCK), &CLOCKS, &mut app.loadout.clock);
+    if let Some(text) = read(PET) {
+        app.pet = PetPrefs::from_text(&text);
+    }
     let settings = &mut app.settings_state;
     pick(read(MODE), &MODES, &mut settings.mode);
     pick(read(ANIMATIONS), &SWITCH, &mut settings.animations);
@@ -158,7 +176,7 @@ pub fn load(conn: &Connection, paths: &AppPaths, app: &mut EstudyApp) {
         app.focus_state.daily_cycles_goal = cycles;
     }
     let track = read(FOCUS_TRACK)
-        .and_then(|raw| DspTrack::ALL.into_iter().find(|t| t.as_str() == raw))
+        .and_then(|raw| DspTrack::parse(&raw).ok())
         .unwrap_or(app.focus_state.dsp_track);
     let volume = read(FOCUS_VOLUME)
         .and_then(|raw| raw.parse().ok())
@@ -195,7 +213,8 @@ pub fn save(
 mod tests {
     use super::*;
     use crate::DesktopShell;
-    use estudy_ui::{AppMessage, SettingsMessage};
+    use estudy_ui::{AppMessage, PetMessage, SettingsMessage};
+    use estudy_ui_kit::PetCoat;
 
     fn sandbox() -> std::path::PathBuf {
         std::env::temp_dir().join(format!("estudy_prefs_{}", EntityId::new_v7()))
@@ -217,6 +236,9 @@ mod tests {
             SettingsMessage::SelectThemePreset(ThemePreset::SolarAmber),
             SettingsMessage::SetMode(ModeChoice::Dark),
             SettingsMessage::SetFontScale(FontScale::Large),
+            SettingsMessage::SetClock(Some(ClockFace::Kitchen)),
+            SettingsMessage::Pet(PetMessage::Rename("Pipoca".to_string())),
+            SettingsMessage::Pet(PetMessage::SetCoat(PetCoat::Gray)),
             SettingsMessage::SetAnimations(false),
             SettingsMessage::SetTexture(false),
             SettingsMessage::SetBookCovers(false),
@@ -225,7 +247,7 @@ mod tests {
             SettingsMessage::ToggleHomeBlock(3),
             SettingsMessage::NameChanged("Bia".to_string()),
             SettingsMessage::SetFocusPreset(PomodoroPreset::Deep50_10),
-            SettingsMessage::SetTrack(DspTrack::PinkWind),
+            SettingsMessage::SetTrack(DspTrack::Wind),
             SettingsMessage::SetVolume(35),
             SettingsMessage::StepCycles(2),
             SettingsMessage::StepStudyHours(3),

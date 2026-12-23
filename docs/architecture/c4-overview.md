@@ -13,7 +13,7 @@ graph TD
     App["eStudy Desktop (Binário Rust + Iced wgpu)"]
     MCP["estudy-mcp (stdio, somente leitura)"]
     DB[("SQLite Local WAL + FTS5")]
-    Audio["Saída de Áudio do SO (cpal -16 LUFS)"]
+    Audio["Saída de Áudio do SO (cpal, -24 LUFS)"]
     Cloud["Pasta de Nuvem do Usuário (Snapshot .db · Planejado v0.10.0)"]
 
     User -->|"Usa interface Iced, Ctrl+K"| App

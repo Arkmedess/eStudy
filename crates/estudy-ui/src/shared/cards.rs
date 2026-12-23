@@ -1,12 +1,14 @@
 //! Peças de cartão usadas por mais de um módulo.
 
-use estudy_ui_kit::widgets::{icon_svg, shaped_text};
+use estudy_ui_kit::widgets::shaped_text;
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_MD, FONT_SIZE_XS, Icon, RADIUS_CARD,
-    RADIUS_CONTROL, SPACE_2,
+    SPACE_2,
 };
 use iced::widget::{container, row};
 use iced::{Alignment, Border, Color, Element, Length};
+
+use super::hover::icon_tile;
 
 /// Título de cartão no padrão da Início: ícone na cor do assunto, nome e contador.
 pub(crate) fn tile_heading<'a, Message: 'a>(
@@ -16,10 +18,7 @@ pub(crate) fn tile_heading<'a, Message: 'a>(
     count: Option<usize>,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
-    let emblem = container(icon_svg(icon, 17.0, category.solid(theme)))
-        .center_x(Length::Fixed(30.0))
-        .center_y(Length::Fixed(30.0))
-        .style(move |_| filled(category.chip(theme), RADIUS_CONTROL));
+    let emblem = icon_tile(icon, category, 30.0, theme);
     let mut line = row![
         emblem,
         container(shaped_text(

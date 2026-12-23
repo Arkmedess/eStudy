@@ -69,7 +69,7 @@ pub const fn home_desk_layout_plan() -> HomeDeskLayoutPlan {
 /// Aba ativa do controle unificado de áudio dentro do card Pomodoro.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum HomeAudioTab {
-    /// Paisagem sonora procedural (`-16 LUFS`).
+    /// Paisagem sonora procedural.
     #[default]
     FocusDsp,
     /// Reprodutor externo conectado via MPRIS / link.

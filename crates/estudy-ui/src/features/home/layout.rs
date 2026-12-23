@@ -2,12 +2,24 @@
 
 use std::collections::BTreeSet;
 
+use estudy_ui_kit::{Scene, ThemePreset};
+
 /// Fundo da faixa superior.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Wallpaper {
-    /// Colinas suaves com sol.
+    /// A cena do tema em uso.
     #[default]
+    Theme,
+    /// Colinas suaves com sol.
     Hills,
+    /// Mar, farol e veleiro.
+    Sea,
+    /// Prédios com janelas acesas.
+    City,
+    /// Balcão de café.
+    Cafe,
+    /// Cerejeiras em flor.
+    Cherry,
     /// Papel pautado.
     Paper,
     /// Sem fundo.
@@ -44,13 +56,28 @@ pub enum HomeColumn {
 
 impl Wallpaper {
     /// Opções na ordem do painel.
-    pub const ALL: [Self; 3] = [Self::Hills, Self::Paper, Self::Plain];
+    pub const ALL: [Self; 8] = [
+        Self::Theme,
+        Self::Hills,
+        Self::Sea,
+        Self::City,
+        Self::Cafe,
+        Self::Cherry,
+        Self::Paper,
+        Self::Plain,
+    ];
 
     /// Chave gravada no arquivo de preferências.
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
-            Self::Hills => "hills",
+            // Até a 0.8 só havia as colinas, gravadas mesmo por quem nunca escolheu fundo.
+            Self::Theme => "hills",
+            Self::Hills => "meadow",
+            Self::Sea => "sea",
+            Self::City => "city",
+            Self::Cafe => "cafe",
+            Self::Cherry => "cherry",
             Self::Paper => "paper",
             Self::Plain => "plain",
         }
@@ -60,9 +87,27 @@ impl Wallpaper {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
+            Self::Theme => "Do tema",
             Self::Hills => "Colinas",
+            Self::Sea => "Mar",
+            Self::City => "Cidade",
+            Self::Cafe => "Café",
+            Self::Cherry => "Cerejeiras",
             Self::Paper => "Papel",
             Self::Plain => "Sem fundo",
+        }
+    }
+
+    /// Cena desenhada pelo kit; `None` para colinas, papel e sem fundo.
+    #[must_use]
+    pub const fn scene(self, preset: ThemePreset) -> Option<Scene> {
+        match self {
+            Self::Theme => preset.scene(),
+            Self::Sea => Some(Scene::Sea),
+            Self::City => Some(Scene::City),
+            Self::Cafe => Some(Scene::Cafe),
+            Self::Cherry => Some(Scene::Cherry),
+            Self::Hills | Self::Paper | Self::Plain => None,
         }
     }
 }
@@ -315,6 +360,17 @@ mod tests {
             [HomeColumn::Tasks, HomeColumn::Side, HomeColumn::Day]
         );
         assert_eq!(read.city, "Recife");
+    }
+
+    #[test]
+    fn old_default_background_follows_the_theme() {
+        let read = HomePrefs::from_text("wallpaper=hills");
+        assert_eq!(read.wallpaper, Wallpaper::Theme);
+        assert_eq!(
+            read.wallpaper.scene(ThemePreset::EstudyMenta),
+            Some(Scene::Sea)
+        );
+        assert_eq!(Wallpaper::Hills.scene(ThemePreset::EstudyMenta), None);
     }
 
     #[test]

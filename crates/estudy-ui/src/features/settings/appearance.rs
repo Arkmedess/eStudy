@@ -2,18 +2,18 @@
 
 use estudy_ui_kit::widgets::{card, progress_track, segmented_switch, shaped_text, soft_pill_chip};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
+    CategoryColor, ClockFace, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
     FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, FontScale, INSET_BLOCK, INSET_CARD,
     INSET_CHIP, Icon, RADIUS_CARD, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_5, ThemeMode,
     ThemePreset,
 };
-use iced::widget::{button, column, container, row};
-use iced::{Alignment, Border, Element, Length, Shadow};
+use iced::widget::{column, container, row};
+use iced::{Alignment, Border, Element, Length};
 
-use super::parts::{block, muted, rows, setting, switch};
+use super::parts::{block, muted, option, rows, setting, switch};
 use super::state::{ModeChoice, SettingsMessage, StartIn};
-use super::theme_thumb::{Scene, thumb};
-use super::view::SettingsViewProps;
+use super::theme_thumb::{Drawing, thumb};
+use super::view::{SettingsViewProps, WallOption};
 use crate::shared::cards::{badge, filled};
 use crate::shared::hover::icon_tile;
 
@@ -23,6 +23,8 @@ const START: [(StartIn, &str); 2] = [
 ];
 /// Altura das outras duas faixas da aba, para a última completar a tela.
 const ABOVE_HOME: f32 = 500.0;
+const WALLS_PER_ROW: usize = 4;
+const CLOCKS_PER_ROW: usize = 3;
 
 pub(super) fn view<'a>(
     props: &SettingsViewProps<'a>,
@@ -39,7 +41,8 @@ pub(super) fn view<'a>(
         props.area.width - 44.0
     };
     let thumb_height = ((left - SPACE_5 * 2.0 - SPACE_3 * 4.0) / 5.0 * 0.54).clamp(56.0, 150.0);
-    let home_height = (props.body_height() - ABOVE_HOME - thumb_height).clamp(72.0, 130.0);
+    let home_height =
+        ((props.body_height() - ABOVE_HOME - thumb_height - 34.0) / 2.0).clamp(44.0, 96.0);
     let bottom: Element<'a, SettingsMessage> = if left >= 700.0 {
         row![
             home_card(props, home_height, theme),
@@ -69,7 +72,9 @@ pub(super) fn view<'a>(
     }
     row![
         choices,
-        container(sample_card(props, theme)).width(Length::Fixed(sample)),
+        column![sample_card(props, theme), clock_card(props, theme)]
+            .spacing(SPACE_3)
+            .width(Length::Fixed(sample)),
     ]
     .spacing(SPACE_3)
     .into()
@@ -90,7 +95,7 @@ fn theme_card<'a>(
     for preset in ThemePreset::ALL {
         let look = EstudyTheme::resolve(preset, theme.mode);
         let content = column![
-            thumb(Scene::Window, height, look),
+            thumb(Drawing::Window, height, look),
             container(shaped_text(
                 preset.label(),
                 theme.fs(FONT_SIZE_XS),
@@ -115,46 +120,6 @@ fn theme_card<'a>(
         theme,
     )
     .into()
-}
-
-/// Opção em cartão: contorno no acento quando é a atual.
-fn option<'a>(
-    content: impl Into<Element<'a, SettingsMessage>>,
-    active: bool,
-    soft: bool,
-    message: SettingsMessage,
-    theme: EstudyTheme,
-) -> Element<'a, SettingsMessage> {
-    button(content)
-        .on_press(message)
-        .padding(SPACE_2)
-        .width(Length::Fill)
-        .style(move |_, status| {
-            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            button::Style {
-                background: Some(
-                    match (soft, hovered) {
-                        (true, _) => theme.surface_soft,
-                        (false, true) => theme.card_hover,
-                        (false, false) => theme.card,
-                    }
-                    .into(),
-                ),
-                text_color: theme.text_primary,
-                border: Border {
-                    color: if active || hovered {
-                        theme.accent
-                    } else {
-                        theme.border_subtle
-                    },
-                    width: if active { 2.0 } else { 1.0 },
-                    radius: RADIUS_PANEL.into(),
-                },
-                shadow: Shadow::default(),
-                snap: true,
-            }
-        })
-        .into()
 }
 
 fn letter_card<'a>(active: FontScale, theme: EstudyTheme) -> Element<'a, SettingsMessage> {
@@ -204,27 +169,20 @@ fn home_card<'a>(
     height: f32,
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
-    let mut scenes = row![].spacing(SPACE_2);
-    let drawings = [Scene::Hills, Scene::Paper, Scene::Plain];
-    for (index, (&(label, active), scene)) in props.wallpapers.iter().zip(drawings).enumerate() {
-        let content = column![
-            thumb(scene, height, theme),
-            container(shaped_text(
+    let mut scenes = column![].spacing(SPACE_2);
+    for (line, walls) in props.wallpapers.chunks(WALLS_PER_ROW).enumerate() {
+        let mut cells = row![].spacing(SPACE_2);
+        for (index, wall) in walls.iter().enumerate() {
+            let WallOption { label, active, art } = *wall;
+            cells = cells.push(captioned(
+                thumb(Drawing::Wall(art), height, theme),
                 label,
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS_MEDIUM,
-                theme.text_primary,
-            ))
-            .padding([0.0, SPACE_1]),
-        ]
-        .spacing(SPACE_1);
-        scenes = scenes.push(option(
-            content,
-            active,
-            false,
-            SettingsMessage::PickWallpaper(index),
-            theme,
-        ));
+                active,
+                SettingsMessage::PickWallpaper(line * WALLS_PER_ROW + index),
+                theme,
+            ));
+        }
+        scenes = scenes.push(cells);
     }
     let mut chips = row![].spacing(SPACE_1);
     for (index, &(label, shown)) in props.blocks.iter().enumerate() {
@@ -246,6 +204,54 @@ fn home_card<'a>(
     .into()
 }
 
+/// Desenho com o nome embaixo.
+fn captioned<'a>(
+    drawing: Element<'a, SettingsMessage>,
+    label: &'static str,
+    active: bool,
+    message: SettingsMessage,
+    theme: EstudyTheme,
+) -> Element<'a, SettingsMessage> {
+    let name = shaped_text(
+        label,
+        theme.fs(FONT_SIZE_XS),
+        FONT_SANS_MEDIUM,
+        theme.text_primary,
+    );
+    let content = column![drawing, container(name).padding([0.0, SPACE_1])].spacing(SPACE_1);
+    option(content, active, false, message, theme)
+}
+
+/// Mostrador do foco: o do tema ou um fixo.
+fn clock_card<'a>(
+    props: &SettingsViewProps<'a>,
+    theme: EstudyTheme,
+) -> Element<'a, SettingsMessage> {
+    let mut faces = vec![(None, theme.preset.clock(), "Do tema")];
+    faces.extend(ClockFace::ALL.map(|face| (Some(face), face, face.label())));
+    let mut grid = column![].spacing(SPACE_2);
+    for line in faces.chunks(CLOCKS_PER_ROW) {
+        let mut cells = row![].spacing(SPACE_2);
+        for &(choice, face, label) in line {
+            cells = cells.push(captioned(
+                thumb(Drawing::Clock(face), 52.0, theme),
+                label,
+                props.clock == choice,
+                SettingsMessage::SetClock(choice),
+                theme,
+            ));
+        }
+        grid = grid.push(cells);
+    }
+    block(
+        (Icon::Timer, CategoryColor::Terracotta, "Relógio do foco"),
+        None,
+        grid,
+        theme,
+    )
+    .into()
+}
+
 fn behavior_card<'a>(
     props: &SettingsViewProps<'a>,
     theme: EstudyTheme,
@@ -261,7 +267,7 @@ fn behavior_card<'a>(
             ),
             setting(
                 "Textura do fundo",
-                Some("Folhas claras atrás dos cartões".to_string()),
+                Some("O enfeite do tema atrás dos cartões".to_string()),
                 switch(state.texture, SettingsMessage::SetTexture, theme),
                 theme,
             ),

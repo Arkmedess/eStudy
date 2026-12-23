@@ -5,6 +5,10 @@ pub mod fonts;
 pub mod heatmap;
 pub mod icons;
 pub mod layout;
+mod motif;
+mod pet;
+mod room;
+mod scene;
 pub mod sparkline;
 pub mod theme;
 pub mod widgets;
@@ -20,11 +24,15 @@ pub use icons::{Icon, IllustratedIcon};
 pub use layout::{
     ActionKind, Density, SectionHeading, action_button, empty_state, list_row, section_card,
 };
+pub use motif::{Motif, draw_motif, view_garnish};
+pub use pet::{Companion, Neckwear, PetCoat, PetLook, PetPlace, PetPose, pet_svg, view_pet};
+pub use room::{room_svg, view_room};
+pub use scene::{Scene, scene_handle, scene_svg, view_scene};
 pub use sparkline::{SparklineCanvas, SparklineData};
 pub use theme::{
-    BoardFrameStyle, BookPalette, CategoryColor, CosmeticLoadout, EstudyTheme, FontScale,
-    INSET_BLOCK, INSET_CARD, INSET_CHIP, INSET_COLUMN, Landscape, RADIUS_CARD, RADIUS_CHIP,
-    RADIUS_CONTROL, RADIUS_DRAWER, RADIUS_PANEL, RADIUS_PILL, SIDEBAR_COMPACT_WIDTH, SIDEBAR_WIDTH,
-    SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6, SPACE_8, TOPBAR_HEIGHT, ThemeMode,
-    ThemePreset, contrast_ratio, meets_wcag_aa,
+    BoardFrameStyle, BookPalette, CategoryColor, ClockFace, CosmeticLoadout, EstudyTheme,
+    FontScale, INSET_BLOCK, INSET_CARD, INSET_CHIP, INSET_COLUMN, Landscape, RADIUS_CARD,
+    RADIUS_CHIP, RADIUS_CONTROL, RADIUS_DRAWER, RADIUS_PANEL, RADIUS_PILL, SIDEBAR_COMPACT_WIDTH,
+    SIDEBAR_WIDTH, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6, SPACE_8, TOPBAR_HEIGHT,
+    ThemeMode, ThemePreset, contrast_ratio, meets_wcag_aa,
 };

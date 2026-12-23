@@ -50,10 +50,10 @@ fn should_run_pomodoro_lifecycle_fullscreen_esc_and_post_session_capture() {
 
     // Seleção de faixa DSP e volume sem erro.
     app.update(AppMessage::Focus(FocusMessage::SelectDspTrack(
-        DspTrack::WarmDrone,
+        DspTrack::Sea,
     )));
     app.update(AppMessage::Focus(FocusMessage::SetVolumePercent(45)));
-    assert_eq!(app.focus_state.dsp_track, DspTrack::WarmDrone);
+    assert_eq!(app.focus_state.dsp_track, DspTrack::Sea);
     assert_eq!(app.focus_state.volume_percent, 45);
 
     // Avança os 50 minutos até completar e abrir captura pós-sessão.
@@ -177,17 +177,17 @@ fn should_control_presets_and_dsp_sounds_directly_for_home_pomodoro_card() {
         HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur"))),
     );
 
-    assert_eq!(DspTrack::ALL.len(), 5);
+    assert_eq!(DspTrack::ALL.len(), 6);
     app.update(AppMessage::Focus(FocusMessage::SelectPreset(
         PomodoroPreset::Sprint15_3,
     )));
     assert_eq!(app.focus_state.timer.remaining_seconds(), 15 * 60);
 
     app.update(AppMessage::Focus(FocusMessage::SelectDspTrack(
-        DspTrack::BinauralAlpha,
+        DspTrack::BrownNoise,
     )));
     app.update(AppMessage::Focus(FocusMessage::SetVolumePercent(40)));
-    assert_eq!(app.focus_state.dsp_track, DspTrack::BinauralAlpha);
+    assert_eq!(app.focus_state.dsp_track, DspTrack::BrownNoise);
     assert_eq!(app.focus_state.volume_percent, 40);
 
     app.update(AppMessage::Focus(FocusMessage::ToggleMute));
@@ -196,7 +196,7 @@ fn should_control_presets_and_dsp_sounds_directly_for_home_pomodoro_card() {
     // Alternar compressão do card na Home preserva preset e som configurados.
     app.update(AppMessage::Focus(FocusMessage::ToggleHomePomodoroExpanded));
     assert!(!app.focus_state.home_pomodoro_expanded);
-    assert_eq!(app.focus_state.dsp_track, DspTrack::BinauralAlpha);
+    assert_eq!(app.focus_state.dsp_track, DspTrack::BrownNoise);
     assert_eq!(app.focus_state.timer.preset, PomodoroPreset::Sprint15_3);
 }
 

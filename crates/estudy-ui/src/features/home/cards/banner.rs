@@ -10,11 +10,11 @@ use estudy_ui_kit::{
 use iced::widget::{Row, Space, column, container, row, stack, text_input, tooltip};
 use iced::{Alignment, Border, Color, Element, Length};
 
-use super::{HomeDeskEvent, text_link};
+use super::HomeDeskEvent;
 use crate::features::habits::HabitsMessage;
 use crate::features::home::layout::{HomeBlock, LayoutMessage, Wallpaper};
 use crate::features::home::state::{HomeDashboardData, HomeMessage, QuickCaptureKind};
-use crate::features::home::view::HomeViewProps;
+use crate::features::home::view::{HomeViewProps, home_width};
 use crate::features::home::wallpaper::view_wallpaper;
 use crate::shared::month_name_pt;
 
@@ -68,7 +68,12 @@ pub(in crate::features::home) fn view_banner<'a>(
     .align_y(Alignment::Center);
 
     stack![
-        view_wallpaper(props.prefs.wallpaper, props.breeze, BANNER, theme),
+        view_wallpaper(
+            props.prefs.wallpaper,
+            props.breeze,
+            (home_width(props.content_width), BANNER),
+            theme
+        ),
         container(content)
             .padding([0.0, SPACE_4])
             .width(Length::Fill)
@@ -210,11 +215,15 @@ fn view_weather<'a>(props: &HomeViewProps<'a>, theme: EstudyTheme) -> Element<'a
         |content: String| shaped_text(content, theme.fs(FONT_SIZE_SM), FONT_SANS, theme.text_muted);
     let body: Element<'a, HomeDeskEvent> = match props.weather {
         _ if props.prefs.city.is_empty() => {
-            return text_link(
+            return container(action_button(
                 "Ativar clima",
+                None,
+                ActionKind::Quiet,
                 HomeDeskEvent::Layout(LayoutMessage::ToggleEditing),
                 theme,
-            );
+            ))
+            .style(move |_| pill(theme))
+            .into();
         }
         None => message("Buscando o clima…".to_string()).into(),
         Some(Err(err)) => message(err.clone()).into(),

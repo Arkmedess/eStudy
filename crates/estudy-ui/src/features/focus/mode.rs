@@ -11,7 +11,8 @@ use estudy_ui_kit::widgets::{
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM,
     FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, INSET_BLOCK,
-    INSET_CHIP, Icon, RADIUS_CHIP, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    INSET_CHIP, Icon, PetPlace, PetPose, RADIUS_CHIP, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    view_garnish, view_pet,
 };
 use iced::widget::{button, column, container, row, slider, space, stack, text, text_input};
 use iced::{Alignment, Border, Element, Length, Size};
@@ -195,7 +196,7 @@ fn center<'a>(state: &'a FocusState, desk: &FocusDesk, theme: EstudyTheme) -> Vi
         ));
     }
     items = items
-        .push(clock_face(state, dial, theme))
+        .push(clock_with_pet(state, dial, desk.area.width, theme))
         .push(view_timer_controls(state, theme).map(FocusDeskEvent::Focus));
     if let Some(notice) = &state.notice {
         items = items.push(
@@ -209,6 +210,33 @@ fn center<'a>(state: &'a FocusState, desk: &FocusDesk, theme: EstudyTheme) -> Vi
         );
     }
     items.into()
+}
+
+/// O relógio no centro e o pet ao lado; do outro lado, o mesmo espaço vazio.
+fn clock_with_pet(state: &FocusState, dial: f32, width: f32, theme: EstudyTheme) -> View<'_> {
+    let clock = clock_face(state, dial, theme);
+    let Some(look) = theme
+        .companion
+        .at(PetPlace::Focus)
+        .filter(|_| width >= COLUMNS_FROM && !state.capture.open)
+    else {
+        return clock;
+    };
+    let pose = match state.timer.phase {
+        FocusPhase::Focusing => PetPose::Nap,
+        FocusPhase::Completed => PetPose::Cheer,
+        FocusPhase::ShortBreak => PetPose::Yawn,
+        FocusPhase::Idle | FocusPhase::Paused => PetPose::Look,
+    };
+    let size = (dial * 0.3).clamp(96.0, 150.0);
+    row![
+        space().width(Length::Fixed(size)),
+        clock,
+        view_pet(look, pose, size),
+    ]
+    .spacing(SPACE_4)
+    .align_y(Alignment::End)
+    .into()
 }
 
 fn clock_face(state: &FocusState, dial: f32, theme: EstudyTheme) -> View<'_> {
@@ -266,9 +294,7 @@ fn panel<'a>(
     let mut head = row![tile_heading(icon, category, title, None, theme)]
         .spacing(SPACE_2)
         .align_y(Alignment::Center);
-    if let Some(action) = action {
-        head = head.push(action);
-    }
+    head = head.push(action.unwrap_or_else(|| view_garnish(theme)));
     card(column![head, body.into()].spacing(SPACE_3), theme)
         .padding([INSET_BLOCK, SPACE_5])
         .width(Length::Fill)

@@ -12,6 +12,7 @@ use iced::{
 };
 
 use crate::fonts::{FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM};
+use crate::motif::blend;
 use crate::theme::{BookPalette, EstudyTheme, RADIUS_CARD};
 
 /// Largura em que os desenhos foram feitos.
@@ -249,7 +250,8 @@ impl Art {
         let share = if card.g < 0.5 { 0.07 } else { 0.26 };
         let faint = |color: Color| fainter(color, share);
         let palette = BookPalette {
-            paper: faint(self.palette.paper),
+            // Misturado já opaco: com transparência o tom puxa para o cinza.
+            paper: blend(card, self.palette.paper, share * 0.7),
             motif: faint(self.palette.motif),
             accent: faint(self.palette.accent),
             ink: self.palette.ink,

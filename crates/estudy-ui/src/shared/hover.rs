@@ -5,7 +5,7 @@ use std::time::Duration;
 use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, FONT_SIZE_XS, Icon,
-    RADIUS_CARD, RADIUS_CONTROL, SPACE_2, SPACE_3,
+    SPACE_2, SPACE_3,
 };
 use iced::widget::{Space, column, container, row, tooltip};
 use iced::{Alignment, Border, Element, Length, Shadow, Vector};
@@ -110,7 +110,7 @@ fn summary_card<'a, Message: 'a>(summary: Summary, theme: EstudyTheme) -> Elemen
             border: Border {
                 color: theme.border_subtle,
                 width: 1.0,
-                radius: RADIUS_CARD.into(),
+                radius: theme.card_radius().into(),
             },
             shadow: Shadow {
                 color: theme.scrim(0.22),
@@ -135,7 +135,7 @@ pub(crate) fn icon_tile<'a, Message: 'a>(
         .style(move |_| container::Style {
             background: Some(category.chip(theme).into()),
             border: Border {
-                radius: RADIUS_CONTROL.into(),
+                radius: theme.tile_radius(size),
                 ..Border::default()
             },
             ..container::Style::default()

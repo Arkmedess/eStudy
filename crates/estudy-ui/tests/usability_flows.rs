@@ -583,6 +583,26 @@ fn uf14_should_create_tasks_inline_in_week_day_and_kanban_column_and_toggle_unsc
     );
 }
 
+/// Concluir aproxima o pet e avisa; desmarcar e marcar de novo não rende outra vez.
+#[test]
+fn finishing_a_task_cheers_and_rewards_the_pet_only_once() {
+    let mut app = make_app();
+    let task_id = app.projects_state.tasks[1].id;
+    let toggle = || AppMessage::Projects(ProjectsMessage::ToggleTaskDone(task_id));
+    let bond = app.pet.bond;
+
+    app.update(toggle());
+    assert_eq!(app.pet.bond, bond + 1);
+    assert!(app.cheer.is_some());
+    app.update(AppMessage::CheerOver);
+    assert!(app.cheer.is_none());
+
+    app.update(toggle());
+    assert!(app.cheer.is_none());
+    app.update(toggle());
+    assert_eq!(app.pet.bond, bond + 1);
+}
+
 /// UF-15: Fechamento de modais, gavetas, menus e popups pelas mensagens de clique fora.
 #[test]
 fn uf15_should_dismiss_all_modals_drawers_and_popups_via_backdrop_messages() {

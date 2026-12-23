@@ -80,6 +80,21 @@ Todas as combinações preservam contraste mínimo `>= 4.5:1` verificado por `cr
 
 ---
 
+Cada tema também muda as peças abaixo. Nenhuma troca texto, posição ou área de clique.
+
+| Tema | Enfeite (`motif.rs`) | Cena da Início (`scene.rs`) | Relógio (`ClockFace`) |
+| :--- | :--- | :--- | :--- |
+| Jardim de oliva | Folha | Colinas | Marcas |
+| Beira-mar | Onda | Mar com farol e veleiro | Anel liso |
+| Noite de estudo | Estrela | Cidade à noite | Órbita |
+| Café da tarde | Grão de café | Balcão com janela | Cozinha |
+| Cerejeira | Pétala | Cerejeiras em flor | Flor |
+
+- O enfeite entra no fundo da janela, ao lado dos títulos (`view_garnish`) e na ponta das barras (`progress_track`).
+- Também seguem o tema: a forma dos ícones de área (`tile_radius`) e o raio de cartões e botões.
+- Cena e relógio podem ser trocados à parte em Ajustes › Aparência.
+- Desenho em SVG com cantos redondos cobre os cantos com a cor de trás (`covered_corners`); recortar deixa um fio escuro na curva.
+
 ### 2.5 Componentes de Tela (`crates/estudy-ui-kit/src/layout.rs`)
 
 O kit oferece `section_card`, `action_button` (`Primary`, `Secondary`, `Quiet`), `list_row` e `empty_state`, com a densidade escolhida pela largura (`Density::for_width`). Cartões têm a altura do conteúdo, sem borda e com sombra suave. Na barra lateral estreita há só ícones (o nome aparece na dica) e o fundo é o da janela.
@@ -95,7 +110,7 @@ Toda visualização de dados no eStudy é desenhada em `iced::widget::canvas` co
 | **Mapa de ligações** | `LinkMap` (`studies/map.rs`) | Estudos · Caderno | O assunto no centro e, em volta, páginas citadas, cartões, erros e livros. Clicar em um ponto abre o item. |
 | **Sparkline de Constância** | `SparklineCanvas` (`estudy-ui-kit/src/sparkline.rs`) | `Estudos` (`Ritmo`) | Curva Bézier cúbica suave com preenchimento em gradiente vertical (`0.14` de opacidade), guias horizontais tracejadas (`0.25 / 0.5 / 0.75`), ponto final destacado e cache de geometria invalidado por hash de valores, cor e dimensões. |
 | **Anel de Foco / Pomodoro** | `PomodoroDial` (`focus/dial.rs`) | Mini anel (`78px`) e `Modo Foco` (`34%` da altura da janela, entre `260px` e `420px`) | Anel contínuo com trilha em `text_muted` translúcido; ponteiro visível mesmo em 0%. Foco enche em `accent`, pausado congela em `warning`, pausa curta esvazia em `success`. Uma marca por minuto do bloco (maior a cada 5) quando o diâmetro passa de `240px`. |
-| **Onda Sonora DSP** | `DspWaveformProgram` (`focus/view.rs`) | Card `Foco` em rotas secundárias / popup (`22px` altura) | Forma de onda acústica minimalista refletindo a trilha DSP selecionada (`Silêncio`, `Chuva Marrom`, `Vento Rosa`, `Drone Quente`, `Alfa 10 Hz`), em `accent` quando tocando e neutra em repouso. |
+| **Onda Sonora DSP** | `DspWaveformProgram` (`focus/view.rs`) | Card `Foco` em rotas secundárias / popup (`22px` altura) | Forma de onda acústica minimalista refletindo a trilha DSP selecionada (`Silêncio`, `Chuva`, `Vento`, `Mar`, `Lareira`, `Ruído marrom`), em `accent` quando tocando e neutra em repouso. |
 | **Relógio da Início** | `home/dial.rs` | `Início` → `Relógio` (`260px` a `324px`) | Mostrador com 60 marcas, arco de progresso com ponta arredondada e halo enquanto o foco corre. O vaso, o tempo e o alvo ficam no miolo. |
 | **Vasos do Jardim** | `home/plant_pot_canvas.rs` | `Relógio` e `Jardim` (`72px`) | Um vaso por ciclo da meta diária (até 6); cresce quando o ciclo é concluído. |
 | **Papel de parede** | `home/wallpaper.rs` | Faixa superior da `Início` | `Colinas` (`home/hills.rs`) com sol (lua, estrelas e vaga-lumes no escuro), nuvens, pássaros, duas serras, mata, lago, arvoredo e flores, ou `Papel` pautado, só com cores do tema. |
@@ -108,7 +123,7 @@ Toda visualização de dados no eStudy é desenhada em `iced::widget::canvas` co
 
 Faixa superior e três colunas, até `1800px` de largura:
 
-1. **Faixa (`192px`):** saudação, um cartão com a data por extenso (`22 de dezembro de 2026, Terça-feira`) sobre os hábitos do dia, captura de `420px` no centro exato da faixa (as laterais têm a mesma largura) e clima. Fundo `Colinas`, `Papel` ou `Sem fundo`. O clima só é buscado depois que o usuário informa uma cidade.
+1. **Faixa (`192px`):** saudação, um cartão com a data por extenso (`22 de dezembro de 2026, Terça-feira`) sobre os hábitos do dia, captura de `420px` no centro exato da faixa (as laterais têm a mesma largura) e clima. Fundo do tema por padrão, ou `Colinas`, `Mar`, `Cidade`, `Café`, `Cerejeiras`, `Papel` e `Sem fundo`. O pet senta na borda de baixo quando sobra espaço (`home/pet_perch.rs`). O clima só é buscado depois que o usuário informa uma cidade.
 2. **Colunas (proporção `200/112/104`):**
    - `Tarefas`: kanban `A fazer`, `Fazendo` e `Feito`, com cartões que se arrastam (mão aberta/fechada, cartão erguido e espaço `Solte aqui`). Abaixo, `Leitura` e `Finanças` lado a lado.
    - `Seu dia`: `Ficou para trás` (tarefas vencidas e compromissos de ontem por confirmar) e a agenda de hoje.
@@ -205,7 +220,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - `Estante`: livro aberto em cima (capa, números, trilha com fita, duas semanas e um trecho), com o desenho da capa esmaecido no fundo. Abaixo, a `Biblioteca`: capas de frente sobre tábuas, ou em lista, com situação, prateleira, ordem e busca. À direita: hoje, mês, próximo da fila, trecho para reler e a reação do dia.
 - Lendo e fila na primeira tábua, lidos depois. Fita dourada em quem está sendo lido, selo em quem foi lido, e uma vaga tracejada para cadastrar. A planta e o pet só ocupam o que sobrou da tábua.
 - `Diário`: dia a dia ao lado do mês, com uma faixa por livro. `Trechos`: parede de cartões com a borda na cor do livro. `Ritmo`: ano em quadrinhos, previsão de término em linha do tempo, meta como prateleira a preencher e páginas por mês.
-- O animal da estante é o pet do app (`MascotMochi`); o sistema de pet chega na v0.9 e deve reaproveitar este lugar.
+- O animal da estante é o pet do app (`estudy-ui-kit/src/pet.rs`), lendo.
 - Capa desenhada: `book_cover` (`estudy-ui-kit/src/book_art.rs`), com oito desenhos escolhidos pelo título e cores de `EstudyTheme::book_palette`; barras e faixas usam `book_cloth`. A capa real (Open Library) substitui a desenhada e fica guardada em `2:3`, até `240px` de largura.
 - `Frame::with_clip` do Iced não combina com `scale`: o que passa da borda é resolvido no próprio desenho.
 - Nada presumido: livro novo não tem total de páginas, e a previsão só aparece com total e histórico.
@@ -238,8 +253,9 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ## 4.6 Ajustes
 
-- Quatro abas: `Aparência`, `Seu dia`, `Seus dados` e `Atalhos`. Toda mudança vale na hora, sem botão de salvar.
+- Cinco abas: `Aparência`, `Pet`, `Seu dia`, `Seus dados` e `Atalhos`. Toda mudança vale na hora, sem botão de salvar.
 - `Aparência`: temas em miniatura, claro, escuro ou automático pelo horário, tamanho do texto, animações e textura, com prévia ao lado.
+- `Pet`: nome, pelagem, acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
 - `Seus dados`: cópias locais, exportação e restauração. Restaurar sempre pede confirmação.
 - Preferências ficam no banco (tabela chave e valor), então entram nas cópias.
 
@@ -248,7 +264,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 ## 4.7 Foco
 
 - Parado: `Agora` e `A seguir` à esquerda, relógio no centro, `Hoje`, `Som` e `Semana` à direita. Abaixo de `1020px` as colunas empilham.
-- Rodando: só o relógio e o nome da tarefa.
+- Rodando: só o relógio, o nome da tarefa e o pet dormindo ao lado.
 - Ao abrir sem tarefa, a primeira em aberto já vem sugerida, e dá para soltá-la.
 
 ---
@@ -260,7 +276,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 1. **Base (`row![trilho 58px, palco]`):** nunca sofre reflow.
 2. **Toast `Desfazer`:** canto inferior esquerdo com margem fixa a partir do trilho `58px`.
 3. **Barra lateral expandida (`216px`):** abre por cima da tela, com fundo esmaecido (`0.16` alpha), sem empurrar o conteúdo. Traz marca e botão de recolher, busca, áreas em três grupos (`Hoje`, `Estudar`, `Cuidar`) com ícone na cor de cada uma e contadores, o cartão do relógio (abre o `Foco`), `Painel`, claro/escuro e `Ajustes`. Fecha ao clicar fora, com `Esc` ou ao navegar. O trilho recolhido usa a mesma ordem.
-4. **Balão contextual do Mochi:** canto inferior esquerdo quando a barra lateral está recolhida.
+4. **Comemoração do pet:** canto inferior direito por `4s`, ao concluir tarefa ou bloco de foco.
 5. **Gaveta `Hoje`:** painel direito com foco em agenda do dia.
 6. **Popups rápidos (`QuickPopup`):** Nota rápida da Home, Hábitos ou Foco rápido.
 7. **Notificações** e **Paleta de Comandos (`Ctrl+K`)** no topo absoluto.

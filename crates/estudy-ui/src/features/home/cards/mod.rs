@@ -7,12 +7,12 @@ pub(super) mod reading;
 pub(super) mod side;
 
 use crate::features::calendar::CalendarMessage;
-use estudy_ui_kit::widgets::shaped_text;
+use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_LG, FONT_SIZE_SM,
-    FONT_SIZE_XS, Icon, SPACE_2, SPACE_3, SPACE_4,
+    FONT_SIZE_XS, Icon, SPACE_2, SPACE_3, SPACE_4, view_garnish,
 };
-use iced::widget::{button, column, container, row};
+use iced::widget::{button, column, container, row, tooltip};
 use iced::{Alignment, Element, Length};
 
 /// Lado do ícone no título de um bloco.
@@ -55,6 +55,8 @@ pub enum HomeDeskEvent {
     OpenFocusFullscreen,
     /// Abre a paleta de comandos (`Ctrl+K`).
     OpenPalette,
+    /// Clique no pet: ele fala ou se cala.
+    PokePet,
     /// Cria ou edita compromissos sem sair da Início.
     Calendar(CalendarMessage),
 }
@@ -126,8 +128,11 @@ pub(super) fn block<'a>(
     } else {
         title
     };
-    let mut header = row![container(heading(icon, category, title, theme)).width(Length::Fill)]
-        .align_y(Alignment::Center);
+    let mut header = row![
+        container(heading(icon, category, title, theme)).width(Length::Fill),
+        view_garnish(theme),
+    ]
+    .align_y(Alignment::Center);
     if editing {
         header = header.push(
             button(shaped_text(
@@ -141,6 +146,9 @@ pub(super) fn block<'a>(
             .style(move |_, status| theme.ghost_button_style(status)),
         );
     }
+    if let Some(open) = full_view(kind).filter(|_| !editing) {
+        header = header.push(open_button(kind, open, theme));
+    }
     let mut content = column![].spacing(SPACE_3);
     if editing || !head_is_hidden {
         content = content.push(header);
@@ -152,6 +160,39 @@ pub(super) fn block<'a>(
         .clip(true)
         .style(move |_| theme.card_style())
         .into()
+}
+
+/// Tela que mostra por inteiro o conteúdo do bloco; jardim e finanças ainda não têm a sua.
+const fn full_view(kind: HomeBlock) -> Option<HomeDeskEvent> {
+    match kind {
+        HomeBlock::Clock => Some(HomeDeskEvent::OpenFocusFullscreen),
+        HomeBlock::Tasks => Some(HomeDeskEvent::Navigate(AppRoute::Projects)),
+        HomeBlock::Day => Some(HomeDeskEvent::Navigate(AppRoute::Calendar)),
+        HomeBlock::Book => Some(HomeDeskEvent::Navigate(AppRoute::Bookshelf)),
+        HomeBlock::Garden | HomeBlock::Finance => None,
+    }
+}
+
+/// Leva do bloco à tela inteira dele.
+fn open_button<'a>(
+    kind: HomeBlock,
+    message: HomeDeskEvent,
+    theme: EstudyTheme,
+) -> Element<'a, HomeDeskEvent> {
+    let hint = if kind == HomeBlock::Clock {
+        "Tela cheia"
+    } else {
+        "Abrir"
+    };
+    tooltip(
+        button(icon_svg(Icon::ArrowUpRight, 16.0, theme.text_muted))
+            .on_press(message)
+            .padding(SPACE_2)
+            .style(move |_, status| theme.subtle_button_style(status)),
+        shaped_text(hint, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
+        tooltip::Position::Left,
+    )
+    .into()
 }
 
 /// Link discreto no rodapé de um bloco.

@@ -31,7 +31,7 @@ pub enum AppRoute {
     Finance,
     /// Cockpit Pomodoro e áudio procedural DSP.
     Focus,
-    /// Jardim interativo e Pet companheiro.
+    /// Jardim dos blocos de foco.
     GardenAndPets,
     /// Loja modular de cosméticos.
     Shop,
@@ -53,7 +53,7 @@ impl AppRoute {
             Self::Bookshelf => "Estante",
             Self::Finance => "Financeiro",
             Self::Focus => "Pomodoro",
-            Self::GardenAndPets => "Jardim & Pets",
+            Self::GardenAndPets => "Jardim",
             Self::Shop => "Loja",
             Self::Settings => "Ajustes",
         }
@@ -65,6 +65,8 @@ impl AppRoute {
 pub enum PaletteAction {
     /// Navega para uma tela do aplicativo.
     Navigate(AppRoute),
+    /// Abre a aba do pet em Ajustes.
+    OpenPet,
     /// Abre o Drawer da Timeline "Hoje".
     OpenTodayTimeline,
     /// Abre um projeto específico em Projetos.
@@ -525,6 +527,14 @@ fn action_commands() -> Vec<PaletteCommand> {
             Icon::Sun,
             PaletteAction::ToggleThemeMode,
         ),
+        cmd(
+            "open-pet",
+            "Seu pet",
+            "Mudar o gato, os acessórios e onde ele aparece",
+            None,
+            Icon::Heart,
+            PaletteAction::OpenPet,
+        ),
     ]
 }
 
@@ -604,8 +614,8 @@ fn navigation_commands() -> Vec<PaletteCommand> {
         ),
         cmd(
             "nav-garden",
-            "Ir para Jardim & Pets",
-            "Explorar canteiros e interagir com seu pet",
+            "Ir para Jardim",
+            "O que cresceu com seus blocos de foco",
             None,
             Icon::Sprout,
             PaletteAction::Navigate(AppRoute::GardenAndPets),

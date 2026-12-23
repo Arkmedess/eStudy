@@ -1,6 +1,7 @@
 //! Shell principal do aplicativo **eStudy** (MVU puro, sem Topbar global nem segunda sidebar).
 
 mod focus_desk;
+mod pet_desk;
 mod settings_desk;
 
 use crate::features::projects::modals::{view_drag_ghost, view_task_modal};
@@ -9,7 +10,7 @@ use estudy_domain::{
     BookStatus, ClockPort, EntityId, HabitActivity, NoteKind, PomodoroPreset, RecallRating,
     TaskStatus, TaskTurn, parse_quick_entry, parse_study_entry, parse_study_tag, wikilinks,
 };
-use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, SIDEBAR_COMPACT_WIDTH, ThemePreset};
+use estudy_ui_kit::{CosmeticLoadout, EstudyTheme, PetPlace, SIDEBAR_COMPACT_WIDTH, ThemePreset};
 use iced::keyboard::{self, Key, Modifiers};
 use iced::widget::{column, container, row, stack};
 use iced::{Element, Event, Length, Padding, Subscription, mouse};
@@ -37,7 +38,9 @@ use crate::features::projects::{
     view_projects,
 };
 use crate::features::second_brain::{SecondBrainMessage, SecondBrainState, view_note_page};
-use crate::features::settings::{DataRequest, ModeChoice, SettingsMessage, SettingsState};
+use crate::features::settings::{
+    DataRequest, ModeChoice, PetPrefs, SettingsMessage, SettingsState, SettingsTab,
+};
 use crate::features::studies::{
     LinkItem, NoteLink, NotebookSlot, StudiesMessage, StudiesState, StudiesTab, StudyLinks,
     TopicMessage, view_studies,
@@ -120,7 +123,7 @@ pub enum AppMessage {
     ToggleFocusDrawer,
     /// Avança animações transitórias leves (apenas enquanto houver transição em andamento).
     AnimationTick,
-    /// Abre ou fecha o balão contextual do mascote Mochi.
+    /// Abre ou fecha o balão de fala do pet.
     ToggleMascotBubble,
     /// Fecha menus e overlays abertos uma camada por vez (`Escape`).
     CloseOverlays,
@@ -138,6 +141,8 @@ pub enum AppMessage {
     ReviewKey(ReviewKey),
     /// Fecha o banner de status transitório.
     DismissBanner,
+    /// O pet terminou de comemorar.
+    CheerOver,
     /// Abre um popup de visualização rápida sobre a tela atual.
     OpenQuickPopup(QuickPopup),
     /// Fecha o popup de visualização rápida.
@@ -164,13 +169,13 @@ pub enum AppMessage {
     Bookshelf(BookshelfMessage),
 }
 
-/// Estado do balão contextual do gatinho mascote Mochi.
+/// Estado do balão de fala do pet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MascotBubbleState {
     /// Balão recolhido.
     #[default]
     Closed,
-    /// Balão visível ao lado da medalha do Mochi.
+    /// Balão visível junto do pet.
     Open,
 }
 
@@ -216,7 +221,8 @@ pub enum ActiveOverlay {
     QuickPopup(QuickPopup),
 }
 
-/// Altura reservada pela barra superior do shell.
+/// Quanto dura a comemoração do pet.
+const CHEER_TIME: std::time::Duration = std::time::Duration::from_secs(4);
 /// Avanço por quadro de 16ms: cerca de sete quadros por animação.
 const ANIMATION_STEP: f32 = 0.16;
 
@@ -231,7 +237,7 @@ pub struct EstudyApp {
     pub palette: CommandPaletteState,
     /// Camada modal/popover exclusiva ativa no shell.
     pub active_overlay: ActiveOverlay,
-    /// Estado do balão de fala do mascote Mochi sobre o palco.
+    /// Balão de fala do pet na Início.
     pub mascot_bubble: MascotBubbleState,
     /// Indica se a barra lateral está expandida (`216px`) ou em trilho limpo de ícones (`58px`).
     pub nav_sidebar_open: bool,
@@ -269,6 +275,12 @@ pub struct EstudyApp {
     pub home_prefs: HomePrefs,
     /// Estado de Ajustes.
     pub settings_state: SettingsState,
+    /// O pet: aparência, lugares e laço.
+    pub pet: PetPrefs,
+    /// O que o pet está comemorando; some sozinho.
+    pub cheer: Option<String>,
+    /// Maior número de tarefas concluídas já premiado, para reabrir e concluir não render de novo.
+    pub(crate) tasks_rewarded: usize,
     /// Pedido de Ajustes que mexe em arquivos, à espera do shell desktop.
     pub pending_data: Option<DataRequest>,
     /// Cidade cujo clima o shell desktop deve buscar.
@@ -350,6 +362,12 @@ impl EstudyApp {
             pending_spotify_persist: None,
             home_prefs: HomePrefs::default(),
             settings_state: SettingsState::default(),
+            pet: PetPrefs {
+                since: Some(now.date_naive()),
+                ..PetPrefs::default()
+            },
+            cheer: None,
+            tasks_rewarded: 0,
             pending_data: None,
             pending_weather_city: None,
             weather: None,
@@ -388,11 +406,16 @@ impl EstudyApp {
     /// Retorna o tema `Iced` resolvido para o loadout atual.
     #[must_use]
     pub const fn active_theme(&self) -> EstudyTheme {
-        EstudyTheme::resolve_with_scale(
+        let mut theme = EstudyTheme::resolve_with_scale(
             self.loadout.theme_preset,
             self.loadout.theme_mode,
             self.loadout.font_scale,
-        )
+        );
+        if let Some(clock) = self.loadout.clock {
+            theme.clock = clock;
+        }
+        theme.companion = self.pet.companion();
+        theme
     }
 
     /// Calcula a saudação adequada ao horário fornecido pelo [`ClockPort`].
@@ -435,18 +458,20 @@ impl EstudyApp {
         self.projects_state.open_tasks_count()
     }
 
-    /// Gera uma fala contextual curta e viva para o gatinho Mochi no rodapé da barra lateral.
+    /// Fala curta do pet, conforme o que está acontecendo.
     #[must_use]
     pub fn mascot_contextual_message(&self) -> String {
         if self.is_focus_ticking() {
             let mins = self.focus_state.timer.remaining_seconds().div_ceil(60);
-            return format!("Silêncio no estúdio — faltam {mins} min neste bloco de foco.");
+            return format!("Shh… faltam {mins} min. Fico quietinho aqui.");
         }
-        let open_tasks = self.open_tasks_count();
-        if open_tasks > 0 {
-            format!("{open_tasks} tarefas abertas na mesa. Escolha uma leve para começar.")
-        } else {
-            "Semana em ordem por aqui. Ótimo momento para ler ou anotar ideias.".to_string()
+        if !(5..23).contains(&self.clock.now().hour()) {
+            return "Já é tarde. Amanhã a gente continua.".to_string();
+        }
+        match self.open_tasks_count() {
+            0 => "Nada pendente. Que tal ler um pouco?".to_string(),
+            1 => "Só falta uma tarefa. Vamos nela?".to_string(),
+            open => format!("{open} tarefas abertas. Começa por uma leve!"),
         }
     }
 
@@ -468,6 +493,8 @@ impl EstudyApp {
         let tasks_before = self.projects_state.tasks.len();
         let screen_before = self.screen();
         let sessions_before = self.studies_state.sessions.len();
+        // Desfazer uma exclusão devolve tarefas prontas: não é conquista nova.
+        let moment = (!matches!(message, AppMessage::UndoLastAction)).then(|| self.moment());
         match message {
             AppMessage::HomeLayout(message) => self.apply_home_layout(message),
             AppMessage::WeatherLoaded(result) => self.weather = Some(result),
@@ -496,6 +523,7 @@ impl EstudyApp {
             AppMessage::UndoLastAction => self.apply_undo_action(),
             AppMessage::Settings(message) => self.handle_settings_message(message),
             AppMessage::MinuteTick => self.apply_mode(),
+            AppMessage::CheerOver => self.cheer = None,
             AppMessage::QuickFocusShortcut => {
                 self.active_overlay = ActiveOverlay::None;
                 self.focus_state.fullscreen_active = true;
@@ -534,6 +562,9 @@ impl EstudyApp {
             self.link_tagged_tasks(tasks_before);
         }
         self.mark_study_habits(sessions_before);
+        if let Some(before) = moment {
+            self.celebrate(before);
+        }
         let screen = self.screen();
         if screen != screen_before {
             self.page_motion =
@@ -719,6 +750,7 @@ impl EstudyApp {
             | AppMessage::WindowToggleMaximize
             | AppMessage::WindowClose
             | AppMessage::MinuteTick
+            | AppMessage::CheerOver
             | AppMessage::QuickFocusShortcut
             | AppMessage::ToggleNotifications
             | AppMessage::ToggleModulesMenu
@@ -1465,6 +1497,9 @@ impl EstudyApp {
                     .map(|_| AppMessage::AnimationTick),
             );
         }
+        if self.cheer.is_some() {
+            subs.push(iced::time::every(CHEER_TIME).map(|_| AppMessage::CheerOver));
+        }
         if self.settings_state.mode == ModeChoice::Auto {
             subs.push(
                 iced::time::every(std::time::Duration::from_secs(60))
@@ -1526,11 +1561,8 @@ impl EstudyApp {
             ));
         }
 
-        if self.mascot_bubble.is_open() && !self.nav_sidebar_open {
-            layers.push(overlays::view_floating_mascot_bubble(
-                self.mascot_contextual_message(),
-                theme,
-            ));
+        if let (Some(line), Some(look)) = (&self.cheer, theme.companion.at(PetPlace::Cheer)) {
+            layers.push(overlays::view_cheer(line, look, theme));
         }
 
         // A Início já desenha o formulário junto dos próprios popups.
@@ -1814,6 +1846,10 @@ impl EstudyApp {
                     .update(StudiesMessage::SetTab(StudiesTab::CycleAndReviews), now);
                 self.studies_state
                     .update(StudiesMessage::SelectTopic(subject_id, title), now);
+            }
+            PaletteAction::OpenPet => {
+                self.settings_state.tab = SettingsTab::Pet;
+                self.route = AppRoute::Settings;
             }
             PaletteAction::CycleThemePreset => {
                 self.loadout.theme_preset = self.loadout.theme_preset.next();
@@ -2356,6 +2392,10 @@ impl EstudyApp {
             prefs: &self.home_prefs,
             breeze: self.settings_state.animations,
             weather: self.weather.as_ref(),
+            pet_speech: self
+                .mascot_bubble
+                .is_open()
+                .then(|| self.mascot_contextual_message()),
         }
     }
 
@@ -2488,6 +2528,7 @@ fn home_event(event: HomeDeskEvent) -> AppMessage {
         HomeDeskEvent::OpenFocusPopup => AppMessage::OpenQuickPopup(QuickPopup::FocusQuick),
         HomeDeskEvent::OpenFocusFullscreen => AppMessage::QuickFocusShortcut,
         HomeDeskEvent::OpenPalette => AppMessage::Palette(PaletteMessage::Toggle),
+        HomeDeskEvent::PokePet => AppMessage::ToggleMascotBubble,
         HomeDeskEvent::Calendar(m) => AppMessage::Calendar(m),
     }
 }

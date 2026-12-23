@@ -3,7 +3,10 @@
 use iced::gradient::Linear;
 use iced::overlay::menu;
 use iced::widget::{button, container, pick_list, scrollable, slider, text_input};
-use iced::{Background, Border, Color, Gradient, Radians, Shadow, Vector};
+use iced::{Background, Border, Color, Gradient, Radians, Shadow, Vector, border};
+
+use crate::pet::Companion;
+use crate::scene::Scene;
 
 /// Unidade base de espaçamento (`4px`).
 pub const SPACE_1: f32 = 4.0;
@@ -49,6 +52,44 @@ pub const RADIUS_CHIP: f32 = 6.0;
 /// Raio completo para pílulas, tags e seletores segmentados (`999px`).
 pub const RADIUS_PILL: f32 = 999.0;
 
+/// Mostrador do relógio de foco.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClockFace {
+    /// Anel com marcas de minuto.
+    Marks,
+    /// Anel liso.
+    Ring,
+    /// Lua em órbita.
+    Orbit,
+    /// Temporizador de cozinha.
+    Kitchen,
+    /// Doze pétalas.
+    Flower,
+}
+
+impl ClockFace {
+    /// Todos os mostradores.
+    pub const ALL: [Self; 5] = [
+        Self::Marks,
+        Self::Ring,
+        Self::Orbit,
+        Self::Kitchen,
+        Self::Flower,
+    ];
+
+    /// Nome exibido.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Marks => "Marcas",
+            Self::Ring => "Anel liso",
+            Self::Orbit => "Órbita",
+            Self::Kitchen => "Cozinha",
+            Self::Flower => "Flor",
+        }
+    }
+}
+
 /// Presets oficiais de tema do eStudy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ThemePreset {
@@ -78,11 +119,35 @@ impl ThemePreset {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::OlivaOrganico => "Oliva Orgânico",
-            Self::EstudyMenta => "eStudy Menta",
-            Self::CyberMinimalist => "Cyber Minimalist",
-            Self::SolarAmber => "Solar Amber",
-            Self::VelvetSakura => "Velvet Sakura",
+            Self::OlivaOrganico => "Jardim de oliva",
+            Self::EstudyMenta => "Beira-mar",
+            Self::CyberMinimalist => "Noite de estudo",
+            Self::SolarAmber => "Café da tarde",
+            Self::VelvetSakura => "Cerejeira",
+        }
+    }
+
+    /// Mostrador que combina com o tema.
+    #[must_use]
+    pub const fn clock(self) -> ClockFace {
+        match self {
+            Self::OlivaOrganico => ClockFace::Marks,
+            Self::EstudyMenta => ClockFace::Ring,
+            Self::CyberMinimalist => ClockFace::Orbit,
+            Self::SolarAmber => ClockFace::Kitchen,
+            Self::VelvetSakura => ClockFace::Flower,
+        }
+    }
+
+    /// Cena da faixa da Início; o tema padrão usa as colinas, desenhadas pela própria tela.
+    #[must_use]
+    pub const fn scene(self) -> Option<Scene> {
+        match self {
+            Self::OlivaOrganico => None,
+            Self::EstudyMenta => Some(Scene::Sea),
+            Self::CyberMinimalist => Some(Scene::City),
+            Self::SolarAmber => Some(Scene::Cafe),
+            Self::VelvetSakura => Some(Scene::Cherry),
         }
     }
 
@@ -233,7 +298,7 @@ impl FontScale {
 }
 
 /// Slots cosméticos modulares combináveis independentemente do tema ativo.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CosmeticLoadout {
     /// Preset de tema selecionado.
     pub theme_preset: ThemePreset,
@@ -243,14 +308,8 @@ pub struct CosmeticLoadout {
     pub font_scale: FontScale,
     /// Moldura do quadro na coluna direita da Home.
     pub board_frame: BoardFrameStyle,
-    /// Chave do pet ativo.
-    pub active_pet: String,
-    /// Chave do acessório equipado no pet.
-    pub pet_accessory: Option<String>,
-    /// Chave do solo/estação do jardim.
-    pub garden_ground: String,
-    /// Faixa de áudio DSP padrão.
-    pub dsp_track: String,
+    /// Mostrador escolhido; `None` acompanha o tema.
+    pub clock: Option<ClockFace>,
 }
 
 impl Default for CosmeticLoadout {
@@ -260,10 +319,7 @@ impl Default for CosmeticLoadout {
             theme_mode: ThemeMode::Light,
             font_scale: FontScale::Comfortable,
             board_frame: BoardFrameStyle::Japandi,
-            active_pet: "calico_cat".to_string(),
-            pet_accessory: None,
-            garden_ground: "meadow_spring".to_string(),
-            dsp_track: "brown_rain".to_string(),
+            clock: None,
         }
     }
 }
@@ -305,6 +361,10 @@ pub struct EstudyTheme {
     pub warning: Color,
     /// Cor semântica de erro/urgência.
     pub danger: Color,
+    /// Mostrador do relógio de foco.
+    pub clock: ClockFace,
+    /// O pet e onde ele aparece.
+    pub companion: Companion,
 }
 
 const fn rgb(hex: u32) -> Color {
@@ -567,7 +627,64 @@ impl EstudyTheme {
             success,
             warning,
             danger,
+            clock: preset.clock(),
+            companion: Companion::EVERYWHERE,
         }
+    }
+
+    /// Raio dos cartões: cada tema tem o seu.
+    #[must_use]
+    pub const fn card_radius(&self) -> f32 {
+        match self.preset {
+            ThemePreset::OlivaOrganico => RADIUS_CARD,
+            ThemePreset::EstudyMenta => 20.0,
+            ThemePreset::CyberMinimalist => 10.0,
+            ThemePreset::SolarAmber => 13.0,
+            ThemePreset::VelvetSakura => 24.0,
+        }
+    }
+
+    /// Raio de botões e campos.
+    #[must_use]
+    pub const fn control_radius(&self) -> f32 {
+        match self.preset {
+            ThemePreset::OlivaOrganico => RADIUS_CONTROL,
+            ThemePreset::EstudyMenta => 13.0,
+            ThemePreset::CyberMinimalist => 6.0,
+            ThemePreset::SolarAmber => 8.0,
+            ThemePreset::VelvetSakura => 16.0,
+        }
+    }
+
+    /// Contorno do fundo dos ícones: quadrado macio, gota, disco, xícara ou pétala.
+    #[must_use]
+    pub fn tile_radius(&self, side: f32) -> border::Radius {
+        let (round, tip) = (side * 0.5, side * 0.16);
+        match self.preset {
+            ThemePreset::OlivaOrganico => RADIUS_CONTROL.into(),
+            ThemePreset::EstudyMenta => border::Radius::new(round).bottom_left(tip),
+            ThemePreset::CyberMinimalist => round.into(),
+            ThemePreset::SolarAmber => border::top(tip).bottom(side * 0.46),
+            ThemePreset::VelvetSakura => border::Radius::new(round).top_right(tip).bottom_left(tip),
+        }
+    }
+
+    /// Cor viva das ilustrações: relógio, ciclos cumpridos e enfeites.
+    #[must_use]
+    pub const fn vivid(&self) -> Color {
+        let light = matches!(self.mode, ThemeMode::Light);
+        rgb(match (self.preset, light) {
+            (ThemePreset::OlivaOrganico, true) => 0x005D_8A55,
+            (ThemePreset::OlivaOrganico, false) => 0x007C_AB72,
+            (ThemePreset::EstudyMenta, true) => 0x002F_8A86,
+            (ThemePreset::EstudyMenta, false) => 0x006F_C7BD,
+            (ThemePreset::CyberMinimalist, true) => 0x003F_78C4,
+            (ThemePreset::CyberMinimalist, false) => 0x007D_B4FF,
+            (ThemePreset::SolarAmber, true) => 0x00C2_6238,
+            (ThemePreset::SolarAmber, false) => 0x00EE_A468,
+            (ThemePreset::VelvetSakura, true) => 0x00DB_6A8C,
+            (ThemePreset::VelvetSakura, false) => 0x00F2_96B8,
+        })
     }
 
     /// Estilo de painel lateral ou faixa de apoio.
@@ -628,7 +745,7 @@ impl EstudyTheme {
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: RADIUS_CARD.into(),
+                radius: self.card_radius().into(),
             },
             shadow: self.card_shadow(),
             snap: true,
@@ -644,7 +761,7 @@ impl EstudyTheme {
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: RADIUS_CARD.into(),
+                radius: self.card_radius().into(),
             },
             shadow: self.card_shadow(),
             snap: true,
@@ -724,7 +841,7 @@ impl EstudyTheme {
             border: Border {
                 color: self.border_subtle,
                 width: 1.0,
-                radius: RADIUS_CARD.into(),
+                radius: self.card_radius().into(),
             },
             shadow: Shadow::default(),
             snap: true,
@@ -740,7 +857,7 @@ impl EstudyTheme {
             border: Border {
                 color: self.border_subtle,
                 width: 1.0,
-                radius: RADIUS_CARD.into(),
+                radius: self.card_radius().into(),
             },
             shadow: self.elevated_shadow(),
             snap: true,
@@ -834,7 +951,7 @@ impl EstudyTheme {
             border: Border {
                 color: self.accent,
                 width: 1.0,
-                radius: RADIUS_CONTROL.into(),
+                radius: self.control_radius().into(),
             },
             shadow: Shadow::default(),
             snap: true,
@@ -855,7 +972,7 @@ impl EstudyTheme {
             border: Border {
                 color: self.border_subtle,
                 width: 1.0,
-                radius: RADIUS_CONTROL.into(),
+                radius: self.control_radius().into(),
             },
             shadow: Shadow::default(),
             snap: true,
@@ -876,7 +993,7 @@ impl EstudyTheme {
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: RADIUS_CONTROL.into(),
+                radius: self.control_radius().into(),
             },
             shadow: Shadow::default(),
             snap: true,
@@ -1000,7 +1117,7 @@ impl EstudyTheme {
             border: Border {
                 color: border_color,
                 width: border_width,
-                radius: RADIUS_CONTROL.into(),
+                radius: self.control_radius().into(),
             },
             icon: self.text_muted,
             placeholder: self.text_muted,
@@ -1025,7 +1142,7 @@ impl EstudyTheme {
             border: Border {
                 color: border_color,
                 width: 1.0,
-                radius: RADIUS_CONTROL.into(),
+                radius: self.control_radius().into(),
             },
         }
     }
@@ -1038,7 +1155,7 @@ impl EstudyTheme {
             border: Border {
                 color: self.border_subtle,
                 width: 1.0,
-                radius: RADIUS_CONTROL.into(),
+                radius: self.control_radius().into(),
             },
             text_color: self.text_primary,
             selected_text_color: self.on_accent,
@@ -1118,7 +1235,7 @@ impl EstudyTheme {
             border: Border {
                 color: border_color,
                 width: 1.0,
-                radius: RADIUS_CARD.into(),
+                radius: self.card_radius().into(),
             },
             shadow,
             snap: true,
@@ -1143,7 +1260,7 @@ impl EstudyTheme {
             border: Border {
                 color: self.border_subtle,
                 width: 1.0,
-                radius: RADIUS_CARD.into(),
+                radius: self.card_radius().into(),
             },
             shadow: self.card_shadow(),
             snap: true,
@@ -1182,21 +1299,85 @@ impl EstudyTheme {
     /// Cores ilustrativas da Início (paisagem, plantas e prateleira).
     #[must_use]
     pub const fn landscape(&self) -> Landscape {
-        match self.mode {
-            ThemeMode::Light => Landscape {
-                sky: rgb(0x00D9_EDF9),
-                far: rgb(0x00C2_D4B6),
-                near: rgb(0x009F_BB90),
-                leaf: rgb(0x005D_8A55),
-                wood: rgb(0x00B8_9B72),
-            },
-            ThemeMode::Dark => Landscape {
-                sky: rgb(0x001C_2A3A),
-                far: rgb(0x002E_3F31),
-                near: rgb(0x003E_5741),
-                leaf: rgb(0x007C_AB72),
-                wood: rgb(0x0075_6248),
-            },
+        let light = matches!(self.mode, ThemeMode::Light);
+        let [sky, far, near, leaf, wood] = match (self.preset, light) {
+            (ThemePreset::OlivaOrganico, true) => [
+                0x00D9_EDF9,
+                0x00C2_D4B6,
+                0x009F_BB90,
+                0x005D_8A55,
+                0x00B8_9B72,
+            ],
+            (ThemePreset::OlivaOrganico, false) => [
+                0x001C_2A3A,
+                0x002E_3F31,
+                0x003E_5741,
+                0x007C_AB72,
+                0x0075_6248,
+            ],
+            (ThemePreset::EstudyMenta, true) => [
+                0x00CD_EBF0,
+                0x008F_C5C6,
+                0x00E7_D6AE,
+                0x004F_8F6A,
+                0x00C2_A27A,
+            ],
+            (ThemePreset::EstudyMenta, false) => [
+                0x0010_2636,
+                0x001F_4A5A,
+                0x0055_5038,
+                0x006F_AE86,
+                0x0075_624A,
+            ],
+            (ThemePreset::CyberMinimalist, true) => [
+                0x00C9_D6F2,
+                0x00A9_B6DA,
+                0x0094_A9C2,
+                0x004B_8A78,
+                0x00A0_8F8A,
+            ],
+            (ThemePreset::CyberMinimalist, false) => [
+                0x0010_183A,
+                0x0020_2C52,
+                0x002C_3A5C,
+                0x006F_B3A0,
+                0x005D_5566,
+            ],
+            (ThemePreset::SolarAmber, true) => [
+                0x00FB_E9CF,
+                0x00E3_C99B,
+                0x00C9_B27A,
+                0x006F_8A4A,
+                0x00B5_834F,
+            ],
+            (ThemePreset::SolarAmber, false) => [
+                0x002C_2018,
+                0x004A_3A26,
+                0x005A_4A2C,
+                0x009A_AB62,
+                0x007A_5836,
+            ],
+            (ThemePreset::VelvetSakura, true) => [
+                0x00FB_E3EA,
+                0x00EF_C4CF,
+                0x00C7_D3A6,
+                0x006A_9560,
+                0x00A9_796A,
+            ],
+            (ThemePreset::VelvetSakura, false) => [
+                0x002B_1A2A,
+                0x004A_2C40,
+                0x0046_553E,
+                0x008D_BB7F,
+                0x006D_4C48,
+            ],
+        };
+        Landscape {
+            sky: rgb(sky),
+            far: rgb(far),
+            near: rgb(near),
+            leaf: rgb(leaf),
+            wood: rgb(wood),
         }
     }
 
@@ -1328,7 +1509,7 @@ pub struct Landscape {
     pub far: Color,
     /// Colina da frente.
     pub near: Color,
-    /// Folhas, progresso do relógio e destaque de "Fazendo".
+    /// Folhas.
     pub leaf: Color,
     /// Prateleira do jardim.
     pub wood: Color,

@@ -104,8 +104,11 @@ fn should_validate_focus_session_draft_and_dsp_tracks() {
     .expect("sessão válida");
     assert_eq!(valid.awarded_coins, 5);
 
-    assert_eq!(DspTrack::ALL.len(), 5);
+    assert_eq!(DspTrack::ALL.len(), 6);
     for track in DspTrack::ALL {
         assert_eq!(DspTrack::parse(track.as_str()).unwrap(), track);
+    }
+    for retired in ["warm_drone", "binaural_alpha"] {
+        assert_eq!(DspTrack::parse(retired).unwrap(), DspTrack::BrownNoise);
     }
 }

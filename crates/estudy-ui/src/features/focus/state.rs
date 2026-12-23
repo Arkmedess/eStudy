@@ -204,7 +204,7 @@ impl Default for FocusState {
             active_target_title: None,
             active_task_id: None,
             active_subject_id: None,
-            dsp_track: DspTrack::BrownRain,
+            dsp_track: DspTrack::Rain,
             volume_percent: 70,
             muted: false,
             audio_playing: false,

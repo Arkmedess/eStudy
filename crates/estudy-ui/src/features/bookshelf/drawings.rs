@@ -1,7 +1,7 @@
 //! Enfeites da biblioteca, trilha de progresso e o ano em quadradinhos.
 
 use chrono::{Datelike, Duration, NaiveDate};
-use estudy_ui_kit::{CategoryColor, EstudyTheme, IllustratedIcon, RADIUS_PILL};
+use estudy_ui_kit::{CategoryColor, EstudyTheme, RADIUS_PILL};
 use iced::widget::canvas::{self, Frame, Geometry, Path};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, Vector, mouse};
 use std::collections::BTreeMap;
@@ -63,11 +63,6 @@ pub(super) fn view_ribbon<'a, Message: 'a>(theme: EstudyTheme) -> Element<'a, Me
         .width(Length::Fixed(10.0))
         .height(Length::Fixed(18.0))
         .into()
-}
-
-/// O pet do app, no fim da prateleira.
-pub(super) fn view_pet<'a, Message: 'a>(side: f32, theme: EstudyTheme) -> Element<'a, Message> {
-    estudy_ui_kit::widgets::illustrated_svg_themed(IllustratedIcon::MascotMochi, side, theme)
 }
 
 /// Planta em vaso, desenhada em 66 × 104.
