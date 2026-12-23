@@ -19,3 +19,6 @@
 .vscode/
 .idea/
 .serena/
+
+# Python dos scripts
+__pycache__/
