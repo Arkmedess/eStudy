@@ -21,6 +21,13 @@ type View<'a> = Element<'a, SettingsMessage>;
 
 const ROOM_PET: f32 = 168.0;
 const SAMPLE: f32 = 72.0;
+/// Os outros bichos chegam com a Loja.
+const COATS: [PetCoat; 4] = [
+    PetCoat::Calico,
+    PetCoat::Ginger,
+    PetCoat::Tuxedo,
+    PetCoat::Gray,
+];
 
 pub(super) fn view<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> View<'a> {
     let body = props.area.width - 44.0;
@@ -151,7 +158,7 @@ const fn chosen(pet: &PetPrefs, theme: EstudyTheme) -> PetLook {
     }
 }
 
-/// O gato com aquela aparência e o nome da opção.
+/// O pet com aquela aparência e o nome da opção.
 fn sample<'a>(
     look: PetLook,
     name: &'static str,
@@ -177,7 +184,7 @@ fn sample<'a>(
 fn coats_card<'a>(pet: &PetPrefs, theme: EstudyTheme) -> View<'a> {
     let look = chosen(pet, theme);
     let mut line = row![].spacing(SPACE_2);
-    for coat in PetCoat::ALL {
+    for coat in COATS {
         line = line.push(sample(
             PetLook { coat, ..look },
             coat.label(),
