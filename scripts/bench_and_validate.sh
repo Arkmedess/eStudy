@@ -27,6 +27,11 @@ for arg in "$@"; do
 done
 
 MAX_IDLE_RSS_MIB=45
+# Tetos de CPU, em % de um núcleo: parado, foco com som e tela refeita a cada quadro.
+MAX_CPU_IDLE=2
+MAX_CPU_FOCUS=6
+MAX_CPU_POINTER=25
+CPU_WINDOW=5
 CHECK_TIMEOUT=180
 BUILD_TIMEOUT=300
 if [[ "$CI_MODE" == "true" ]]; then
@@ -53,6 +58,42 @@ run_step() {
     rm -f "$log_file"
     return "$rc"
   fi
+}
+
+cpu_ticks() {
+  awk '{print $14 + $15}' "/proc/$1/stat"
+}
+
+# Uso de CPU de um processo já aberto, em % de um núcleo.
+cpu_percent() {
+  local before after
+  before="$(cpu_ticks "$1")"
+  sleep "$CPU_WINDOW"
+  after="$(cpu_ticks "$1")"
+  awk -v t="$((after - before))" -v hz="$(getconf CLK_TCK)" -v s="$CPU_WINDOW" \
+    'BEGIN {printf "%.1f", t / hz / s * 100}'
+}
+
+check_cpu() {
+  local label="$1" used="$2" max="$3"
+  echo "CPU ${label}: ${used}% de um núcleo (teto: ${max}%)"
+  if awk -v used="$used" -v max="$max" 'BEGIN {exit !(used > max)}'; then
+    echo "ERRO: CPU ${label} acima do teto."
+    return 1
+  fi
+}
+
+# Abre o app em um cenário (`--medir`), espera assentar e mede.
+cpu_of_scenario() {
+  local dir="$SANDBOX_DIR/$1" pid used
+  mkdir -p "$dir"
+  XDG_CACHE_HOME="$dir/cache" ./target/release/estudy-desktop --data-dir "$dir/data" --medir "$1" >/dev/null 2>&1 &
+  pid=$!
+  sleep 3
+  used="$(cpu_percent "$pid")"
+  kill -TERM "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  echo "$used"
 }
 
 echo "=================================================================="
@@ -121,7 +162,7 @@ fi
 if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${DISPLAY:-}" ]]; }; then
   echo ""
   echo "=================================================================="
-  echo "5. Medição ao Vivo de RAM (RSS) e Logs Estruturados JSON"
+  echo "5. Medição ao Vivo de RAM, CPU e Logs Estruturados JSON"
   echo "=================================================================="
   SANDBOX_DIR="$(mktemp -d)"
   trap 'rm -rf "$SANDBOX_DIR"' EXIT
@@ -136,10 +177,11 @@ if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${
     ANON_KB="$(awk '/RssAnon:/ {print $2}' "/proc/$DESKTOP_PID/status")"
     HWM_KB="$(awk '/VmHWM:/ {print $2}' "/proc/$DESKTOP_PID/status")"
     THREADS="$(awk '/Threads:/ {print $2}' "/proc/$DESKTOP_PID/status")"
-    CPU_TICKS="$(awk '{print $14 + $15}' "/proc/$DESKTOP_PID/stat")"
+    CPU_TICKS="$(cpu_ticks "$DESKTOP_PID")"
     CLK_TCK="$(getconf CLK_TCK 2>/dev/null || echo 100)"
     CPU_MS="$(awk -v t="$CPU_TICKS" -v hz="$CLK_TCK" 'BEGIN {printf "%.0f", (t / hz) * 1000}')"
-    CPU_PCT="$(awk -v ms="$CPU_MS" 'BEGIN {printf "%.1f", (ms / 2000.0) * 100}')"
+    sleep 1
+    CPU_IDLE="$(cpu_percent "$DESKTOP_PID")"
     kill -TERM "$DESKTOP_PID" 2>/dev/null || true
     wait "$DESKTOP_PID" 2>/dev/null || true
 
@@ -160,11 +202,15 @@ if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${
     fi
   fi
 
-  echo "estudy-desktop -> RssAnon (privada): ${ANON_MIB} MiB | VmRSS (c/ driver GPU): ${RSS_MIB} MiB | VmHWM: ${HWM_MIB} MiB | CPU(2s): ${CPU_MS} ms (~${CPU_PCT}%) | Threads: ${THREADS} | Boot: ${BOOT_MS}"
+  echo "estudy-desktop -> RssAnon (privada): ${ANON_MIB} MiB | VmRSS (c/ driver GPU): ${RSS_MIB} MiB | VmHWM: ${HWM_MIB} MiB | CPU para abrir: ${CPU_MS} ms | Threads: ${THREADS} | Boot: ${BOOT_MS}"
   if awk -v anon="$ANON_MIB" -v max="$MAX_IDLE_RSS_MIB" 'BEGIN {exit !(anon > max)}'; then
     echo "ERRO: RssAnon privada (${ANON_MIB} MiB) excedeu o teto de ${MAX_IDLE_RSS_MIB} MiB."
     exit 1
   fi
+
+  check_cpu "parado" "$CPU_IDLE" "$MAX_CPU_IDLE"
+  check_cpu "com foco e som" "$(cpu_of_scenario foco)" "$MAX_CPU_FOCUS"
+  check_cpu "com o ponteiro em movimento" "$(cpu_of_scenario movimento)" "$MAX_CPU_POINTER"
 
   if [[ -e "${LOG_FILES[0]}" ]]; then
     echo "Log estruturado gerado em: ${LOG_FILES[0]}"

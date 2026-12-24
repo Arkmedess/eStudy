@@ -12,7 +12,7 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 
 - O Rust é o de `rust-toolchain.toml` (hoje 1.100.1). Ao atualizar, mude também `ci.yml` e `release.yml` em `.github/workflows/`.
 - Não use `rtk` junto de `cargo clippy --message-format=short`: ele mostra "0 errors" mesmo quando falha.
-- Teto de `RssAnon`: 45 MiB, medido pelo script completo.
+- Tetos medidos pelo script completo: `RssAnon` de 45 MiB e CPU de 2% parado, 6% em foco com som e 25% com a tela refeita a cada quadro.
 
 ## Travas
 

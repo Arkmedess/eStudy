@@ -5,6 +5,7 @@ mod app_prefs;
 mod covers;
 mod data_desk;
 mod finance_desk;
+mod load;
 mod lock_desk;
 mod outside;
 mod screenshot_cli;
@@ -801,7 +802,10 @@ impl DesktopShell {
             } else {
                 iced::Task::none()
             };
+            let load = load::LOAD.map_or_else(Vec::new, load::Load::start);
+            let load = load.into_iter().map(ShellMessage::App);
             iced::Task::batch([
+                iced::Task::batch(load.map(iced::Task::done)),
                 shell.drain_home_background_tasks(),
                 copy.unwrap_or_else(iced::Task::none),
                 version,
@@ -1751,6 +1755,7 @@ impl DesktopShell {
         if let Some(paths) = self.app_paths.as_ref().filter(|_| self.conn.is_some()) {
             subs.push(outside::watch(paths.db_path()));
         }
+        subs.extend(load::LOAD.map(load::Load::subscription));
         iced::Subscription::batch(subs)
     }
 
