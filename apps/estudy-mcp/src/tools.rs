@@ -2,9 +2,9 @@
 
 use chrono::{DateTime, Days, NaiveDate, NaiveTime, Utc};
 use estudy_app::{
-    AgendaService, AgentAccess, AgentAction, AgentOutcome, AppError, Connection, HabitsService,
-    NewEvent, NewNote, NewTask, NotesService, StudiesService, TaskChange, TasksService,
-    open_existing, open_read_only,
+    AgendaService, AgentAccess, AgentAction, AgentOutcome, AppError, Connection, FinanceService,
+    HabitsService, NewEvent, NewNote, NewTask, NotesService, StudiesService, TaskChange,
+    TasksService, open_existing, open_read_only,
 };
 use estudy_domain::{TaskPriority, TaskStatus};
 use serde::Deserialize;
@@ -48,7 +48,7 @@ const fn write(
     }
 }
 
-const TOOLS: [Tool; 12] = [
+const TOOLS: [Tool; 13] = [
     read(
         "estudos_resumo",
         "Matéria da vez no ciclo e revisões pendentes até hoje.",
@@ -68,6 +68,11 @@ const TOOLS: [Tool; 12] = [
     read(
         "agenda_dia",
         "Compromissos e prazos de um dia, em ordem de horário. Sem `dia`, mostra hoje.",
+    ),
+    read(
+        "financas_mes",
+        "Mês corrente em Finanças: entrou, saiu, livre até o fim do mês, contas a vencer e gasto \
+         por assunto. Recusa se a pessoa escondeu os valores.",
     ),
     write(
         "tarefa_criar",
@@ -266,6 +271,7 @@ fn consult(
             let args: DayArgs = read_args(args)?;
             json!(AgendaService::day(conn, day_or(args.dia, today)?)?)
         }
+        "financas_mes" => json!(FinanceService::month(conn, today)?),
         _ => json!(HabitsService::today(conn, today)?),
     })
 }

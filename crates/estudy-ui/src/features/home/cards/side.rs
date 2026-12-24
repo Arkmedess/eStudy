@@ -3,12 +3,12 @@
 use crate::shared::hover::name_tip;
 use chrono::{Datelike, Timelike};
 use estudy_domain::{DspTrack, FocusPhase, PomodoroPreset, PomodoroTimer};
-use estudy_ui_kit::widgets::{icon_svg, shaped_text};
+use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, GardenLight, Icon,
-    PetPlace, PetPose, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
-    action_button, view_patio, view_pet, view_plant,
+    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
+    FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, GardenLight, Icon, PetPlace,
+    PetPose, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, action_button,
+    view_patio, view_pet, view_plant,
 };
 use iced::widget::{Row, Space, button, column, container, row, stack, tooltip};
 use iced::{Alignment, Border, Element, Length};
@@ -19,7 +19,7 @@ use crate::features::focus::FocusMessage;
 use crate::features::home::dial::view_dial;
 use crate::features::home::layout::HomeBlock;
 use crate::features::home::pet_perch::has_perch;
-use crate::features::home::view::{HomeViewProps, home_width};
+use crate::features::home::view::{HomeMoney, HomeViewProps, home_width};
 use crate::shared::plants::indoors;
 
 /// Limites do mostrador: o menor ainda cabe na coluna em 1366px.
@@ -372,63 +372,24 @@ fn stat<'a>(
     .into()
 }
 
-/// Etiqueta do que o módulo de finanças vai trazer.
-fn soon<'a>(
-    label: &'static str,
-    category: CategoryColor,
-    theme: EstudyTheme,
-) -> Element<'a, HomeDeskEvent> {
-    container(shaped_text(
-        label,
-        theme.fs(FONT_SIZE_XS),
-        FONT_SANS,
-        category.solid(theme),
-    ))
-    .padding([SPACE_1, SPACE_3])
-    .style(move |_| container::Style {
-        background: Some(category.chip(theme).into()),
-        border: Border {
-            radius: RADIUS_PILL.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
-    .into()
-}
+/// Contas que cabem no bloco.
+const NEXT_BILLS: usize = 2;
 
-/// O módulo de finanças ainda não existe; o bloco não mostra valores inventados.
+/// Quanto está livre no mês e as próximas contas, com o olho que esconde os valores.
 pub(in crate::features::home) fn view_finance<'a>(
     props: &HomeViewProps<'a>,
     height: Length,
     theme: EstudyTheme,
 ) -> Element<'a, HomeDeskEvent> {
-    let body = column![
-        shaped_text(
-            "Nenhum lançamento ainda",
-            theme.fs(FONT_SIZE_BASE),
-            FONT_SANS_SEMIBOLD,
-            theme.text_primary,
-        ),
-        shaped_text(
-            "Gastos, contas a pagar e metas chegam com o módulo de finanças.",
-            theme.fs(FONT_SIZE_SM),
-            FONT_SANS,
-            theme.text_muted,
-        ),
-        Space::new().height(Length::Fixed(SPACE_1)),
-        row![
-            soon("Gastos", CategoryColor::Coral, theme),
-            soon("Contas", CategoryColor::Slate, theme),
-            soon("Metas", CategoryColor::Sage, theme),
-        ]
-        .spacing(SPACE_2),
-    ]
-    .spacing(SPACE_2);
+    let body = match &props.money {
+        Some(money) => view_money(money, theme),
+        None => view_no_money(theme),
+    };
     block(
         BlockHead {
             kind: HomeBlock::Finance,
-            icon: Icon::TrendingUp,
-            category: CategoryColor::Ochre,
+            icon: Icon::Wallet,
+            category: CategoryColor::Slate,
             title: "Finanças".to_string(),
         },
         body,
@@ -436,4 +397,75 @@ pub(in crate::features::home) fn view_finance<'a>(
         height,
         theme,
     )
+}
+
+fn view_no_money<'a>(theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
+    column![
+        shaped_text(
+            "Anote o que entra e o que sai para ver quanto dá para gastar no mês.",
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS,
+            theme.text_muted,
+        ),
+        action_button(
+            "Começar",
+            None,
+            ActionKind::Secondary,
+            HomeDeskEvent::Navigate(AppRoute::Finance),
+            theme,
+        ),
+    ]
+    .spacing(SPACE_3)
+    .into()
+}
+
+fn view_money<'a>(money: &HomeMoney, theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
+    let (icon, hint) = if money.hidden {
+        (Icon::EyeOff, "Mostrar valores")
+    } else {
+        (Icon::Eye, "Esconder valores")
+    };
+    let eye = button(icon_svg(icon, 15.0, theme.text_muted))
+        .on_press(HomeDeskEvent::ToggleMoney)
+        .padding(SPACE_2)
+        .style(move |_, status| theme.subtle_button_style(status));
+    let small = theme.fs(FONT_SIZE_SM);
+    let quiet = move |content: String| shaped_text(content, small, FONT_SANS, theme.text_muted);
+    let figure = row![
+        shaped_text(
+            money.free.clone(),
+            theme.fs(FONT_SIZE_2XL),
+            FONT_SERIF_MEDIUM,
+            theme.text_primary,
+        ),
+        name_tip(eye, hint, tooltip::Position::Top, theme),
+        container(quiet("livre no mês".to_string())).width(Length::Fill),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
+    let mut body = column![
+        figure,
+        progress_track(money.used, CategoryColor::Slate.solid(theme), theme),
+    ]
+    .spacing(SPACE_2);
+    for (day, title, value) in money.next.iter().take(NEXT_BILLS) {
+        body = body.push(
+            row![
+                quiet(day.clone()),
+                container(shaped_text(
+                    truncate_card_label(title, 24),
+                    small,
+                    FONT_SANS,
+                    theme.text_primary,
+                ))
+                .width(Length::Fill),
+                quiet(value.clone()),
+            ]
+            .spacing(SPACE_3),
+        );
+    }
+    if money.next.is_empty() {
+        body = body.push(quiet(money.note.clone()));
+    }
+    body.into()
 }

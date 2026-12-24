@@ -17,7 +17,10 @@ fn answer(conn: &Connection, request: &LockRequest) -> Result<LockAnswer, AppErr
         LockPrompt::Create if PasswordLock::is_set(conn)? => return Ok(LockAnswer::Wrong),
         LockPrompt::Create => {}
         _ if !knows => return Ok(LockAnswer::Wrong),
-        LockPrompt::Open | LockPrompt::AllowWrites | LockPrompt::Change => {}
+        LockPrompt::Open
+        | LockPrompt::AllowWrites
+        | LockPrompt::RevealValues
+        | LockPrompt::Change => {}
         LockPrompt::Remove => PasswordLock::keep(conn, None, now)?,
     }
     if matches!(request.prompt, LockPrompt::Create | LockPrompt::Change) {

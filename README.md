@@ -1,8 +1,8 @@
 # eStudy
 
-Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, caderno de matérias, leitura, hábitos e foco em um só lugar. Feito em Rust, leve e com os dados guardados só no seu computador.
+Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, caderno de matérias, leitura, hábitos, finanças e foco em um só lugar. Feito em Rust, leve e com os dados guardados só no seu computador.
 
-![Tela Início com tarefas, agenda do dia, relógio de foco, leitura e jardim](docs/images/inicio.webp)
+![Tela Início com tarefas, agenda do dia, relógio de foco, leitura, finanças e jardim](docs/images/inicio.webp)
 
 > **Versão publicada:** `v0.11.0`. O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
@@ -18,10 +18,12 @@ Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, cad
 | ![Relógio de foco com a planta crescendo e o pet dormindo](docs/images/foco.webp) | ![Jardim com as plantas do dia](docs/images/jardim.webp) |
 | **Conquistas**: medalhas, dias seguidos com proteção e itens para o pet e o Jardim. | **Dias**: uma página por dia, com o que você escreveu e o que o app registrou. |
 | ![Medalhas ganhas e as que estão perto](docs/images/conquistas.webp) | ![Página do dia com calendário e registros](docs/images/dias.webp) |
-| **Pet**: um gato que acompanha o seu dia, com nome, pelagem e acessórios. | **Temas**: cinco, cada um com claro, escuro e enfeites próprios. |
+| **Pet**: um gato que acompanha o seu dia, com nome, pelagem e acessórios. | **Temas**: sete, cada um com claro, escuro e enfeites próprios. |
 | ![Ajustes do pet](docs/images/ajustes-pet.webp) | ![Tela Início no modo escuro](docs/images/inicio-escuro.webp) |
 | **Loja**: moedas ganhas estudando viram temas, tábuas e pets. Sem dinheiro nem sorteio. | **Rotina**: a semana que se repete, em uma grade. |
 | ![Vitrine da Loja com a prévia do item](docs/images/loja.webp) | ![Rotina da semana com faculdade, trabalho e estudo](docs/images/rotina.webp) |
+| **Finanças**: quanto dá para gastar até o fim do mês, contas a pagar, parcelas e metas. | **Planejar**: um limite por assunto e o que sobra se você seguir o plano. |
+| ![Mês em Finanças com o valor livre, limites e contas](docs/images/financas.webp) | ![Planejamento com limites, contas que se repetem e metas](docs/images/financas-plano.webp) |
 
 As imagens usam dados de exemplo.
 
@@ -29,22 +31,62 @@ Também tem:
 
 - **Busca geral** com `Ctrl+K`, e atalhos para cada tela em Ajustes › Atalhos.
 - **Cópias de segurança** automáticas, exportação e restauração em Ajustes › Seus dados.
-- **Agentes de IA** pelo servidor `estudy-mcp`: consultam tarefas, estudos, hábitos e agenda. Criar e mudar itens depende de uma chave que vem desligada. Eles nunca apagam nada.
-- **Senha** opcional para abrir o app.
+- **Agentes de IA** pelo servidor `estudy-mcp`: consultam tarefas, estudos, hábitos, agenda e o mês em Finanças. Criar e mudar itens depende de uma chave que vem desligada. Eles nunca apagam nada.
+- **Senha** opcional para abrir o app e para mostrar os valores de Finanças.
+- **Aviso de versão nova**, com atualização em um clique.
 
 ## Instalar
 
-No Linux de 64 bits (x86_64), rode no terminal:
+No Linux, rode no terminal:
 
 ```bash
 curl -fsSL https://github.com/Arkmedess/eStudy/releases/latest/download/install.sh | sh
 ```
 
-O app aparece no menu do sistema. O instalador confere o arquivo baixado, usa só a sua pasta (`~/.local`) e não pede senha de administrador. Funciona em distribuições de 2022 em diante e precisa de uma placa de vídeo com Vulkan ou OpenGL.
+O app aparece no menu do sistema. O instalador escolhe o pacote do seu computador (64 ou 32 bits), confere o arquivo baixado, usa só a sua pasta (`~/.local`) e não pede senha de administrador.
 
-Quando sai uma versão nova, o app avisa na barra do topo, e o botão `Atualizar` fica em Ajustes › Seus dados. Para tirar o app sem apagar os dados, rode o mesmo comando terminando em `| sh -s -- --remover`.
+| O que precisa | |
+| :--- | :--- |
+| Sistema | Linux de 2022 em diante (Ubuntu 22.04, Debian 12, Fedora 36, Arch) |
+| Processador | x86 de 64 bits (`x86_64`) ou de 32 bits (`i686`, com SSE2) |
+| Vídeo | Vulkan ou OpenGL ES 3 |
+| Para instalar | `curl`, `tar` e `sha256sum`, que a maioria dos sistemas já traz |
 
-Os dados ficam na pasta padrão do sistema (no Linux, `~/.local/share/estudy`). Para usar outra, passe `--data-dir PASTA`.
+Prefere ler antes de rodar? Baixe o instalador, abra e só então execute:
+
+```bash
+curl -fsSLO https://github.com/Arkmedess/eStudy/releases/latest/download/install.sh
+less install.sh
+sh install.sh
+```
+
+Sem o instalador, baixe o pacote na [página de versões](https://github.com/Arkmedess/eStudy/releases/latest), descompacte e rode o `install.sh` que vem dentro.
+
+### Atualizar
+
+Quando sai uma versão nova, o app avisa na barra do topo, e o botão `Atualizar` fica em Ajustes › Seus dados. Rodar o comando de instalação de novo faz o mesmo. Seus dados ficam.
+
+### Instalar outra versão
+
+Troque o número pelo da versão que você quer, a partir da `v0.12.0`:
+
+```bash
+V=v0.12.0
+curl -fsSL https://github.com/Arkmedess/eStudy/releases/download/$V/install.sh |
+  ESTUDY_SITE=https://github.com/Arkmedess/eStudy/releases/download/$V sh
+```
+
+### Remover
+
+```bash
+curl -fsSL https://github.com/Arkmedess/eStudy/releases/latest/download/install.sh | sh -s -- --remover
+```
+
+O app sai e os seus dados ficam em `~/.local/share/estudy`. Para apagar tudo, remova essa pasta também.
+
+### Onde ficam os dados
+
+Na pasta padrão do sistema (no Linux, `~/.local/share/estudy`). Para usar outra, passe `--data-dir PASTA`.
 
 ### Compilar do código
 
@@ -68,11 +110,11 @@ estudy-mcp conectar antigravity   # liga um deles, ou "todos"
 estudy-mcp config                 # trecho para qualquer outro agente
 ```
 
-Conectado, o agente lê os seus dados. Para ele também criar e mudar itens, ligue a chave em Ajustes › Agentes.
+Conectado, o agente lê os seus dados, menos os valores de Finanças enquanto estiverem escondidos. Para ele também criar e mudar itens, ligue a chave em Ajustes › Agentes.
 
 ### Pôr uma senha
 
-Crie a senha em Ajustes › Seus dados. O app passa a pedi-la ao abrir, e `Ctrl+L` bloqueia na hora. Ela protege a tela de quem usa o mesmo computador, mas os arquivos não são cifrados. Se esquecer, feche o app e rode `estudy-desktop --remover-senha`: os dados ficam.
+Crie a senha em Ajustes › Seus dados. O app passa a pedi-la ao abrir, e `Ctrl+L` bloqueia na hora. Mostrar os valores de Finanças e liberar gravações de agentes também pedem a senha; esconder e proibir, não. Ela protege a tela de quem usa o mesmo computador, mas os arquivos não são cifrados. Se esquecer, feche o app e rode `estudy-desktop --remover-senha`: os dados ficam.
 
 ## Desenvolvimento
 

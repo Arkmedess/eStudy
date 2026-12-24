@@ -78,3 +78,39 @@ fn habits_report_progress_against_the_weekly_goal() {
     assert_eq!(status.done_this_week, 1);
     assert_eq!(status.weekly_goal, 3);
 }
+
+#[test]
+fn the_month_in_numbers_is_closed_with_the_eye() {
+    use estudy_app::FinanceService;
+    use estudy_domain::{MoneyCategory, MoneyChange, MoneyEntry, MoneyPlace};
+    use estudy_storage::{MONEY_HIDDEN, SqliteFinanceRepository, SqlitePreferencesRepository};
+
+    let mut conn = database();
+    let today = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+    let entry = |title: &str, cents, category| {
+        MoneyChange::SaveEntry(MoneyEntry {
+            id: EntityId::new_v7(),
+            title: title.to_string(),
+            cents,
+            category,
+            place: MoneyPlace::Bank,
+            day: today,
+            group: None,
+            part: None,
+        })
+    };
+    let changes = [
+        entry("Bolsa", 120_000, MoneyCategory::Income),
+        entry("Mercado", 8_490, MoneyCategory::Food),
+    ];
+    SqliteFinanceRepository::save(&mut conn, &changes, Utc::now()).unwrap();
+
+    let month = FinanceService::month(&conn, today).unwrap();
+    assert_eq!(month.free, "1.115,10");
+    assert_eq!(month.categories.len(), 1);
+    assert_eq!(month.categories[0].spent, "84,90");
+
+    SqlitePreferencesRepository::set(&conn, MONEY_HIDDEN, "on", Utc::now()).unwrap();
+    let refused = FinanceService::month(&conn, today).unwrap_err().to_string();
+    assert!(refused.contains("escondeu") && !refused.contains("1.115"));
+}

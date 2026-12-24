@@ -61,6 +61,8 @@ pub enum HomeDeskEvent {
     PokePet,
     /// Aceita (`true`) ou dispensa o convite da faixa.
     AnswerInvite(bool),
+    /// Mostra ou esconde os valores de Finanças.
+    ToggleMoney,
     /// Cria ou edita compromissos sem sair da Início.
     Calendar(CalendarMessage),
 }
@@ -151,8 +153,8 @@ pub(super) fn block<'a>(
             .style(move |_, status| theme.ghost_button_style(status)),
         );
     }
-    if let Some(open) = full_view(kind).filter(|_| !editing) {
-        header = header.push(open_button(kind, category, open, theme));
+    if !editing {
+        header = header.push(open_button(kind, category, full_view(kind), theme));
     }
     let mut content = column![].spacing(SPACE_3);
     if editing || !head_is_hidden {
@@ -167,15 +169,15 @@ pub(super) fn block<'a>(
         .into()
 }
 
-/// Tela que mostra por inteiro o conteúdo do bloco; finanças ainda não tem a sua.
-const fn full_view(kind: HomeBlock) -> Option<HomeDeskEvent> {
+/// Tela que mostra por inteiro o conteúdo do bloco.
+const fn full_view(kind: HomeBlock) -> HomeDeskEvent {
     match kind {
-        HomeBlock::Clock => Some(HomeDeskEvent::OpenFocusFullscreen),
-        HomeBlock::Tasks => Some(HomeDeskEvent::Navigate(AppRoute::Projects)),
-        HomeBlock::Day => Some(HomeDeskEvent::Navigate(AppRoute::Calendar)),
-        HomeBlock::Book => Some(HomeDeskEvent::Navigate(AppRoute::Bookshelf)),
-        HomeBlock::Garden => Some(HomeDeskEvent::Navigate(AppRoute::GardenAndPets)),
-        HomeBlock::Finance => None,
+        HomeBlock::Clock => HomeDeskEvent::OpenFocusFullscreen,
+        HomeBlock::Tasks => HomeDeskEvent::Navigate(AppRoute::Projects),
+        HomeBlock::Day => HomeDeskEvent::Navigate(AppRoute::Calendar),
+        HomeBlock::Book => HomeDeskEvent::Navigate(AppRoute::Bookshelf),
+        HomeBlock::Garden => HomeDeskEvent::Navigate(AppRoute::GardenAndPets),
+        HomeBlock::Finance => HomeDeskEvent::Navigate(AppRoute::Finance),
     }
 }
 

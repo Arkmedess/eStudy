@@ -23,6 +23,7 @@ pub use features::bookshelf::{
     CoverJob, CoverOption, CoverOutcome, LibraryView, ReadingTab,
 };
 pub use features::calendar::{CalendarMessage, CalendarState};
+pub use features::finance::{FinanceMessage, FinanceState, FinanceTab};
 pub use features::garden::{GardenMessage, GardenState, GardenTab};
 pub use features::habits::{HabitsMessage, HabitsState, HabitsTab};
 pub use features::home::{

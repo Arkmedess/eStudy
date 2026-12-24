@@ -195,6 +195,16 @@ pub enum Icon {
     Coffee,
     /// Olho / Visualizar.
     Eye,
+    /// Esconder.
+    EyeOff,
+    /// Carteira.
+    Wallet,
+    /// Ônibus.
+    Bus,
+    /// Garfo e faca.
+    Utensils,
+    /// Cartão.
+    CreditCard,
     /// Código / Markdown.
     Code2,
     /// Repetir / Recorrência.
@@ -665,6 +675,31 @@ const ICON_SPECS: &[IconSpec] = &[
         geometry: r#"<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>"#,
     },
     IconSpec {
+        icon: Icon::EyeOff,
+        name: "eye-off",
+        geometry: r#"<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Wallet,
+        name: "wallet",
+        geometry: r#"<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Bus,
+        name: "bus",
+        geometry: r#"<path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Utensils,
+        name: "utensils",
+        geometry: r#"<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>"#,
+    },
+    IconSpec {
+        icon: Icon::CreditCard,
+        name: "credit-card",
+        geometry: r#"<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>"#,
+    },
+    IconSpec {
         icon: Icon::Code2,
         name: "code-2",
         geometry: r#"<path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/>"#,
@@ -692,8 +727,8 @@ const ICON_SPECS: &[IconSpec] = &[
 ];
 
 impl Icon {
-    /// Lista completa dos 95 ícones suportados pelo eStudy.
-    pub const ALL: [Self; 95] = [
+    /// Lista completa dos 100 ícones suportados pelo eStudy.
+    pub const ALL: [Self; 100] = [
         Self::Home,
         Self::Search,
         Self::Command,
@@ -780,6 +815,11 @@ impl Icon {
         Self::Music,
         Self::Coffee,
         Self::Eye,
+        Self::EyeOff,
+        Self::Wallet,
+        Self::Bus,
+        Self::Utensils,
+        Self::CreditCard,
         Self::Code2,
         Self::Repeat,
         Self::HelpCircle,

@@ -64,8 +64,25 @@ pub struct HomeViewProps<'a> {
     pub weather: Option<&'a Result<WeatherSnapshot, String>>,
     /// Convite da hora e prioridades da semana.
     pub strip: Option<HomeStrip>,
+    /// Resumo de Finanças; `None` antes do primeiro registro.
+    pub money: Option<HomeMoney>,
     /// Fala do pet enquanto o balão está aberto.
     pub pet_speech: Option<String>,
+}
+
+/// O que a Início mostra de Finanças, com os valores já escondidos se for o caso.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HomeMoney {
+    /// Livre até o fim do mês.
+    pub free: String,
+    /// Livre por dia.
+    pub note: String,
+    /// Parte do dinheiro do mês que já tem destino, de zero a um.
+    pub used: f32,
+    /// Próximas contas: dia, nome e valor.
+    pub next: Vec<(String, String, String)>,
+    /// Valores escondidos.
+    pub hidden: bool,
 }
 
 /// Renderiza a Home cobrindo Loading, Error, Empty e Populated ocupando 100% da largura útil.

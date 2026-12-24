@@ -149,7 +149,7 @@ Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas
 - **Cores ilustrativas:** céu, colinas, folhas, prateleira e sol vêm de `EstudyTheme::landscape()` e `sun_color()`; são mais vivas que as cores de texto e não servem para texto.
 - **Cartões do kanban:** faixa da cor do projeto no topo, barra de progresso em `Fazendo` e título riscado em `Feito`.
 - **Leitura:** capa de pé numa prateleira sobre fundo pastel (abre a `Estante`), título em serifa, posição, percentual em selo, barra e os botões `Ler agora` e avanço rápido. Abaixo de `1500px` os rótulos encurtam (`Ler`, `+10`, `Pág.`). Divide o rodapé com `Finanças` em `6/5`.
-- **Sem dado inventado:** `Finanças` mostra estado vazio até o módulo existir.
+- **Finanças:** valor livre no mês, o olho que esconde os valores, barra do que já tem destino e as duas próximas contas. Sem lançamentos, convida a começar.
 
 ---
 
@@ -341,6 +341,18 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - Carteira que não confere: nada é apagado, os itens continuam em uso, compras e check-in param e a tela explica o que fazer.
 - Saldo fora da Loja: moeda e número na barra do topo, com um ponto quando o check-in está disponível. Some no Foco em tela cheia.
 - Abaixo de `1100px` as colunas empilham com rolagem. O pet não entra na barra lateral.
+
+---
+
+## 4.12 Finanças
+
+- Cabeçalho padrão com o olho ao lado do nome, as abas `O mês`, `Lançamentos` e `Planejar`, o mês com setas e o campo `Mercado 84,90 ontem`.
+- **O mês:** valor livre em serifa e uma barra única dividida em `Saiu` (terracota), `Vai sair` (ocre) e `Livre` (sálvia). À direita, contas com `Paguei` ou `Recebi`, os lugares do dinheiro e os últimos lançamentos, na quantidade que couber sem rolar.
+- **Saldo dia a dia** (`flow.rs`, em `Canvas`): degraus, porque o saldo só muda quando algo acontece. Cheio até hoje, tracejado no que está previsto.
+- **Lançamentos:** agrupados por dia, com a ficha do escolhido ao lado. **Planejar:** limites com a média ao lado, o mês padrão, o que se repete, parcelas e metas.
+- Cada assunto tem uma cor e um ícone só, em `parts.rs`. Limite estourado usa `danger` e diz `passou`, nunca só a cor.
+- Valor escondido vira `R$ ••••`; barras e gráfico ficam, porque mostram proporção. Esconder é livre, mostrar pede a senha.
+- Coluna lateral de `330px` (`400px` a partir de `1350px`); abaixo de `900px` ela desce.
 
 ---
 

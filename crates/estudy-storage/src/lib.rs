@@ -10,6 +10,7 @@ pub mod bookshelf_repo;
 pub mod calendar_repo;
 pub mod connection;
 pub mod error;
+pub mod finance_repo;
 pub mod focus_repo;
 pub mod habits_repo;
 pub mod migrations;
@@ -33,6 +34,7 @@ pub use connection::{
     data_version, open_connection, open_existing, open_in_memory, open_read_only,
 };
 pub use error::StorageError;
+pub use finance_repo::{MONEY_HIDDEN, SqliteFinanceRepository};
 pub use focus_repo::{
     LoggedFocus, RecordedFocusOutcome, SqliteFocusRepository, StoredFocusSession,
 };

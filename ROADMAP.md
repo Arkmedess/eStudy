@@ -88,8 +88,8 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
 - **v0.12.0**
   - Agentes ligados por um clique em Ajustes ou por `estudy-mcp conectar`.
   - Senha para abrir o app e para liberar o que ela protege.
-  - Pacote de Linux montado e publicado pela tag, com instalador, aviso de versão nova e atualização pelo app.
-  - Finanças: contas, categorias, lançamentos e orçamento do mês, com os valores escondidos por um botão.
+  - Pacotes de Linux de 64 e de 32 bits, montados e publicados pela tag, com instalador, aviso de versão nova e atualização pelo app.
+  - Finanças: quanto está livre no mês, lançamentos em uma linha, limites, contas que se repetem, parcelas e metas, com os valores escondidos por um botão.
 
 - **Sem versão definida**
   - Exportação e importação aberta (Markdown + YAML + JSON).

@@ -18,6 +18,7 @@ const FONT: &str = "appearance.font_scale";
 const CLOCK: &str = "appearance.clock";
 const SHELF: &str = "appearance.shelf";
 const SHOP_HIDDEN: &str = "shop.hidden";
+const MONEY_HIDDEN: &str = estudy_storage::MONEY_HIDDEN;
 const PET: &str = "pet";
 const ANIMATIONS: &str = "appearance.animations";
 const TEXTURE: &str = "appearance.texture";
@@ -75,10 +76,11 @@ const SHELVES: [(ShelfWood, &str); 5] = [
 ];
 const SWITCH: [(bool, &str); 2] = [(true, "on"), (false, "off")];
 const STARTS: [(StartIn, &str); 2] = [(StartIn::Home, "home"), (StartIn::LastScreen, "last")];
-const ROUTES: [(AppRoute, &str); 9] = [
+const ROUTES: [(AppRoute, &str); 10] = [
     (AppRoute::Home, "home"),
     (AppRoute::Projects, "projects"),
     (AppRoute::Habits, "habits"),
+    (AppRoute::Finance, "finance"),
     (AppRoute::Studies, "studies"),
     (AppRoute::Bookshelf, "bookshelf"),
     (AppRoute::GardenAndPets, "garden"),
@@ -135,6 +137,7 @@ impl AppPrefs {
                 (CLOCK, id_of(&CLOCKS, &app.loadout.clock)),
                 (SHELF, id_of(&SHELVES, &app.loadout.shelf)),
                 (SHOP_HIDDEN, id_of(&SWITCH, &app.shop_state.hidden)),
+                (MONEY_HIDDEN, id_of(&SWITCH, &app.finance_state.hidden)),
                 (PET, Some(app.pet.to_text())),
                 (ANIMATIONS, id_of(&SWITCH, &settings.animations)),
                 (TEXTURE, id_of(&SWITCH, &settings.texture)),
@@ -179,6 +182,7 @@ pub fn load(conn: &Connection, paths: &AppPaths, app: &mut EstudyApp) {
     pick(read(CLOCK), &CLOCKS, &mut app.loadout.clock);
     pick(read(SHELF), &SHELVES, &mut app.loadout.shelf);
     pick(read(SHOP_HIDDEN), &SWITCH, &mut app.shop_state.hidden);
+    pick(read(MONEY_HIDDEN), &SWITCH, &mut app.finance_state.hidden);
     if let Some(text) = read(PET) {
         app.pet = PetPrefs::from_text(&text);
     }

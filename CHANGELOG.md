@@ -8,7 +8,13 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Adicionado
 
-- Pacote pronto para Linux de 64 bits, com instalador que não pede senha de administrador, ícone e atalho no menu. Não é mais preciso compilar.
+- Finanças: quanto está livre até o fim do mês, limites por assunto, saldo dia a dia, contas a pagar com `Paguei`, onde está o dinheiro e as metas. Os meses anteriores ficam a um clique.
+- Finanças: o campo do topo entende `Mercado 84,90 ontem`, `Fone 252 6x cartão` e `Bolsa +1200`. O assunto é sugerido pelo que você já lançou, e a ficha ao lado corrige o resto.
+- Finanças › Planejar: limite por assunto com a média dos últimos meses, contas que se repetem, parcelas, metas e quanto sobra se você seguir o plano.
+- Finanças: o olho esconde os valores na tela, na Início e para os agentes. Esconder é livre; mostrar pede a senha, se houver uma.
+- Início: o bloco `Finanças` mostra o valor livre e as próximas contas.
+- `estudy-mcp`: consulta `financas_mes`, só de leitura.
+- Pacote pronto para Linux de 64 e de 32 bits, com instalador que não pede senha de administrador, ícone e atalho no menu. Não é mais preciso compilar.
 - Aviso de versão nova na barra do topo. Em Ajustes › Seus dados, `Atualizar` baixa, confere e troca o app; seus dados ficam. A procura ao abrir pode ser desligada.
 - Ajustes › Agentes: mostra os agentes de IA do computador e conecta cada um com um clique. Funciona com Antigravity, Claude Code, Claude Desktop, Codex, Copilot, Cursor, Devin e Gemini CLI; para os outros, copia a configuração.
 - `estudy-mcp conectar` e `desconectar` fazem o mesmo pelo terminal, e `estudy-mcp config` mostra o trecho para colar.

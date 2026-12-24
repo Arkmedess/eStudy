@@ -23,8 +23,8 @@ fn should_apply_v2_migration_and_persist_weekly_turns_projects() -> Result<(), S
     let report = apply_migrations(&mut conn, None, fixed_now())?;
 
     assert_eq!(report.current_version, LATEST_SCHEMA_VERSION);
-    assert_eq!(LATEST_SCHEMA_VERSION, 3);
-    assert_eq!(report.applied_versions, vec![1, 2, 3]);
+    assert_eq!(LATEST_SCHEMA_VERSION, 4);
+    assert_eq!(report.applied_versions, vec![1, 2, 3, 4]);
 
     let project = Project {
         id: EntityId::new_v7(),

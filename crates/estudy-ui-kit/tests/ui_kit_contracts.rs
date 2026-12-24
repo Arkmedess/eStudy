@@ -96,7 +96,7 @@ fn should_pass_wcag_aa_contrast_across_every_theme_variant() {
 
 #[test]
 fn should_provide_89_unique_valid_svg_icons_without_emojis() {
-    assert_eq!(Icon::ALL.len(), 95);
+    assert_eq!(Icon::ALL.len(), 100);
     assert!(Icon::ALL.contains(&Icon::Check));
     assert!(Icon::ALL.contains(&Icon::Circle));
 

@@ -69,6 +69,7 @@ const fn words(prompt: LockPrompt) -> (&'static str, &'static str, &'static str)
             "Agentes conectados vão poder criar e mudar itens. Desligar não pede senha.",
             "Liberar",
         ),
+        LockPrompt::RevealValues => ("Mostrar valores", "Esconder não pede senha.", "Mostrar"),
     }
 }
 

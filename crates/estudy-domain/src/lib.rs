@@ -13,6 +13,7 @@ pub mod cosmetics;
 pub mod covers;
 pub mod error;
 pub mod events;
+pub mod finance;
 pub mod focus;
 pub mod garden;
 pub mod habits;
@@ -52,6 +53,11 @@ pub use cosmetics::{
 pub use covers::{CoverCandidate, CoverQuery, CoverRef, DRAWN_COVER, best_cover};
 pub use error::DomainError;
 pub use events::{DomainEvent, EventBusPort, InMemoryEventBus};
+pub use finance::{
+    DueKind, Installments, MAX_PARTS, MoneyBook, MoneyCategory, MoneyChange, MoneyDue, MoneyEntry,
+    MoneyGoal, MoneyLine, MoneyMonth, MoneyPlace, MoneyPlan, format_cents, month_end, month_start,
+    parse_cents, parse_goal, parse_money_day, parse_money_line, split_in_parts,
+};
 pub use focus::{
     DspTrack, FocusDetails, FocusModality, FocusPhase, FocusSessionDraft,
     MINIMUM_REWARDABLE_FOCUS_MINUTES, PomodoroPreset, PomodoroTimer, ValidatedFocusSession,

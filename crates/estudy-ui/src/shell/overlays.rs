@@ -6,10 +6,9 @@ use estudy_ui_kit::widgets::{
     section_header, shaped_text,
 };
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF,
-    FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS,
-    INSET_CHIP, Icon, PetLook, PetPose, RADIUS_PILL, SIDEBAR_COMPACT_WIDTH, SPACE_2, SPACE_3,
-    SPACE_4, SPACE_5, view_pet,
+    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
+    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, INSET_CHIP, Icon, PetLook, PetPose,
+    RADIUS_PILL, SIDEBAR_COMPACT_WIDTH, SPACE_2, SPACE_3, SPACE_4, SPACE_5, view_pet,
 };
 use iced::widget::{button, column, container, mouse_area, opaque, row, stack, text};
 use iced::{Alignment, Border, Element, Length};
@@ -246,57 +245,5 @@ pub(crate) fn view_notifications_popover<'a>(theme: EstudyTheme) -> Element<'a, 
     ]
     .width(Length::Fill)
     .height(Length::Fill)
-    .into()
-}
-
-/// Renderiza o placeholder de rotas previstas nos próximos marcos do roadmap.
-pub(crate) fn view_module_placeholder<'a>(
-    route: AppRoute,
-    theme: EstudyTheme,
-) -> Element<'a, AppMessage> {
-    let back_btn = button(
-        row![
-            icon_svg(Icon::ChevronLeft, 16.0, theme.on_accent),
-            shaped_text(
-                "Voltar para Início",
-                theme.fs(FONT_SIZE_BASE),
-                FONT_SANS_MEDIUM,
-                theme.on_accent
-            ),
-        ]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center),
-    )
-    .on_press(AppMessage::Navigate(AppRoute::Home))
-    .padding([SPACE_2, SPACE_4])
-    .style(move |_, status| theme.primary_button_style(status));
-
-    let body_text = "Este módulo entra nos próximos marcos do Roadmap usando o mesmo sistema tipográfico e de ícones ilustrados.";
-
-    container(
-        card(
-            column![
-                text(route.label())
-                    .size(theme.fs(FONT_SIZE_2XL))
-                    .font(FONT_SERIF)
-                    .color(theme.text_primary)
-                    .shaping(text::Shaping::Advanced),
-                shaped_text(
-                    body_text,
-                    theme.fs(FONT_SIZE_MD),
-                    FONT_SANS,
-                    theme.text_muted,
-                ),
-                back_btn,
-            ]
-            .spacing(SPACE_3),
-            theme,
-        )
-        .width(Length::Fixed(520.0)),
-    )
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .center_x(Length::Fill)
-    .center_y(Length::Fill)
     .into()
 }

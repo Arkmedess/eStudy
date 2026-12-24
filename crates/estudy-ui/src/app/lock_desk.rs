@@ -39,6 +39,10 @@ impl EstudyApp {
                 self.settings_state.agents.may_write = true;
                 "Agentes podem criar e mudar itens."
             }
+            Some(LockPrompt::RevealValues) => {
+                self.finance_state.hidden = false;
+                return;
+            }
             Some(LockPrompt::Create) => "Senha criada. Ctrl+L bloqueia na hora.",
             Some(LockPrompt::Change) => "Senha trocada.",
             Some(LockPrompt::Remove) => "O app abre sem senha.",

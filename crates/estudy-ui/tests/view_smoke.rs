@@ -40,6 +40,7 @@ fn should_build_view_across_all_routes_and_viewports_without_panicking() {
         AppRoute::GardenAndPets,
         AppRoute::Achievements,
         AppRoute::Shop,
+        AppRoute::Finance,
     ];
 
     for size in [(1360.0, 840.0), (950.0, 960.0), (1920.0, 1080.0)] {

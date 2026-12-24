@@ -2,6 +2,7 @@
 
 mod achievements_desk;
 mod day_desk;
+mod finance_desk;
 mod focus_desk;
 mod garden_desk;
 mod lock_desk;
@@ -35,6 +36,7 @@ use crate::features::calendar::{
     CalendarMessage, CalendarState, view_create_event_modal, view_today_drawer,
 };
 use crate::features::days::{DaysMessage, DaysState};
+use crate::features::finance::{FinanceMessage, FinanceState, FinanceTab};
 use crate::features::focus::{FocusDeskEvent, FocusMessage, FocusState, view_focus_mode};
 use crate::features::garden::{GardenMessage, GardenState, GardenTab, view_garden_page};
 use crate::features::habits::{HabitsMessage, HabitsState, HabitsTab, view_habits};
@@ -107,6 +109,8 @@ pub enum UndoAction {
     RestoreSubject(estudy_domain::StudySubject),
     /// Restaura um livro excluído da estante.
     RestoreBook(estudy_domain::Book),
+    /// Refaz o que foi apagado em Finanças.
+    RestoreMoney(Vec<estudy_domain::MoneyChange>),
 }
 
 /// Mensagens raiz do shell MVU do eStudy.
@@ -142,6 +146,8 @@ pub enum AppMessage {
     Settings(SettingsMessage),
     /// Mensagem destinada à Loja.
     Shop(ShopMessage),
+    /// Mensagem destinada a Finanças.
+    Finance(FinanceMessage),
     /// Senha do app.
     Lock(LockMessage),
     /// Passou um minuto; só chega com o modo automático ligado.
@@ -327,6 +333,8 @@ pub struct EstudyApp {
     pub(crate) tasks_rewarded: usize,
     /// Pedido de Ajustes que mexe em arquivos, à espera do shell desktop.
     pub pending_data: Option<DataRequest>,
+    /// Estado de Finanças.
+    pub finance_state: FinanceState,
     /// Estado da Loja.
     pub shop_state: ShopState,
     /// Pedido da Loja que mexe na carteira, à espera do shell desktop.
@@ -425,6 +433,7 @@ impl EstudyApp {
             cheer: None,
             tasks_rewarded: 0,
             pending_data: None,
+            finance_state: FinanceState::sample(now.date_naive()),
             shop_state: ShopState::default(),
             pending_wallet: None,
             trial: None,
@@ -460,6 +469,7 @@ impl EstudyApp {
             AppRoute::Bookshelf,
             AppRoute::GardenAndPets,
             AppRoute::Habits,
+            AppRoute::Finance,
             AppRoute::Achievements,
             AppRoute::Shop,
         ]
@@ -572,6 +582,7 @@ impl EstudyApp {
             AppMessage::UndoLastAction => self.apply_undo_action(),
             AppMessage::Settings(message) => self.handle_settings_message(message),
             AppMessage::Shop(message) => self.handle_shop_message(message),
+            AppMessage::Finance(message) => self.handle_finance_message(message),
             AppMessage::Lock(message) => self.handle_lock_message(message),
             AppMessage::MinuteTick => self.apply_mode(),
             AppMessage::CheerOver => self.cheer = None,
@@ -1017,6 +1028,11 @@ impl EstudyApp {
                     BookshelfMessage::RestoreBook(Box::new(book)),
                     now.date_naive(),
                 );
+            }
+            UndoAction::RestoreMoney(changes) => {
+                for change in changes {
+                    self.finance_state.change(change);
+                }
             }
         }
         self.status_banner = Some("Ação desfeita.".to_string());
@@ -1590,6 +1606,7 @@ impl EstudyApp {
         bool,
         GardenTab,
         AchievementsTab,
+        FinanceTab,
     ) {
         (
             self.route,
@@ -1600,6 +1617,7 @@ impl EstudyApp {
             self.in_focus(),
             self.garden_state.tab,
             self.achievements.tab,
+            self.finance_state.tab,
         )
     }
 
@@ -1683,6 +1701,7 @@ impl EstudyApp {
             self.calendar_state.today_drawer_open = false;
         } else if self.nav_sidebar_open {
             self.nav_sidebar_open = false;
+        } else if self.close_money_draft() {
         } else if self.in_focus() {
             self.leave_focus();
         }
@@ -2517,7 +2536,8 @@ impl EstudyApp {
         }
 
         let route_body: Element<'_, AppMessage> = match self.route {
-            AppRoute::Home => self.view_home_route(today, content_width, theme),
+            // O Foco já saiu acima, com a tela dele.
+            AppRoute::Home | AppRoute::Focus => self.view_home_route(today, content_width, theme),
             AppRoute::Habits => view_habits(
                 &self.habits_state,
                 today,
@@ -2573,8 +2593,8 @@ impl EstudyApp {
                 AppMessage::Achievements,
             ),
             AppRoute::Settings => self.view_settings_route(content_width, theme),
+            AppRoute::Finance => self.view_finance_route(content_width, theme),
             AppRoute::Shop => self.view_shop_route(content_width, theme),
-            other => overlays::view_module_placeholder(other, theme),
         };
 
         let top_bar = top_bar::view_top_shell_bar(
@@ -2611,6 +2631,7 @@ impl EstudyApp {
             breeze: self.settings_state.animations,
             weather: self.weather.as_ref(),
             strip: self.home_strip(),
+            money: self.home_money(),
             pet_speech: self
                 .mascot_bubble
                 .is_open()
@@ -2756,6 +2777,7 @@ fn home_event(event: HomeDeskEvent) -> AppMessage {
         HomeDeskEvent::OpenPalette => AppMessage::Palette(PaletteMessage::Toggle),
         HomeDeskEvent::PokePet => AppMessage::ToggleMascotBubble,
         HomeDeskEvent::AnswerInvite(accepted) => AppMessage::AnswerInvite(accepted),
+        HomeDeskEvent::ToggleMoney => AppMessage::Finance(FinanceMessage::ToggleValues),
         HomeDeskEvent::Calendar(m) => AppMessage::Calendar(m),
     }
 }

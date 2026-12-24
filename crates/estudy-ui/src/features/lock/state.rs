@@ -39,6 +39,8 @@ pub enum LockPrompt {
     Remove,
     /// Deixar agentes criarem e mudarem itens.
     AllowWrites,
+    /// Mostrar os valores de Finanças.
+    RevealValues,
 }
 
 /// Campos das janelas de senha.
@@ -59,7 +61,9 @@ impl LockPrompt {
         match self {
             Self::Create => &[LockField::New, LockField::Again],
             Self::Change => &[LockField::Current, LockField::New, LockField::Again],
-            Self::Open | Self::Remove | Self::AllowWrites => &[LockField::Current],
+            Self::Open | Self::Remove | Self::AllowWrites | Self::RevealValues => {
+                &[LockField::Current]
+            }
         }
     }
 }

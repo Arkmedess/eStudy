@@ -111,7 +111,7 @@ mod tests {
         let reads = tools
             .iter()
             .filter(|tool| tool["annotations"]["readOnlyHint"] == true);
-        assert_eq!((tools.len(), reads.count()), (12, 5));
+        assert_eq!((tools.len(), reads.count()), (13, 6));
         for tool in tools {
             assert_eq!(tool["annotations"]["destructiveHint"], false);
             assert_eq!(tool["inputSchema"]["additionalProperties"], false);

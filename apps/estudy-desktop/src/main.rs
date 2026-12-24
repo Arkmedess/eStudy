@@ -4,6 +4,7 @@ mod agents_desk;
 mod app_prefs;
 mod covers;
 mod data_desk;
+mod finance_desk;
 mod lock_desk;
 mod outside;
 mod screenshot_cli;
@@ -227,6 +228,7 @@ fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         name if name.starts_with("habits-") => apply_habits_subview(app, name),
         name if name.starts_with("reading-") => apply_reading_subview(app, name),
         name if name.starts_with("settings-") => apply_settings_subview(app, name),
+        name if name.starts_with("finance-") => finance_desk::apply_subview(app, name),
         name if name.starts_with("shop-") => wallet_desk::apply_subview(app, name),
         name if name.starts_with("studies-") => seed_studies(app, name),
         "focus-request" | "focus-capsule" => seed_focus_request(app, subview),
@@ -879,6 +881,8 @@ impl DesktopShell {
                     projects_state,
                     calendar_state,
                 );
+                // Dinheiro de exemplo não pode passar por dinheiro da pessoa.
+                app.finance_state = estudy_ui::FinanceState::default();
                 if let Some(opts) = &screenshot_opts {
                     apply_screenshot_overrides(&mut app, opts);
                 }
@@ -978,6 +982,7 @@ impl DesktopShell {
                 tracing::warn!(target: "estudy.desktop", error = %err, "jardim não carregado");
                 Vec::new()
             });
+        app.finance_state = finance_desk::read(&conn);
         app_prefs::load(&conn, &app_paths, &mut app);
         app.set_wallet(wallet_desk::read(&conn, &profile_id));
         data_desk::refresh(&mut app, &app_paths);
@@ -1494,6 +1499,7 @@ impl DesktopShell {
     }
 
     fn persist_dirty_changes(&mut self) {
+        self.persist_money();
         let Some(conn) = &mut self.conn else {
             return;
         };

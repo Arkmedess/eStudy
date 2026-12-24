@@ -24,5 +24,5 @@ pub use state::{
     PinboardState, ProfileSummary, ProjectCardSummary, QuickCaptureKind, SpotifyCardState,
     SpotifyTrackInfo, TodayItem, home_desk_layout_plan, home_fixed_schedule_slots,
 };
-pub use view::{HomeDeskEvent, HomeViewProps, view_home};
+pub use view::{HomeDeskEvent, HomeMoney, HomeViewProps, view_home};
 pub use weather::WeatherSnapshot;

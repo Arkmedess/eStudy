@@ -53,7 +53,7 @@ impl AppRoute {
             Self::Calendar => "Mês",
             Self::Studies => "Estudos",
             Self::Bookshelf => "Estante",
-            Self::Finance => "Financeiro",
+            Self::Finance => "Finanças",
             Self::Focus => "Pomodoro",
             Self::GardenAndPets => "Jardim",
             Self::Achievements => "Conquistas",
@@ -598,10 +598,10 @@ fn navigation_commands() -> Vec<PaletteCommand> {
         ),
         cmd(
             "nav-finance",
-            "Ir para Financeiro",
-            "Entradas, saídas e gastos por categoria",
+            "Ir para Finanças",
+            "Quanto está livre, contas a pagar e metas",
             None,
-            Icon::Coins,
+            Icon::Wallet,
             PaletteAction::Navigate(AppRoute::Finance),
         ),
         cmd(

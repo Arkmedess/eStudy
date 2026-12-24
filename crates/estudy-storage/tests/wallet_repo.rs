@@ -184,12 +184,14 @@ fn a_wallet_from_before_the_checkpoint_stays_valid() {
         .unwrap();
     }
     conn.execute_batch(
-        "DROP TABLE wallet_checkpoints; DELETE FROM schema_migrations WHERE version = 3;",
+        "DROP TABLE wallet_checkpoints; DROP TABLE finance_entries; DROP TABLE finance_plans;
+         DROP TABLE finance_goals; DROP TABLE finance_settings;
+         DELETE FROM schema_migrations WHERE version >= 3;",
     )
     .unwrap();
 
     let report = apply_migrations(&mut conn, None, at(23, 8)).unwrap();
-    assert_eq!(report.applied_versions, vec![3]);
+    assert_eq!(report.applied_versions, vec![3, 4]);
     assert_eq!(balance(&conn, bia).unwrap(), 30);
     record(&mut conn, bia, LedgerEntryType::PomodoroFocus, 5, at(23, 9)).unwrap();
     assert_eq!(balance(&conn, bia).unwrap(), 35);
