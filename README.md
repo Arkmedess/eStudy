@@ -4,7 +4,7 @@ Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, cad
 
 ![Tela Início com tarefas, agenda do dia, relógio de foco, leitura, finanças e jardim](docs/images/inicio.webp)
 
-> **Versão publicada:** `v0.12.0`. O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+> **Versão publicada:** `v0.12.1`. O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## O que tem dentro
 

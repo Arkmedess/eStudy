@@ -1,6 +1,6 @@
 # Arquitetura C4 e Fronteiras do Workspace — eStudy
 
-Este documento descreve como os módulos do **eStudy (`v0.12.0`)** se organizam em um grafo acíclico direcionado (DAG) sem ciclos de dependência, seguindo **Arquitetura Hexagonal (Ports & Adapters)** combinada com **Fatias Verticais MVU** na camada de interface.
+Este documento descreve como os módulos do **eStudy (`v0.12.1`)** se organizam em um grafo acíclico direcionado (DAG) sem ciclos de dependência, seguindo **Arquitetura Hexagonal (Ports & Adapters)** combinada com **Fatias Verticais MVU** na camada de interface.
 
 ---
 
@@ -28,7 +28,7 @@ graph TD
 
 ---
 
-## 2. Nível 2 — Topologia do Cargo Workspace (`v0.12.0`)
+## 2. Nível 2 — Topologia do Cargo Workspace (`v0.12.1`)
 
 Os nove pacotes ativos no workspace (`Cargo.toml`) respeitam estritamente a inversão de dependências em direção ao núcleo puro **`estudy-domain`**:
 
