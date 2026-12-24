@@ -34,6 +34,8 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 - Cada tela mora em `crates/estudy-ui/src/features/<modulo>/`, sem imports entre fatias irmãs.
 - Renderizador único: **wgpu** ([ADR-0004](docs/adr/0004-modular-ui-and-wgpu-only.md)).
   Não adicione `tiny-skia` nem features `gpu`/`cpu`.
+- `third_party/iced_wgpu` é uma cópia corrigida para OpenGL; não a reformate e leia
+  [third_party/README.md](third_party/README.md) antes de subir o Iced. Para ver o app em OpenGL: `WGPU_BACKEND=gl`.
 - Não reative a feature `web-colors` do Iced: com ela o `Canvas` desenha bordas serrilhadas e
   transparências erradas.
 - `estudy-ui` não depende de `estudy-storage`; efeitos saem por `AppEffects`.

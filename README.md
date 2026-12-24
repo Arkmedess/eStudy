@@ -47,9 +47,9 @@ O app aparece no menu do sistema. O instalador escolhe o pacote do seu computado
 
 | O que precisa | |
 | :--- | :--- |
-| Sistema | Linux de 2022 em diante (Ubuntu 22.04, Debian 12, Fedora 36, Arch) |
+| Sistema | Linux de 2022 em diante (Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36, Arch) |
 | Processador | x86 de 64 bits (`x86_64`) ou de 32 bits (`i686`, com SSE2) |
-| Vídeo | Vulkan ou OpenGL ES 3 |
+| Vídeo | Vulkan ou OpenGL ES 3. Sem placa de vídeo, o processador desenha: funciona, com animações mais lentas |
 | Para instalar | `curl`, `tar` e `sha256sum`, que a maioria dos sistemas já traz |
 
 Prefere ler antes de rodar? Baixe o instalador, abra e só então execute:

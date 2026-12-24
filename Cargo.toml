@@ -11,6 +11,7 @@ members = [
     "apps/estudy-desktop",
     "apps/estudy-mcp",
 ]
+exclude = ["third_party"]
 
 [workspace.package]
 version = "0.12.0"
@@ -39,6 +40,10 @@ tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["fmt", "env-filter", "json"] }
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
+
+# Cópia com uma correção para OpenGL; ver third_party/README.md.
+[patch.crates-io]
+iced_wgpu = { path = "third_party/iced_wgpu" }
 
 [profile.dev]
 debug = "line-tables-only"

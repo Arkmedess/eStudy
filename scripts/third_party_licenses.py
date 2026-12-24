@@ -30,7 +30,9 @@ def shipped(metadata: dict, programs: tuple[str, ...]) -> list[dict]:
             # `kind` nulo é a dependência normal; testes e scripts de build não vão no programa.
             if any(kind["kind"] is None for kind in dep["dep_kinds"]):
                 waiting.append(dep["pkg"])
-    outside = [packages[key] for key in seen if packages[key]["source"]]
+    # Uma cópia em `third_party/` não tem `source`, mas também é de fora.
+    ours = set(metadata["workspace_members"])
+    outside = [packages[key] for key in seen - ours]
     return sorted(outside, key=lambda package: (package["name"], package["version"]))
 
 

@@ -22,6 +22,7 @@ Ao mesmo tempo, `Cargo.toml` mantinha `"tiny-skia"` ativo em conjunto com `"iced
 ### 3.1 Backend Único `wgpu` (Remoção de `tiny-skia`)
 * `iced` no workspace passa a habilitar `"wgpu"` diretamente e remove `"tiny-skia"`, eliminando a dupla compilação `iced_tiny_skia` + `iced_wgpu` e as features `gpu`/`cpu` dos binários.
 * Em ambientes sem GPU dedicada, a própria camada Vulkan/Mesa (`lavapipe`/`llvmpipe`) atende como fallback de driver sem duplicar renderizadores no código Rust.
+* Sem Vulkan, o `wgpu` usa OpenGL. O `iced_wgpu` 0.14 precisa de uma correção para isso, guardada em [`third_party/`](../../third_party/README.md) até o Iced usar um `wgpu` mais novo.
 
 ### 3.2 Módulos Donos + API Interna (`pub(crate)`)
 * Cada fatia em `crates/estudy-ui/src/features/<modulo>/` é a única dona do seu estado e coleções (`pub(crate)` para campos internos).

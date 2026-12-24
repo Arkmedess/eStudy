@@ -32,18 +32,24 @@ class ThirdPartyLicensesTest(unittest.TestCase):
                 package("app", None, folder),
                 package("usada", "registry", folder),
                 package("indireta", "registry", folder),
+                package("copiada", None, folder),
                 package("de-teste", "registry", folder),
             ]
             dep = lambda name, kind: {"pkg": name, "dep_kinds": [{"kind": kind}]}  # noqa: E731
             nodes = [
-                {"id": "app", "deps": [dep("usada", None), dep("de-teste", "dev")]},
+                {"id": "app", "deps": [dep("usada", None), dep("copiada", None), dep("de-teste", "dev")]},
                 {"id": "usada", "deps": [dep("indireta", None)]},
                 {"id": "indireta", "deps": []},
+                {"id": "copiada", "deps": []},
                 {"id": "de-teste", "deps": []},
             ]
-            metadata = {"packages": packages, "resolve": {"nodes": nodes}}
+            metadata = {
+                "packages": packages,
+                "resolve": {"nodes": nodes},
+                "workspace_members": ["app"],
+            }
             found = licenses.shipped(metadata, ("app",))
-            self.assertEqual([item["name"] for item in found], ["indireta", "usada"])
+            self.assertEqual([item["name"] for item in found], ["copiada", "indireta", "usada"])
             text = licenses.report(found)
             self.assertEqual(text.count("Texto MIT"), 1)
             self.assertIn("SIL OPEN FONT LICENSE", text)

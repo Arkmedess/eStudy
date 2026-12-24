@@ -96,6 +96,20 @@ cpu_of_scenario() {
   echo "$used"
 }
 
+# A mesma tela em Vulkan e em OpenGL, que atende computadores mais antigos.
+check_opengl() {
+  local backend
+  for backend in vulkan gl; do
+    if ! WGPU_BACKEND="$backend" timeout 40 ./target/release/estudy-desktop --screenshot "$SANDBOX_DIR/$backend.png" \
+      --route home --size 1366x768 >/dev/null 2>&1; then
+      echo "AVISO: sem captura em ${backend}; comparação entre OpenGL e Vulkan pulada."
+      return
+    fi
+  done
+  echo -n "OpenGL x Vulkan: "
+  python3 scripts/compare_captures.py "$SANDBOX_DIR/vulkan.png" "$SANDBOX_DIR/gl.png"
+}
+
 echo "=================================================================="
 echo "1. Formatação e Análise Estática (Zero Warnings)"
 echo "=================================================================="
@@ -211,6 +225,8 @@ if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${
   check_cpu "parado" "$CPU_IDLE" "$MAX_CPU_IDLE"
   check_cpu "com foco e som" "$(cpu_of_scenario foco)" "$MAX_CPU_FOCUS"
   check_cpu "com o ponteiro em movimento" "$(cpu_of_scenario movimento)" "$MAX_CPU_POINTER"
+
+  check_opengl
 
   if [[ -e "${LOG_FILES[0]}" ]]; then
     echo "Log estruturado gerado em: ${LOG_FILES[0]}"
