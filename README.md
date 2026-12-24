@@ -4,7 +4,7 @@ Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, cad
 
 ![Tela Início com tarefas, agenda do dia, relógio de foco, leitura, finanças e jardim](docs/images/inicio.webp)
 
-> **Versão publicada:** `v0.11.0`. O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+> **Versão publicada:** `v0.12.0`. O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## O que tem dentro
 
@@ -139,13 +139,16 @@ git config core.hooksPath .githooks                  # validação antes do comm
 
 ### Consumo medido
 
-Na `v0.11.0`, compilada em modo release, em um notebook com Linux:
+Na `v0.12.0`, compilada em modo release, em um notebook com Linux:
 
 | Medida | Valor |
 | :--- | :--- |
-| Memória própria (`RssAnon`) | 26,07 MiB (teto do projeto: 45 MiB) |
-| Memória com o driver de vídeo (`VmRSS`) | 107,46 MiB |
+| Memória própria (`RssAnon`) | 26,53 MiB (teto do projeto: 45 MiB) |
+| Memória com o driver de vídeo (`VmRSS`) | 108,34 MiB |
 | Abertura | 24 ms |
+| CPU parado | 0% de um núcleo (teto: 2%) |
+| CPU em foco, com som | 1,8% de um núcleo (teto: 6%) |
+| CPU com a tela refeita a cada quadro | 9,4% de um núcleo (teto: 25%) |
 
 ## Documentação
 

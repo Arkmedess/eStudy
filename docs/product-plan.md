@@ -2,7 +2,7 @@
 
 **Status:** aprovado em 2026-12-22 (padronização primeiro, API na opção A)
 
-Andamento: fase 1 feita na Início e em Estudos; fase 2 feita para matéria, tarefa e hábitos (falta `quando` × `prazo`, que muda quadro, agenda e modal juntos); fase 3 com leitura por `estudy-app` e `estudy-mcp` (a interface ainda lê pelos repositórios). Fases 4 a 7 pendentes.
+Andamento (`v0.12.0`): fases 0 a 6 entregues, menos a importação CSV/OFX de Finanças. A interface ainda lê pelos repositórios; `estudy-app` atende o MCP, a senha e a conexão de agentes. Da fase 7 faltam a ordem dos módulos e os temas próprios. As seções abaixo registram o plano como foi aprovado.
 
 Base: três pesquisas com Gemini Helium (estudo e projetos; finanças, notas e API; padronização visual). Itens marcados com ✔ foram conferidos no código; os demais vêm dos agentes e devem ser conferidos antes de implementar.
 
@@ -10,7 +10,7 @@ Base: três pesquisas com Gemini Helium (estudo e projetos; finanças, notas e A
 
 Um sistema local para o dia a dia de quem estuda, em que os módulos conversam. O que diferencia não é ter muitas telas, é o fluxo: planejar, focar, registrar e revisar sem digitar a mesma coisa duas vezes.
 
-## Onde o fluxo quebra hoje
+## Onde o fluxo quebrava (antes da fase 1)
 
 1. ✔ `Estudar` inicia o Pomodoro sem a matéria (`task_id: None`), e salvar a sessão não soma tempo no ciclo de estudos.
 2. ✔ A aderência de hábitos divide pelos dias corridos e ignora a meta semanal: academia 3x por semana parece fracasso.
@@ -96,8 +96,8 @@ Finanças usa tabelas próprias (`finance_*`) com valores em centavos inteiros. 
 
 `RssAnon` até 45 MiB, renderizador só wgpu, tudo local.
 
-## Decisões em aberto
+## Decisões tomadas
 
-1. Ordem: padronização (fase 1) antes do fluxo de estudo (fase 2)?
-2. API: opção A, B ou C?
-3. Finanças na fase 6 ou antes?
+1. A padronização (fase 1) veio antes do fluxo de estudo (fase 2).
+2. API pela opção A: `estudy-app` com um serviço por módulo.
+3. Finanças saiu na `v0.12.0`, depois de Loja e Conquistas.

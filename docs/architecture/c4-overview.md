@@ -1,6 +1,6 @@
 # Arquitetura C4 e Fronteiras do Workspace — eStudy
 
-Este documento descreve como os módulos do **eStudy (`v0.9.0`)** se organizam em um grafo acíclico direcionado (DAG) sem ciclos de dependência, seguindo **Arquitetura Hexagonal (Ports & Adapters)** combinada com **Fatias Verticais MVU** na camada de interface.
+Este documento descreve como os módulos do **eStudy (`v0.12.0`)** se organizam em um grafo acíclico direcionado (DAG) sem ciclos de dependência, seguindo **Arquitetura Hexagonal (Ports & Adapters)** combinada com **Fatias Verticais MVU** na camada de interface.
 
 ---
 
@@ -14,19 +14,21 @@ graph TD
     MCP["estudy-mcp (stdio)"]
     DB[("SQLite Local WAL + FTS5")]
     Audio["Saída de Áudio do SO (cpal, -24 LUFS)"]
-    Cloud["Pasta de Nuvem do Usuário (Snapshot .db · Planejado)"]
+    Copies["Cópias de Segurança (.db)"]
+    GitHub["GitHub Releases"]
 
     User -->|"Usa interface Iced, Ctrl+K"| App
     App -->|"Lê e grava em transações WAL"| DB
     App -->|"Envia comandos atômicos lock-free"| Audio
     AI -->|"Invoca ferramentas via stdio"| MCP
     MCP -->|"Lê; grava só com a permissão da pessoa"| DB
-    App -.->|"Exporta snapshot limpo e Markdown"| Cloud
+    App -->|"Copia, exporta e restaura"| Copies
+    App -->|"Procura versão nova, sem enviar dados"| GitHub
 ```
 
 ---
 
-## 2. Nível 2 — Topologia do Cargo Workspace (`v0.9.0`)
+## 2. Nível 2 — Topologia do Cargo Workspace (`v0.12.0`)
 
 Os nove pacotes ativos no workspace (`Cargo.toml`) respeitam estritamente a inversão de dependências em direção ao núcleo puro **`estudy-domain`**:
 
@@ -38,14 +40,15 @@ flowchart TB
     Services["crates/estudy-app\n(Um serviço por módulo)"]
 
     UI["crates/estudy-ui\n(Shell, Shared, Fatias Donas com API Interna e Element::map)"]
-    UIKit["crates/estudy-ui-kit\n(EstudyTheme, 5 Presets WCAG AA, 9 Fontes, 18 IllustratedIcon, 93 Icon, Canvas)"]
+    UIKit["crates/estudy-ui-kit\n(EstudyTheme, 7 Presets WCAG AA, 9 Fontes, 18 IllustratedIcon, 100 Icon, Canvas)"]
 
     Domain["crates/estudy-domain\n(Entidades, ClockPort, EventBusPort, FSRS, Cadeia HMAC)"]
-    Storage["crates/estudy-storage\n(rusqlite WAL, FTS5, Migrações v1/v2, Repositórios)"]
+    Storage["crates/estudy-storage\n(rusqlite WAL, FTS5, Migrações v1 a v4, Repositórios)"]
     Audio["crates/estudy-audio\n(Síntese DSP Procedural + Canal Lock-Free)"]
 
     Desktop --> UI
     Desktop --> UIKit
+    Desktop --> Services
     Desktop --> Storage
     Desktop --> Audio
     Desktop --> Domain

@@ -6,6 +6,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
 ### Adicionado
 
 - Finanças: quanto está livre até o fim do mês, limites por assunto, saldo dia a dia, contas a pagar com `Paguei`, onde está o dinheiro e as metas. Os meses anteriores ficam a um clique.
@@ -14,6 +16,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Finanças: o olho esconde os valores na tela, na Início e para os agentes. Esconder é livre; mostrar pede a senha, se houver uma.
 - Início: o bloco `Finanças` mostra o valor livre e as próximas contas.
 - `estudy-mcp`: consulta `financas_mes`, só de leitura.
+- Validação completa: mede a CPU com o app parado, em foco com som e com a tela refeita a cada quadro, e reprova se passar do teto.
 - Pacote pronto para Linux de 64 e de 32 bits, com instalador que não pede senha de administrador, ícone e atalho no menu. Não é mais preciso compilar.
 - Aviso de versão nova na barra do topo. Em Ajustes › Seus dados, `Atualizar` baixa, confere e troca o app; seus dados ficam. A procura ao abrir pode ser desligada.
 - Ajustes › Agentes: mostra os agentes de IA do computador e conecta cada um com um clique. Funciona com Antigravity, Claude Code, Claude Desktop, Codex, Copilot, Cursor, Devin e Gemini CLI; para os outros, copia a configuração.
@@ -457,7 +460,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Cache estático dos 87 handles SVG em `estudy-ui-kit` (coloração via `svg::Style`, zero alocações por frame) e `canvas::Cache` no `HeatmapGrid`.
 - Rastreamento seletivo de alterações (*dirty tracking*) em `ProjectsState` e `CalendarState` (zero escritas SQLite durante digitação), cache de entradas ao abrir o `Ctrl+K` e consulta `FTS5` apenas para termos com `>= 2` caracteres.
 - Logging estruturado em JSON via `tracing` + `tracing-subscriber` + `tracing-appender` com rotação diária em `cache_dir/logs/` e sem dados sensíveis.
-- Script padrão de validação e benchmark [scripts/bench_and_validate.sh](file:///home/arthur/Development/eStudy/scripts/bench_and_validate.sh) e pipeline CI em `.github/workflows/ci.yml`.
+- Script padrão de validação e benchmark [scripts/bench_and_validate.sh](scripts/bench_and_validate.sh) e pipeline CI em `.github/workflows/ci.yml`.
 
 ---
 
@@ -501,7 +504,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/Arkmedess/eStudy/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Arkmedess/eStudy/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/Arkmedess/eStudy/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/Arkmedess/eStudy/compare/v0.8.3...v0.9.0

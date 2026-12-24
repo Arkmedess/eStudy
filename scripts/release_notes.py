@@ -8,7 +8,7 @@ from pathlib import Path
 REPO = "https://github.com/Arkmedess/eStudy"
 INSTALL = """## Instalar
 
-No Linux de 64 bits:
+No Linux, de 64 ou de 32 bits:
 
 ```bash
 curl -fsSL {repo}/releases/latest/download/install.sh | sh

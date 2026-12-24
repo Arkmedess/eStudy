@@ -70,8 +70,8 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
 - **v0.8.0** *(Concluído)*
   - `Início` em três colunas com paisagem, linha do tempo do dia e modo `Personalizar`; `estudy-app` e `estudy-mcp` (stdio, somente leitura); regras do projeto na CI e em hooks; horário local.
 
-- **v0.8.x** *(Em andamento)*
-  - Cada módulo sai num incremento da linha `0.8`. `v0.8.1`: `Tarefas` com `Semana`, `Mês` (antiga `Agenda`), tempo livre, rotina e escolha da duração antes do foco. `v0.8.2`: caderno de Estudos com o Segundo Cérebro, estante da Leitura, Hábitos redesenhado, animações e saída do Foco corrigida. `v0.8.3`: Ajustes e Foco redesenhados, cabeçalho e moldura iguais em todas as telas e Leitura com capas guardadas no computador. Em seguida: Finanças.
+- **v0.8.x** *(Concluído)*
+  - Cada módulo sai num incremento da linha `0.8`. `v0.8.1`: `Tarefas` com `Semana`, `Mês` (antiga `Agenda`), tempo livre, rotina e escolha da duração antes do foco. `v0.8.2`: caderno de Estudos com o Segundo Cérebro, estante da Leitura, Hábitos redesenhado, animações e saída do Foco corrigida. `v0.8.3`: Ajustes e Foco redesenhados, cabeçalho e moldura iguais em todas as telas e Leitura com capas guardadas no computador. Finanças ficou para a `v0.12.0`.
 
 - **v0.9.0** *(Concluído)*
   - Jardim interativo em desenho vetorial, que cresce com o uso, e o pet do app com vida própria.
@@ -85,7 +85,7 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
 - **v0.11.0** *(Concluído)*
   - Moedas ganhas ao usar o app, check-in diário e Loja com temas, tábuas, conjuntos e quatro pets novos. O catálogo mora no código; um `manifest.toml` só fará sentido se houver item de terceiros.
 
-- **v0.12.0**
+- **v0.12.0** *(Concluído)*
   - Agentes ligados por um clique em Ajustes ou por `estudy-mcp conectar`.
   - Senha para abrir o app e para liberar o que ela protege.
   - Pacotes de Linux de 64 e de 32 bits, montados e publicados pela tag, com instalador, aviso de versão nova e atualização pelo app.
