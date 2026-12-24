@@ -91,6 +91,7 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - Pacotes de Linux de 64 e de 32 bits, montados e publicados pela tag, com instalador, aviso de versão nova e atualização pelo app.
   - Finanças: quanto está livre no mês, lançamentos em uma linha, limites, contas que se repetem, parcelas e metas, com os valores escondidos por um botão.
   - `v0.12.1`: tela correta em computadores que só têm OpenGL.
+  - `v0.12.2`: barra de título única e pacote sem dados de exemplo.
 
 - **Sem versão definida**
   - Exportação e importação aberta (Markdown + YAML + JSON).

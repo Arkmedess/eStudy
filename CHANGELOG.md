@@ -6,6 +6,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-23
+
 ### Corrigido
 
 - O app tinha duas barras de título em alguns sistemas, como o Linux Mint. Agora só existe a do próprio app: arraste pelo topo para mover, dois cliques para maximizar e as bordas para mudar o tamanho.
@@ -524,6 +526,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 ---
 
 [Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.12.0...HEAD
+[0.12.2]: https://github.com/Arkmedess/eStudy/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/Arkmedess/eStudy/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/Arkmedess/eStudy/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/Arkmedess/eStudy/compare/v0.10.0...v0.11.0
