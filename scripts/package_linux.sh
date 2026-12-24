@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Monta em dist/ o pacote publicado: programas, instalador, ícone e SHA256SUMS.
+# Compile antes, sem os dados de exemplo:
+#   cargo build --release --no-default-features -p estudy-desktop -p estudy-mcp
 # Uso: scripts/package_linux.sh [pasta dos programas já compilados] [x86_64 ou i686]
 set -euo pipefail
 
@@ -16,6 +18,8 @@ esac
 NAME="estudy-linux-$ARCH"
 STAGE="dist/$NAME"
 
+python3 scripts/check_no_samples.py "$BIN/estudy-desktop"
+python3 scripts/check_no_samples.py "$BIN/estudy-mcp"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 install -m 755 "$BIN/estudy-desktop" "$BIN/estudy-mcp" packaging/linux/install.sh "$STAGE/"

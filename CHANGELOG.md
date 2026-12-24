@@ -6,6 +6,15 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Corrigido
+
+- O app tinha duas barras de título em alguns sistemas, como o Linux Mint. Agora só existe a do próprio app: arraste pelo topo para mover, dois cliques para maximizar e as bordas para mudar o tamanho.
+- Se o banco de dados não abria, `Tentar novamente` mostrava um painel de exemplo no lugar dos seus dados. Agora ele tenta abrir o banco de novo.
+
+### Alterado
+
+- O programa publicado não leva mais os dados de exemplo, usados só no desenvolvimento. O empacotamento é recusado se encontrar algum.
+
 ## [0.12.1] - 2026-12-23
 
 ### Corrigido

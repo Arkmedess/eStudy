@@ -8,6 +8,8 @@ mod finance_desk;
 mod load;
 mod lock_desk;
 mod outside;
+#[cfg(feature = "samples")]
+mod samples;
 mod screenshot_cli;
 mod spotify;
 mod updates;
@@ -18,10 +20,7 @@ use app_prefs::AppPrefs;
 use chrono::{Datelike, SecondsFormat, Utc};
 use estudy_app::PasswordLock;
 use estudy_audio::AudioController;
-use estudy_domain::{
-    CalendarViewMode, ClockPort, DayStreak, EntityId, FocusDetails, FocusSessionDraft, GardenBlock,
-    Headwear, Medal, Ornament, PomodoroPreset, Prize, RoutineKind, Species, SystemClock, TaskTurn,
-};
+use estudy_domain::{ClockPort, EntityId, FocusDetails, FocusSessionDraft, SystemClock};
 use estudy_storage::{
     AppPaths, SearchEntityKind, SqliteBookshelfRepository, SqliteCalendarRepository,
     SqliteFocusRepository, SqliteHabitsRepository, SqliteProjectRepository, SqliteSearchRepository,
@@ -30,16 +29,11 @@ use estudy_storage::{
 };
 use estudy_ui::features::focus::{FREE_BLOCK, FocusLogEntry, FocusMessage};
 use estudy_ui::{
-    AchievementsTab, AgentApp, AgentEntry, AppMessage, AppRoute, BookshelfDirtyBatch,
-    BookshelfMessage, BookshelfState, BrainEditorTab, CalendarMessage, CalendarState, CopyEntry,
-    EstudyApp, GardenMessage, GardenTab, HabitsMessage, HabitsTab, HomeDashboardData,
-    HomeLoadState, HomeMessage, HomePopup, Invite, LayoutMessage, LibraryView, LockField,
-    LockMessage, LockPrompt, ModeChoice, NextStep, PaletteAction, PaletteCommand, PaletteMessage,
-    ProjectsMessage, ProjectsState, ReadingTab, RitualMessage, RoutineMessage, SecondBrainMessage,
-    SettingsMessage, SettingsTab, StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
-    UpdateStage,
+    AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage, BookshelfState, EstudyApp,
+    HomeDashboardData, HomeLoadState, HomeMessage, LockField, PaletteAction, PaletteCommand,
+    PaletteMessage, ProjectsMessage, ProjectsState, StudiesDirtyBatch, StudiesState,
 };
-use estudy_ui_kit::{FONT_SANS, GardenSpan, GardenTouch, Icon, embedded_fonts};
+use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
 use rusqlite::Connection;
 use screenshot_cli::{ScreenshotOptions, parse_screenshot_args, save_screenshot_png};
 use std::path::{Path, PathBuf};
@@ -99,640 +93,6 @@ impl Drop for DesktopShell {
     }
 }
 
-/// Semana com rotina cadastrada e o painel fechado.
-fn seed_tasks_demo(app: &mut EstudyApp) {
-    seed_routine(app);
-    app.update(AppMessage::Projects(ProjectsMessage::SetTasksViewMode(
-        TasksViewMode::Week,
-    )));
-}
-
-/// Preenche a semana de exemplo e deixa a aba `Rotina` aberta para a captura.
-fn seed_routine(app: &mut EstudyApp) {
-    let mut send = |message| app.update(AppMessage::Projects(ProjectsMessage::Routine(message)));
-    for (kind, start, end, days) in [
-        (RoutineKind::Exercise, 18, 19, vec![0, 2, 4]),
-        (RoutineKind::Study, 19, 21, vec![0, 1, 3]),
-        (RoutineKind::Work, 13, 17, vec![0, 1, 2, 3]),
-        (RoutineKind::College, 8, 12, vec![0, 1, 2, 3]),
-    ] {
-        send(RoutineMessage::Draw {
-            day: days[0],
-            start: start * 60,
-            end: end * 60,
-        });
-        send(RoutineMessage::Kind(kind));
-        for day in &days[1..] {
-            send(RoutineMessage::ToggleDay(*day));
-        }
-    }
-    send(RoutineMessage::Open(None));
-}
-
-fn show_tasks(app: &mut EstudyApp, mode: TasksViewMode) {
-    let message = ProjectsMessage::SetTasksViewMode(mode);
-    app.projects_state.update(message, SystemClock.now());
-}
-
-fn apply_screenshot_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
-    app.update(AppMessage::Navigate(opts.route));
-    // A captura mostra a tela já parada.
-    app.snap_animations();
-    app.loadout.theme_preset = opts.preset;
-    app.settings_state.mode = ModeChoice::fixed(opts.mode);
-    app.apply_mode();
-    app.loadout.font_scale = opts.font_scale;
-    app.nav_sidebar_open = opts.sidebar_open;
-    app.window_size = (opts.width, opts.height);
-
-    let Some(subview) = opts.subview.as_deref() else {
-        return;
-    };
-
-    let now = SystemClock.now();
-    let today = now.date_naive();
-    match subview {
-        "week" => show_tasks(app, TasksViewMode::Week),
-        "calendar" => match opts.route {
-            AppRoute::Projects => show_tasks(app, TasksViewMode::Calendar),
-            AppRoute::Calendar => app
-                .calendar_state
-                .update(CalendarMessage::SetViewMode(CalendarViewMode::Month), now),
-            _ => {}
-        },
-        "kanban" => show_tasks(app, TasksViewMode::Kanban),
-        "list" => {
-            app.calendar_state
-                .update(CalendarMessage::SetViewMode(CalendarViewMode::Day), now);
-        }
-        "task-modal" => {
-            let msg = app.projects_state.tasks.first().map_or(
-                ProjectsMessage::OpenCreateTaskModal {
-                    date: Some(today),
-                    turn: TaskTurn::Morning,
-                },
-                |task| ProjectsMessage::OpenEditTaskModal(task.id),
-            );
-            app.projects_state.update(msg, now);
-        }
-        "routine" | "rotina" => seed_routine(app),
-        "tasks-demo" => seed_tasks_demo(app),
-        "note-modal" => {
-            let msg = app
-                .second_brain_state
-                .notes
-                .first()
-                .map_or(SecondBrainMessage::CreateNote, |note| {
-                    SecondBrainMessage::SelectNote(note.id)
-                });
-            app.update(AppMessage::SecondBrain(msg));
-        }
-        "today-drawer" => {
-            app.calendar_state.today_drawer_open = true;
-        }
-        "focus-drawer" => {
-            app.update(AppMessage::ToggleFocusDrawer);
-            app.snap_animations();
-        }
-        "palette" => {
-            app.update(AppMessage::Palette(PaletteMessage::Toggle));
-        }
-        "focus-day" | "focus-capture" => seed_focus_day(app, subview == "focus-capture"),
-        "focus-running" => {
-            app.update(AppMessage::Focus(FocusMessage::SelectPreset(
-                PomodoroPreset::Classic25_5,
-            )));
-            app.update(AppMessage::Focus(FocusMessage::Start));
-        }
-        "flashcards" => {
-            app.studies_state.active_tab = StudiesTab::Flashcards;
-            app.studies_state.flashcard_revealed = true;
-        }
-        "errors" => {
-            app.studies_state.active_tab = StudiesTab::ErrorNotebook;
-        }
-        "analytics" => {
-            app.studies_state.active_tab = StudiesTab::Analytics;
-        }
-        "month-event" => {
-            app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
-        }
-        "ritual-close" => seed_close_day(app),
-        "ritual-review" => seed_review(app),
-        "ritual-home" => {
-            app.rituals.close_at = 0;
-            choose_priorities(app, today - chrono::Duration::days(7));
-        }
-        name if name.starts_with("awards-") => seed_awards(app, name),
-        name if name.starts_with("garden-") => seed_garden(app, name),
-        name if name.starts_with("tasks-") => seed_deadlines(app, name.ends_with("modal")),
-        name if name.starts_with("habits-") => apply_habits_subview(app, name),
-        name if name.starts_with("reading-") => apply_reading_subview(app, name),
-        name if name.starts_with("settings-") => apply_settings_subview(app, name),
-        name if name.starts_with("finance-") => finance_desk::apply_subview(app, name),
-        name if name.starts_with("shop-") => wallet_desk::apply_subview(app, name),
-        name if name.starts_with("studies-") => seed_studies(app, name),
-        "focus-request" | "focus-capsule" => seed_focus_request(app, subview),
-        other => apply_home_subview(app, other),
-    }
-    app.snap_animations();
-}
-
-/// Estados da tela de Estudos, já com um livro e uma tarefa ligados à matéria da vez.
-fn seed_studies(app: &mut EstudyApp, subview: &str) {
-    use estudy_ui::features::studies::StudiesMessage;
-
-    let Some(subject) = app.studies_state.subjects.first().map(|s| s.id) else {
-        return;
-    };
-    let send = |app: &mut EstudyApp, message| app.update(AppMessage::Studies(message));
-    send(app, StudiesMessage::EditSubject(Some(subject)));
-    send(
-        app,
-        StudiesMessage::SubjectExamEdited("20/01/2027".to_string()),
-    );
-    if let Some(book) = app.bookshelf_state.books.first().map(|b| b.id) {
-        send(app, StudiesMessage::ToggleBookLink(book));
-    }
-    if let Some(task) = app.projects_state.tasks.first().map(|t| t.id) {
-        send(app, StudiesMessage::ToggleTaskLink(task));
-    }
-    match subview {
-        "studies-edit" => {}
-        "studies-syllabus" => {
-            send(app, StudiesMessage::EditSubject(None));
-            send(app, StudiesMessage::OpenSyllabus);
-        }
-        "studies-day" => seed_days(app),
-        "studies-note" | "studies-cited" => {
-            use estudy_ui::features::studies::TopicMessage;
-            send(app, StudiesMessage::EditSubject(None));
-            let Some(title) = app.studies_state.current_topic() else {
-                return;
-            };
-            let body = "Só as folhas guardam os dados; os nós internos guardam **chaves**.\n\n\
-                        ## Por que as folhas são ligadas\n\
-                        A busca por intervalo *não volta à raiz*.\n\n\
-                        > Uma árvore de ordem 100 acha um registro entre um milhão em 3 leituras.\n\n\
-                        ## Balanceamento\n\
-                        1. Inserir na folha certa\n\
-                        2. Se passar do limite, dividir ao meio\n\
-                        3. Subir a chave do meio para o pai\n\n\
-                        - [x] Refazer a inserção no papel\n\
-                        - [ ] Comparar com [[Heaps]]\n\
-                        - [ ] Resolver a lista 3 @sexta\n\n\
-                        `altura = log(n) / log(ordem)`";
-            let page = TopicMessage::StartPage(title, body.to_string());
-            send(app, StudiesMessage::Topic(page));
-            if subview == "studies-cited" {
-                let vector = "Árvore guardada em **vetor**.".to_string();
-                send(
-                    app,
-                    StudiesMessage::SelectTopic(subject, "Heaps".to_string()),
-                );
-                let page = TopicMessage::StartPage("Heaps".to_string(), vector);
-                send(app, StudiesMessage::Topic(page));
-            }
-            // O editor sai vazio nas capturas; a leitura mostra o texto.
-            app.second_brain_state.editor_tab = BrainEditorTab::Preview;
-        }
-        "studies-inbox" => app.update(AppMessage::Navigate(AppRoute::SecondBrain)),
-        "studies-review" => {
-            send(app, StudiesMessage::EditSubject(None));
-            send(app, StudiesMessage::StartReview);
-            send(app, StudiesMessage::RevealAnswer);
-        }
-        "studies-focus" => {
-            send(app, StudiesMessage::EditSubject(None));
-            send(app, StudiesMessage::StartSubjectFocus(subject));
-        }
-        _ => app.studies_state.load_from_parts(
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        ),
-    }
-}
-
-/// Semana com blocos registrados e passos na tarefa atual.
-fn seed_focus_day(app: &mut EstudyApp, capture: bool) {
-    let now = SystemClock.now();
-    let focus = &mut app.focus_state;
-    for (days, hour, title, minutes) in [
-        (2, 9, "Integrais múltiplas", 75),
-        (1, 10, "Árvores B+ e AVL", 100),
-        (0, 9, "Integrais múltiplas", 25),
-        (0, 10, "Inglês Técnico", 25),
-    ] {
-        let date = now.date_naive() - chrono::Days::new(days);
-        if let Some(start) = date.and_hms_opt(hour, 5, 0) {
-            focus.log.push(FocusLogEntry {
-                title: title.to_string(),
-                started_at: start.and_utc(),
-                minutes,
-            });
-        }
-    }
-    focus.completed_cycles_today = 2;
-    focus.today_focused_minutes = 50;
-    if let Some(task) = app.projects_state.tasks.first_mut() {
-        for step in ["Exercícios 1 a 4", "Exercícios 5 a 8", "Conferir gabarito"] {
-            let _ = task.add_checklist_item(step);
-        }
-    }
-    if capture {
-        app.update(AppMessage::Focus(FocusMessage::Start));
-        app.update(AppMessage::Focus(FocusMessage::TickSeconds(25 * 60)));
-    }
-}
-
-/// Tarefas com dia de fazer e prazo para as capturas.
-fn seed_deadlines(app: &mut EstudyApp, open_modal: bool) {
-    let send = |app: &mut EstudyApp, message| app.update(AppMessage::Projects(message));
-    for text in [
-        "Lista 3 de Cálculo amanhã, prazo sexta",
-        "Ler capítulo 4 hoje, prazo sábado",
-        "Resumo de Redes sexta, prazo segunda",
-        "Trabalho final de Redes, prazo 08/01",
-    ] {
-        send(
-            app,
-            ProjectsMessage::QuickTaskTitleChanged(text.to_string()),
-        );
-        send(app, ProjectsMessage::CreateQuickTask);
-    }
-    let first = app.projects_state.tasks.iter().rev().nth(3).map(|t| t.id);
-    if let Some(id) = first.filter(|_| open_modal) {
-        send(app, ProjectsMessage::OpenEditTaskModal(id));
-    }
-}
-
-/// Tarefas com dia e prazo, a rotina e a janela de fechar o dia aberta.
-fn seed_close_day(app: &mut EstudyApp) {
-    seed_deadlines(app, false);
-    seed_routine(app);
-    let today = SystemClock.now().date_naive();
-    let ids: Vec<_> = app
-        .projects_state
-        .tasks
-        .iter()
-        .take(3)
-        .map(|t| t.id)
-        .collect();
-    for id in &ids {
-        app.update(AppMessage::Projects(ProjectsMessage::PlanDay(
-            *id,
-            Some(today),
-        )));
-    }
-    app.update(AppMessage::Navigate(AppRoute::Home));
-    app.update(AppMessage::Ritual(RitualMessage::Accept(Invite::CloseDay)));
-    let tomorrow = NextStep::Day(today + chrono::Duration::days(1));
-    app.update(AppMessage::Ritual(RitualMessage::Decide(ids[0], tomorrow)));
-}
-
-/// Semana com textos, prazos, adiamentos e uma prova à frente.
-fn seed_review(app: &mut EstudyApp) {
-    let today = SystemClock.now().date_naive();
-    seed_deadlines(app, false);
-    seed_routine(app);
-    app.update(AppMessage::Navigate(AppRoute::Studies));
-    seed_days(app);
-    if let Some(subject) = app.studies_state.subjects.first_mut() {
-        subject.exam_date = Some(today + chrono::Duration::days(11));
-    }
-    if let Some(task) = app.projects_state.tasks.first() {
-        for _ in 0..4 {
-            app.rituals.postpone(task.id);
-        }
-    }
-    choose_priorities(app, today);
-    app.update(AppMessage::Ritual(RitualMessage::Accept(
-        Invite::ReviewWeek,
-    )));
-}
-
-/// Escolhe duas prioridades para a semana seguinte à de `day`.
-fn choose_priorities(app: &mut EstudyApp, day: chrono::NaiveDate) {
-    let next = estudy_domain::week_in_review(day) + chrono::Duration::days(7);
-    for task in app.projects_state.tasks.iter().take(2) {
-        app.rituals.toggle_priority(task.id, next);
-    }
-}
-
-/// Páginas de dias para as capturas.
-fn seed_days(app: &mut EstudyApp) {
-    use estudy_ui::features::days::DaysMessage;
-    use estudy_ui::features::studies::StudiesMessage;
-    let send = |app: &mut EstudyApp, message| app.update(AppMessage::Studies(message));
-    let write = |app: &mut EstudyApp, day: chrono::NaiveDate, body: &str| {
-        app.update(AppMessage::Days(DaysMessage::Open(day)));
-        app.update(AppMessage::SecondBrain(SecondBrainMessage::BodyChanged(
-            body.to_string(),
-        )));
-    };
-    let today = SystemClock.now().date_naive();
-    send(app, StudiesMessage::EditSubject(None));
-    send(app, StudiesMessage::SetTab(StudiesTab::Days));
-    let past = [
-        (31, "Primeira prova. Fui melhor do que achava."),
-        (6, "Li deitado e dormi no meio do capítulo."),
-        (2, "Entendi o **porquê** das folhas ligadas"),
-        (1, "Cálculo, simulado de jacobiano"),
-    ];
-    for (back, body) in past {
-        write(app, today - chrono::Duration::days(back), body);
-    }
-    write(
-        app,
-        today,
-        "Dia bom. A parte de dividir o nó finalmente fez sentido depois de desenhar.\n\
-         Ver [[Heaps]].\n\n\
-         ## Para não esquecer\n\
-         - [ ] Perguntar ao professor sobre a prova\n\
-         - [ ] Devolver o livro na biblioteca @sexta\n\
-         - [x] Mandar o trabalho\n\n\
-         > Estudar de manhã rendeu mais do que ontem à noite.",
-    );
-    app.second_brain_state.editor_tab = BrainEditorTab::Preview;
-}
-
-/// Um ano de blocos inventados, os de hoje com nome e anotação, e a aba ou o período pedidos.
-fn seed_garden(app: &mut EstudyApp, subview: &str) {
-    let now = SystemClock.now();
-    let subjects: Vec<_> = app
-        .studies_state
-        .subjects
-        .iter()
-        .map(|subject| (subject.id, subject.name.clone()))
-        .collect();
-    let days = (0_u32..360).rev();
-    app.garden_state.blocks = days
-        .flat_map(|back| {
-            let count = if back == 0 { 7 } else { (back * 7 + 3) % 5 };
-            (0..count).map(move |n| (back, n))
-        })
-        .filter_map(|(back, n)| {
-            let mix = (back * 31 + n * 17) % 97;
-            let date = now.date_naive() - chrono::Days::new(u64::from(back));
-            let start = date.and_hms_opt(8 + n * 2 + mix % 2, (mix % 12) * 5, 0)?;
-            let subject = subjects.get(mix as usize % (subjects.len() + 1));
-            Some(GardenBlock {
-                id: EntityId::new_v7(),
-                title: subject.map(|(_, name)| format!("Lista {} · {name}", 1 + mix % 9)),
-                area: subject.map(|(_, name)| name.clone()),
-                task_id: None,
-                subject_id: subject.map(|(id, _)| *id),
-                started_at: start.and_utc(),
-                minutes: [25, 50, 15, 25, 25, 50, 20, 12][mix as usize % 8],
-                interrupted: mix % 8 == 7 || (back, n) == (0, 6),
-                reading: mix % 11 == 0,
-                questions: if mix % 3 == 0 { (12, 10) } else { (0, 0) },
-                note: (mix % 2 == 0)
-                    .then(|| "Fechei os exercícios 4 a 7. Falta revisar o sinal.".to_string()),
-                species: Species::ALL[mix as usize % 11],
-            })
-        })
-        .collect();
-    let today = now.date_naive();
-    app.achievements.log.earned.insert(Medal::FirstBook, today);
-    app.achievements
-        .log
-        .toggle(Prize::Garden(Ornament::Lantern));
-    let mut send = |message| app.update(AppMessage::Garden(message));
-    match subview {
-        "garden-week" => send(GardenMessage::SetSpan(GardenSpan::Week)),
-        "garden-month" => send(GardenMessage::SetSpan(GardenSpan::Month)),
-        "garden-year" => send(GardenMessage::SetSpan(GardenSpan::Year)),
-        "garden-herbarium" => send(GardenMessage::OpenSpecies(Species::Ipe)),
-        "garden-rhythm" => send(GardenMessage::SetTab(GardenTab::Rhythm)),
-        "garden-nursery" => send(GardenMessage::Touch(GardenTouch::Nursery)),
-        _ => {}
-    }
-    app.focus_state.seed = Species::Ipe;
-    app.focus_state.completed_cycles_today = 6;
-    app.focus_state.daily_cycles_goal = 8;
-}
-
-/// Conquistas no meio do caminho; em `awards-missed`, com uma proteção usada ontem.
-fn seed_awards(app: &mut EstudyApp, subview: &str) {
-    let today = SystemClock.now().date_naive();
-    let back = |days: u64| today - chrono::Days::new(days);
-    let state = &mut app.achievements;
-    state.tally = [
-        (Medal::HundredBlocks, 64),
-        (Medal::FirmTopics, 8),
-        (Medal::LearnedFromErrors, 6),
-        (Medal::ConnectedNotes, 11),
-        (Medal::FullShelf, 2),
-        (Medal::ThousandPages, 742),
-        (Medal::Highlighter, 9),
-        (Medal::CleanDesk, 4),
-        (Medal::LookingBack, 1),
-        (Medal::NoRush, 7),
-        (Medal::HandsInSoil, 38),
-    ]
-    .into();
-    state.log.earned = [
-        (Medal::FirstBlock, back(21)),
-        (Medal::TenBlocks, back(14)),
-        (Medal::BeforeSunrise, back(11)),
-        (Medal::CardsOnTable, back(8)),
-        (Medal::FirstBook, back(5)),
-        (Medal::RoundDay, back(19)),
-        (Medal::OneWeek, back(10)),
-        (Medal::WelcomeBack, back(17)),
-    ]
-    .into();
-    state.log.toggle(Prize::Pet(Headwear::Flower));
-    state.log.toggle(Prize::Garden(Ornament::Lantern));
-    let blank = [12, 30, 31, 32];
-    let missed = subview == "awards-missed";
-    state.active = (0..45)
-        .filter(|days| !blank.contains(days) && (!missed || *days != 1))
-        .map(back)
-        .collect();
-    state.streak = DayStreak::of(&state.active, today);
-    state.tally.insert(Medal::OneMonth, state.streak.best);
-    state.tab = match subview {
-        "awards-streak" | "awards-missed" => AchievementsTab::Streak,
-        "awards-items" => AchievementsTab::Items,
-        _ => AchievementsTab::Medals,
-    };
-}
-
-/// Play numa tarefa: a escolha da duração ou, em `focus-capsule`, o foco já em andamento.
-fn seed_focus_request(app: &mut EstudyApp, subview: &str) {
-    seed_tasks_demo(app);
-    let Some(task_id) = app.projects_state.tasks.first().map(|task| task.id) else {
-        return;
-    };
-    app.update(AppMessage::Projects(ProjectsMessage::StartFocusForTask(
-        task_id,
-    )));
-    if subview == "focus-capsule" {
-        app.update(AppMessage::Projects(ProjectsMessage::ConfirmFocus(
-            estudy_domain::PomodoroPreset::Classic25_5,
-        )));
-    }
-}
-
-/// Abas e estados da Leitura para a captura.
-fn apply_reading_subview(app: &mut EstudyApp, subview: &str) {
-    let tab = match subview {
-        "reading-diary" => ReadingTab::Diary,
-        "reading-quotes" => ReadingTab::Quotes,
-        "reading-pace" => ReadingTab::Pace,
-        "reading-list" => {
-            app.update(AppMessage::Bookshelf(BookshelfMessage::SetLibraryView(
-                LibraryView::List,
-            )));
-            return;
-        }
-        COVERS_DEMO => return,
-        COVER_PICKER_DEMO => {
-            app.update(AppMessage::Bookshelf(BookshelfMessage::OpenCoverPicker));
-            return;
-        }
-        "reading-empty" => {
-            app.bookshelf_state.logs.clear();
-            app.bookshelf_state
-                .load_from_parts(Vec::new(), Vec::new(), 12, 2026);
-            return;
-        }
-        _ => {
-            app.update(AppMessage::Bookshelf(BookshelfMessage::ToggleDetails));
-            return;
-        }
-    };
-    app.update(AppMessage::Bookshelf(BookshelfMessage::SetTab(tab)));
-}
-
-/// Abas de Ajustes, com rotina e cópias de exemplo.
-fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
-    let tab = match subview {
-        "settings-day" => SettingsTab::Day,
-        "settings-agents" => SettingsTab::Agents,
-        "settings-shortcuts" => SettingsTab::Shortcuts,
-        "settings-plain" | "settings-look" => SettingsTab::Appearance,
-        "settings-pet" => SettingsTab::Pet,
-        _ => SettingsTab::Data,
-    };
-    seed_tasks_demo(app);
-    app.update(AppMessage::Settings(SettingsMessage::SetTab(tab)));
-    let state = &mut app.settings_state;
-    state.folder = "/home/voce/.local/share/estudy".to_string();
-    state.copies = ["Hoje, 09:12", "Ontem, 08:47", "Anteontem, 10:05"]
-        .map(|when| CopyEntry {
-            path: String::new(),
-            when: when.to_string(),
-            detail: "automática · 500 KB".to_string(),
-        })
-        .to_vec();
-    state.agents.found = [
-        ("antigravity", "Antigravity", true),
-        ("claude", "Claude Code", true),
-        ("cursor", "Cursor", false),
-    ]
-    .map(|(id, name, connected)| AgentApp {
-        id,
-        name,
-        connected,
-    })
-    .to_vec();
-    state.agents.missing = vec!["Codex", "Copilot", "Devin", "Gemini CLI"];
-    state.version.newer = Some("0.13.0".to_string());
-    state.version.can_install = true;
-    state.version.stage = UpdateStage::Found;
-    state.agents.may_write = true;
-    state.agents.log = [
-        ("Nova tarefa: Ler capítulo 3", "Feito · Hoje, 09:12"),
-        ("Cartões em Inglês: 12", "Feito · Hoje, 09:10"),
-        ("Novo compromisso: Dentista", "Não liberado · Ontem, 18:40"),
-    ]
-    .map(|(what, detail)| AgentEntry {
-        what: what.to_string(),
-        detail: detail.to_string(),
-    })
-    .to_vec();
-    state.restoring = (subview == "settings-restore").then_some(1);
-    state.texture = subview != "settings-plain";
-    let prompt = match subview {
-        "settings-lock" => LockMessage::Lock,
-        "settings-password" => LockMessage::Ask(LockPrompt::Change),
-        "settings-allow" => LockMessage::Ask(LockPrompt::AllowWrites),
-        _ => return,
-    };
-    app.lock.has_password = true;
-    app.update(AppMessage::Lock(prompt));
-}
-
-/// Estados da tela de Hábitos.
-fn apply_habits_subview(app: &mut EstudyApp, subview: &str) {
-    match subview {
-        "habits-empty" => app.habits_state.habits.clear(),
-        "habits-month" => app.habits_state.tab = HabitsTab::Month,
-        "habits-rhythm" => app.habits_state.tab = HabitsTab::Rhythm,
-        "habits-edit" => {
-            if let Some(id) = app.habits_state.habits.first().map(|h| h.id) {
-                app.update(AppMessage::Habits(HabitsMessage::EditHabit(Some(id))));
-            }
-        }
-        _ => {}
-    }
-}
-
-fn apply_home_subview(app: &mut EstudyApp, subview: &str) {
-    match subview {
-        "home-edit" => {
-            app.update(AppMessage::HomeLayout(LayoutMessage::ToggleEditing));
-        }
-        "home-demo" => {
-            seed_garden(app, "garden-demo");
-            app.home_prefs.city = "Recife".to_string();
-            app.update(AppMessage::WeatherLoaded(Ok(estudy_ui::WeatherSnapshot {
-                temp_c: 26,
-                code: 2,
-                hours: vec![(16, 27), (18, 24), (20, 21)],
-            })));
-            app.update(AppMessage::Focus(FocusMessage::Start));
-            app.update(AppMessage::Focus(FocusMessage::TickSeconds(558)));
-            app.focus_state.completed_cycles_today = 2;
-            app.focus_state.today_focused_minutes = 50;
-            apply_home_subview(app, "home-pending");
-        }
-        "home-plan" => {
-            apply_home_subview(app, "home-demo");
-            app.update(AppMessage::Home(HomeMessage::OpenPopup(HomePopup::Free {
-                period: "Noite",
-                start: 18 * 60,
-                end: 22 * 60,
-                draft: String::new(),
-            })));
-        }
-        "home-event" => {
-            apply_home_subview(app, "home-demo");
-            app.update(AppMessage::Home(HomeMessage::OpenPopup(HomePopup::Event {
-                title: "Bloco de revisão diária".to_string(),
-                start: 9 * 60,
-                end: 10 * 60,
-            })));
-        }
-        "home-pet" => app.update(AppMessage::ToggleMascotBubble),
-        "home-cheer" => app.cheer = Some("Tarefa concluída!".to_string()),
-        "home-pending" => {
-            if let Some(task) = app.projects_state.tasks.first_mut() {
-                let late = SystemClock.now().date_naive() - chrono::Days::new(2);
-                task.start_at = Some(late.to_string());
-                task.due_at = Some(late.to_string());
-            }
-        }
-        _ => {}
-    }
-}
-
 /// Lê o tamanho real da janela antes de capturar: o compositor pode ignorar `--size`,
 /// e em tela cheia o layout depende do monitor.
 fn capture_task(wait: Duration) -> iced::Task<ShellMessage> {
@@ -752,21 +112,8 @@ fn focus_when_open(field: LockField) -> iced::Task<ShellMessage> {
 }
 
 impl DesktopShell {
-    fn boot_sample_screenshot(
-        clock: Arc<dyn ClockPort>,
-        projects_state: ProjectsState,
-        calendar_state: CalendarState,
-        opts: ScreenshotOptions,
-    ) -> Self {
-        let home_state = HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace(
-            "Estudante".to_string(),
-        )));
-        let mut app = EstudyApp::with_state(clock, home_state, projects_state, calendar_state);
-        app.set_wallet(wallet_desk::sample(
-            SystemClock.now(),
-            wallet_desk::Sample::Usual,
-        ));
-        apply_screenshot_overrides(&mut app, &opts);
+    /// Casca sem banco: a de uma captura de exemplo ou a de um banco que não abriu.
+    fn without_data(app: EstudyApp) -> Self {
         Self {
             app,
             conn: None,
@@ -776,10 +123,23 @@ impl DesktopShell {
             last_focus_tick: None,
             last_fts_query: None,
             log_guard: None,
-            screenshot_opts: Some(opts),
+            screenshot_opts: None,
             saved_prefs: None,
             seen_version: None,
         }
+    }
+
+    /// Tenta abrir o banco de novo, a pedido da tela de erro.
+    fn retry(&mut self, cli_dir: Option<&Path>) {
+        if self.conn.is_some() {
+            return;
+        }
+        // O registro em arquivo só pode ser iniciado uma vez; o que existe continua.
+        let guard = self.log_guard.take();
+        let size = self.app.window_size;
+        *self = Self::boot_from(cli_dir, None);
+        self.log_guard = guard.or_else(|| self.log_guard.take());
+        self.app.window_size = size;
     }
 
     fn boot_with_task(
@@ -834,17 +194,9 @@ impl DesktopShell {
     fn open(cli_dir: Option<&Path>, screenshot_opts: Option<ScreenshotOptions>) -> Self {
         let boot_started = Instant::now();
         let clock = Arc::new(SystemClock);
-        let now = SystemClock.now();
-        let projects_state = ProjectsState::sample(now.date_naive(), now);
-        let calendar_state = CalendarState::sample(now.date_naive(), now, &projects_state.projects);
-
+        #[cfg(feature = "samples")]
         if let Some(opts) = screenshot_opts.as_ref().filter(|_| cli_dir.is_none()) {
-            return Self::boot_sample_screenshot(
-                clock,
-                projects_state,
-                calendar_state,
-                opts.clone(),
-            );
+            return Self::boot_sample(opts.clone());
         }
 
         let paths_res = AppPaths::resolve(cli_dir).and_then(|paths| {
@@ -863,8 +215,6 @@ impl DesktopShell {
         }) {
             Ok((paths, (conn, profile_id, display_name))) => Self::boot_loaded_shell(
                 clock,
-                projects_state,
-                calendar_state,
                 conn,
                 profile_id,
                 display_name,
@@ -879,30 +229,11 @@ impl DesktopShell {
                     error = %err,
                     "falha ao inicializar banco local"
                 );
-                let mut app = EstudyApp::with_state(
-                    clock,
-                    HomeLoadState::Error(err.to_string()),
-                    projects_state,
-                    calendar_state,
-                );
-                // Dinheiro de exemplo não pode passar por dinheiro da pessoa.
-                app.finance_state = estudy_ui::FinanceState::default();
-                if let Some(opts) = &screenshot_opts {
-                    apply_screenshot_overrides(&mut app, opts);
-                }
-                Self {
-                    app,
-                    conn: None,
-                    profile_id: None,
-                    app_paths: None,
-                    audio: None,
-                    last_focus_tick: None,
-                    last_fts_query: None,
-                    log_guard,
-                    screenshot_opts,
-                    saved_prefs: None,
-                    seen_version: None,
-                }
+                let app = EstudyApp::empty(clock, HomeLoadState::Error(err.to_string()));
+                let mut shell = Self::without_data(app);
+                shell.log_guard = log_guard;
+                shell.screenshot_opts = screenshot_opts;
+                shell
             }
         }
     }
@@ -910,8 +241,6 @@ impl DesktopShell {
     #[allow(clippy::too_many_arguments)]
     fn boot_loaded_shell(
         clock: Arc<dyn ClockPort>,
-        mut projects_state: ProjectsState,
-        mut calendar_state: CalendarState,
         conn: Connection,
         profile_id: EntityId,
         display_name: String,
@@ -921,24 +250,21 @@ impl DesktopShell {
         screenshot_opts: Option<ScreenshotOptions>,
     ) -> Self {
         let today = clock.now().date_naive();
-        // Banco vazio abre vazio: tarefas, compromissos e notas de exemplo não são de ninguém.
-        projects_state.projects = SqliteProjectRepository::list_projects(&conn).unwrap_or_default();
-        projects_state.tasks = SqliteProjectRepository::list_tasks(&conn).unwrap_or_default();
-        projects_state.weekly_focus_ids.clear();
-        projects_state.selected_project_id = projects_state.projects.first().map(|proj| proj.id);
-        calendar_state.events = SqliteCalendarRepository::list_events(&conn).unwrap_or_default();
-        let today_focus = SqliteFocusRepository::today_focus_minutes(&conn, today).unwrap_or(0);
-        let mut home_data = HomeDashboardData::sample_workspace(display_name);
+        let mut home_data = HomeDashboardData::empty(display_name);
         if let Some(saved_track) = spotify::load_saved_spotify_track(&app_paths) {
             home_data.spotify.set_track(Some(saved_track));
         }
-        let home_state = HomeLoadState::Ready(Box::new(home_data));
-        let mut app = EstudyApp::with_state(clock, home_state, projects_state, calendar_state);
-        // Banco vazio abre sem hábitos: os de exemplo não são de ninguém.
+        let mut app = EstudyApp::empty(clock, HomeLoadState::Ready(Box::new(home_data)));
+        let projects = &mut app.projects_state;
+        projects.projects = SqliteProjectRepository::list_projects(&conn).unwrap_or_default();
+        projects.tasks = SqliteProjectRepository::list_tasks(&conn).unwrap_or_default();
+        projects.selected_project_id = projects.projects.first().map(|project| project.id);
+        app.calendar_state.events =
+            SqliteCalendarRepository::list_events(&conn).unwrap_or_default();
+        let today_focus = SqliteFocusRepository::today_focus_minutes(&conn, today).unwrap_or(0);
         app.habits_state.habits = SqliteHabitsRepository::list_habits(&conn).unwrap_or_default();
         app.second_brain_state
             .load_notes(SqliteSecondBrainRepository::list_notes(&conn).unwrap_or_default());
-        // Sem matérias, a tela abre vazia: dados de exemplo não se misturam aos da pessoa.
         if let Ok(studies) = SqliteStudiesRepository::load_all(&conn) {
             app.studies_state.load_from_parts(
                 studies.subjects,
@@ -949,7 +275,6 @@ impl DesktopShell {
             );
             app.studies_state.load_topics(studies.topics);
         }
-        // Banco vazio abre a estante vazia: livros de exemplo não são de ninguém.
         if let Ok(shelf) = SqliteBookshelfRepository::load_all(&conn, today.year()) {
             app.bookshelf_state.logs = shelf.logs;
             app.bookshelf_state.load_from_parts(
@@ -1007,8 +332,9 @@ impl DesktopShell {
             renderer = "wgpu",
             "aplicativo desktop inicializado"
         );
+        #[cfg(feature = "samples")]
         if let Some(opts) = &screenshot_opts {
-            apply_screenshot_overrides(&mut app, opts);
+            samples::apply_overrides(&mut app, opts);
         }
         outside::show_agent_log(&conn, &mut app);
         let seen_version = data_version(&conn).ok();
@@ -1037,13 +363,8 @@ impl DesktopShell {
         let Some(conn) = self.conn.take() else {
             return Ok(());
         };
-        let now = SystemClock.now();
-        let projects = ProjectsState::sample(now.date_naive(), now);
-        let calendar = CalendarState::sample(now.date_naive(), now, &projects.projects);
         let mut fresh = Self::boot_loaded_shell(
             Arc::new(SystemClock),
-            projects,
-            calendar,
             conn,
             profile_id,
             name,
@@ -1114,6 +435,24 @@ impl DesktopShell {
                 Some(iced::window::oldest().and_then(iced::window::toggle_maximize))
             }
             AppMessage::WindowClose => Some(iced::window::oldest().and_then(iced::window::close)),
+            AppMessage::WindowDrag => Some(iced::window::oldest().and_then(iced::window::drag)),
+            AppMessage::WindowResize(direction) => {
+                let direction = *direction;
+                Some(
+                    iced::window::oldest()
+                        .and_then(move |id| iced::window::drag_resize(id, direction)),
+                )
+            }
+            // Maximizar pelo sistema só aparece aqui como um novo tamanho.
+            AppMessage::WindowResized(..) => Some(
+                iced::window::oldest()
+                    .and_then(iced::window::is_maximized)
+                    .map(|on| ShellMessage::App(AppMessage::WindowMaximized(on))),
+            ),
+            AppMessage::Home(HomeMessage::RetryLoad) => {
+                self.retry(parse_data_dir_arg().as_deref());
+                return iced::Task::none();
+            }
             _ => None,
         };
 
@@ -1883,6 +1222,9 @@ fn window_settings(capture: Option<&ScreenshotOptions>) -> iced::window::Setting
     let mut window = iced::window::Settings {
         size: iced::Size::new(1360.0, 840.0),
         position: iced::window::Position::Centered,
+        min_size: Some(iced::Size::new(480.0, 360.0)),
+        // A barra do topo é do app; a do sistema apareceria por cima dela.
+        decorations: false,
         ..iced::window::Settings::default()
     };
     // Mesmo nome do `estudy.desktop`: é assim que o sistema acha o ícone.
@@ -1944,4 +1286,61 @@ fn main() -> iced::Result {
         eprintln!("não consegui reabrir o eStudy: {err}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn sandbox() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("estudy_boot_{}", EntityId::new_v7()))
+    }
+
+    /// Tudo o que a pessoa cadastra, somado.
+    fn content_count(shell: &DesktopShell) -> usize {
+        let app = &shell.app;
+        app.projects_state.projects.len()
+            + app.projects_state.tasks.len()
+            + app.calendar_state.events.len()
+            + app.habits_state.habits.len()
+            + app.second_brain_state.notes.len()
+            + app.studies_state.subjects.len()
+            + app.bookshelf_state.books.len()
+            + app.focus_state.log.len()
+            + app.garden_state.blocks.len()
+    }
+
+    #[test]
+    fn a_new_install_opens_empty() {
+        let dir = sandbox();
+        let shell = DesktopShell::boot_from(Some(&dir), None);
+
+        assert!(shell.conn.is_some());
+        assert_eq!(content_count(&shell), 0);
+        drop(shell);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn retry_opens_the_database_that_had_failed() {
+        let dir = sandbox();
+        // Um arquivo no lugar da pasta impede a abertura.
+        std::fs::write(&dir, "").unwrap();
+        let mut shell = DesktopShell::boot_from(Some(&dir), None);
+        shell.app.window_size = (900.0, 700.0);
+        assert!(shell.conn.is_none());
+        assert_eq!(content_count(&shell), 0);
+
+        shell.retry(Some(&dir));
+        assert!(shell.conn.is_none());
+
+        std::fs::remove_file(&dir).unwrap();
+        shell.retry(Some(&dir));
+        assert!(shell.conn.is_some());
+        assert_eq!(content_count(&shell), 0);
+        assert!((shell.app.window_size.0 - 900.0).abs() < f32::EPSILON);
+        drop(shell);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

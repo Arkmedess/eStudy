@@ -29,7 +29,8 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 - `crates/estudy-app` tem um serviço por módulo; `apps/estudy-mcp` expõe esses serviços por MCP
   (stdio; grava só com a permissão de Ajustes, sempre por `estudy-app` e com registro em `mcp_audit_log`).
 - A tag `vX.Y.Z` compila e publica o pacote de Linux (`release.yml`); as notas saem da seção da versão no
-  `CHANGELOG.md`. Pacote local: `bash scripts/package_linux.sh` ([ADR-0006](docs/adr/0006-binary-and-updates.md)).
+  `CHANGELOG.md`. Pacote local: `cargo build --release --no-default-features -p estudy-desktop -p estudy-mcp`
+  e `bash scripts/package_linux.sh` ([ADR-0006](docs/adr/0006-binary-and-updates.md)).
 - `apps/estudy-desktop` (composição e captura de tela) e `apps/estudy-preview` (sandbox visual).
 - Cada tela mora em `crates/estudy-ui/src/features/<modulo>/`, sem imports entre fatias irmãs.
 - Renderizador único: **wgpu** ([ADR-0004](docs/adr/0004-modular-ui-and-wgpu-only.md)).
@@ -54,7 +55,9 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
   - `capture_ui_responsive`: meia tela, 1366×768, 1440×900, 1536×864, 1920×1080, 2560×1440 e tela cheia.
 - Sem o MCP: `target/debug/estudy-desktop --screenshot a.png --route focus --size 1366x768`
   (`--fullscreen`, `--mode dark`, `--subview focus-running`).
-- As capturas usam dados de exemplo e abrem uma janela por um instante.
+- Os dados de exemplo moram nos `samples.rs`, atrás da feature `samples` (ligada só no desenvolvimento). O pacote
+  sai com `--no-default-features`, e `scripts/check_no_samples.py` recusa um programa que os contenha.
+- As capturas usam esses dados e abrem uma janela por um instante.
 
 ## Estado do projeto
 

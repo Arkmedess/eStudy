@@ -18,6 +18,7 @@ Até a 0.11 era preciso ter o Rust e compilar o projeto para usar o app. Quem n�
 
 * A tag `vX.Y.Z` dispara a compilação em um contêiner Ubuntu 22.04, para abrir também em sistemas com `glibc` a partir da 2.35. A publicação roda em outra etapa, a única com permissão de escrita.
 * Dois pacotes por versão: `estudy-linux-x86_64` e `estudy-linux-i686`. O instalador escolhe pelos programas do sistema, não pelo processador, porque há sistemas de 32 bits em computadores de 64.
+* O pacote é compilado com `--no-default-features`, sem os dados de exemplo das capturas. `package_linux.sh` procura os textos deles nos programas e para se achar algum.
 * As notas vêm da seção da versão no `CHANGELOG.md`. Sem a seção, ou com a tag diferente da versão do projeto, nada é publicado.
 * O app pergunta ao GitHub pela última versão ao abrir. O pedido não leva dados da pessoa e pode ser desligado em Ajustes › Seus dados.
 * `Atualizar` baixa o pacote, confere o `SHA256SUMS`, roda os programas novos com `--version` e só então troca os arquivos. Qualquer falha mantém a versão atual.

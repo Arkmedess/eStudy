@@ -1,8 +1,8 @@
-//! Leitura e gravação das finanças, e os estados da tela para captura.
+//! Leitura e gravação das finanças.
 
 use chrono::Utc;
 use estudy_storage::SqliteFinanceRepository;
-use estudy_ui::{AppMessage, EstudyApp, FinanceMessage, FinanceState, FinanceTab};
+use estudy_ui::FinanceState;
 use rusqlite::Connection;
 
 use crate::DesktopShell;
@@ -31,37 +31,13 @@ impl DesktopShell {
     }
 }
 
-/// Estados de Finanças para captura (`--subview finance-*`).
-pub fn apply_subview(app: &mut EstudyApp, subview: &str) {
-    let today = chrono::Local::now().date_naive();
-    app.finance_state = FinanceState::sample(today);
-    let mut send = |message| app.update(AppMessage::Finance(message));
-    match subview {
-        "finance-ledger" => {
-            send(FinanceMessage::Typed("Padaria 12,40".to_string()));
-            send(FinanceMessage::Add);
-        }
-        "finance-new" => send(FinanceMessage::Add),
-        "finance-plan" => send(FinanceMessage::SetTab(FinanceTab::Plan)),
-        "finance-past" => send(FinanceMessage::StepMonth(-1)),
-        "finance-hidden" => send(FinanceMessage::ToggleValues),
-        "finance-password" => {
-            app.lock.has_password = true;
-            app.finance_state.hidden = true;
-            app.update(AppMessage::Finance(FinanceMessage::ToggleValues));
-        }
-        "finance-empty" => app.finance_state = FinanceState::default(),
-        _ => {}
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::ShellMessage;
     use crate::data_desk::tests::sandbox_shell;
-    use estudy_ui::{LockField, LockMessage, Secret};
+    use estudy_ui::{AppMessage, FinanceMessage, LockField, LockMessage, Secret};
 
     fn send(shell: &mut DesktopShell, message: FinanceMessage) {
         let _ = shell.update(ShellMessage::App(AppMessage::Finance(message)));

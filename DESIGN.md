@@ -142,6 +142,7 @@ Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas
 
 - **Detalhes sob demanda:** o clique abre a janela de detalhes (`home/popup.rs`). O `Seu dia` é uma linha do tempo (`46px` por hora): compromissos em blocos proporcionais com horário e duração, o que está acontecendo com selo `agora` e barra de andamento, e `+ adicionar` ao passar o mouse num horário vazio.
 - **Barra do topo:** o compromisso atual ou o próximo fica no centro, a `12px` do alto; os controles de janela ficam à direita, sem fundo, alinhados à borda da faixa. `Painel` e claro/escuro ficam no rodapé da barra lateral.
+- **Moldura da janela:** o app não pede a barra do sistema (`shell/window_frame.rs`). O espaço livre do topo move a janela e maximiza com dois cliques; as bordas (`4px`, cantos de `10px`) mudam o tamanho e somem com a janela maximizada.
 - **Fundo:** folhinhas, brilhos e grãos, um por célula de `58px` (`shell/backdrop.rs`); o céu das cenas é azul claro.
 - **Abrir o módulo:** botão de `30px` com seta, do tamanho do ícone do título e alinhado à borda direita do cartão; ao passar o mouse, ganha a cor da área.
 - **Charme:** cada bloco tem título com ícone de traço (`Icon`) na cor da área, sobre fundo pastel opaco (`CategoryColor::chip`, `icon_tile`, `heading`). Cor identifica área ou item, nunca é só enfeite.

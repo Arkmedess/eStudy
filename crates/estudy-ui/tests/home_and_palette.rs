@@ -87,7 +87,7 @@ fn should_wrap_command_palette_selection_and_handle_empty_matches() {
 #[test]
 fn should_enforce_max_5_focus_pins_and_update_mood_and_frame() {
     let mut data = HomeDashboardData::empty("Arthur");
-    assert!(data.is_empty_workspace());
+    assert_eq!(data.focus_items.len(), 0);
 
     for idx in 0..MAX_FOCUS_PINS {
         let added = data.pin_focus_item(FocusPinItem {
@@ -130,20 +130,14 @@ fn should_enforce_max_5_focus_pins_and_update_mood_and_frame() {
 }
 
 #[test]
-fn should_recover_from_error_state_and_seed_from_empty_state() {
-    let mut err_app = make_app(10, HomeLoadState::Error("Falha simulada".to_string()));
-    err_app.update(AppMessage::Home(HomeMessage::RetryLoad));
-    assert!(matches!(err_app.home_state, HomeLoadState::Ready(_)));
-
-    let mut empty_app = make_app(
-        10,
-        HomeLoadState::Ready(Box::new(HomeDashboardData::empty("Arthur"))),
-    );
-    empty_app.update(AppMessage::Home(HomeMessage::SeedStarterWorkspace));
-    assert!(matches!(
-        &empty_app.home_state,
-        HomeLoadState::Ready(home) if !home.is_empty_workspace()
-    ));
+fn a_failed_load_never_turns_into_sample_data() {
+    let moment = DateTime::from_timestamp(1_760_000_000, 0).expect("timestamp válido");
+    let clock = Arc::new(FixedClock::new(moment));
+    let mut app = EstudyApp::empty(clock, HomeLoadState::Error("Falha simulada".to_string()));
+    app.update(AppMessage::Home(HomeMessage::RetryLoad));
+    assert!(matches!(app.home_state, HomeLoadState::Error(_)));
+    assert_eq!(app.projects_state.tasks.len(), 0);
+    assert_eq!(app.bookshelf_state.books.len(), 0);
 }
 
 #[test]

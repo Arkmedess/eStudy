@@ -1283,6 +1283,7 @@ version = "0.12.1"
 dependencies = [
  "chrono",
  "estudy-domain",
+ "estudy-ui",
  "estudy-ui-kit",
  "iced",
  "tracing",

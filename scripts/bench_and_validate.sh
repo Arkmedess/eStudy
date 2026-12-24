@@ -121,6 +121,8 @@ if [[ "$QUIET_MODE" == "true" ]]; then
 else
   timeout "$CHECK_TIMEOUT" cargo clippy --workspace --all-targets -- -D warnings
 fi
+# O pacote publicado sai sem os dados de exemplo; esta é a mesma combinação.
+run_step "clippy sem dados de exemplo" timeout "$CHECK_TIMEOUT" cargo clippy -p estudy-desktop --no-default-features -q --message-format=short -- -D warnings
 
 echo ""
 echo "=================================================================="

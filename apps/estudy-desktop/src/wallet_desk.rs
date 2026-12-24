@@ -1,12 +1,8 @@
-//! Carteira: leitura, check-in e compra pedidos pela Loja, e dados de exemplo das capturas.
+//! Carteira: leitura, check-in e compra pedidos pela Loja.
 
-use chrono::{DateTime, Days, Utc};
-use estudy_domain::{
-    ClockPort, DomainError, EntityId, LedgerEntryType, MONTH_BONUSES, SignedWalletEntry,
-    SystemClock, WalletBook,
-};
+use estudy_domain::{ClockPort, DomainError, EntityId, SystemClock};
 use estudy_storage::{SqliteWalletRepository, StorageError};
-use estudy_ui::{EstudyApp, ShopMessage, ShopTab, WalletRequest, WalletView};
+use estudy_ui::{WalletRequest, WalletView};
 use rusqlite::Connection;
 
 use crate::{DesktopShell, LOCAL_WALLET_SECRET};
@@ -80,109 +76,14 @@ impl DesktopShell {
     }
 }
 
-/// Carteira de exemplo mostrada nas capturas.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sample {
-    /// Duas semanas de uso.
-    Usual,
-    /// Ninguém ganhou nada ainda.
-    Empty,
-    /// Há lançamentos que não conferem.
-    Locked,
-}
-
-/// Monta a carteira de exemplo; nenhuma assinatura é real.
-pub fn sample(now: DateTime<Utc>, kind: Sample) -> WalletView {
-    let mut book = WalletBook {
-        entries: Vec::new(),
-        balance: 0,
-        locked: kind == Sample::Locked,
-        blocks: std::collections::BTreeMap::new(),
-    };
-    let mut add = |entry_type, amount, reference_id: String, created_at| {
-        book.balance += amount;
-        book.entries.push(SignedWalletEntry {
-            id: EntityId::new_v7(),
-            seq: 0,
-            prev_hash: String::new(),
-            entry_type,
-            amount,
-            reference_id,
-            idempotency_key: String::new(),
-            created_at,
-            hmac_sig: String::new(),
-        });
-    };
-    if kind != Sample::Empty {
-        let titles = ["Cálculo", "Direito", "Biologia"];
-        let mut blocks = Vec::new();
-        let mut days = std::collections::BTreeSet::new();
-        for back in (1..=16_u64).rev().filter(|back| back % 5 != 0) {
-            let day = now - Days::new(back);
-            add(
-                LedgerEntryType::DailyCheckin,
-                5,
-                format!("checkin:{}", day.date_naive()),
-                day,
-            );
-            let done = estudy_domain::checkins_in_month(&days, day.date_naive()) + 1;
-            days.insert(day.date_naive());
-            for (needed, coins) in MONTH_BONUSES.into_iter().filter(|(n, _)| *n == done) {
-                let reference = format!("bonus:{}:{needed}", day.format("%Y-%m"));
-                add(LedgerEntryType::DailyCheckin, coins, reference, day);
-            }
-            for (turn, title) in (0..).zip(titles) {
-                let block = format!("bloco-{back}-{turn}");
-                let at = day + chrono::Duration::minutes(5 + turn);
-                add(LedgerEntryType::PomodoroFocus, 10, block.clone(), at);
-                blocks.push((block, (50, Some(title.to_string()))));
-            }
-        }
-        let shelf = "tabua_nogueira".to_string();
-        let bought_at = now - Days::new(1) + chrono::Duration::minutes(20);
-        add(LedgerEntryType::ShopPurchase, -80, shelf, bought_at);
-        book.blocks = blocks.into_iter().collect();
-    }
-    WalletView::Ready(Box::new(book))
-}
-
-/// Estados da Loja para captura (`--subview shop-*`).
-pub fn apply_subview(app: &mut EstudyApp, subview: &str) {
-    use estudy_ui::AppMessage::Shop;
-    let now = SystemClock.now();
-    match subview {
-        "shop-inventory" => app.update(Shop(ShopMessage::SetTab(ShopTab::Inventory))),
-        "shop-ledger" => app.update(Shop(ShopMessage::SetTab(ShopTab::Ledger))),
-        "shop-confirm" => {
-            app.update(Shop(ShopMessage::Select("tema_lavanda")));
-            app.update(Shop(ShopMessage::AskBuy("tema_lavanda")));
-        }
-        "shop-trying" => app.update(Shop(ShopMessage::Try("tema_lavanda"))),
-        "shop-pet" => app.update(estudy_ui::AppMessage::Settings(
-            estudy_ui::SettingsMessage::SeeInShop(estudy_ui_kit::PetCoat::Rabbit),
-        )),
-        "shop-empty" => {
-            app.set_wallet(sample(now, Sample::Empty));
-            app.update(Shop(ShopMessage::SetTab(ShopTab::Ledger)));
-        }
-        "shop-locked" => {
-            app.set_wallet(sample(now, Sample::Locked));
-            app.update(Shop(ShopMessage::SetTab(ShopTab::Ledger)));
-        }
-        "shop-loading" => app.set_wallet(WalletView::Loading),
-        "shop-error" => app.set_wallet(WalletView::Failed("o banco está ocupado".to_string())),
-        "shop-hidden" => app.update(Shop(ShopMessage::SetHidden(true))),
-        _ => {}
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::ShellMessage;
     use crate::app_prefs::AppPrefs;
-    use estudy_ui::{AppMessage, AppRoute, SettingsMessage};
+    use estudy_domain::LedgerEntryType;
+    use estudy_ui::{AppMessage, AppRoute, SettingsMessage, ShopMessage};
     use estudy_ui_kit::{ShelfWood, ThemePreset};
 
     struct Sandbox(std::path::PathBuf);

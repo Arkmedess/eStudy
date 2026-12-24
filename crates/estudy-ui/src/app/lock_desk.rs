@@ -8,7 +8,7 @@ use crate::features::bookshelf::BookshelfMessage;
 use crate::features::focus::FocusMessage;
 use crate::features::home::HomeMessage;
 use crate::features::lock::{LockMessage, LockPrompt, view_lock_dialog, view_lock_screen};
-use crate::shell::top_bar;
+use crate::shell::{top_bar, window_frame};
 use estudy_ui_kit::EstudyTheme;
 
 /// Com o app bloqueado passam só a senha, a janela e o que chega sozinho.
@@ -20,6 +20,10 @@ pub(super) const fn passes_locked(message: &AppMessage) -> bool {
             | AppMessage::WindowMinimize
             | AppMessage::WindowToggleMaximize
             | AppMessage::WindowClose
+            | AppMessage::WindowBar(_)
+            | AppMessage::WindowDrag
+            | AppMessage::WindowResize(_)
+            | AppMessage::WindowMaximized(_)
             | AppMessage::AnimationTick
             | AppMessage::MinuteTick
             | AppMessage::CheerOver
@@ -71,9 +75,11 @@ impl EstudyApp {
     ) -> Element<'a, AppMessage> {
         stack![
             paper,
+            window_frame::view_drag_strip(self.bar_press),
             view_lock_screen(&self.lock, theme).map(AppMessage::Lock),
             top_bar::view_window_controls(theme),
         ]
+        .push(self.window_edges())
         .into()
     }
 

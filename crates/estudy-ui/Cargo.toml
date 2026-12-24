@@ -14,5 +14,12 @@ estudy-ui-kit = { path = "../estudy-ui-kit" }
 iced.workspace = true
 tracing.workspace = true
 
+[dev-dependencies]
+estudy-ui = { path = ".", features = ["samples"] }
+
+[features]
+# Dados de exemplo para capturas, vitrine e testes.
+samples = []
+
 [lints]
 workspace = true

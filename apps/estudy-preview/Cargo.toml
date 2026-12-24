@@ -9,7 +9,7 @@ description = "Sandbox isolado para inspecionar presets, ícones SVG, molduras e
 
 [dependencies]
 estudy-domain = { path = "../../crates/estudy-domain" }
-estudy-ui = { path = "../../crates/estudy-ui" }
+estudy-ui = { path = "../../crates/estudy-ui", features = ["samples"] }
 estudy-ui-kit = { path = "../../crates/estudy-ui-kit" }
 iced.workspace = true
 

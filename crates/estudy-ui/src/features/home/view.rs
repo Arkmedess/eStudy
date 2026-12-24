@@ -4,10 +4,10 @@
 use chrono::{DateTime, Utc};
 use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_MD, Icon, SPACE_2, SPACE_3, SPACE_4, action_button,
+    ActionKind, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
+    FONT_SIZE_LG, FONT_SIZE_MD, Icon, SPACE_2, SPACE_3, SPACE_4, action_button,
 };
-use iced::widget::{Column, Row, button, column, container, mouse_area, row, scrollable, text};
+use iced::widget::{Column, Row, button, column, container, mouse_area, row, scrollable};
 use iced::{Alignment, Element, Length};
 
 pub use super::cards::HomeDeskEvent;
@@ -91,9 +91,6 @@ pub fn view_home<'a>(props: &HomeViewProps<'a>, theme: EstudyTheme) -> Element<'
     match props.state {
         HomeLoadState::Loading => view_loading_state(theme),
         HomeLoadState::Error(err_msg) => view_error_state(err_msg, theme),
-        HomeLoadState::Ready(data) if data.is_empty_workspace() => {
-            view_empty_state(data, props.greeting, theme)
-        }
         HomeLoadState::Ready(data) => view_desk_home(data, props, theme),
     }
 }
@@ -162,56 +159,6 @@ fn view_error_state(err_msg: &str, theme: EstudyTheme) -> Element<'_, HomeDeskEv
     .width(Length::Fixed(500.0));
 
     container(err_card)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .into()
-}
-
-fn view_empty_state<'a>(
-    data: &'a HomeDashboardData,
-    greeting: &'a str,
-    theme: EstudyTheme,
-) -> Element<'a, HomeDeskEvent> {
-    let start_btn = button(
-        row![
-            icon_svg(Icon::Plus, 16.0, theme.on_accent),
-            shaped_text(
-                "Preparar painel inicial",
-                theme.fs(FONT_SIZE_BASE),
-                FONT_SANS_MEDIUM,
-                theme.on_accent,
-            ),
-        ]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center),
-    )
-    .on_press(HomeDeskEvent::Home(HomeMessage::SeedStarterWorkspace))
-    .padding([SPACE_2, SPACE_4])
-    .style(move |_, status| theme.primary_button_style(status));
-
-    let empty_card = card(
-        column![
-            text(format!("{greeting}, {}", data.profile.display_name))
-                .size(theme.fs(FONT_SIZE_2XL))
-                .font(FONT_SERIF_MEDIUM)
-                .color(theme.text_primary)
-                .shaping(text::Shaping::Advanced),
-            shaped_text(
-                "Seu espaço está pronto. Crie o primeiro projeto ou use Ctrl+K para capturar uma tarefa.",
-                theme.fs(FONT_SIZE_MD),
-                FONT_SANS,
-                theme.text_muted,
-            ),
-            start_btn,
-        ]
-        .spacing(SPACE_3),
-        theme,
-    )
-    .width(Length::Fixed(520.0));
-
-    container(empty_card)
         .width(Length::Fill)
         .height(Length::Fill)
         .center_x(Length::Fill)
@@ -397,7 +344,11 @@ fn view_desk_home<'a>(
             .padding([SPACE_4, 0.0]),
     )
     .direction(scrollable::Direction::Vertical(
-        scrollable::Scrollbar::new().width(5).scroller_width(5),
+        // A barra fica fora dos 4px da borda que mudam o tamanho da janela.
+        scrollable::Scrollbar::new()
+            .width(5)
+            .scroller_width(5)
+            .margin(4),
     ))
     .style(move |_, status| theme.subtle_scrollbar_style(status))
     .height(Length::Fill);

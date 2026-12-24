@@ -6,3 +6,4 @@ pub(crate) mod motion;
 pub(crate) mod overlays;
 pub(crate) mod sidebar;
 pub(crate) mod top_bar;
+pub(crate) mod window_frame;

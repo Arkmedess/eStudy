@@ -9,6 +9,9 @@ mod lock_desk;
 mod pet_desk;
 mod ritual_desk;
 mod routine_desk;
+/// Aplicativo preenchido para capturas e testes; fica fora do programa publicado.
+#[cfg(any(test, feature = "samples"))]
+mod samples;
 mod settings_desk;
 mod shop_desk;
 
@@ -45,8 +48,8 @@ use crate::features::home::popup::{HomePopup, clock};
 use crate::features::home::state::home_fixed_schedule_slots;
 use crate::features::home::view_popup;
 use crate::features::home::{
-    HomeDashboardData, HomeDeskEvent, HomeLoadState, HomeMessage, HomePrefs, HomeViewProps,
-    LayoutMessage, MoodViewMode, SpotifyTrackInfo, WeatherSnapshot, view_home,
+    HomeDeskEvent, HomeLoadState, HomeMessage, HomePrefs, HomeViewProps, LayoutMessage,
+    MoodViewMode, SpotifyTrackInfo, WeatherSnapshot, view_home,
 };
 use crate::features::lock::{LockMessage, LockState};
 use crate::features::projects::{
@@ -66,7 +69,7 @@ use crate::features::studies::{
 };
 use crate::shared::focus_chooser::{ChooserText, view_focus_chooser};
 use crate::shell::motion::Motion;
-use crate::shell::{backdrop, overlays, sidebar, top_bar};
+use crate::shell::{backdrop, overlays, sidebar, top_bar, window_frame};
 
 /// Atalhos da revisão em andamento.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,6 +133,14 @@ pub enum AppMessage {
     WindowToggleMaximize,
     /// Solicita fechar a janela principal.
     WindowClose,
+    /// O botão foi apertado ou solto na faixa do topo.
+    WindowBar(window_frame::BarPress),
+    /// A faixa do topo foi arrastada: a janela acompanha o ponteiro.
+    WindowDrag,
+    /// Uma borda foi segurada: a janela muda de tamanho.
+    WindowResize(iced::window::Direction),
+    /// O sistema maximizou a janela ou a devolveu ao tamanho normal.
+    WindowMaximized(bool),
     /// Desfaz a última exclusão registrada no toast de status.
     UndoLastAction,
     /// Mensagem destinada às Conquistas.
@@ -345,6 +356,10 @@ pub struct EstudyApp {
     pub pending_weather_city: Option<String>,
     /// Último resultado da busca de clima.
     pub weather: Option<Result<WeatherSnapshot, String>>,
+    /// Janela maximizada: as bordas deixam de mudar o tamanho.
+    maximized: bool,
+    /// Aperto na faixa do topo que ainda pode virar arraste.
+    bar_press: window_frame::BarPress,
     /// Progresso da transição suave do painel direito (`0.0..=1.0`, `0%` CPU quando em repouso).
     focus_drawer_progress: f32,
     /// Quanto a barra lateral já abriu (`0..=1`).
@@ -357,40 +372,10 @@ pub struct EstudyApp {
 }
 
 impl EstudyApp {
-    /// Inicializa o aplicativo com um relógio injetado e estado inicial da Home.
+    /// Aplicativo sem nenhum dado; quem abre o banco preenche o que houver nele.
     #[must_use]
-    pub fn new(clock: Arc<dyn ClockPort>, home_state: HomeLoadState) -> Self {
-        let now = clock.now();
-        let projects_state = ProjectsState::sample(now.date_naive(), now);
-        let calendar_state = CalendarState::sample(now.date_naive(), now, &projects_state.projects);
-        Self::with_state(clock, home_state, projects_state, calendar_state)
-    }
-
-    /// Inicializa o aplicativo com estado de Projetos carregado da persistência.
-    #[must_use]
-    pub fn with_projects(
-        clock: Arc<dyn ClockPort>,
-        home_state: HomeLoadState,
-        projects_state: ProjectsState,
-    ) -> Self {
-        let now = clock.now();
-        let calendar_state = CalendarState::sample(now.date_naive(), now, &projects_state.projects);
-        Self::with_state(clock, home_state, projects_state, calendar_state)
-    }
-
-    /// Inicializa o aplicativo com Projetos e Calendário carregados da persistência.
-    #[must_use]
-    pub fn with_state(
-        clock: Arc<dyn ClockPort>,
-        home_state: HomeLoadState,
-        projects_state: ProjectsState,
-        calendar_state: CalendarState,
-    ) -> Self {
-        let now = clock.now();
-        let habits_state = HabitsState::sample(now.date_naive());
-        let second_brain_state = SecondBrainState::sample(now);
-        let studies_state = StudiesState::sample(now.date_naive(), now);
-        let bookshelf_state = BookshelfState::sample(now.date_naive());
+    pub fn empty(clock: Arc<dyn ClockPort>, home_state: HomeLoadState) -> Self {
+        let today = clock.now().date_naive();
         let display_name_draft = match &home_state {
             HomeLoadState::Ready(data) => data.profile.display_name.clone(),
             _ => "Estudante".to_string(),
@@ -404,16 +389,16 @@ impl EstudyApp {
             mascot_bubble: MascotBubbleState::Closed,
             nav_sidebar_open: false,
             home_state,
-            projects_state,
-            calendar_state,
+            projects_state: ProjectsState::empty(today),
+            calendar_state: CalendarState::empty(today),
             focus_state: FocusState::default(),
             garden_state: GardenState::default(),
             achievements: AchievementsState::default(),
             known: None,
-            habits_state,
-            second_brain_state,
-            studies_state,
-            bookshelf_state,
+            habits_state: HabitsState::empty(today),
+            second_brain_state: SecondBrainState::empty(),
+            studies_state: StudiesState::empty(),
+            bookshelf_state: BookshelfState::empty(today),
             rituals: Rituals::default(),
             days_state: DaysState::default(),
             status_banner: None,
@@ -427,18 +412,20 @@ impl EstudyApp {
             settings_state: SettingsState::default(),
             lock: LockState::default(),
             pet: PetPrefs {
-                since: Some(now.date_naive()),
+                since: Some(today),
                 ..PetPrefs::default()
             },
             cheer: None,
             tasks_rewarded: 0,
             pending_data: None,
-            finance_state: FinanceState::sample(now.date_naive()),
+            finance_state: FinanceState::default(),
             shop_state: ShopState::default(),
             pending_wallet: None,
             trial: None,
             pending_weather_city: None,
             weather: None,
+            maximized: false,
+            bar_press: window_frame::BarPress::Released,
             focus_drawer_progress: 0.0,
             sidebar_progress: 1.0,
             page_progress: 1.0,
@@ -573,7 +560,14 @@ impl EstudyApp {
             AppMessage::WindowResized(w, h) => {
                 self.window_size = (w, h);
             }
-            AppMessage::WindowMinimize | AppMessage::WindowToggleMaximize => {}
+            AppMessage::WindowMaximized(on) => self.maximized = on,
+            // Quem mexe na janela é o shell desktop.
+            AppMessage::WindowMinimize | AppMessage::WindowResize(_) => {}
+            // Daqui em diante o sistema fica com o ponteiro, e o app não vê o botão soltar.
+            AppMessage::WindowToggleMaximize | AppMessage::WindowDrag => {
+                self.bar_press = window_frame::BarPress::Released;
+            }
+            AppMessage::WindowBar(press) => self.bar_press = press,
             // Fechar no meio do bloco não perde o que já foi focado.
             AppMessage::WindowClose => {
                 self.focus_state
@@ -853,6 +847,10 @@ impl EstudyApp {
             | AppMessage::WindowMinimize
             | AppMessage::WindowToggleMaximize
             | AppMessage::WindowClose
+            | AppMessage::WindowBar(_)
+            | AppMessage::WindowDrag
+            | AppMessage::WindowResize(_)
+            | AppMessage::WindowMaximized(_)
             | AppMessage::MinuteTick
             | AppMessage::CheerOver
             | AppMessage::QuickFocusShortcut
@@ -1791,7 +1789,14 @@ impl EstudyApp {
         if self.lock.is_locked() {
             return self.view_locked(paper, theme);
         }
-        let mut layers: Vec<Element<'_, AppMessage>> = vec![stack![paper, base_shell].into()];
+        let mut layers: Vec<Element<'_, AppMessage>> = vec![
+            stack![
+                paper,
+                window_frame::view_drag_strip(self.bar_press),
+                base_shell
+            ]
+            .into(),
+        ];
 
         if let Some(banner) = &self.status_banner {
             layers.push(overlays::view_status_toast(
@@ -1859,11 +1864,16 @@ impl EstudyApp {
         layers.extend(self.lock_layer(theme));
         // Por último: minimizar, maximizar e fechar ficam no mesmo lugar em qualquer tela.
         layers.push(top_bar::view_window_controls(theme));
+        layers.extend(self.window_edges());
 
         stack(layers)
             .width(Length::Fill)
             .height(Length::Fill)
             .into()
+    }
+
+    fn window_edges<'a>(&self) -> Option<Element<'a, AppMessage>> {
+        (!self.maximized).then(window_frame::view_resize_edges)
     }
 
     /// Janelas de duração pedidas por uma tarefa ou uma matéria.
@@ -2248,10 +2258,8 @@ impl EstudyApp {
             | HomeMessage::QuickCreateHabit
             | HomeMessage::QuickCreateEvent
             | HomeMessage::QuickCreateNote => self.handle_home_quick_create(&message, now),
-            HomeMessage::RetryLoad | HomeMessage::SeedStarterWorkspace => {
-                self.home_state =
-                    HomeLoadState::Ready(Box::new(HomeDashboardData::sample_workspace("Arthur")));
-            }
+            // Quem reabre o banco é o shell desktop.
+            HomeMessage::RetryLoad => {}
         }
     }
 

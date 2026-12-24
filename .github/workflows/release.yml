@@ -59,7 +59,7 @@ jobs:
         env:
           PKG_CONFIG_ALLOW_CROSS: "1"
           PKG_CONFIG_PATH: ${{ matrix.arch == 'i686' && '/usr/lib/i386-linux-gnu/pkgconfig' || '' }}
-        run: cargo build --release --locked --target "$TARGET" -p estudy-desktop -p estudy-mcp
+        run: cargo build --release --locked --no-default-features --target "$TARGET" -p estudy-desktop -p estudy-mcp
 
       - name: Empacotar
         run: bash scripts/package_linux.sh "target/$TARGET/release" "${{ matrix.arch }}"

@@ -9,6 +9,10 @@ use std::collections::BTreeSet;
 
 use crate::command_palette::{AppRoute, PaletteAction, PaletteCommand};
 
+/// Dados de exemplo para capturas e testes; ficam fora do programa publicado.
+#[cfg(any(test, feature = "samples"))]
+mod samples;
+
 /// Visões da tela de Hábitos.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HabitsTab {
@@ -73,67 +77,12 @@ pub struct HabitsState {
 }
 
 impl HabitsState {
-    /// Inicializa uma amostra acolhedora de hábitos alinhada à data atual.
+    /// Nenhum hábito, na semana de hoje.
     #[must_use]
-    pub fn sample(today: NaiveDate) -> Self {
-        let week_start = monday_of_week(today);
-        let mut reading_dates = BTreeSet::new();
-        let mut workout_dates = BTreeSet::new();
-        let mut english_dates = BTreeSet::new();
-        let mut focus_dates = BTreeSet::new();
-
-        for back in 0..14_i64 {
-            let d = today - Duration::days(back);
-            if back % 2 == 0 || back < 4 {
-                reading_dates.insert(d);
-            }
-            if back % 3 != 1 {
-                workout_dates.insert(d);
-            }
-            if back != 2 && back != 6 {
-                english_dates.insert(d);
-            }
-            if back < 6 || back % 2 == 1 {
-                focus_dates.insert(d);
-            }
-        }
-
+    pub fn empty(today: NaiveDate) -> Self {
         Self {
-            habits: vec![
-                Habit {
-                    id: EntityId::new_v7(),
-                    title: "Leitura".to_string(),
-                    subtitle: "20 páginas antes de dormir".to_string(),
-                    color_index: 3,
-                    weekly_goal: 6,
-                    completed_dates: reading_dates,
-                },
-                Habit {
-                    id: EntityId::new_v7(),
-                    title: "Academia".to_string(),
-                    subtitle: "Treino de força · 50 min".to_string(),
-                    color_index: 0,
-                    weekly_goal: 5,
-                    completed_dates: workout_dates,
-                },
-                Habit {
-                    id: EntityId::new_v7(),
-                    title: "Estudar Inglês".to_string(),
-                    subtitle: "Active recall e listening · 25 min".to_string(),
-                    color_index: 2,
-                    weekly_goal: 6,
-                    completed_dates: english_dates,
-                },
-                Habit {
-                    id: EntityId::new_v7(),
-                    title: "Revisão Espaçada".to_string(),
-                    subtitle: "Flashcards do dia".to_string(),
-                    color_index: 4,
-                    weekly_goal: 7,
-                    completed_dates: focus_dates,
-                },
-            ],
-            week_start,
+            habits: Vec::new(),
+            week_start: monday_of_week(today),
             view_year: today.year(),
             view_month: today.month(),
             tab: HabitsTab::default(),
