@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=eStudy
+GenericName=Organizador de estudos
+Comment=Tarefas, agenda, caderno, leitura, hábitos e foco no seu computador
+Exec=estudy-desktop
+Icon=estudy
+Terminal=false
+Categories=Education;Office;
+Keywords=estudos;tarefas;agenda;foco;pomodoro;leitura;
+StartupWMClass=estudy

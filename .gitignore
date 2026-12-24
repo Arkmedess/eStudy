@@ -22,3 +22,6 @@
 
 # Python dos scripts
 __pycache__/
+
+# Pacotes montados por scripts/package_linux.sh
+/dist/

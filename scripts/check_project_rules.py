@@ -52,12 +52,14 @@ def iced_features(root: Path) -> list[str]:
 
 
 def toolchain(root: Path) -> list[str]:
-    """A CI e a máquina precisam do mesmo compilador, senão o lint só falha lá."""
+    """A CI, a publicação e a máquina precisam do mesmo compilador."""
     pinned = re.search(r'channel\s*=\s*"([^"]+)"', _read(root, "rust-toolchain.toml"))
-    ci = re.search(r'toolchain:\s*"?([\d.]+)', _read(root, ".github/workflows/ci.yml"))
-    if pinned and ci and pinned.group(1) == ci.group(1):
-        return []
-    return ["rust-toolchain.toml e .github/workflows/ci.yml devem fixar a mesma versão"]
+    problems = []
+    for name in (".github/workflows/ci.yml", ".github/workflows/release.yml"):
+        used = re.search(r'toolchain:\s*"?([\d.]+)', _read(root, name))
+        if not (pinned and used and pinned.group(1) == used.group(1)):
+            problems.append(f"rust-toolchain.toml e {name} devem fixar a mesma versão")
+    return problems
 
 
 def font_scale(root: Path) -> list[str]:

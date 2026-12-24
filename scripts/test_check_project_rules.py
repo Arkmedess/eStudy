@@ -28,6 +28,7 @@ class ProjectRulesTest(unittest.TestCase):
         files = {
             "rust-toolchain.toml": '[toolchain]\nchannel = "1.100.1"\n',
             ".github/workflows/ci.yml": 'toolchain: "1.99.0"\n',
+            ".github/workflows/release.yml": 'toolchain: "1.100.1"\n',
         }
         self.assertEqual(len(rules.toolchain(project(files))), 1)
         files[".github/workflows/ci.yml"] = 'toolchain: "1.100.1" # igual\n'
