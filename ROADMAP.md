@@ -86,10 +86,14 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - Moedas ganhas ao usar o app, check-in diário e Loja com temas, tábuas, conjuntos e quatro pets novos. O catálogo mora no código; um `manifest.toml` só fará sentido se houver item de terceiros.
 
 - **v0.12.0**
-  - Exportação/importação aberta (Markdown + YAML + JSON), verificação final do orçamento de memória (< 45 MB RAM) e empacotamento multiplataforma.
+  - Agentes ligados por um clique em Ajustes ou por `estudy-mcp conectar`.
+  - Senha para abrir o app e para liberar o que ela protege.
+  - Pacote de Linux montado e publicado pela tag, com instalador, aviso de versão nova e atualização pelo app.
+  - Finanças: contas, categorias, lançamentos e orçamento do mês, com os valores escondidos por um botão.
 
 - **Sem versão definida**
-  - Finanças: contas, categorias, lançamentos e orçamento do mês.
+  - Exportação e importação aberta (Markdown + YAML + JSON).
+  - Pacotes para Windows e macOS.
 
 - **v1.0.0**
-  - Estabilização de contratos públicos, tag `v1.0.0`, `SHA256SUMS` e `sbom.json`.
+  - Estabilização de contratos públicos, tag `v1.0.0` e `sbom.json`.

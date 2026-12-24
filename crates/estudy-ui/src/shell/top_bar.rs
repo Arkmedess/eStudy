@@ -12,6 +12,7 @@ use iced::{Alignment, Color, Element, Length, Padding};
 use crate::app::AppMessage;
 use crate::command_palette::AppRoute;
 use crate::features::focus::{FocusMessage, FocusState, view_pomodoro_card};
+use crate::features::settings::SettingsMessage;
 
 /// Altura da faixa do topo, igual em todas as telas.
 pub(crate) const BAR_HEIGHT: f32 = 44.0;
@@ -26,8 +27,11 @@ pub(crate) fn view_top_shell_bar<'a>(
     focus_state: &'a FocusState,
     status: Option<String>,
     wallet: Option<(i64, bool)>,
+    version: Option<String>,
     theme: EstudyTheme,
 ) -> Element<'a, AppMessage> {
+    let version: Element<'a, AppMessage> =
+        version.map_or_else(|| Space::new().into(), |notice| view_version(notice, theme));
     let wallet: Element<'a, AppMessage> = wallet.map_or_else(
         || Space::new().into(),
         |(balance, check_in)| view_wallet(balance, check_in, theme),
@@ -40,6 +44,7 @@ pub(crate) fn view_top_shell_bar<'a>(
             Space::new().width(Length::Fill),
             status,
             container(row![
+                version,
                 wallet,
                 Space::new().width(Length::Fixed(CONTROLS_SPACE))
             ])
@@ -52,6 +57,7 @@ pub(crate) fn view_top_shell_bar<'a>(
         return bar(row![
             Space::new().width(Length::Fill),
             view_timer_capsule(focus_state, theme),
+            version,
             wallet,
             Space::new().width(Length::Fixed(CONTROLS_SPACE)),
         ]);
@@ -68,6 +74,7 @@ pub(crate) fn view_top_shell_bar<'a>(
     container(
         row![
             container(pomodoro).width(Length::Fill),
+            version,
             wallet,
             Space::new().width(Length::Fixed(CONTROLS_SPACE)),
         ]
@@ -129,6 +136,30 @@ fn view_wallet<'a>(balance: i64, check_in: bool, theme: EstudyTheme) -> Element<
         tooltip::Position::Bottom,
     )
     .into()
+}
+
+/// Versão nova à espera; o clique leva até ela em Ajustes.
+fn view_version<'a>(notice: String, theme: EstudyTheme) -> Element<'a, AppMessage> {
+    let line = row![
+        icon_svg(Icon::Download, 13.0, theme.accent),
+        shaped_text(
+            notice,
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS_MEDIUM,
+            theme.text_primary,
+        ),
+    ]
+    .spacing(SPACE_1)
+    .align_y(Alignment::Center);
+    button(line)
+        .on_press(AppMessage::Settings(SettingsMessage::SeeVersion))
+        .padding([SPACE_1, SPACE_2])
+        .style(move |_, status| {
+            let mut style = theme.subtle_button_style(status);
+            style.border.radius = RADIUS_PILL.into();
+            style
+        })
+        .into()
 }
 
 /// Minimizar, maximizar e fechar, sempre no canto superior direito.

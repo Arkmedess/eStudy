@@ -13,10 +13,11 @@ use crate::command_palette::AppRoute;
 use crate::features::bookshelf::BookshelfMessage;
 use crate::features::focus::FocusMessage;
 use crate::features::home::{HomeBlock, HomeLoadState, LayoutMessage, Wallpaper};
+use crate::features::lock::LockPrompt;
 use crate::features::projects::RoutineMessage;
 use crate::features::settings::{
-    ModeChoice, PlanBlock, PlanDay, Preview, SettingsMessage, SettingsViewProps, Stored,
-    WallOption, view_settings,
+    ModeChoice, PlanBlock, PlanDay, Preview, SettingsMessage, SettingsTab, SettingsViewProps,
+    Stored, WallOption, view_settings,
 };
 use crate::features::studies::StudiesMessage;
 use crate::shared::theme_thumb::WallArt;
@@ -30,7 +31,12 @@ impl EstudyApp {
     pub(super) fn handle_settings_message(&mut self, message: SettingsMessage) {
         let now = self.clock.now();
         match message {
-            SettingsMessage::SetTab(tab) => self.settings_state.tab = tab,
+            SettingsMessage::SetTab(tab) => {
+                self.settings_state.tab = tab;
+                if tab == SettingsTab::Agents {
+                    self.pending_data = Some(crate::DataRequest::FindAgents);
+                }
+            }
             SettingsMessage::SelectThemePreset(preset) => self.loadout.theme_preset = preset,
             SettingsMessage::SetMode(mode) => {
                 self.settings_state.mode = mode;
@@ -42,7 +48,15 @@ impl EstudyApp {
             SettingsMessage::SetFontScale(scale) => self.loadout.font_scale = scale,
             SettingsMessage::SetAnimations(on) => self.settings_state.animations = on,
             SettingsMessage::SetTexture(on) => self.settings_state.texture = on,
-            SettingsMessage::SetAgentWrites(on) => self.settings_state.agents.may_write = on,
+            SettingsMessage::SetAgentWrites(on) => self.set_agent_writes(on),
+            SettingsMessage::SetVersionCheck(on) => self.settings_state.version.check = on,
+            SettingsMessage::SeeVersion => {
+                self.navigate(AppRoute::Settings);
+                self.settings_state.tab = SettingsTab::Data;
+            }
+            SettingsMessage::CreatePassword => self.ask_password(LockPrompt::Create),
+            SettingsMessage::ChangePassword => self.ask_password(LockPrompt::Change),
+            SettingsMessage::RemovePassword => self.ask_password(LockPrompt::Remove),
             SettingsMessage::SetBookCovers(on) => {
                 self.settings_state.book_covers = on;
                 if on {
@@ -155,6 +169,7 @@ impl EstudyApp {
                 .to_vec(),
             clock: self.loadout.clock,
             shop_hidden: self.shop_state.hidden,
+            has_password: self.lock.has_password,
             pet: &self.pet,
             coats: self.coat_options(),
             together: self.together_today(),

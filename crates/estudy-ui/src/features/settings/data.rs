@@ -1,16 +1,16 @@
-//! Aba `Seus dados`: cópias, exportação, agentes e o que está guardado.
+//! Aba `Seus dados`: cópias, exportação, senha, versão e o que está guardado.
 
 use estudy_ui_kit::widgets::{card, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SERIF, FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_XL, FONT_SIZE_XS,
-    INSET_BLOCK, INSET_CARD, Icon, RADIUS_CARD, RADIUS_CONTROL, SPACE_1, SPACE_3, SPACE_5,
+    FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_XL, FONT_SIZE_XS, INSET_BLOCK,
+    INSET_CARD, Icon, RADIUS_CARD, RADIUS_CONTROL, SPACE_1, SPACE_3, SPACE_5,
 };
 use iced::widget::{column, container, row};
 use iced::{Alignment, Element, Length};
 
 use super::parts::{block, muted, pill, rows, setting, switch};
-use super::state::{AgentEntry, AutoBackup, DataRequest, SettingsMessage};
+use super::state::{AutoBackup, DataRequest, SettingsMessage, UpdateStage};
 use super::view::SettingsViewProps;
 use crate::shared::cards::filled;
 use crate::shared::hover::icon_tile;
@@ -20,19 +20,18 @@ const FREQUENCY: [(AutoBackup, &str); 3] = [
     (AutoBackup::Daily, "Todo dia"),
     (AutoBackup::Weekly, "Toda semana"),
 ];
-const QUESTIONS: [&str; 3] = [
-    "“O que tenho aberto para esta semana?”",
-    "“O que preciso revisar hoje?”",
-    "“Quais hábitos faltam?”",
-];
 
 pub(super) fn view<'a>(
     props: &SettingsViewProps<'a>,
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
-    let places = column![folder_card(props, theme), agents_card(props, theme)]
-        .spacing(SPACE_3)
-        .width(Length::Fill);
+    let places = column![
+        folder_card(props, theme),
+        privacy_card(props, theme),
+        version_card(props, theme)
+    ]
+    .spacing(SPACE_3)
+    .width(Length::Fill);
     let summary = column![seal(props, theme), stored_card(props, theme)].spacing(SPACE_3);
     if !props.wide() {
         return column![summary, copies_card(props, theme), places]
@@ -156,70 +155,111 @@ fn folder_card<'a>(
     .into()
 }
 
-fn agents_card<'a>(
+/// Senha para abrir o app.
+fn privacy_card<'a>(
     props: &SettingsViewProps<'a>,
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
-    let agents = &props.state.agents;
-    let note = |text: &'static str| {
-        shaped_text(text, theme.fs(FONT_SIZE_BASE), FONT_SANS, theme.text_muted)
-    };
-    let mut body = column![
-        note("Ligado pelo comando abaixo, um agente consulta tarefas, estudos, hábitos e agenda."),
-        code(agents.command.clone(), theme),
-        setting(
-            "Deixar criar e mudar itens",
-            Some("Apagar, nunca. Cada pedido fica anotado aqui".to_string()),
-            switch(agents.may_write, SettingsMessage::SetAgentWrites, theme),
-            theme,
-        ),
-    ]
-    .spacing(SPACE_3);
-    if agents.log.is_empty() {
-        for question in QUESTIONS {
-            body = body.push(shaped_text(
-                question,
-                theme.fs(FONT_SIZE_MD),
-                FONT_SERIF,
-                theme.text_primary,
-            ));
-        }
+    let list = if props.has_password {
+        vec![
+            setting(
+                "Senha para abrir",
+                Some("Ctrl+L bloqueia na hora".to_string()),
+                pill("Trocar", false, SettingsMessage::ChangePassword, theme),
+                theme,
+            ),
+            setting(
+                "Abrir sem senha",
+                Some("Pede a senha atual".to_string()),
+                pill("Tirar", false, SettingsMessage::RemovePassword, theme),
+                theme,
+            ),
+        ]
     } else {
-        body = body.push(rows(
-            agents
-                .log
-                .iter()
-                .map(|entry| request(entry, theme))
-                .collect(),
+        vec![setting(
+            "Senha para abrir",
+            Some("Protege a tela; os arquivos não são cifrados".to_string()),
+            pill("Criar senha", false, SettingsMessage::CreatePassword, theme),
             theme,
-        ));
-    }
+        )]
+    };
     block(
-        (Icon::Zap, CategoryColor::Lavender, "Agentes de IA"),
-        Some(pill(
-            "Copiar comando",
-            false,
-            SettingsMessage::Data(DataRequest::CopyAgentCommand),
-            theme,
-        )),
-        body,
+        (Icon::Lock, CategoryColor::Sage, "Privacidade"),
+        None,
+        rows(list, theme),
         theme,
     )
     .into()
 }
 
-/// Um pedido de agente: o que era e como terminou.
-fn request<'a>(entry: &AgentEntry, theme: EstudyTheme) -> Element<'a, SettingsMessage> {
-    column![
-        shaped_text(
-            entry.what.clone(),
-            theme.fs(FONT_SIZE_BASE),
-            FONT_SANS_MEDIUM,
-            theme.text_primary,
+/// Versão em uso e a nova, se houver.
+fn version_card<'a>(
+    props: &SettingsViewProps<'a>,
+    theme: EstudyTheme,
+) -> Element<'a, SettingsMessage> {
+    let version = &props.state.version;
+    let ask =
+        |label, strong, request| Some(pill(label, strong, SettingsMessage::Data(request), theme));
+    let newer = version.newer.as_deref().unwrap_or_default();
+    let (hint, action) = match &version.stage {
+        UpdateStage::Idle => (
+            "Ainda não procurei uma versão nova".to_string(),
+            ask("Procurar", false, DataRequest::CheckVersion),
         ),
-        muted(entry.detail.clone(), theme),
-    ]
-    .width(Length::Fill)
+        UpdateStage::Checking => ("Procurando…".to_string(), None),
+        UpdateStage::Latest => (
+            "É a mais nova".to_string(),
+            ask("Procurar", false, DataRequest::CheckVersion),
+        ),
+        UpdateStage::Found if version.can_install => (
+            format!("A {newer} saiu. Recomendo atualizar; seus dados ficam"),
+            ask("Atualizar", true, DataRequest::InstallVersion),
+        ),
+        UpdateStage::Found => (
+            format!("A {newer} saiu. Recomendo atualizar"),
+            ask("Baixar", true, DataRequest::OpenVersionPage),
+        ),
+        UpdateStage::Installing => (format!("Baixando a {newer}…"), None),
+        UpdateStage::Installed => (
+            format!("A {newer} está instalada"),
+            ask("Reabrir", true, DataRequest::Reopen),
+        ),
+        UpdateStage::Failed(why) => (
+            why.clone(),
+            ask("Tentar de novo", false, DataRequest::CheckVersion),
+        ),
+    };
+    let mut list = vec![setting(
+        concat!("eStudy ", env!("CARGO_PKG_VERSION")),
+        Some(hint),
+        action.unwrap_or_else(|| iced::widget::space().into()),
+        theme,
+    )];
+    if version.newer.is_some() {
+        list.push(setting(
+            "O que mudou",
+            None,
+            pill(
+                "Ver no GitHub",
+                false,
+                SettingsMessage::Data(DataRequest::OpenVersionPage),
+                theme,
+            ),
+            theme,
+        ));
+    }
+    list.push(setting(
+        "Procurar ao abrir",
+        Some("Pergunta ao GitHub; nada seu é enviado".to_string()),
+        switch(version.check, SettingsMessage::SetVersionCheck, theme),
+        theme,
+    ));
+    block(
+        (Icon::Download, CategoryColor::Ochre, "Versão"),
+        None,
+        rows(list, theme),
+        theme,
+    )
     .into()
 }
 

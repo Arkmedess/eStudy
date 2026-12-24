@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 const REFUSED: &str = "A pessoa não liberou alterações por agentes. Ela pode ligar no eStudy, em \
-                       Ajustes › Seus dados › Agentes de IA. Nada foi gravado.";
+                       Ajustes › Agentes. Nada foi gravado.";
 /// Quanto de cada texto recebido fica no registro.
 const LOGGED_CHARS: usize = 120;
 

@@ -8,6 +8,7 @@ pub mod focus;
 pub mod garden;
 pub mod habits;
 pub mod home;
+pub mod lock;
 pub mod projects;
 pub mod rituals;
 pub mod second_brain;

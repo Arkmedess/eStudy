@@ -6,16 +6,20 @@
 
 mod access;
 mod agenda;
+mod connect;
 mod error;
 mod habits;
+mod lock;
 mod notes;
 mod studies;
 mod tasks;
 
 pub use access::AgentAccess;
 pub use agenda::{AgendaItem, AgendaService, NewEvent};
+pub use connect::{Agent, ConnectError, Link, Places, Server};
 pub use error::AppError;
 pub use habits::{HabitStatus, HabitsService};
+pub use lock::{MIN_PASSWORD, PasswordLock};
 pub use notes::{NewNote, NotesService};
 pub use studies::{DueReview, StudiesService, StudiesSummary, SubjectProgress, SubjectSummary};
 pub use tasks::{NewTask, OpenTask, TaskChange, TasksService};

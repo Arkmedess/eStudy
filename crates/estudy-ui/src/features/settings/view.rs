@@ -11,14 +11,15 @@ use iced::{Element, Length, Padding, Size};
 
 use super::parts::{muted, pill};
 use super::state::{SettingsMessage, SettingsState, SettingsTab};
-use super::{PetPrefs, appearance, data, day, pet_tab, shortcuts};
+use super::{PetPrefs, agents, appearance, data, day, pet_tab, shortcuts};
 use crate::shared::page::{page_frame, page_title, thin_scroll};
 use crate::shared::theme_thumb::WallArt;
 
-const TABS: [(SettingsTab, &str); 5] = [
+const TABS: [(SettingsTab, &str); 6] = [
     (SettingsTab::Appearance, "Aparência"),
     (SettingsTab::Pet, "Pet"),
     (SettingsTab::Day, "Seu dia"),
+    (SettingsTab::Agents, "Agentes"),
     (SettingsTab::Data, "Seus dados"),
     (SettingsTab::Shortcuts, "Atalhos"),
 ];
@@ -106,6 +107,8 @@ pub struct SettingsViewProps<'a> {
     pub clock: Option<ClockFace>,
     /// Se moedas e Loja estão escondidas.
     pub shop_hidden: bool,
+    /// Se há senha cadastrada.
+    pub has_password: bool,
     /// O pet.
     pub pet: &'a PetPrefs,
     /// Bichos à escolha; com preço, o que ainda está na Loja.
@@ -164,6 +167,7 @@ pub fn view_settings<'a>(
         SettingsTab::Appearance => appearance::view(props, theme),
         SettingsTab::Pet => pet_tab::view(props, theme),
         SettingsTab::Day => day::view(props, theme),
+        SettingsTab::Agents => agents::view(props, theme),
         SettingsTab::Data => data::view(props, theme),
         SettingsTab::Shortcuts => shortcuts::view(props, theme),
     };

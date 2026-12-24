@@ -15,7 +15,9 @@ pub enum SettingsTab {
     Pet,
     /// Nome, foco, metas e a semana.
     Day,
-    /// Cópias, exportação e agentes.
+    /// Agentes de IA.
+    Agents,
+    /// Cópias, exportação, senha e versão.
     Data,
     /// Teclado e mouse.
     Shortcuts,
@@ -115,24 +117,84 @@ pub struct AgentEntry {
     pub detail: String,
 }
 
+/// Um agente de IA instalado neste computador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AgentApp {
+    /// Nome curto, usado no pedido de ligação.
+    pub id: &'static str,
+    /// Nome exibido.
+    pub name: &'static str,
+    /// Já usa o eStudy.
+    pub connected: bool,
+}
+
 /// Agentes de IA ligados ao app pelo MCP.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AgentSettings {
     /// A pessoa liberou criar e mudar itens.
     pub may_write: bool,
-    /// Comando que liga um agente ao app.
-    pub command: String,
+    /// Agentes encontrados.
+    pub found: Vec<AgentApp>,
+    /// Nomes dos conhecidos que não estão aqui.
+    pub missing: Vec<&'static str>,
     /// Últimos pedidos, do mais novo para o mais antigo.
     pub log: Vec<AgentEntry>,
 }
 
-impl Default for AgentSettings {
+/// Em que pé está a procura por versão nova.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum UpdateStage {
+    /// Ainda não procurou.
+    #[default]
+    Idle,
+    /// Procurando.
+    Checking,
+    /// Esta é a mais nova.
+    Latest,
+    /// Há uma versão nova.
+    Found,
+    /// Baixando e trocando.
+    Installing,
+    /// Trocada: falta reabrir.
+    Installed,
+    /// Não deu certo; o texto explica.
+    Failed(String),
+}
+
+/// Versão do app e a procura por uma nova.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VersionState {
+    /// Procurar ao abrir.
+    pub check: bool,
+    /// Versão nova encontrada, sem o `v`.
+    pub newer: Option<String>,
+    /// Esta cópia do app consegue se atualizar sozinha.
+    pub can_install: bool,
+    /// Andamento.
+    pub stage: UpdateStage,
+}
+
+impl Default for VersionState {
     fn default() -> Self {
         Self {
-            may_write: false,
-            command: "claude mcp add --scope user estudy -- estudy-mcp".to_string(),
-            log: Vec::new(),
+            check: true,
+            newer: None,
+            can_install: false,
+            stage: UpdateStage::Idle,
         }
+    }
+}
+
+impl VersionState {
+    /// Aviso curto para a barra do topo.
+    #[must_use]
+    pub fn notice(&self) -> Option<String> {
+        let newer = self.newer.as_ref()?;
+        Some(match self.stage {
+            UpdateStage::Installed => "Reabra para atualizar".to_string(),
+            UpdateStage::Installing => "Atualizando…".to_string(),
+            _ => format!("Nova versão {newer}"),
+        })
     }
 }
 
@@ -147,8 +209,25 @@ pub enum DataRequest {
     Export,
     /// Abrir a pasta das cópias.
     OpenFolder,
-    /// Pôr na área de transferência o comando que liga um agente.
-    CopyAgentCommand,
+    /// Procurar os agentes instalados.
+    FindAgents,
+    /// Ligar ou desligar um agente.
+    LinkAgent {
+        /// Nome curto do agente.
+        id: &'static str,
+        /// `true` liga.
+        on: bool,
+    },
+    /// Pôr na área de transferência a configuração para outro agente.
+    CopyAgentConfig,
+    /// Procurar uma versão nova.
+    CheckVersion,
+    /// Baixar e instalar a versão nova.
+    InstallVersion,
+    /// Abrir a página da versão nova no navegador.
+    OpenVersionPage,
+    /// Fechar e abrir na versão instalada.
+    Reopen,
 }
 
 /// Mensagens da tela de Ajustes.
@@ -176,6 +255,16 @@ pub enum SettingsMessage {
     SetBookCovers(bool),
     /// Libera ou proíbe as gravações de agentes.
     SetAgentWrites(bool),
+    /// Procurar versão nova ao abrir.
+    SetVersionCheck(bool),
+    /// Mostra a versão nova em `Seus dados`.
+    SeeVersion,
+    /// Cadastrar uma senha.
+    CreatePassword,
+    /// Trocar a senha.
+    ChangePassword,
+    /// Ficar sem senha.
+    RemovePassword,
     /// Esconde ou mostra moedas e Loja.
     SetShopHidden(bool),
     /// Tela de abertura.
@@ -241,6 +330,8 @@ pub struct SettingsState {
     pub copies: Vec<CopyEntry>,
     /// Agentes de IA.
     pub agents: AgentSettings,
+    /// Versão do app.
+    pub version: VersionState,
     /// Cópia à espera de confirmação.
     pub restoring: Option<usize>,
 }
@@ -259,6 +350,7 @@ impl Default for SettingsState {
             folder: String::new(),
             copies: Vec::new(),
             agents: AgentSettings::default(),
+            version: VersionState::default(),
             restoring: None,
         }
     }

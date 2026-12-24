@@ -1,5 +1,6 @@
-//! Ajustes em cinco abas: aparência, pet, o seu dia, os seus dados e atalhos.
+//! Ajustes em seis abas: aparência, pet, o seu dia, agentes, os seus dados e atalhos.
 
+mod agents;
 mod appearance;
 mod data;
 mod day;
@@ -12,7 +13,7 @@ mod view;
 
 pub use pet::{PetMessage, PetPrefs};
 pub use state::{
-    AgentEntry, AutoBackup, CopyEntry, DataRequest, ModeChoice, SettingsMessage, SettingsState,
-    SettingsTab, StartIn,
+    AgentApp, AgentEntry, AutoBackup, CopyEntry, DataRequest, ModeChoice, SettingsMessage,
+    SettingsState, SettingsTab, StartIn, UpdateStage,
 };
 pub use view::{PlanBlock, PlanDay, Preview, SettingsViewProps, Stored, WallOption, view_settings};

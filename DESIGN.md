@@ -272,11 +272,14 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ## 4.6 Ajustes
 
-- Cinco abas: `Aparência`, `Pet`, `Seu dia`, `Seus dados` e `Atalhos`. Toda mudança vale na hora, sem botão de salvar.
+- Seis abas: `Aparência`, `Pet`, `Seu dia`, `Agentes`, `Seus dados` e `Atalhos`. Toda mudança vale na hora, sem botão de salvar.
 - `Aparência`: temas em miniatura, claro, escuro ou automático pelo horário, tamanho do texto, animações e textura, com prévia ao lado.
 - `Pet`: nome, bicho (gato em cinco pelagens, cachorro, coelho ou capivara; o que ainda não é da pessoa mostra o preço e abre a Loja), acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
-- `Seus dados`: cópias locais, exportação e restauração. Restaurar sempre pede confirmação. `Agentes de IA` traz o comando, a chave que libera gravações (desligada de fábrica) e os três últimos pedidos.
+- `Seus dados`: cópias locais, exportação e restauração. Restaurar sempre pede confirmação. `Privacidade` cria, troca e tira a senha; `Versão` mostra a atual, a nova e o botão de atualizar.
+- `Agentes`: os agentes encontrados no computador, cada um com `Conectar` ou `Desconectar`, a configuração para os outros, a chave que libera gravações (desligada de fábrica) e os três últimos pedidos.
+- Senha: fechar uma proteção é sempre livre; abrir pede a senha. Bloqueado, o app mostra só o cartão da senha e os botões da janela.
 - `Moedas e Loja`: esconde a Loja, o saldo e o aviso de moedas. Nada é apagado.
+- Versão nova: aviso discreto ao lado das moedas, que leva ao cartão `Versão`. Nunca abre janela sozinho.
 - Preferências ficam no banco (tabela chave e valor), então entram nas cópias.
 
 ---

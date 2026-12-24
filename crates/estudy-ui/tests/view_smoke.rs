@@ -209,6 +209,7 @@ fn settings_tabs_render_at_every_size() {
         for tab in [
             SettingsTab::Appearance,
             SettingsTab::Day,
+            SettingsTab::Agents,
             SettingsTab::Data,
             SettingsTab::Shortcuts,
         ] {

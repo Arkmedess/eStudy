@@ -21,6 +21,7 @@ authors = ["eStudy Contributors"]
 description = "Sistema local-first de produtividade, projetos, estudos e leitura em Rust."
 
 [workspace.dependencies]
+argon2 = { version = "0.5.3", features = ["std"] }
 chrono = { version = "0.4.45", features = ["serde"] }
 cpal = "0.18.2"
 directories = "6.0.0"
@@ -30,7 +31,7 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 iced = { version = "0.14.0", default-features = false, features = ["wgpu", "x11", "wayland", "thread-pool", "svg", "image", "canvas", "advanced", "tokio", "linux-theme-detection"] }
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0"
+serde_json = { version = "1.0", features = ["preserve_order"] }
 sha2 = "0.11.1"
 tempfile = "3"
 thiserror = "2.0.21"

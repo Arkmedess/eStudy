@@ -33,6 +33,7 @@ const FOCUS_CONTINUE: &str = "focus.continue";
 const FOCUS_SEED: &str = "focus.seed";
 const STUDY_HOURS: &str = "studies.weekly_hours";
 const AGENT_MAY_WRITE: &str = estudy_storage::AGENT_WRITES;
+const VERSION_CHECK: &str = "updates.check";
 const RITUALS: &str = "rituals";
 const ACHIEVEMENTS: &str = "achievements";
 const AUTO_BACKUP: &str = "backup.every";
@@ -139,6 +140,7 @@ impl AppPrefs {
                 (TEXTURE, id_of(&SWITCH, &settings.texture)),
                 (BOOK_COVERS, id_of(&SWITCH, &settings.book_covers)),
                 (AGENT_MAY_WRITE, id_of(&SWITCH, &settings.agents.may_write)),
+                (VERSION_CHECK, id_of(&SWITCH, &settings.version.check)),
                 (START_IN, id_of(&STARTS, &settings.start_in)),
                 (LAST_ROUTE, id_of(&ROUTES, &app.route)),
                 (HOME, Some(app.home_prefs.to_text())),
@@ -196,6 +198,7 @@ pub fn load(conn: &Connection, paths: &AppPaths, app: &mut EstudyApp) {
         &SWITCH,
         &mut settings.agents.may_write,
     );
+    pick(read(VERSION_CHECK), &SWITCH, &mut settings.version.check);
     pick(read(START_IN), &STARTS, &mut settings.start_in);
     pick(read(FOCUS_PRESET), &PRESETS, &mut settings.focus_preset);
     pick(read(AUTO_BACKUP), &BACKUPS, &mut settings.auto_backup);
@@ -293,6 +296,7 @@ mod tests {
             SettingsMessage::SetTexture(false),
             SettingsMessage::SetBookCovers(false),
             SettingsMessage::SetAgentWrites(true),
+            SettingsMessage::SetVersionCheck(false),
             SettingsMessage::SetShopHidden(true),
             SettingsMessage::SetStartIn(StartIn::LastScreen),
             SettingsMessage::PickWallpaper(1),
@@ -329,6 +333,7 @@ mod tests {
         let shell = reopen(&dir);
         assert_eq!(AppPrefs::of(&shell.app), chosen);
         assert!(shell.app.settings_state.agents.may_write);
+        assert!(!shell.app.settings_state.version.check);
         assert!(shell.app.focus_state.auto_continue);
         assert!(!shell.app.rituals.review_on);
         assert!(shell.app.achievements.has(Medal::TenBlocks));

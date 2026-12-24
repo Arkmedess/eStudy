@@ -10,17 +10,20 @@ description = "Binário desktop do eStudy conectando domínio, persistência SQL
 [dependencies]
 chrono.workspace = true
 directories.workspace = true
+estudy-app = { path = "../../crates/estudy-app" }
 estudy-audio = { path = "../../crates/estudy-audio" }
 estudy-domain = { path = "../../crates/estudy-domain" }
 estudy-storage = { path = "../../crates/estudy-storage" }
 estudy-ui = { path = "../../crates/estudy-ui" }
 estudy-ui-kit = { path = "../../crates/estudy-ui-kit" }
+hex.workspace = true
 iced.workspace = true
 image.workspace = true
 png = "0.17.16"
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true

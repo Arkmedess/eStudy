@@ -1,25 +1,26 @@
 //! Cópias, exportação e restauração pedidas em Ajustes.
 
 use chrono::{DateTime, Local, NaiveDate, Utc};
+use estudy_app::PasswordLock;
 use estudy_storage::{
     AppPaths, BackupFile, BackupKind, StorageError, auto_backup_due, create_backup, list_backups,
     open_read_only, restore_backup,
 };
 use estudy_ui::{AutoBackup, CopyEntry, DataRequest, EstudyApp};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::{DesktopShell, ShellMessage};
+use crate::{DesktopShell, ShellMessage, agents_desk, updates};
 
 /// Cópias mostradas na tela; as outras continuam na pasta.
 const SHOWN: usize = 12;
 
-/// Preenche pasta, cópias e comando do agente.
+/// Preenche pasta e cópias.
 pub fn refresh(app: &mut EstudyApp, paths: &AppPaths) {
     let today = Local::now().date_naive();
     let state = &mut app.settings_state;
     state.folder = paths.data_dir.display().to_string();
-    state.agents.command = agent_command(std::env::current_exe().ok().as_deref());
     state.copies = list_backups(&paths.backups_dir())
         .iter()
         .take(SHOWN)
@@ -60,17 +61,6 @@ fn size(bytes: u64) -> String {
     format!("{},{} MB", tenths / 10, tenths % 10)
 }
 
-/// Comando que registra o servidor MCP; usa o que veio junto do app, se houver.
-fn agent_command(app: Option<&Path>) -> String {
-    let name = format!("estudy-mcp{}", std::env::consts::EXE_SUFFIX);
-    let beside = app
-        .and_then(Path::parent)
-        .map(|dir| dir.join(&name))
-        .filter(|path| path.is_file());
-    let server = beside.map_or(name, |path| format!("\"{}\"", path.display()));
-    format!("claude mcp add --scope user estudy -- {server}")
-}
-
 /// Copia em segundo plano, por outra conexão, se já passou o intervalo.
 pub fn auto_copy(paths: &AppPaths, every: AutoBackup) -> Option<iced::Task<ShellMessage>> {
     let every = chrono::Duration::days(every.days()?);
@@ -100,7 +90,8 @@ fn export_path(dir: &Path, now: chrono::NaiveDateTime) -> PathBuf {
     }
 }
 
-fn open_folder(dir: &Path) -> std::io::Result<()> {
+/// Abre uma pasta ou um endereço no programa padrão do sistema.
+fn open(target: &OsStr) -> std::io::Result<()> {
     let program = if cfg!(target_os = "windows") {
         "explorer"
     } else if cfg!(target_os = "macos") {
@@ -108,8 +99,8 @@ fn open_folder(dir: &Path) -> std::io::Result<()> {
     } else {
         "xdg-open"
     };
-    let mut child = Command::new(program).arg(dir).spawn()?;
-    // Quem abre a pasta sai logo; esperar evita um processo zumbi.
+    let mut child = Command::new(program).arg(target).spawn()?;
+    // Quem abre sai logo; esperar evita um processo zumbi.
     std::thread::spawn(move || child.wait());
     Ok(())
 }
@@ -117,10 +108,6 @@ fn open_folder(dir: &Path) -> std::io::Result<()> {
 impl DesktopShell {
     /// Atende o pedido de Ajustes e conta o resultado na faixa de aviso.
     pub(crate) fn run_data_request(&mut self, request: DataRequest) -> iced::Task<ShellMessage> {
-        if request == DataRequest::CopyAgentCommand {
-            self.app.status_banner = Some("Comando copiado. Cole no terminal.".to_string());
-            return iced::clipboard::write(self.app.settings_state.agents.command.clone());
-        }
         let Some(paths) = self.app_paths.clone() else {
             return iced::Task::none();
         };
@@ -128,10 +115,24 @@ impl DesktopShell {
             DataRequest::CopyNow => self.copy_now(&paths),
             DataRequest::Export => self.export(),
             DataRequest::Restore(path) => self.restore(Path::new(&path), &paths),
-            DataRequest::OpenFolder => open_folder(&paths.backups_dir())
+            DataRequest::OpenFolder => open(paths.backups_dir().as_os_str())
                 .map(|()| None)
                 .map_err(|err| format!("Não consegui abrir a pasta: {err}")),
-            DataRequest::CopyAgentCommand => Ok(None),
+            DataRequest::OpenVersionPage => open(self.version_page().as_ref())
+                .map(|()| None)
+                .map_err(|err| format!("Não consegui abrir o navegador: {err}")),
+            DataRequest::FindAgents => {
+                self.find_agents(&paths);
+                return iced::Task::none();
+            }
+            DataRequest::LinkAgent { id, on } => return agents_desk::link_agent(id, on, &paths),
+            DataRequest::CopyAgentConfig => return self.copy_agent_config(&paths),
+            DataRequest::CheckVersion => return self.check_version(),
+            DataRequest::InstallVersion => return self.install_version(),
+            DataRequest::Reopen => {
+                updates::ask_reopen();
+                return iced::window::oldest().and_then(iced::window::close);
+            }
         };
         match outcome {
             Ok(None) => {}
@@ -173,8 +174,13 @@ impl DesktopShell {
     fn restore(&mut self, source: &Path, paths: &AppPaths) -> Result<Option<String>, String> {
         self.persist_dirty_changes();
         let conn = self.conn.as_mut().ok_or("O banco não está aberto.")?;
+        let password =
+            PasswordLock::digest(conn).map_err(|err| format!("Nada foi trocado: {err}"))?;
         restore_backup(conn, source, &paths.backups_dir(), Utc::now())
             .map_err(|err| format!("Nada foi trocado: {err}"))?;
+        // Uma cópia antiga não traz de volta uma senha esquecida nem tira a de hoje.
+        PasswordLock::keep(conn, password.as_deref(), Utc::now())
+            .map_err(|err| format!("Não consegui manter a senha: {err}"))?;
         self.reload()
             .map(|()| Some("Cópia restaurada.".to_string()))
             .map_err(|err| format!("Reabra o app para ver a cópia: {err}"))

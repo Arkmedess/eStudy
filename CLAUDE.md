@@ -10,7 +10,7 @@ bash scripts/bench_and_validate.sh --quiet           # completo: release, benchm
 python3 -m unittest discover -s scripts -p 'test_*.py'
 ```
 
-- O Rust é o de `rust-toolchain.toml` (hoje 1.100.1). Ao atualizar, mude também `.github/workflows/ci.yml`.
+- O Rust é o de `rust-toolchain.toml` (hoje 1.100.1). Ao atualizar, mude também `ci.yml` e `release.yml` em `.github/workflows/`.
 - Não use `rtk` junto de `cargo clippy --message-format=short`: ele mostra "0 errors" mesmo quando falha.
 - Teto de `RssAnon`: 45 MiB, medido pelo script completo.
 
@@ -28,6 +28,8 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
   `estudy-ui-kit` (design system) e `estudy-ui` (telas, MVU).
 - `crates/estudy-app` tem um serviço por módulo; `apps/estudy-mcp` expõe esses serviços por MCP
   (stdio; grava só com a permissão de Ajustes, sempre por `estudy-app` e com registro em `mcp_audit_log`).
+- A tag `vX.Y.Z` compila e publica o pacote de Linux (`release.yml`); as notas saem da seção da versão no
+  `CHANGELOG.md`. Pacote local: `bash scripts/package_linux.sh` ([ADR-0006](docs/adr/0006-binary-and-updates.md)).
 - `apps/estudy-desktop` (composição e captura de tela) e `apps/estudy-preview` (sandbox visual).
 - Cada tela mora em `crates/estudy-ui/src/features/<modulo>/`, sem imports entre fatias irmãs.
 - Renderizador único: **wgpu** ([ADR-0004](docs/adr/0004-modular-ui-and-wgpu-only.md)).

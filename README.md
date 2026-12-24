@@ -30,8 +30,23 @@ Também tem:
 - **Busca geral** com `Ctrl+K`, e atalhos para cada tela em Ajustes › Atalhos.
 - **Cópias de segurança** automáticas, exportação e restauração em Ajustes › Seus dados.
 - **Agentes de IA** pelo servidor `estudy-mcp`: consultam tarefas, estudos, hábitos e agenda. Criar e mudar itens depende de uma chave que vem desligada. Eles nunca apagam nada.
+- **Senha** opcional para abrir o app.
 
-## Como executar
+## Instalar
+
+No Linux de 64 bits (x86_64), rode no terminal:
+
+```bash
+curl -fsSL https://github.com/Arkmedess/eStudy/releases/latest/download/install.sh | sh
+```
+
+O app aparece no menu do sistema. O instalador confere o arquivo baixado, usa só a sua pasta (`~/.local`) e não pede senha de administrador. Funciona em distribuições de 2022 em diante e precisa de uma placa de vídeo com Vulkan ou OpenGL.
+
+Quando sai uma versão nova, o app avisa na barra do topo, e o botão `Atualizar` fica em Ajustes › Seus dados. Para tirar o app sem apagar os dados, rode o mesmo comando terminando em `| sh -s -- --remover`.
+
+Os dados ficam na pasta padrão do sistema (no Linux, `~/.local/share/estudy`). Para usar outra, passe `--data-dir PASTA`.
+
+### Compilar do código
 
 Você precisa do [Rust](https://rustup.rs); a versão certa está em [rust-toolchain.toml](rust-toolchain.toml) e é instalada sozinha. No Linux, instale antes as bibliotecas de janela e som listadas em [ci.yml](.github/workflows/ci.yml).
 
@@ -41,16 +56,23 @@ cd eStudy
 cargo run -p estudy-desktop --release
 ```
 
-Os dados ficam na pasta padrão do sistema (no Linux, `~/.local/share/estudy`). Para usar outra, passe `--data-dir PASTA`.
-
 ### Ligar um agente de IA
 
+Abra Ajustes › Agentes e clique em `Conectar`. O eStudy reconhece Antigravity, Claude Code, Claude Desktop, Codex, Copilot, Cursor, Devin e Gemini CLI. Para outro agente, `Copiar configuração` traz o trecho para colar na parte de servidores MCP dele.
+
+Pelo terminal:
+
 ```bash
-cargo build -p estudy-mcp --release
-claude mcp add --scope user estudy -- "$PWD/target/release/estudy-mcp"
+estudy-mcp conectar               # mostra os agentes deste computador
+estudy-mcp conectar antigravity   # liga um deles, ou "todos"
+estudy-mcp config                 # trecho para qualquer outro agente
 ```
 
-Registrar o servidor dá ao agente leitura dos seus dados. Para ele também criar e mudar itens, ligue a chave em Ajustes › Seus dados.
+Conectado, o agente lê os seus dados. Para ele também criar e mudar itens, ligue a chave em Ajustes › Agentes.
+
+### Pôr uma senha
+
+Crie a senha em Ajustes › Seus dados. O app passa a pedi-la ao abrir, e `Ctrl+L` bloqueia na hora. Ela protege a tela de quem usa o mesmo computador, mas os arquivos não são cifrados. Se esquecer, feche o app e rode `estudy-desktop --remover-senha`: os dados ficam.
 
 ## Desenvolvimento
 
@@ -91,4 +113,4 @@ Na `v0.11.0`, compilada em modo release, em um notebook com Linux:
 
 ## Licença
 
-MIT.
+[MIT](LICENSE). O pacote traz também as licenças das bibliotecas, fontes e ícones que o app usa.

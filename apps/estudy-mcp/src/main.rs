@@ -1,10 +1,12 @@
 //! Servidor MCP do eStudy por `stdio`, sem porta de rede.
 //!
-//! Consulta sempre; grava somente se a pessoa liberou em Ajustes › Seus dados.
+//! Consulta sempre; grava somente se a pessoa liberou em Ajustes › Agentes.
 
+mod connect;
 mod protocol;
 mod tools;
 
+use connect::Order;
 use estudy_app::AppPaths;
 use estudy_domain::{ClockPort, SystemClock};
 use std::io::{BufRead, Write};
@@ -12,23 +14,31 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const HELP: &str = "\
-Uso: estudy-mcp [--data-dir PASTA]
+Uso: estudy-mcp [COMANDO] [--data-dir PASTA]
 
-Servidor MCP do eStudy: recebe um pedido JSON-RPC por linha na entrada padrão.
-Sem --data-dir, usa o mesmo banco do aplicativo.
+  conectar             mostra os agentes deste computador
+  conectar NOME        liga um agente ao eStudy (ou “todos”)
+  desconectar NOME     desliga um agente
+  config               mostra o trecho para colar em qualquer outro agente
 
-  --data-dir PASTA  pasta dos dados
-  --version         mostra a versão
-  --help            mostra esta ajuda";
+Sem comando, é o servidor MCP que os agentes abrem: recebe um pedido JSON-RPC por
+linha na entrada padrão. Sem --data-dir, usa o mesmo banco do aplicativo.
+
+  --data-dir PASTA     pasta dos dados
+  --version            mostra a versão
+  --help               mostra esta ajuda";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Start {
     Serve(Option<PathBuf>),
+    Agents(Order, Option<PathBuf>),
     Print(String),
 }
 
-fn parse(mut args: impl Iterator<Item = String>) -> Result<Start, String> {
+fn parse(args: impl Iterator<Item = String>) -> Result<Start, String> {
+    let mut args = args.peekable();
     let mut data_dir = None;
+    let mut order = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--data-dir" => {
@@ -42,10 +52,17 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Start, String> {
                 )));
             }
             "--help" | "-h" => return Ok(Start::Print(HELP.to_string())),
-            other => return Err(format!("opção desconhecida: {other}")),
+            other => {
+                let agent = args.next_if(|next| !next.starts_with('-'));
+                let known = Order::parse(other, agent.as_deref()).filter(|_| order.is_none());
+                order = Some(known.ok_or_else(|| format!("opção desconhecida: {other}"))??);
+            }
         }
     }
-    Ok(Start::Serve(data_dir))
+    Ok(match order {
+        Some(order) => Start::Agents(order, data_dir),
+        None => Start::Serve(data_dir),
+    })
 }
 
 fn serve(data_dir: Option<&Path>) -> Result<(), Box<dyn std::error::Error>> {
@@ -63,6 +80,9 @@ fn serve(data_dir: Option<&Path>) -> Result<(), Box<dyn std::error::Error>> {
 fn main() -> ExitCode {
     let started = match parse(std::env::args().skip(1)) {
         Ok(Start::Print(text)) => writeln!(std::io::stdout(), "{text}").map_err(Into::into),
+        Ok(Start::Agents(order, data_dir)) => order
+            .run(data_dir.as_deref())
+            .and_then(|text| Ok(writeln!(std::io::stdout(), "{text}")?)),
         Ok(Start::Serve(data_dir)) => serve(data_dir.as_deref()),
         Err(problem) => {
             eprintln!("{problem}\n\n{HELP}");
@@ -93,5 +113,10 @@ mod tests {
         assert!(start(&["--datadir", "/x"]).is_err());
         assert!(start(&["--data-dir"]).is_err());
         assert!(matches!(start(&["--help"]), Ok(Start::Print(_))));
+        assert!(start(&["conetar"]).is_err());
+        assert_eq!(
+            start(&["conectar", "--data-dir", "/x"]),
+            Ok(Start::Agents(Order::List, Some(PathBuf::from("/x"))))
+        );
     }
 }

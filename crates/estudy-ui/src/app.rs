@@ -4,6 +4,7 @@ mod achievements_desk;
 mod day_desk;
 mod focus_desk;
 mod garden_desk;
+mod lock_desk;
 mod pet_desk;
 mod ritual_desk;
 mod routine_desk;
@@ -45,6 +46,7 @@ use crate::features::home::{
     HomeDashboardData, HomeDeskEvent, HomeLoadState, HomeMessage, HomePrefs, HomeViewProps,
     LayoutMessage, MoodViewMode, SpotifyTrackInfo, WeatherSnapshot, view_home,
 };
+use crate::features::lock::{LockMessage, LockState};
 use crate::features::projects::{
     ProjectsMessage, ProjectsState, TasksViewMode, view_focus_request, view_projects,
 };
@@ -140,6 +142,8 @@ pub enum AppMessage {
     Settings(SettingsMessage),
     /// Mensagem destinada à Loja.
     Shop(ShopMessage),
+    /// Senha do app.
+    Lock(LockMessage),
     /// Passou um minuto; só chega com o modo automático ligado.
     MinuteTick,
     /// Dispara o atalho rápido de Foco/Pomodoro em tela cheia.
@@ -313,6 +317,8 @@ pub struct EstudyApp {
     pub home_prefs: HomePrefs,
     /// Estado de Ajustes.
     pub settings_state: SettingsState,
+    /// Senha do app.
+    pub lock: LockState,
     /// O pet: aparência, lugares e laço.
     pub pet: PetPrefs,
     /// O que o pet está comemorando; some sozinho.
@@ -411,6 +417,7 @@ impl EstudyApp {
             pending_spotify_persist: None,
             home_prefs: HomePrefs::default(),
             settings_state: SettingsState::default(),
+            lock: LockState::default(),
             pet: PetPrefs {
                 since: Some(now.date_naive()),
                 ..PetPrefs::default()
@@ -538,6 +545,9 @@ impl EstudyApp {
 
     /// Processa uma mensagem MVU retornando quais efeitos externos devem rodar no shell.
     pub fn update_with_effects(&mut self, message: AppMessage) -> AppEffects {
+        if self.lock.is_locked() && !lock_desk::passes_locked(&message) {
+            return AppEffects::default();
+        }
         let mut effects = Self::effects_for(&message);
         let focus_before = self.focus_unsaved();
         let tasks_before = self.projects_state.tasks.len();
@@ -562,6 +572,7 @@ impl EstudyApp {
             AppMessage::UndoLastAction => self.apply_undo_action(),
             AppMessage::Settings(message) => self.handle_settings_message(message),
             AppMessage::Shop(message) => self.handle_shop_message(message),
+            AppMessage::Lock(message) => self.handle_lock_message(message),
             AppMessage::MinuteTick => self.apply_mode(),
             AppMessage::CheerOver => self.cheer = None,
             AppMessage::QuickFocusShortcut => {
@@ -1609,6 +1620,10 @@ impl EstudyApp {
 
     /// Fecha exatamente a camada superior ativa na pilha previsível de overlays (`Esc`).
     fn close_top_overlay(&mut self) {
+        if self.lock.prompt.is_some() {
+            self.handle_lock_message(LockMessage::Cancel);
+            return;
+        }
         if matches!(&self.home_state, HomeLoadState::Ready(data) if data.popup.is_some()) {
             self.set_home_popup(None);
             return;
@@ -1754,6 +1769,9 @@ impl EstudyApp {
                 })
                 .into()
         };
+        if self.lock.is_locked() {
+            return self.view_locked(paper, theme);
+        }
         let mut layers: Vec<Element<'_, AppMessage>> = vec![stack![paper, base_shell].into()];
 
         if let Some(banner) = &self.status_banner {
@@ -1819,6 +1837,7 @@ impl EstudyApp {
         if self.palette.is_open {
             layers.push(self.palette.view(theme, AppMessage::Palette));
         }
+        layers.extend(self.lock_layer(theme));
         // Por último: minimizar, maximizar e fechar ficam no mesmo lugar em qualquer tela.
         layers.push(top_bar::view_window_controls(theme));
 
@@ -2032,6 +2051,7 @@ impl EstudyApp {
                 self.settings_state.tab = SettingsTab::Pet;
                 self.route = AppRoute::Settings;
             }
+            PaletteAction::Lock => self.handle_lock_message(LockMessage::Lock),
             PaletteAction::CycleThemePreset => {
                 self.loadout.theme_preset = self.loadout.theme_preset.next();
             }
@@ -2562,6 +2582,7 @@ impl EstudyApp {
             &self.focus_state,
             Some(self.next_commitment()),
             self.wallet_glance(),
+            self.settings_state.version.notice(),
             theme,
         );
         column![top_bar, route_body]
@@ -2673,6 +2694,9 @@ fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
         }
         if ch.eq_ignore_ascii_case("d") {
             return Some(AppMessage::ToggleThemeMode);
+        }
+        if ch.eq_ignore_ascii_case("l") {
+            return Some(AppMessage::Lock(LockMessage::Lock));
         }
         if ch.eq_ignore_ascii_case("j") {
             return Some(AppMessage::ToggleFocusDrawer);

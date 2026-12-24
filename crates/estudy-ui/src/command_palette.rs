@@ -68,6 +68,8 @@ impl AppRoute {
 pub enum PaletteAction {
     /// Navega para uma tela do aplicativo.
     Navigate(AppRoute),
+    /// Bloqueia o app com a senha.
+    Lock,
     /// Abre a aba do pet em Ajustes.
     OpenPet,
     /// Abre o Drawer da Timeline "Hoje".
@@ -539,6 +541,14 @@ fn action_commands() -> Vec<PaletteCommand> {
             None,
             Icon::Sun,
             PaletteAction::ToggleThemeMode,
+        ),
+        cmd(
+            "lock",
+            "Bloquear o app",
+            "Esconde tudo até digitar a senha",
+            Some("Ctrl+L"),
+            Icon::Lock,
+            PaletteAction::Lock,
         ),
         cmd(
             "open-pet",

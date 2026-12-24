@@ -1,16 +1,20 @@
 //! Binário desktop principal do **eStudy** (Composition Root).
 
+mod agents_desk;
 mod app_prefs;
 mod covers;
 mod data_desk;
+mod lock_desk;
 mod outside;
 mod screenshot_cli;
 mod spotify;
+mod updates;
 mod wallet_desk;
 mod weather;
 
 use app_prefs::AppPrefs;
 use chrono::{Datelike, SecondsFormat, Utc};
+use estudy_app::PasswordLock;
 use estudy_audio::AudioController;
 use estudy_domain::{
     CalendarViewMode, ClockPort, DayStreak, EntityId, FocusDetails, FocusSessionDraft, GardenBlock,
@@ -24,13 +28,14 @@ use estudy_storage::{
 };
 use estudy_ui::features::focus::{FREE_BLOCK, FocusLogEntry, FocusMessage};
 use estudy_ui::{
-    AchievementsTab, AgentEntry, AppMessage, AppRoute, BookshelfDirtyBatch, BookshelfMessage,
-    BookshelfState, BrainEditorTab, CalendarMessage, CalendarState, CopyEntry, EstudyApp,
-    GardenMessage, GardenTab, HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState,
-    HomeMessage, HomePopup, Invite, LayoutMessage, LibraryView, ModeChoice, NextStep,
-    PaletteAction, PaletteCommand, PaletteMessage, ProjectsMessage, ProjectsState, ReadingTab,
-    RitualMessage, RoutineMessage, SecondBrainMessage, SettingsMessage, SettingsTab,
-    StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
+    AchievementsTab, AgentApp, AgentEntry, AppMessage, AppRoute, BookshelfDirtyBatch,
+    BookshelfMessage, BookshelfState, BrainEditorTab, CalendarMessage, CalendarState, CopyEntry,
+    EstudyApp, GardenMessage, GardenTab, HabitsMessage, HabitsTab, HomeDashboardData,
+    HomeLoadState, HomeMessage, HomePopup, Invite, LayoutMessage, LibraryView, LockField,
+    LockMessage, LockPrompt, ModeChoice, NextStep, PaletteAction, PaletteCommand, PaletteMessage,
+    ProjectsMessage, ProjectsState, ReadingTab, RitualMessage, RoutineMessage, SecondBrainMessage,
+    SettingsMessage, SettingsTab, StudiesDirtyBatch, StudiesState, StudiesTab, TasksViewMode,
+    UpdateStage,
 };
 use estudy_ui_kit::{FONT_SANS, GardenSpan, GardenTouch, Icon, embedded_fonts};
 use rusqlite::Connection;
@@ -54,6 +59,12 @@ enum ShellMessage {
     App(AppMessage),
     ScreenshotCaptured(iced::window::Screenshot),
     AutoCopied(Result<PathBuf, String>),
+    /// Um agente foi ligado ou desligado.
+    AgentLinked(Result<String, String>),
+    /// Resposta da procura por versão nova.
+    VersionChecked(Result<Option<String>, String>),
+    /// A versão nova foi instalada, ou não.
+    VersionInstalled(Result<(), String>),
     /// O arquivo do banco mudou, por este app ou por outro programa.
     DatabaseTouched,
 }
@@ -600,6 +611,7 @@ fn apply_reading_subview(app: &mut EstudyApp, subview: &str) {
 fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
     let tab = match subview {
         "settings-day" => SettingsTab::Day,
+        "settings-agents" => SettingsTab::Agents,
         "settings-shortcuts" => SettingsTab::Shortcuts,
         "settings-plain" | "settings-look" => SettingsTab::Appearance,
         "settings-pet" => SettingsTab::Pet,
@@ -616,6 +628,21 @@ fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
             detail: "automática · 500 KB".to_string(),
         })
         .to_vec();
+    state.agents.found = [
+        ("antigravity", "Antigravity", true),
+        ("claude", "Claude Code", true),
+        ("cursor", "Cursor", false),
+    ]
+    .map(|(id, name, connected)| AgentApp {
+        id,
+        name,
+        connected,
+    })
+    .to_vec();
+    state.agents.missing = vec!["Codex", "Copilot", "Devin", "Gemini CLI"];
+    state.version.newer = Some("0.13.0".to_string());
+    state.version.can_install = true;
+    state.version.stage = UpdateStage::Found;
     state.agents.may_write = true;
     state.agents.log = [
         ("Nova tarefa: Ler capítulo 3", "Feito · Hoje, 09:12"),
@@ -629,6 +656,14 @@ fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
     .to_vec();
     state.restoring = (subview == "settings-restore").then_some(1);
     state.texture = subview != "settings-plain";
+    let prompt = match subview {
+        "settings-lock" => LockMessage::Lock,
+        "settings-password" => LockMessage::Ask(LockPrompt::Change),
+        "settings-allow" => LockMessage::Ask(LockPrompt::AllowWrites),
+        _ => return,
+    };
+    app.lock.has_password = true;
+    app.update(AppMessage::Lock(prompt));
 }
 
 /// Estados da tela de Hábitos.
@@ -707,6 +742,12 @@ fn capture_task(wait: Duration) -> iced::Task<ShellMessage> {
     relayout.chain(capture)
 }
 
+/// Põe o cursor no campo assim que a janela existir.
+fn focus_when_open(field: LockField) -> iced::Task<ShellMessage> {
+    iced::Task::future(sleep_background(Duration::from_millis(400)))
+        .then(move |()| iced::widget::operation::focus(field.id()))
+}
+
 impl DesktopShell {
     fn boot_sample_screenshot(
         clock: Arc<dyn ClockPort>,
@@ -743,6 +784,7 @@ impl DesktopShell {
     ) -> (Self, iced::Task<ShellMessage>) {
         let capture = screenshot_opts.is_some();
         let mut shell = Self::boot(screenshot_opts);
+        let cursor = shell.app.lock.take_focus();
         let task = if capture {
             // Só a captura das capas reais usa a rede.
             let covers = iced::Task::batch(shell.cover_tasks());
@@ -752,9 +794,16 @@ impl DesktopShell {
             let copy = shell.app_paths.as_ref().and_then(|paths| {
                 data_desk::auto_copy(paths, shell.app.settings_state.auto_backup)
             });
+            let version = if shell.app.settings_state.version.check {
+                shell.check_version()
+            } else {
+                iced::Task::none()
+            };
             iced::Task::batch([
                 shell.drain_home_background_tasks(),
                 copy.unwrap_or_else(iced::Task::none),
+                version,
+                cursor.map_or_else(iced::Task::none, focus_when_open),
             ])
         };
         (shell, task)
@@ -771,6 +820,12 @@ impl DesktopShell {
     }
 
     fn boot_from(cli_dir: Option<&Path>, screenshot_opts: Option<ScreenshotOptions>) -> Self {
+        let mut shell = Self::open(cli_dir, screenshot_opts);
+        shell.lock_if_protected();
+        shell
+    }
+
+    fn open(cli_dir: Option<&Path>, screenshot_opts: Option<ScreenshotOptions>) -> Self {
         let boot_started = Instant::now();
         let clock = Arc::new(SystemClock);
         let now = SystemClock.now();
@@ -926,6 +981,7 @@ impl DesktopShell {
         app_prefs::load(&conn, &app_paths, &mut app);
         app.set_wallet(wallet_desk::read(&conn, &profile_id));
         data_desk::refresh(&mut app, &app_paths);
+        app.lock.has_password = PasswordLock::is_set(&conn).unwrap_or(false);
         let saved_prefs = screenshot_opts.is_none().then(|| AppPrefs::of(&app));
         // Depois do retrato: medalha entregue agora ainda precisa ser gravada.
         app.start_achievements();
@@ -990,13 +1046,19 @@ impl DesktopShell {
         fresh.app.window_size = self.app.window_size;
         fresh.app.route = self.app.route;
         fresh.app.settings_state.tab = self.app.settings_state.tab;
+        fresh
+            .app
+            .settings_state
+            .version
+            .clone_from(&self.app.settings_state.version);
         *self = fresh;
         Ok(())
     }
 
-    fn update(&mut self, message: ShellMessage) -> iced::Task<ShellMessage> {
-        let mut message = match message {
-            ShellMessage::App(app_msg) => app_msg,
+    /// O que chega de fora da tela: tarefas em segundo plano e outros programas.
+    fn hear_back(&mut self, message: ShellMessage) -> iced::Task<ShellMessage> {
+        match message {
+            ShellMessage::App(_) => {}
             ShellMessage::ScreenshotCaptured(shot) => {
                 if let Some(opts) = &self.screenshot_opts
                     && let Err(err) = save_screenshot_png(&shot, &opts.output_path)
@@ -1005,9 +1067,17 @@ impl DesktopShell {
                 }
                 return iced::exit();
             }
+            ShellMessage::AgentLinked(result) => {
+                self.agent_linked(result);
+            }
+            ShellMessage::VersionChecked(result) => {
+                self.version_checked(result);
+            }
+            ShellMessage::VersionInstalled(result) => {
+                self.version_installed(result);
+            }
             ShellMessage::DatabaseTouched => {
                 self.show_outside_changes();
-                return iced::Task::none();
             }
             ShellMessage::AutoCopied(result) => {
                 if let Err(error) = result {
@@ -1016,8 +1086,15 @@ impl DesktopShell {
                 if let Some(paths) = &self.app_paths {
                     data_desk::refresh(&mut self.app, paths);
                 }
-                return iced::Task::none();
             }
+        }
+        iced::Task::none()
+    }
+
+    fn update(&mut self, message: ShellMessage) -> iced::Task<ShellMessage> {
+        let mut message = match message {
+            ShellMessage::App(app_msg) => app_msg,
+            other => return self.hear_back(other),
         };
 
         let window_task = match &message {
@@ -1082,6 +1159,12 @@ impl DesktopShell {
         }
         if let Some(request) = self.app.pending_data.take() {
             return self.run_data_request(request);
+        }
+        if let Some(request) = self.app.lock.take_request() {
+            self.run_lock_request(&request);
+        }
+        if let Some(field) = self.app.lock.take_focus() {
+            return iced::widget::operation::focus(field.id());
         }
         if let Some(request) = self.app.pending_wallet.take() {
             self.run_wallet_request(request);
@@ -1784,6 +1867,31 @@ fn ensure_default_profile(conn: &Connection) -> Result<(EntityId, String), Stora
     Ok((entity_id, default_name))
 }
 
+/// Janela normal, ou a de captura com o tamanho pedido.
+fn window_settings(capture: Option<&ScreenshotOptions>) -> iced::window::Settings {
+    let mut window = iced::window::Settings {
+        size: iced::Size::new(1360.0, 840.0),
+        position: iced::window::Position::Centered,
+        ..iced::window::Settings::default()
+    };
+    // Mesmo nome do `estudy.desktop`: é assim que o sistema acha o ícone.
+    #[cfg(target_os = "linux")]
+    {
+        window.platform_specific.application_id = "estudy".to_string();
+    }
+    match capture {
+        Some(opts) if opts.fullscreen => window.fullscreen = true,
+        Some(opts) => {
+            window.size = iced::Size::new(opts.width, opts.height);
+            window.min_size = Some(window.size);
+            window.max_size = Some(window.size);
+            window.resizable = false;
+        }
+        None => {}
+    }
+    window
+}
+
 fn main() -> iced::Result {
     if std::env::args_os()
         .skip(1)
@@ -1792,6 +1900,16 @@ fn main() -> iced::Result {
         println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+
+    if std::env::args_os().any(|arg| arg == "--remover-senha") {
+        match lock_desk::forget_password(parse_data_dir_arg().as_deref()) {
+            Ok(said) => println!("{said}"),
+            Err(err) => eprintln!("não consegui tirar a senha: {err}"),
+        }
+        return Ok(());
+    }
+    // Lido agora: depois de uma atualização, o caminho não seria mais este.
+    let _ = updates::app_file();
 
     let screenshot_opts = parse_screenshot_args(std::env::args_os().skip(1));
     let boot_opts = screenshot_opts.clone();
@@ -1805,28 +1923,14 @@ fn main() -> iced::Result {
     .default_font(FONT_SANS)
     .subscription(DesktopShell::subscription);
 
-    if screenshot_opts.as_ref().is_some_and(|opts| opts.fullscreen) {
-        app = app.window(iced::window::Settings {
-            fullscreen: true,
-            ..iced::window::Settings::default()
-        });
-    } else if let Some(opts) = &screenshot_opts {
-        let size = iced::Size::new(opts.width, opts.height);
-        app = app.window(iced::window::Settings {
-            size,
-            min_size: Some(size),
-            max_size: Some(size),
-            resizable: false,
-            position: iced::window::Position::Centered,
-            ..iced::window::Settings::default()
-        });
-    } else {
-        app = app.window_size((1360.0, 840.0)).centered();
-    }
-
+    app = app.window(window_settings(screenshot_opts.as_ref()));
     for font_bytes in embedded_fonts() {
         app = app.font(font_bytes);
     }
 
-    app.run()
+    app.run()?;
+    if let Err(err) = updates::reopen_if_asked() {
+        eprintln!("não consegui reabrir o eStudy: {err}");
+    }
+    Ok(())
 }
