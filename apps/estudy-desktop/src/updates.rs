@@ -18,7 +18,10 @@ use crate::{DesktopShell, ShellMessage, covers};
 const LATEST: &str = "https://api.github.com/repos/Arkmedess/eStudy/releases/latest";
 const RELEASES: &str = "https://github.com/Arkmedess/eStudy/releases";
 /// Pacote publicado pelo `release.yml`; a pasta de dentro tem o mesmo nome.
+#[cfg(not(target_arch = "x86"))]
 const PACKAGE: &str = "estudy-linux-x86_64";
+#[cfg(target_arch = "x86")]
+const PACKAGE: &str = "estudy-linux-i686";
 const SUMS: &str = "SHA256SUMS";
 /// Programas trocados juntos: o app e o servidor dos agentes.
 const PROGRAMS: [&str; 2] = ["estudy-desktop", "estudy-mcp"];
@@ -61,7 +64,10 @@ fn check() -> Result<Option<String>, String> {
 
 /// O app se atualiza sozinho quando foi instalado em uma pasta da pessoa.
 fn can_install(app: &Path) -> bool {
-    let published = cfg!(all(target_os = "linux", target_arch = "x86_64"));
+    let published = cfg!(all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "x86")
+    ));
     let Some(dir) = app.parent() else {
         return false;
     };

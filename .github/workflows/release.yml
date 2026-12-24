@@ -17,6 +17,15 @@ jobs:
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            deb: amd64
+          - arch: i686
+            deb: i386
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-gnu
     # Sistema mais antigo que o do runner: o programa abre também em distribuições de 2022 em diante.
     container: ubuntu:22.04
     defaults:
@@ -25,15 +34,18 @@ jobs:
     steps:
       - name: Instalar ferramentas e bibliotecas
         run: |
+          dpkg --add-architecture i386
           apt-get update
-          apt-get install -y --no-install-recommends build-essential ca-certificates curl git \
-            pkg-config python3 libxkbcommon-dev libwayland-dev libasound2-dev
+          apt-get install -y --no-install-recommends build-essential gcc-multilib ca-certificates \
+            curl git pkg-config python3 libxkbcommon-dev:${{ matrix.deb }} \
+            libwayland-dev:${{ matrix.deb }} libasound2-dev:${{ matrix.deb }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: "1.100.1" # manter igual ao rust-toolchain.toml
+          targets: ${{ env.TARGET }}
 
       - name: Conferir se a tag é a versão do projeto
         if: github.ref_type == 'tag'
@@ -44,25 +56,28 @@ jobs:
           python3 scripts/release_notes.py "$TAG" > /dev/null
 
       - name: Compilar
-        run: cargo build --release --locked -p estudy-desktop -p estudy-mcp
+        env:
+          PKG_CONFIG_ALLOW_CROSS: "1"
+          PKG_CONFIG_PATH: ${{ matrix.arch == 'i686' && '/usr/lib/i386-linux-gnu/pkgconfig' || '' }}
+        run: cargo build --release --locked --target "$TARGET" -p estudy-desktop -p estudy-mcp
 
       - name: Empacotar
-        run: bash scripts/package_linux.sh
+        run: bash scripts/package_linux.sh "target/$TARGET/release" "${{ matrix.arch }}"
 
       - name: Instalar e remover o pacote
         run: |
           mkdir /tmp/pacote
-          tar -xzf dist/estudy-linux-x86_64.tar.gz -C /tmp/pacote
+          tar -xzf "dist/estudy-linux-${{ matrix.arch }}.tar.gz" -C /tmp/pacote
           export ESTUDY_PREFIX=/tmp/instalado
-          sh /tmp/pacote/estudy-linux-x86_64/install.sh
+          sh "/tmp/pacote/estudy-linux-${{ matrix.arch }}/install.sh"
           /tmp/instalado/bin/estudy-mcp --version
-          sh /tmp/pacote/estudy-linux-x86_64/install.sh --remover
+          sh "/tmp/pacote/estudy-linux-${{ matrix.arch }}/install.sh" --remover
           test ! -e /tmp/instalado/bin/estudy-desktop
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pacote
-          path: dist/
+          name: pacote-${{ matrix.arch }}
+          path: dist/estudy-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -80,8 +95,15 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pacote
+          pattern: pacote-*
           path: dist
+          merge-multiple: true
+
+      - name: Juntar o instalador e somar os arquivos
+        run: |
+          install -m 755 packaging/linux/install.sh dist/install.sh
+          cd dist
+          sha256sum estudy-linux-x86_64.tar.gz estudy-linux-i686.tar.gz install.sh > SHA256SUMS
 
       - name: Registrar de onde o pacote veio
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -93,7 +115,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          (cd dist && sha256sum -c SHA256SUMS)
           python3 scripts/release_notes.py "$TAG" > notas.md
-          gh release create "$TAG" dist/estudy-linux-x86_64.tar.gz dist/install.sh dist/SHA256SUMS \
+          gh release create "$TAG" dist/estudy-linux-*.tar.gz dist/install.sh dist/SHA256SUMS \
             --verify-tag --title "$TAG" --notes-file notas.md --latest

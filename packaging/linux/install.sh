@@ -7,7 +7,6 @@ set -eu
 
 PREFIX="${ESTUDY_PREFIX:-$HOME/.local}"
 SITE="${ESTUDY_SITE:-https://github.com/Arkmedess/eStudy/releases/latest/download}"
-PACKAGE="estudy-linux-x86_64"
 BIN="$PREFIX/bin"
 APPS="$PREFIX/share/applications"
 ICONS="$PREFIX/share/icons/hicolor/scalable/apps"
@@ -51,9 +50,22 @@ install_from() {
     esac
 }
 
+# Um sistema de 32 bits pode rodar sobre um processador, e até um núcleo, de 64.
+package_name() {
+    case "$(uname -s)-$(uname -m)" in
+        Linux-x86_64 | Linux-i?86) ;;
+        *) return 1 ;;
+    esac
+    if [ "$(getconf LONG_BIT 2>/dev/null || echo 64)" = 32 ]; then
+        echo estudy-linux-i686
+    else
+        echo estudy-linux-x86_64
+    fi
+}
+
 download() {
-    [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] ||
-        fail "só há versão pronta para Linux de 64 bits (x86_64)."
+    PACKAGE="$(package_name)" ||
+        fail "só há versão pronta para Linux em computadores x86, de 64 ou de 32 bits."
     for tool in curl tar sha256sum; do
         command -v "$tool" >/dev/null 2>&1 || fail "falta o programa $tool."
     done
