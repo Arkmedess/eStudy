@@ -12,6 +12,11 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Finanças: botões `Saiu` e `Entrou`, com ficha própria para cada um. As entradas têm assunto: salário, bolsa, trabalho extra, venda, presente e outros.
 - Finanças: a ficha vazia sugere o que você costuma lançar, com o último valor, e o assunto acompanha o nome digitado. `Internet 49,90 dia 26 todo mês` já cria a conta.
 - Loja: fundos Floresta e Neve, relógios Folhas e Neve, gato siamês, raposa, bandana, coroa de flores, tábuas Musgo e Ébano, e os conjuntos Floresta e Inverno.
+- Finanças: contas à sua escolha (corrente, poupança, dinheiro, vale e cartão), cada uma com nome próprio e saldo. O que está na poupança não entra no `Livre`.
+- Finanças: temas de gasto seus, com nome, desenho e cor.
+- Finanças: passar dinheiro de uma conta para outra sem contar como gasto nem ganho.
+- Finanças: em compra parcelada, dá para digitar o valor de cada parcela ou o da compra toda.
+- Finanças › Planejar: `Adicionar` cria ali mesmo o que entra e o que sai todo mês.
 - Hábitos: ficha ao lado com sequência, recorde, 17 semanas dia a dia e os dias em que você mais faz. Nome, detalhe, meta e cor mudam ali mesmo, e `Excluir` tem `Desfazer`.
 - Hábitos › Histórico: o mês com o desenho de cada hábito. Clique em um dia passado para marcar o que esqueceu, ou veja um hábito só.
 - Hábitos: sugestões prontas para criar com um clique, na tela vazia e no pé da semana.
@@ -22,10 +27,14 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Os avisos no canto da tela não sumiam. Agora somem em 5 segundos, em 10 quando têm `Desfazer` e em 20 no de versão nova.
 - Na busca (`Ctrl+K`), o comando de backup na nuvem só abria os Ajustes, e essa nuvem não existe. Agora ele se chama `exportar dados` e grava um arquivo com tudo na pasta Documentos.
 - No tema escuro, a neve das montanhas do banner saía preta e a sombra dos canteiros do Jardim clareava a grama.
+- Hábitos e Finanças ganhavam uma rolagem pequena em janelas com a barra de tarefas à vista.
 - O cachorro e o coelho dormiam com a língua e os dentes à mostra.
 
 ### Alterado
 
+- Hábitos: a semana virou uma lista do dia. Escolha o dia no topo e marque só nele; as letras da semana mostram o que já foi feito.
+- Finanças: verde é só o que entra e vermelho só o que sai. Os temas usam outras cores, e Saúde deixou de ser verde.
+- Finanças: a meta tem ficha própria: quanto falta, quanto guardar por mês e quando chega lá, sem digitar nada com vírgula.
 - Finanças: cada lançamento tem o desenho do que foi (carrinho, ônibus, pizza), o mês mostra em duas faixas o que entra e o que sai, e o saldo dia a dia marca as maiores mudanças. O que ainda falta aparece listrado.
 - Finanças › Planejar: o que entra e o que sai todo mês ficam em listas separadas, com a correção ao lado.
 - Hábitos: `Mês` e `Ritmo` viraram uma aba só, `Histórico`, e cada hábito tem o desenho do que é. A meta do mês mostra onde o mês anterior terminou.

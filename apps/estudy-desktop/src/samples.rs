@@ -6,16 +6,16 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Days, Utc};
 use estudy_domain::{
-    CalendarViewMode, ClockPort, DayStreak, EntityId, GardenBlock, Headwear, LedgerEntryType,
-    MONTH_BONUSES, Medal, Ornament, PomodoroPreset, Prize, RoutineKind, SignedWalletEntry, Species,
-    SystemClock, TaskTurn, WalletBook,
+    AccountKind, CalendarViewMode, ClockPort, DayStreak, EntityId, GardenBlock, Headwear,
+    LedgerEntryType, MONTH_BONUSES, Medal, Ornament, PomodoroPreset, Prize, RoutineKind,
+    SignedWalletEntry, Species, SystemClock, TaskTurn, WalletBook,
 };
 use estudy_ui::features::focus::{FocusLogEntry, FocusMessage};
 use estudy_ui::{
     AchievementsTab, AgentApp, AgentEntry, AppMessage, AppRoute, BookshelfMessage, BrainEditorTab,
     CalendarMessage, CopyEntry, EstudyApp, FinanceMessage, FinanceState, FinanceTab, GardenMessage,
     GardenTab, HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
-    Invite, LayoutMessage, LibraryView, LockMessage, LockPrompt, ModeChoice, NextStep,
+    Invite, LayoutMessage, LibraryView, LockMessage, LockPrompt, ModeChoice, NextStep, OwnMessage,
     PaletteMessage, ProjectsMessage, ReadingTab, Repeat, RitualMessage, RoutineMessage,
     SecondBrainMessage, SettingsMessage, SettingsTab, ShopMessage, ShopTab, SliceChange,
     StudiesTab, TasksViewMode, UpdateStage, WalletView,
@@ -621,6 +621,12 @@ fn apply_habits_subview(app: &mut EstudyApp, subview: &str) {
         "habits-new" => {
             app.update(AppMessage::Habits(HabitsMessage::AddIdea(3)));
         }
+        "habits-two" | "habits-two-history" => {
+            app.habits_state.habits.truncate(2);
+            if subview == "habits-two-history" {
+                app.habits_state.tab = HabitsTab::History;
+            }
+        }
         "habits-many" => {
             for idea in 0..5 {
                 app.update(AppMessage::Habits(HabitsMessage::AddIdea(idea)));
@@ -788,6 +794,32 @@ fn apply_shop_subview(app: &mut EstudyApp, subview: &str) {
     }
 }
 
+/// Contas e temas criados pela pessoa.
+fn sample_own_money(state: &mut FinanceState) {
+    let day = chrono::Local::now().date_naive();
+    let mut send = |message| {
+        state.update(FinanceMessage::Own(message), day);
+    };
+    for (name, kind, balance) in [
+        ("Nubank", AccountKind::Checking, "812,40"),
+        ("Reserva", AccountKind::Savings, "1.500"),
+        ("Vale-refeição", AccountKind::Voucher, "230"),
+    ] {
+        send(OwnMessage::Account(None));
+        send(OwnMessage::AccountName(name.to_string()));
+        send(OwnMessage::AccountKind(kind));
+        send(OwnMessage::AccountBalance(balance.to_string()));
+        send(OwnMessage::SaveAccount);
+    }
+    for (name, icon) in [("Gatos", "paw"), ("Academia", "dumbbell")] {
+        send(OwnMessage::Theme(None));
+        send(OwnMessage::ThemeName(name.to_string()));
+        send(OwnMessage::ThemeIcon(icon));
+        send(OwnMessage::SaveTheme);
+    }
+    state.update(FinanceMessage::New(false), day);
+}
+
 /// Estados de Finanças para captura (`--subview finance-*`).
 fn apply_finance_subview(app: &mut EstudyApp, subview: &str) {
     let today = chrono::Local::now().date_naive();
@@ -808,6 +840,32 @@ fn apply_finance_subview(app: &mut EstudyApp, subview: &str) {
             send(FinanceMessage::Slice(SliceChange::Percent(-2)));
         }
         "finance-plan" => send(FinanceMessage::SetTab(FinanceTab::Plan)),
+        "finance-account" => send(FinanceMessage::Own(OwnMessage::Account(None))),
+        "finance-theme" => {
+            send(FinanceMessage::New(false));
+            send(FinanceMessage::Own(OwnMessage::Theme(None)));
+            send(FinanceMessage::Own(OwnMessage::ThemeName(
+                "Gatos".to_string(),
+            )));
+        }
+        "finance-goal" => {
+            send(FinanceMessage::Own(OwnMessage::Goal(None)));
+            send(FinanceMessage::Own(OwnMessage::GoalTitle(
+                "Viagem".to_string(),
+            )));
+            send(FinanceMessage::Own(OwnMessage::GoalTarget(
+                "2.400".to_string(),
+            )));
+        }
+        "finance-fixed" => send(FinanceMessage::NewPlan(false)),
+        "finance-parts" => {
+            send(FinanceMessage::New(false));
+            send(FinanceMessage::DraftTitle("Celular".to_string()));
+            send(FinanceMessage::DraftValue("199,90".to_string()));
+            send(FinanceMessage::DraftRepeat(Repeat::Parts));
+            send(FinanceMessage::DraftEach(true));
+        }
+        "finance-own" => sample_own_money(&mut app.finance_state),
         "finance-past" => send(FinanceMessage::StepMonth(-1)),
         "finance-hidden" => send(FinanceMessage::ToggleValues),
         "finance-password" => {

@@ -1,6 +1,9 @@
 //! Peças repetidas nas visões de Finanças.
 
-use estudy_domain::{MoneyCategory, normalize, share_cents};
+use estudy_domain::{
+    AccountKind, MoneyAccount, MoneyBook, MoneyCategory, MoneyPlace, MoneyTheme, normalize,
+    share_cents,
+};
 use estudy_ui_kit::widgets::{hairline_divider, icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
@@ -26,23 +29,75 @@ const KNOB: f32 = 26.0;
 const CAPSULE_EDGE: f32 = 3.0;
 const BAR: f32 = 28.0;
 
-pub(super) const fn color_of(category: MoneyCategory) -> CategoryColor {
-    match category {
-        MoneyCategory::Housing | MoneyCategory::CardBill | MoneyCategory::Gig => {
-            CategoryColor::Slate
-        }
-        MoneyCategory::Food => CategoryColor::Terracotta,
-        MoneyCategory::Transport | MoneyCategory::Sale => CategoryColor::Ochre,
-        MoneyCategory::School | MoneyCategory::Savings | MoneyCategory::Scholarship => {
-            CategoryColor::Lavender
-        }
-        MoneyCategory::Fun | MoneyCategory::Gift => CategoryColor::Coral,
-        MoneyCategory::Other | MoneyCategory::Income => CategoryColor::Moss,
-        MoneyCategory::Health | MoneyCategory::Salary => CategoryColor::Sage,
+/// Cores dos temas de gasto. Verde fica só para o que entra.
+pub(super) const THEME_COLORS: [CategoryColor; 5] = [
+    CategoryColor::Slate,
+    CategoryColor::Ochre,
+    CategoryColor::Lavender,
+    CategoryColor::Coral,
+    CategoryColor::Terracotta,
+];
+
+/// Desenhos que um tema criado pela pessoa pode ter, pelo nome gravado.
+pub(super) const THEME_ICONS: [(&str, Icon); 24] = [
+    ("tag", Icon::Tag),
+    ("paw", Icon::PawPrint),
+    ("dumbbell", Icon::Dumbbell),
+    ("gift", Icon::Gift),
+    ("bag", Icon::ShoppingBag),
+    ("cart", Icon::ShoppingCart),
+    ("coffee", Icon::Coffee),
+    ("pizza", Icon::Pizza),
+    ("music", Icon::Music),
+    ("film", Icon::Film),
+    ("book", Icon::BookOpen),
+    ("laptop", Icon::Laptop),
+    ("phone", Icon::Smartphone),
+    ("wifi", Icon::Wifi),
+    ("globe", Icon::Globe),
+    ("bus", Icon::Bus),
+    ("home", Icon::Home),
+    ("sprout", Icon::Sprout),
+    ("palette", Icon::Palette),
+    ("pill", Icon::Pill),
+    ("star", Icon::Star),
+    ("sun", Icon::Sun),
+    ("shield", Icon::ShieldCheck),
+    ("repeat", Icon::Repeat),
+];
+
+pub(super) fn theme_icon(own: &MoneyTheme) -> (Icon, CategoryColor) {
+    let known = THEME_ICONS.iter().find(|(key, _)| *key == own.icon);
+    let icon = known.map_or(Icon::Tag, |(_, icon)| *icon);
+    let color = THEME_COLORS[usize::from(own.color) % THEME_COLORS.len()];
+    (icon, color)
+}
+
+pub(super) const fn account_look(kind: AccountKind) -> (Icon, CategoryColor) {
+    match kind {
+        AccountKind::Checking => (Icon::Wallet, CategoryColor::Slate),
+        AccountKind::Savings => (Icon::PiggyBank, CategoryColor::Lavender),
+        AccountKind::Cash => (Icon::Coins, CategoryColor::Ochre),
+        AccountKind::Voucher => (Icon::Utensils, CategoryColor::Terracotta),
+        AccountKind::Card => (Icon::CreditCard, CategoryColor::Coral),
     }
 }
 
-pub(super) const fn icon_of(category: MoneyCategory) -> Icon {
+pub(super) fn color_of(book: &MoneyBook, category: MoneyCategory) -> CategoryColor {
+    match category {
+        _ if category.is_income() => CategoryColor::Sage,
+        MoneyCategory::Food => CategoryColor::Terracotta,
+        MoneyCategory::Transport | MoneyCategory::Fun => CategoryColor::Ochre,
+        MoneyCategory::School | MoneyCategory::Savings => CategoryColor::Lavender,
+        MoneyCategory::Health => CategoryColor::Coral,
+        MoneyCategory::Custom(_) => book
+            .theme(category)
+            .map_or(CategoryColor::Slate, |own| theme_icon(own).1),
+        _ => CategoryColor::Slate,
+    }
+}
+
+pub(super) fn icon_of(book: &MoneyBook, category: MoneyCategory) -> Icon {
     match category {
         MoneyCategory::Housing => Icon::Home,
         MoneyCategory::Food => Icon::Utensils,
@@ -57,6 +112,10 @@ pub(super) const fn icon_of(category: MoneyCategory) -> Icon {
         MoneyCategory::Gift => Icon::Gift,
         MoneyCategory::CardBill => Icon::CreditCard,
         MoneyCategory::Savings => Icon::PiggyBank,
+        MoneyCategory::Transfer => Icon::Repeat,
+        MoneyCategory::Custom(_) => book
+            .theme(category)
+            .map_or(Icon::Tag, |own| theme_icon(own).0),
     }
 }
 
@@ -84,23 +143,34 @@ const WORDS: [(Icon, &[&str]); 16] = [
 ];
 
 /// Ícone pelo nome; sem palavra conhecida, vale o do assunto.
-pub(super) fn icon_for(title: &str, category: MoneyCategory) -> Icon {
+pub(super) fn icon_for(book: &MoneyBook, title: &str, category: MoneyCategory) -> Icon {
     let title = normalize(title);
     let said = |stems: &[&str]| {
         let mut words = title.split_whitespace();
         words.any(|word| stems.iter().any(|stem| word.starts_with(stem)))
     };
     let known = WORDS.iter().find(|(_, stems)| said(stems));
-    known.map_or_else(|| icon_of(category), |(icon, _)| *icon)
+    known.map_or_else(|| icon_of(book, category), |(icon, _)| *icon)
 }
 
-pub(super) fn category_tile<'a>(category: MoneyCategory, theme: EstudyTheme) -> View<'a> {
-    icon_tile(icon_of(category), color_of(category), TILE, theme)
+pub(super) fn category_tile<'a>(
+    book: &MoneyBook,
+    category: MoneyCategory,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let (icon, color) = (icon_of(book, category), color_of(book, category));
+    icon_tile(icon, color, TILE, theme)
 }
 
 /// Emblema com o desenho do nome na cor do assunto.
-pub(super) fn named_tile<'a>(title: &str, category: MoneyCategory, theme: EstudyTheme) -> View<'a> {
-    icon_tile(icon_for(title, category), color_of(category), TILE, theme)
+pub(super) fn named_tile<'a>(
+    book: &MoneyBook,
+    title: &str,
+    category: MoneyCategory,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let (icon, color) = (icon_for(book, title, category), color_of(book, category));
+    icon_tile(icon, color, TILE, theme)
 }
 
 pub(super) fn quiet<'a>(content: impl Into<String>, theme: EstudyTheme) -> View<'a> {
@@ -121,23 +191,32 @@ pub(super) fn amount<'a>(content: impl Into<String>, ink: Color, theme: EstudyTh
         .into()
 }
 
-/// Entradas aparecem em verde e com `+`.
+/// Cor do que entra e do que sai, a mesma em todos os temas do app.
+pub(super) const fn way_ink(income: bool, theme: EstudyTheme) -> Color {
+    if income { theme.success } else { theme.danger }
+}
+
+/// `+` em verde para o que entra, `−` em vermelho para o que sai.
+pub(super) fn way_amount<'a>(income: bool, money: &str, theme: EstudyTheme) -> View<'a> {
+    let sign = if income { "+" } else { "−" };
+    amount(format!("{sign}{money}"), way_ink(income, theme), theme)
+}
+
+/// O valor com o sinal do assunto; entre contas nada entra nem sai.
 pub(super) fn signed_amount<'a>(
     category: MoneyCategory,
     money: &str,
     theme: EstudyTheme,
 ) -> View<'a> {
-    if category.is_income() {
-        let ink = CategoryColor::Sage.solid(theme);
-        amount(format!("+{money}"), ink, theme)
-    } else {
-        amount(money, theme.text_primary, theme)
+    if category == MoneyCategory::Transfer {
+        return amount(money, theme.text_primary, theme);
     }
+    way_amount(category.is_income(), money, theme)
 }
 
 /// Cartão branco com título, informação curta e corpo, na altura do conteúdo.
 pub(super) fn sheet<'a>(
-    (icon, category, title): (Icon, CategoryColor, &'static str),
+    (icon, category, title): (Icon, CategoryColor, &'a str),
     aside: Option<String>,
     body: impl Into<View<'a>>,
     theme: EstudyTheme,
@@ -148,7 +227,7 @@ pub(super) fn sheet<'a>(
 
 /// O mesmo cartão ocupando a altura que sobra.
 pub(super) fn tall_sheet<'a>(
-    head: (Icon, CategoryColor, &'static str),
+    head: (Icon, CategoryColor, &'a str),
     end: Option<View<'a>>,
     body: impl Into<View<'a>>,
     theme: EstudyTheme,
@@ -163,7 +242,7 @@ pub(super) fn tall_sheet<'a>(
 
 /// O mesmo cartão, com um botão na ponta do título.
 pub(super) fn linked_sheet<'a>(
-    head: (Icon, CategoryColor, &'static str),
+    head: (Icon, CategoryColor, &'a str),
     link: View<'a>,
     body: impl Into<View<'a>>,
     theme: EstudyTheme,
@@ -172,7 +251,7 @@ pub(super) fn linked_sheet<'a>(
 }
 
 fn framed<'a>(
-    head: (Icon, CategoryColor, &'static str),
+    head: (Icon, CategoryColor, &'a str),
     end: Option<View<'a>>,
     body: View<'a>,
     theme: EstudyTheme,
@@ -190,7 +269,7 @@ pub(super) fn card<'a>(body: impl Into<View<'a>>, theme: EstudyTheme) -> View<'a
 }
 
 fn headed<'a>(
-    (icon, category, title): (Icon, CategoryColor, &'static str),
+    (icon, category, title): (Icon, CategoryColor, &'a str),
     end: Option<View<'a>>,
     body: View<'a>,
     theme: EstudyTheme,
@@ -380,6 +459,49 @@ fn switch_style(on: bool, status: button::Status, theme: EstudyTheme) -> button:
         },
         ..button::Style::default()
     }
+}
+
+/// Escolha de conta: poucas ficam lado a lado, muitas viram pílulas com o desenho do tipo.
+pub(super) fn place_choice<'a>(
+    accounts: &[&MoneyAccount],
+    active: MoneyPlace,
+    message: impl Fn(MoneyPlace) -> FinanceMessage,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let letters: usize = accounts.iter().map(|a| a.name.chars().count()).sum();
+    if accounts.len() <= 3 && letters <= 26 {
+        let options: Vec<_> = accounts
+            .iter()
+            .map(|account| (account.place, account.name.as_str()))
+            .collect();
+        return wide_switch(&options, active, message, theme);
+    }
+    let mut chips = Row::new().spacing(SPACE_1);
+    for account in accounts {
+        let on = account.place == active;
+        let (icon, color) = account_look(account.kind);
+        let ink = if on {
+            theme.on_accent
+        } else {
+            theme.text_primary
+        };
+        let paint = if on { ink } else { color.solid(theme) };
+        let size = theme.fs(FONT_SIZE_SM);
+        let face = row![
+            icon_svg(icon, 14.0, paint),
+            shaped_text(account.name.clone(), size, FONT_SANS_MEDIUM, ink)
+                .wrapping(text::Wrapping::None),
+        ]
+        .spacing(SPACE_1)
+        .align_y(Alignment::Center);
+        chips = chips.push(
+            button(face)
+                .on_press(message(account.place))
+                .padding([SPACE_1, SPACE_2 + 2.0])
+                .style(move |_, status| theme.pill_button_style(on, status)),
+        );
+    }
+    chips.wrap().vertical_spacing(SPACE_1).into()
 }
 
 /// Nome pequeno em cima e o campo embaixo.
@@ -588,11 +710,32 @@ mod tests {
 
     #[test]
     fn the_name_picks_the_drawing_before_the_subject() {
-        let icon = |title| icon_for(title, MoneyCategory::Food);
+        let book = MoneyBook::default();
+        let icon = |title| icon_for(&book, title, MoneyCategory::Food);
         assert_eq!(icon("Mercado"), Icon::ShoppingCart);
         assert_eq!(icon("Recarga do ônibus"), Icon::Bus);
         assert_eq!(icon("Bandejão, semana"), Icon::Utensils);
         // “luz” no meio de outra palavra não conta.
         assert_eq!(icon("Blusa"), Icon::Utensils);
+    }
+
+    #[test]
+    fn green_is_only_for_what_comes_in() {
+        let mut book = MoneyBook::default();
+        let mut own = MoneyTheme {
+            id: estudy_domain::EntityId::new_v7(),
+            name: "Gatos".to_string(),
+            icon: "paw".to_string(),
+            color: 200,
+        };
+        book.themes.push(own.clone());
+        let green = [CategoryColor::Sage, CategoryColor::Moss];
+        for category in book.spending() {
+            assert!(!green.contains(&color_of(&book, category)), "{category:?}");
+        }
+        assert_eq!(color_of(&book, MoneyCategory::Gift), CategoryColor::Sage);
+        assert_eq!(theme_icon(&own).0, Icon::PawPrint);
+        own.icon = "de outra versão".to_string();
+        assert_eq!(theme_icon(&own).0, Icon::Tag);
     }
 }

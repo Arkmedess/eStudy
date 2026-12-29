@@ -3,13 +3,18 @@
 //! Valores são centavos inteiros e sempre positivos; o sentido vem da categoria.
 
 use chrono::{Datelike, Days, Months, NaiveDate};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use crate::EntityId;
 use crate::quick_entry::normalize;
 
-/// Dia da fatura de quem ainda não escolheu.
-const DEFAULT_CARD_DAY: u32 = 10;
+mod custom;
+
+pub use custom::{AccountKind, MoneyAccount, MoneyTheme};
+
+/// Começo do nome gravado do que a pessoa cadastrou; depois vem o identificador.
+const OWN: &str = "own:";
 /// Maior valor aceito, em centavos: dez bilhões de reais.
 const MAX_CENTS: i64 = 1_000_000_000_000;
 /// Até quantos dias depois uma conta do mês anterior ainda aparece em aberto.
@@ -50,6 +55,10 @@ pub enum MoneyCategory {
     CardBill,
     /// Dinheiro guardado para uma meta.
     Savings,
+    /// Dinheiro que só mudou de conta.
+    Transfer,
+    /// Tema de gasto criado pela pessoa.
+    Custom(EntityId),
 }
 
 impl MoneyCategory {
@@ -74,7 +83,7 @@ impl MoneyCategory {
         Self::Income,
     ];
 
-    const KEYS: [(Self, &'static str); 15] = [
+    const KEYS: [(Self, &'static str); 16] = [
         (Self::Housing, "housing"),
         (Self::Food, "food"),
         (Self::Transport, "transport"),
@@ -90,21 +99,27 @@ impl MoneyCategory {
         (Self::Gift, "gift"),
         (Self::CardBill, "card_bill"),
         (Self::Savings, "savings"),
+        (Self::Transfer, "transfer"),
     ];
 
     /// Nome gravado no banco.
     #[must_use]
-    pub fn key(self) -> &'static str {
-        key_of(&Self::KEYS, &self)
+    pub fn key(self) -> Cow<'static, str> {
+        match self {
+            Self::Custom(id) => Cow::Owned(format!("{OWN}{id}")),
+            _ => Cow::Borrowed(key_of(&Self::KEYS, &self)),
+        }
     }
 
     /// Categoria pelo nome gravado.
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
-        from_key(&Self::KEYS, key)
+        own_id(key)
+            .map(Self::Custom)
+            .or_else(|| from_key(&Self::KEYS, key))
     }
 
-    /// Nome mostrado.
+    /// Nome mostrado; o de um tema criado pela pessoa vem de [`MoneyBook::category_name`].
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
@@ -122,6 +137,8 @@ impl MoneyCategory {
             Self::Gift => "Presente",
             Self::CardBill => "Fatura",
             Self::Savings => "Guardado",
+            Self::Transfer => "Entre contas",
+            Self::Custom(_) => "Tema apagado",
         }
     }
 }
@@ -149,12 +166,11 @@ pub enum MoneyPlace {
     Cash,
     /// Cartão de crédito: vira dívida até a fatura ser paga.
     Card,
+    /// Conta cadastrada pela pessoa.
+    Own(EntityId),
 }
 
 impl MoneyPlace {
-    /// Todos, na ordem em que aparecem.
-    pub const ALL: [Self; 3] = [Self::Bank, Self::Cash, Self::Card];
-
     const KEYS: [(Self, &'static str); 3] = [
         (Self::Bank, "bank"),
         (Self::Cash, "cash"),
@@ -163,25 +179,35 @@ impl MoneyPlace {
 
     /// Nome gravado no banco.
     #[must_use]
-    pub fn key(self) -> &'static str {
-        key_of(&Self::KEYS, &self)
+    pub fn key(self) -> Cow<'static, str> {
+        match self {
+            Self::Own(id) => Cow::Owned(format!("{OWN}{id}")),
+            _ => Cow::Borrowed(key_of(&Self::KEYS, &self)),
+        }
     }
 
     /// Lugar pelo nome gravado.
     #[must_use]
     pub fn from_key(key: &str) -> Option<Self> {
-        from_key(&Self::KEYS, key)
+        own_id(key)
+            .map(Self::Own)
+            .or_else(|| from_key(&Self::KEYS, key))
     }
 
-    /// Nome mostrado.
+    /// Nome de quem ainda não deu outro; o atual vem de [`MoneyBook::place_name`].
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Bank => "Conta",
             Self::Cash => "Dinheiro",
             Self::Card => "Cartão",
+            Self::Own(_) => "Conta apagada",
         }
     }
+}
+
+fn own_id(key: &str) -> Option<EntityId> {
+    EntityId::parse(key.strip_prefix(OWN)?).ok()
 }
 
 fn key_of<T: PartialEq>(table: &[(T, &'static str)], item: &T) -> &'static str {
@@ -217,6 +243,17 @@ pub struct MoneyEntry {
     pub part: Option<(u8, u8)>,
     /// Mês e parte da conta que se repete que este lançamento quitou.
     pub due: Option<(NaiveDate, u8)>,
+    /// Conta que recebe: a poupança da meta, o cartão da fatura, a outra ponta da transferência.
+    pub to: Option<MoneyPlace>,
+}
+
+impl MoneyEntry {
+    /// Conta que recebe o dinheiro. Fatura sem cartão dito é a do primeiro.
+    #[must_use]
+    pub fn destination(&self) -> Option<MoneyPlace> {
+        let bill = self.category == MoneyCategory::CardBill;
+        self.to.or(bill.then_some(MoneyPlace::Card))
+    }
 }
 
 /// Parte do valor de uma conta que se repete e o dia em que ela cai.
@@ -312,8 +349,14 @@ pub enum MoneyChange {
     SetLimit(MoneyCategory, i64),
     /// Quanto havia antes do primeiro lançamento.
     SetStart(MoneyPlace, i64),
-    /// Dia em que a fatura vence.
-    SetCardDay(u32),
+    /// Cria ou troca uma conta.
+    SaveAccount(MoneyAccount),
+    /// Apaga uma conta cadastrada pela pessoa.
+    DeleteAccount(MoneyPlace),
+    /// Cria ou troca um tema de gasto.
+    SaveTheme(MoneyTheme),
+    /// Apaga um tema de gasto e o limite dele.
+    DeleteTheme(EntityId),
 }
 
 /// Tudo o que a pessoa registrou.
@@ -331,8 +374,10 @@ pub struct MoneyBook {
     pub limits: BTreeMap<MoneyCategory, i64>,
     /// Quanto havia em cada lugar antes do primeiro lançamento.
     pub starts: BTreeMap<MoneyPlace, i64>,
-    /// Dia em que a fatura vence.
-    pub card_day: u32,
+    /// Contas e cartões, com as três de sempre na frente.
+    pub accounts: Vec<MoneyAccount>,
+    /// Temas de gasto criados pela pessoa.
+    pub themes: Vec<MoneyTheme>,
 }
 
 impl Default for MoneyBook {
@@ -344,7 +389,8 @@ impl Default for MoneyBook {
             goals: Vec::new(),
             limits: BTreeMap::new(),
             starts: BTreeMap::new(),
-            card_day: DEFAULT_CARD_DAY,
+            accounts: MoneyAccount::standard(),
+            themes: Vec::new(),
         }
     }
 }
@@ -363,8 +409,8 @@ pub enum DueKind {
     },
     /// Lançamento com data adiante.
     Entry(EntityId),
-    /// Fatura do cartão.
-    CardBill,
+    /// Fatura de um cartão.
+    CardBill(MoneyPlace),
 }
 
 /// Algo que falta pagar ou receber no mês.
@@ -397,6 +443,8 @@ pub struct Installments {
     pub total: u8,
     /// Dia da última.
     pub last: NaiveDate,
+    /// Lançamento da parcela corrente.
+    pub entry: EntityId,
 }
 
 /// Um mês em números.
@@ -497,7 +545,25 @@ impl MoneyBook {
             MoneyChange::SetStart(place, cents) => {
                 self.starts.insert(place, cents);
             }
-            MoneyChange::SetCardDay(day) => self.card_day = day.clamp(1, 31),
+            MoneyChange::SaveAccount(account) => {
+                match self.accounts.iter_mut().find(|a| a.place == account.place) {
+                    Some(known) => *known = account,
+                    None => self.accounts.push(account),
+                }
+            }
+            MoneyChange::DeleteAccount(place) => {
+                self.accounts.retain(|account| account.place != place);
+                self.starts.remove(&place);
+            }
+            MoneyChange::SaveTheme(theme) => {
+                self.themes.retain(|known| known.id != theme.id);
+                self.themes.push(theme);
+                self.themes.sort_by_key(|theme| theme.id);
+            }
+            MoneyChange::DeleteTheme(id) => {
+                self.themes.retain(|theme| theme.id != id);
+                self.limits.remove(&MoneyCategory::Custom(id));
+            }
         }
     }
 
@@ -517,10 +583,71 @@ impl MoneyBook {
         start + until.map(|entry| effect(entry, place)).sum::<i64>()
     }
 
-    /// Conta e dinheiro juntos.
+    /// O que dá para gastar: contas, dinheiro e vales; poupança e cartões ficam de fora.
     #[must_use]
     pub fn at_hand(&self, on: NaiveDate) -> i64 {
-        self.balance(MoneyPlace::Bank, on) + self.balance(MoneyPlace::Cash, on)
+        let spendable = self.accounts.iter().filter(|a| a.kind.is_spendable());
+        spendable.map(|a| self.balance(a.place, on)).sum()
+    }
+
+    /// A conta de um lugar; `None` depois de apagada.
+    #[must_use]
+    pub fn account(&self, place: MoneyPlace) -> Option<&MoneyAccount> {
+        self.accounts.iter().find(|account| account.place == place)
+    }
+
+    /// Nome da conta.
+    #[must_use]
+    pub fn place_name(&self, place: MoneyPlace) -> &str {
+        self.account(place)
+            .map_or(place.label(), |account| account.name.as_str())
+    }
+
+    /// Se o lugar é um cartão de crédito.
+    #[must_use]
+    pub fn is_card(&self, place: MoneyPlace) -> bool {
+        self.account(place)
+            .is_some_and(|account| account.kind == AccountKind::Card)
+    }
+
+    /// Se algum lançamento ou conta que se repete passa por ela.
+    #[must_use]
+    pub fn uses(&self, place: MoneyPlace) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.place == place || entry.to == Some(place))
+            || self.plans.iter().any(|plan| plan.place == place)
+    }
+
+    /// Assuntos de gasto: os de sempre e os criados pela pessoa.
+    #[must_use]
+    pub fn spending(&self) -> Vec<MoneyCategory> {
+        let own = self.themes.iter().map(MoneyTheme::category);
+        MoneyCategory::SPENDING.into_iter().chain(own).collect()
+    }
+
+    /// Tema criado pela pessoa.
+    #[must_use]
+    pub fn theme(&self, category: MoneyCategory) -> Option<&MoneyTheme> {
+        self.themes.iter().find(|t| t.category() == category)
+    }
+
+    /// Nome do assunto.
+    #[must_use]
+    pub fn category_name(&self, category: MoneyCategory) -> &str {
+        self.theme(category)
+            .map_or(category.label(), |theme| theme.name.as_str())
+    }
+
+    /// O que o lançamento muda no dinheiro que dá para gastar.
+    fn flow(&self, entry: &MoneyEntry) -> i64 {
+        let spendable = |place: MoneyPlace| {
+            let account = self.account(place);
+            account.is_some_and(|account| account.kind.is_spendable())
+        };
+        let ends = [Some(entry.place), entry.destination()];
+        let ends = ends.into_iter().flatten().filter(|place| spendable(*place));
+        ends.map(|place| effect(entry, place)).sum()
     }
 
     /// Valor de uma conta que se repete em um mês: o combinado só para ele ou o de sempre.
@@ -579,7 +706,8 @@ impl MoneyBook {
             .collect();
         let ahead = self.entries.iter().filter(in_month).filter(|entry| {
             // O que ainda vai cair no cartão entra pela fatura.
-            entry.day > today && entry.place != MoneyPlace::Card
+            entry.day > today
+                && (self.flow(entry) < 0 || (entry.category.is_income() && self.flow(entry) > 0))
         });
         dues.extend(ahead.map(|entry| MoneyDue {
             kind: DueKind::Entry(entry.id),
@@ -589,25 +717,30 @@ impl MoneyBook {
             cents: entry.cents,
             part: None,
         }));
-        dues.extend(self.card_bill(today));
+        let cards = self.accounts.iter().filter(|a| a.kind == AccountKind::Card);
+        dues.extend(cards.filter_map(|card| self.card_bill(card, today)));
         dues.sort_by_key(|due| due.day);
         dues
     }
 
     /// Compras até o vencimento deste mês que ainda não foram pagas.
-    fn card_bill(&self, today: NaiveDate) -> Option<MoneyDue> {
-        let day = day_in(today, self.card_day);
-        let bought = self.balance(MoneyPlace::Card, day);
+    fn card_bill(&self, card: &MoneyAccount, today: NaiveDate) -> Option<MoneyDue> {
+        let day = day_in(today, card.card_day);
+        let bought = self.balance(card.place, day);
         let later: i64 = self
             .entries
             .iter()
-            .filter(|entry| entry.day > day && entry.category == MoneyCategory::CardBill)
+            .filter(|entry| entry.day > day && entry.destination() == Some(card.place))
             .map(|entry| entry.cents)
             .sum();
         let cents = -(bought + later);
         (cents > 0).then(|| MoneyDue {
-            kind: DueKind::CardBill,
-            title: "Fatura do cartão".to_string(),
+            kind: DueKind::CardBill(card.place),
+            title: if card.name == MoneyPlace::Card.label() {
+                "Fatura do cartão".to_string()
+            } else {
+                format!("Fatura {}", card.name)
+            },
             category: MoneyCategory::CardBill,
             day,
             cents,
@@ -624,13 +757,12 @@ impl MoneyBook {
         let lived = self
             .entries
             .iter()
-            .filter(|entry| (from..=to).contains(&entry.day) && entry.place != MoneyPlace::Card);
-        let (income, out): (Vec<_>, Vec<_>) = lived.partition(|entry| entry.category.is_income());
-        let sum = |entries: Vec<&MoneyEntry>| entries.iter().map(|entry| entry.cents).sum();
+            .filter(|entry| (from..=to).contains(&entry.day));
+        let flows: Vec<_> = lived.map(|entry| self.flow(entry)).collect();
         MoneyMonth {
             opening: self.at_hand(from - Days::new(1)),
-            income: sum(income),
-            out: sum(out),
+            income: flows.iter().filter(|cents| **cents > 0).sum(),
+            out: -flows.iter().filter(|cents| **cents < 0).sum::<i64>(),
             dues: if current {
                 self.dues(today)
             } else {
@@ -693,9 +825,10 @@ impl MoneyBook {
             .rev()
             .map(|back| month_start(month) - Months::new(back))
             .map(|month| {
-                let spent = MoneyCategory::SPENDING.map(|category| self.spent(category, month));
+                let spending = self.spending();
+                let spent = spending.iter().map(|category| self.spent(*category, month));
                 let income = self.spent(MoneyCategory::Income, month);
-                (month, income, spent.iter().sum())
+                (month, income, spent.sum())
             })
             .collect()
     }
@@ -727,6 +860,7 @@ impl MoneyBook {
                 done: now.and_then(|entry| entry.part).map_or(0, |(at, _)| at),
                 total: last.part.map_or(0, |(_, total)| total),
                 last: last.day,
+                entry: current.id,
             })
         });
         open.collect()
@@ -760,7 +894,7 @@ impl MoneyBook {
                 && entry.category.is_income() == income
                 && !matches!(
                     entry.category,
-                    MoneyCategory::CardBill | MoneyCategory::Savings
+                    MoneyCategory::CardBill | MoneyCategory::Savings | MoneyCategory::Transfer
                 )
         });
         for entry in recent {
@@ -777,8 +911,7 @@ impl MoneyBook {
 
 /// O que o lançamento muda em um lugar.
 fn effect(entry: &MoneyEntry, place: MoneyPlace) -> i64 {
-    let paid_bill = entry.category == MoneyCategory::CardBill && place == MoneyPlace::Card;
-    if paid_bill {
+    if entry.destination() == Some(place) {
         entry.cents
     } else if entry.place != place {
         0
@@ -913,9 +1046,18 @@ pub struct MoneyLine {
     pub monthly: bool,
 }
 
-/// Lê uma linha: nome, valor e, depois do valor, dia, lugar e parcelas.
+/// Lê uma linha: nome, valor e, depois do valor, dia, lugar e parcelas. O nome de uma conta
+/// cadastrada, quando é uma palavra só, também vale como lugar.
 #[must_use]
-pub fn parse_money_line(text: &str, today: NaiveDate) -> Option<MoneyLine> {
+pub fn parse_money_line(
+    text: &str,
+    accounts: &[MoneyAccount],
+    today: NaiveDate,
+) -> Option<MoneyLine> {
+    let named = |word: &str| {
+        let account = accounts.iter().find(|a| normalize(&a.name) == word);
+        account.map(|account| account.place)
+    };
     let words: Vec<&str> = text
         .split_whitespace()
         .filter(|word| *word != "R$")
@@ -947,7 +1089,9 @@ pub fn parse_money_line(text: &str, today: NaiveDate) -> Option<MoneyLine> {
             "dinheiro" => line.place = MoneyPlace::Cash,
             "conta" | "pix" | "debito" => line.place = MoneyPlace::Bank,
             other => {
-                if let Some(parts) = parse_parts(other) {
+                if let Some(place) = named(other) {
+                    line.place = place;
+                } else if let Some(parts) = parse_parts(other) {
                     line.parts = parts;
                 } else if let Some(day) = parse_money_day(other, today) {
                     line.day = day;
@@ -1037,31 +1181,21 @@ pub fn format_cents(cents: i64) -> String {
     format!("{sign}{grouped},{rest:02}")
 }
 
-/// Meta escrita em uma linha: `Notebook 3500 200` é quanto juntar e quanto por mês.
-/// Sem o segundo valor, divide em doze meses.
+/// Quantos meses faltam para juntar `target` guardando `monthly`, contando com o que já há.
 #[must_use]
-pub fn parse_goal(text: &str) -> Option<MoneyGoal> {
-    let (mut title, mut values) = (Vec::new(), Vec::new());
-    for word in text.split_whitespace().filter(|word| *word != "R$") {
-        match parse_cents(word) {
-            Some(cents) if !title.is_empty() => values.push(cents),
-            _ if values.is_empty() => title.push(word),
-            // `por mês` depois dos valores.
-            _ => {}
-        }
-    }
-    let target = *values.first()?;
-    let monthly = values
-        .get(1)
-        .copied()
-        .unwrap_or(target / 12)
-        .clamp(1, target);
-    Some(MoneyGoal {
-        id: EntityId::new_v7(),
-        title: title.join(" "),
-        target,
-        monthly,
-    })
+pub fn months_to_save(target: i64, saved: i64, monthly: i64) -> i64 {
+    let missing = (target - saved).max(0);
+    let monthly = monthly.max(1);
+    (missing + monthly - 1) / monthly
+}
+
+/// Quanto guardar por mês para juntar o que falta em `months` meses, em reais inteiros.
+#[must_use]
+pub fn monthly_to_save(target: i64, saved: i64, months: i64) -> i64 {
+    let missing = (target - saved).max(0);
+    let months = months.max(1);
+    let each = (missing + months - 1) / months;
+    ((each + 99) / 100 * 100).min(missing).max(1)
 }
 
 /// Divide uma compra em parcelas mensais; os centavos que sobram vão na primeira.
@@ -1112,6 +1246,14 @@ mod tests {
             group: None,
             part: None,
             due: None,
+            to: None,
+        }
+    }
+
+    fn card(card_day: u32) -> MoneyAccount {
+        MoneyAccount {
+            card_day,
+            ..MoneyAccount::standard().remove(2)
         }
     }
 
@@ -1132,7 +1274,7 @@ mod tests {
         let mut book = MoneyBook::default();
         for change in [
             MoneyChange::SetStart(MoneyPlace::Bank, 12_000),
-            MoneyChange::SetCardDay(28),
+            MoneyChange::SaveAccount(card(28)),
             MoneyChange::SaveEntry(entry(
                 "Bolsa",
                 120_000,
@@ -1164,22 +1306,22 @@ mod tests {
     #[test]
     fn a_line_brings_name_value_day_place_and_parts() {
         let today = day(12, 23);
-        let line = parse_money_line("Mercado 84,90 ontem", today).unwrap();
+        let line = parse_money_line("Mercado 84,90 ontem", &[], today).unwrap();
         assert_eq!((line.title.as_str(), line.cents), ("Mercado", 8_490));
         assert_eq!((line.day, line.place), (day(12, 22), MoneyPlace::Bank));
-        let line = parse_money_line("Fone de ouvido R$ 1.252,00 6x no cartão", today).unwrap();
+        let line = parse_money_line("Fone de ouvido R$ 1.252,00 6x no cartão", &[], today).unwrap();
         assert_eq!((line.cents, line.parts), (125_200, 6));
         assert_eq!(line.place, MoneyPlace::Card);
         assert_eq!(line.title, "Fone de ouvido");
-        let line = parse_money_line("Bolsa +650 dia 10", today).unwrap();
+        let line = parse_money_line("Bolsa +650 dia 10", &[], today).unwrap();
         assert!(line.income);
         assert_eq!((line.cents, line.day), (65_000, day(12, 10)));
-        let line = parse_money_line("Linha 4 5,50 02/12", today).unwrap();
+        let line = parse_money_line("Linha 4 5,50 02/12", &[], today).unwrap();
         assert_eq!((line.title.as_str(), line.cents), ("Linha 4", 550));
         assert_eq!(line.day, day(12, 2));
-        assert_eq!(parse_money_line("20 pão", today).unwrap().title, "pão");
+        assert_eq!(parse_money_line("20 pão", &[], today).unwrap().title, "pão");
         for text in ["Mercado", "84,90", "", "Mercado 0", "Mercado -5"] {
-            assert_eq!(parse_money_line(text, today), None, "{text}");
+            assert_eq!(parse_money_line(text, &[], today), None, "{text}");
         }
     }
 
@@ -1277,7 +1419,10 @@ mod tests {
             today,
         )));
         let dues = book.dues(today);
-        assert!(dues.iter().all(|due| due.kind != DueKind::CardBill));
+        assert!(
+            dues.iter()
+                .all(|due| !matches!(due.kind, DueKind::CardBill(_)))
+        );
     }
 
     #[test]
@@ -1393,7 +1538,7 @@ mod tests {
         assert_eq!(book.guess("Salário de dezembro"), MoneyCategory::Salary);
         assert_eq!(book.usual(true, day(12, 1), 1).len(), 1);
         assert!(
-            parse_money_line("Aluguel 550 dia 10 todo mês", day(12, 1))
+            parse_money_line("Aluguel 550 dia 10 todo mês", &[], day(12, 1))
                 .unwrap()
                 .monthly
         );
@@ -1433,11 +1578,129 @@ mod tests {
     }
 
     #[test]
-    fn a_goal_takes_the_total_and_the_monthly_value() {
-        let goal = parse_goal("Notebook 3.500 200 por mês").unwrap();
-        assert_eq!((goal.target, goal.monthly), (350_000, 20_000));
-        assert_eq!(goal.title, "Notebook");
-        assert_eq!(parse_goal("Viagem 1200").unwrap().monthly, 10_000);
-        assert_eq!(parse_goal("Viagem"), None);
+    fn a_goal_knows_its_pace_and_its_deadline() {
+        assert_eq!(months_to_save(350_000, 100_000, 20_000), 13);
+        assert_eq!(months_to_save(1_000, 1_000, 0), 0);
+        // Doze meses para o que falta, arredondado para o real de cima.
+        assert_eq!(monthly_to_save(350_000, 100_000, 12), 20_900);
+        assert_eq!(monthly_to_save(5_000, 4_990, 12), 10);
+    }
+
+    fn own(name: &str, kind: AccountKind) -> MoneyAccount {
+        MoneyAccount {
+            name: name.to_string(),
+            ..MoneyAccount::new(kind)
+        }
+    }
+
+    #[test]
+    fn each_kind_of_account_weighs_on_what_is_free_in_its_own_way() {
+        let (bank, saved) = (
+            own("Nubank", AccountKind::Checking),
+            own("Poupança", AccountKind::Savings),
+        );
+        let mut book = MoneyBook::default();
+        let on = day(12, 20);
+        for change in [
+            MoneyChange::SaveAccount(bank.clone()),
+            MoneyChange::SaveAccount(saved.clone()),
+            MoneyChange::SetStart(bank.place, 50_000),
+            MoneyChange::SetStart(saved.place, 90_000),
+        ] {
+            book.apply(change);
+        }
+        assert_eq!(book.at_hand(on), 50_000);
+        let mut moved = entry("Pix", 10_000, MoneyCategory::Transfer, bank.place, on);
+        moved.to = Some(MoneyPlace::Cash);
+        book.apply(MoneyChange::SaveEntry(moved.clone()));
+        // Trocar de bolso não é gasto nem entrada.
+        let month = book.month(on, on);
+        assert_eq!((month.income, month.out, month.free()), (0, 0, 50_000));
+        assert_eq!(book.balance(MoneyPlace::Cash, on), 10_000);
+        moved.to = Some(saved.place);
+        book.apply(MoneyChange::SaveEntry(moved));
+        assert_eq!(book.month(on, on).free(), 40_000);
+        assert_eq!(book.balance(saved.place, on), 100_000);
+        assert!(book.uses(saved.place) && !book.uses(MoneyPlace::Card));
+    }
+
+    #[test]
+    fn two_cards_have_two_bills() {
+        let second = MoneyAccount {
+            card_day: 5,
+            ..own("Roxo", AccountKind::Card)
+        };
+        let mut book = december();
+        book.apply(MoneyChange::SaveAccount(second.clone()));
+        let on = day(12, 3);
+        book.apply(MoneyChange::SaveEntry(entry(
+            "Tênis",
+            9_000,
+            MoneyCategory::Other,
+            second.place,
+            on,
+        )));
+        let bills = |book: &MoneyBook| -> Vec<_> {
+            let dues = book.dues(on);
+            let bills = dues
+                .into_iter()
+                .filter(|due| due.category == MoneyCategory::CardBill);
+            bills.map(|due| (due.title, due.cents)).collect()
+        };
+        assert_eq!(
+            bills(&book),
+            [
+                ("Fatura Roxo".to_string(), 9_000),
+                ("Fatura do cartão".to_string(), 3_200)
+            ]
+        );
+        let mut paid = entry(
+            "Fatura Roxo",
+            9_000,
+            MoneyCategory::CardBill,
+            MoneyPlace::Bank,
+            on,
+        );
+        paid.to = Some(second.place);
+        book.apply(MoneyChange::SaveEntry(paid));
+        assert_eq!(bills(&book).len(), 1);
+    }
+
+    #[test]
+    fn a_theme_made_by_the_person_counts_like_the_others() {
+        let theme = MoneyTheme {
+            id: EntityId::new_v7(),
+            name: "Gatos".to_string(),
+            icon: "paw".to_string(),
+            color: 1,
+        };
+        let mut book = MoneyBook::default();
+        book.apply(MoneyChange::SaveTheme(theme.clone()));
+        book.apply(MoneyChange::SetLimit(theme.category(), 10_000));
+        book.apply(MoneyChange::SaveEntry(entry(
+            "Ração",
+            7_000,
+            theme.category(),
+            MoneyPlace::Bank,
+            day(12, 2),
+        )));
+        assert_eq!(book.category_name(theme.category()), "Gatos");
+        assert_eq!(book.history(day(12, 1), 1)[0].2, 7_000);
+        assert_eq!(
+            MoneyCategory::from_key(&theme.category().key()),
+            Some(theme.category())
+        );
+        book.apply(MoneyChange::DeleteTheme(theme.id));
+        assert_eq!((book.limits.len(), book.spending().len()), (0, 7));
+    }
+
+    #[test]
+    fn the_name_of_an_account_is_a_place_in_the_line() {
+        let accounts = [own("Nubank", AccountKind::Checking)];
+        let line = parse_money_line("Mercado 20 nubank", &accounts, day(12, 1)).unwrap();
+        assert_eq!(
+            (line.title.as_str(), line.place),
+            ("Mercado", accounts[0].place)
+        );
     }
 }

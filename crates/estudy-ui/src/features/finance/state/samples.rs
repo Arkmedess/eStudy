@@ -2,7 +2,7 @@
 
 use chrono::Datelike;
 use chrono::Days;
-use estudy_domain::MoneyGoal;
+use estudy_domain::{MoneyAccount, MoneyGoal};
 
 use super::{
     EntityId, FinanceState, MoneyCategory, MoneyChange, MoneyEntry, MoneyPlace, MoneyPlan, Months,
@@ -43,7 +43,9 @@ fn sample_plans(state: &mut FinanceState, today: NaiveDate) {
     let start = month_start(today) - Months::new(5);
     state.change(MoneyChange::SetStart(MoneyPlace::Bank, 42_000));
     state.change(MoneyChange::SetStart(MoneyPlace::Cash, 4_500));
-    state.change(MoneyChange::SetCardDay(28));
+    let mut card = MoneyAccount::standard().remove(2);
+    card.card_day = 28;
+    state.change(MoneyChange::SaveAccount(card));
     for (category, cents) in [
         (MoneyCategory::Housing, 64_000),
         (MoneyCategory::Food, 45_000),
@@ -145,6 +147,7 @@ fn put(state: &mut FinanceState, sample: Sample, group: Option<EntityId>) {
         group,
         part: None,
         due: None,
+        to: None,
     }));
 }
 
@@ -220,6 +223,7 @@ fn sample_entries(state: &mut FinanceState, today: NaiveDate) {
         group: None,
         part: None,
         due: None,
+        to: None,
     };
     // As duas primeiras parcelas foram pagas nas faturas dos meses anteriores.
     state.save_parts(&headphones, 6);

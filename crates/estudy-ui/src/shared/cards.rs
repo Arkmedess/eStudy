@@ -14,7 +14,7 @@ use super::hover::icon_tile;
 pub(crate) fn tile_heading<'a, Message: 'a>(
     icon: Icon,
     category: CategoryColor,
-    title: &'static str,
+    title: &'a str,
     count: Option<usize>,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {

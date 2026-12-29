@@ -1,7 +1,9 @@
 //! Lançamentos do mês por dia, com a ficha de um deles ao lado.
 
 use chrono::{Days, NaiveDate};
-use estudy_domain::{MoneyCategory, MoneyEntry, MoneyPlace, format_cents, parse_cents};
+use estudy_domain::{
+    AccountKind, MoneyCategory, MoneyEntry, MoneyPlace, format_cents, parse_cents,
+};
 use estudy_ui_kit::widgets::{hairline_divider, icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS,
@@ -11,17 +13,24 @@ use iced::widget::{Row, button, column, container, row, space, text, text_input}
 use iced::{Alignment, Border, Color, Length};
 
 use super::month::{day_name, entries_of};
+use super::own::{own, problem, theme_editor};
 use super::parts::{
     View, amount, capsule, card, category_tile, color_of, icon_button, icon_for, icon_of, labeled,
-    line, linked_sheet, named_tile, pill, plain, quiet, sheet, signed_amount, slices_editor,
-    value_field, wide_switch,
+    line, linked_sheet, named_tile, pill, place_choice, plain, quiet, sheet, signed_amount,
+    slices_editor, value_field, way_amount, wide_switch,
 };
-use super::state::{Draft, FinanceMessage, FinanceState, Repeat, SliceChange, When};
+use super::state::{
+    Draft, FinanceMessage, FinanceState, OwnMessage, Repeat, SliceChange, Way, When,
+};
 use super::view::Space as Area;
 use crate::shared::cards::choice_pill;
 use crate::shared::page::{spare_scroll, thin_scroll};
 
-const DIRECTIONS: [(bool, &str); 2] = [(false, "Saiu"), (true, "Entrou")];
+const WAYS: [(Way, &str); 3] = [
+    (Way::Out, "Saiu"),
+    (Way::In, "Entrou"),
+    (Way::Between, "Entre contas"),
+];
 const DAYS: [(When, &str); 3] = [
     (When::Today, "Hoje"),
     (When::Yesterday, "Ontem"),
@@ -33,11 +42,10 @@ const REPEATS: [(Repeat, &str); 3] = [
     (Repeat::Monthly, "Todo mês"),
     (Repeat::Parts, "Parcelas"),
 ];
-const PLACES: [(MoneyPlace, &str); 3] = [
-    (MoneyPlace::Bank, "Conta"),
-    (MoneyPlace::Cash, "Dinheiro"),
-    (MoneyPlace::Card, "Cartão"),
-];
+const EACH: [(bool, &str); 2] = [(false, "Da compra toda"), (true, "De cada parcela")];
+const SPREAD: [(bool, &str); 2] = [(false, "Só esta parcela"), (true, "Esta e as próximas")];
+/// Largura do valor na ficha, ao lado do nome.
+const VALUE: f32 = 122.0;
 /// Coluna do valor na lista.
 const MONEY: f32 = 116.0;
 /// Assuntos por linha na ficha.
@@ -49,7 +57,9 @@ const SUGGEST_FROM: u64 = 75;
 pub(super) fn view_ledger(state: &FinanceState, area: Area, theme: EstudyTheme) -> View<'_> {
     let list = list(state, area.today, theme);
     let mut aside = column![].spacing(SPACE_3);
-    if let Some(draft) = &state.draft {
+    if let Some(edit) = &state.theme_edit {
+        aside = aside.push(theme_editor(edit, theme));
+    } else if let Some(draft) = &state.draft {
         aside = aside.push(form(state, draft, area.today, theme));
     }
     // Em telas baixas a ficha ocupa a coluna sozinha.
@@ -89,7 +99,7 @@ fn list(state: &FinanceState, today: NaiveDate, theme: EstudyTheme) -> View<'_> 
     }
     if shown.is_empty() {
         let said = match state.filter {
-            Some(category) => format!("Nada de {} neste mês.", filter_name(category)),
+            Some(category) => format!("Nada de {} neste mês.", filter_name(state, category)),
             None => "Nada lançado neste mês. Escreva “Mercado 84,90” no campo do topo.".to_string(),
         };
         body = body.push(quiet(said, theme));
@@ -111,7 +121,9 @@ fn day_group<'a>(
     head = head.push(space().width(Length::Fill));
     if entries.len() > 1 {
         let sum = |income: bool| -> i64 {
-            let same = entries.iter().filter(|e| e.category.is_income() == income);
+            let moved = |e: &&&MoneyEntry| e.category != MoneyCategory::Transfer;
+            let same = entries.iter().filter(moved);
+            let same = same.filter(|e| e.category.is_income() == income);
             same.map(|entry| entry.cents).sum()
         };
         let (came, went) = (sum(true), sum(false));
@@ -124,11 +136,11 @@ fn day_group<'a>(
 }
 
 /// `Income` filtra todas as entradas, não só as sem tipo.
-fn filter_name(category: MoneyCategory) -> &'static str {
+fn filter_name(state: &FinanceState, category: MoneyCategory) -> &str {
     if category == MoneyCategory::Income {
         "Entradas"
     } else {
-        category.label()
+        state.book.category_name(category)
     }
 }
 
@@ -143,9 +155,10 @@ fn filters<'a>(state: &FinanceState, theme: EstudyTheme) -> View<'a> {
     .align_y(Alignment::Center);
     for category in [MoneyCategory::Income]
         .into_iter()
-        .chain(MoneyCategory::SPENDING)
+        .chain(state.book.spending())
     {
         chips = chips.push(category_chip(
+            state,
             category,
             state.filter == Some(category),
             FinanceMessage::Filter(Some(category)),
@@ -157,6 +170,7 @@ fn filters<'a>(state: &FinanceState, theme: EstudyTheme) -> View<'a> {
 
 /// Assunto na cor dele; contornado quando escolhido.
 fn category_chip<'a>(
+    state: &FinanceState,
     category: MoneyCategory,
     active: bool,
     message: FinanceMessage,
@@ -165,13 +179,21 @@ fn category_chip<'a>(
     let (icon, color) = if category == MoneyCategory::Income {
         (Icon::ArrowDown, CategoryColor::Sage)
     } else {
-        (icon_of(category), color_of(category))
+        (
+            icon_of(&state.book, category),
+            color_of(&state.book, category),
+        )
     };
     let ink = color.solid(theme);
     let size = theme.fs(FONT_SIZE_SM);
     let label = row![
         icon_svg(icon, 14.0, ink),
-        shaped_text(filter_name(category), size, FONT_SANS_MEDIUM, ink),
+        shaped_text(
+            filter_name(state, category).to_string(),
+            size,
+            FONT_SANS_MEDIUM,
+            ink
+        ),
     ]
     .spacing(SPACE_1)
     .align_y(Alignment::Center);
@@ -199,18 +221,24 @@ fn category_chip<'a>(
 
 fn entry_line<'a>(state: &'a FinanceState, entry: &'a MoneyEntry, theme: EstudyTheme) -> View<'a> {
     let chosen = state.draft.as_ref().is_some_and(|d| d.id == Some(entry.id));
+    let subject = state.book.category_name(entry.category);
     let detail = match entry.part {
-        Some((at, total)) => format!("{}, parcela {at} de {total}", entry.category.label()),
-        None => slice_name(state, entry).unwrap_or_else(|| entry.category.label().to_string()),
+        Some((at, total)) => format!("{subject}, parcela {at} de {total}"),
+        None => slice_name(state, entry).unwrap_or_else(|| subject.to_string()),
+    };
+    let place = state.book.place_name(entry.place);
+    let place = match entry.to {
+        Some(to) => format!("{place} para {}", state.book.place_name(to)),
+        None => place.to_string(),
     };
     let money = state.money(entry.cents);
     let money = signed_amount(entry.category, &money, theme);
     let end = row![
-        quiet(entry.place.label(), theme),
+        quiet(place, theme),
         container(money).align_right(Length::Fixed(theme.fs(MONEY))),
     ]
     .align_y(Alignment::Center);
-    let tile = named_tile(&entry.title, entry.category, theme);
+    let tile = named_tile(&state.book, &entry.title, entry.category, theme);
     let content = line(tile, &entry.title, Some(detail), end, theme);
     button(content)
         .on_press(FinanceMessage::Select(entry.id))
@@ -246,6 +274,7 @@ fn form<'a>(
 ) -> View<'a> {
     let known = draft.id.and_then(|id| state.entry(id));
     let income = draft.category.is_income();
+    let between = draft.category == MoneyCategory::Transfer;
     let special = matches!(
         draft.category,
         MoneyCategory::CardBill | MoneyCategory::Savings
@@ -261,25 +290,40 @@ fn form<'a>(
     };
     let mut body = column![].spacing(SPACE_2 + 2.0);
     if !special {
-        let turn = FinanceMessage::DraftIncome;
-        body = body.push(wide_switch(&DIRECTIONS, income, turn, theme));
+        let way = match (between, income) {
+            (true, _) => Way::Between,
+            (_, true) => Way::In,
+            _ => Way::Out,
+        };
+        body = body.push(wide_switch(&WAYS, way, FinanceMessage::DraftWay, theme));
     }
-    let hint = if income { "Salário" } else { "Mercado" };
-    let mut title =
-        column![field(hint, &draft.title, FinanceMessage::DraftTitle, theme)].spacing(SPACE_2);
-    if draft.title.is_empty() && known.is_none() {
-        title = title.push(suggestions(state, income, today, theme));
-    }
-    let asked = if draft.repeat == Repeat::Parts {
-        "Quanto, no total"
-    } else {
-        "Quanto"
+    let part = known.and_then(|entry| entry.part);
+    let asked = match (draft.repeat, part) {
+        (Repeat::Parts, _) if draft.each => "Cada parcela".to_string(),
+        (Repeat::Parts, _) => "Valor total".to_string(),
+        (_, Some((at, total))) => format!("Quanto, a parcela {at} de {total}"),
+        _ => "Quanto".to_string(),
     };
-    body = body
-        .push(labeled(asked, value, theme))
-        .push(labeled("O que foi", title, theme));
-    if !special {
-        body = body.push(categories(draft, theme));
+    // O valor e o nome dividem uma linha, para a ficha caber inteira em janelas baixas.
+    let short = value_width(draft, part.is_some(), theme);
+    let mut first = row![container(labeled(asked, value, theme)).width(short)].spacing(SPACE_2);
+    if !between && short != Length::Fill {
+        first = first.push(name(draft, theme));
+    }
+    body = body.push(first);
+    if !between && short == Length::Fill {
+        body = body.push(name(draft, theme));
+    }
+    if draft.title.is_empty() && known.is_none() && !between {
+        body = body.push(suggestions(state, income, today, theme));
+    }
+    if part.is_some_and(|(at, total)| at < total) {
+        let spread = FinanceMessage::DraftSpread;
+        body = body.push(wide_switch(&SPREAD, draft.spread, spread, theme));
+    }
+    if !special && !between {
+        let pick = FinanceMessage::DraftCategory;
+        body = body.push(category_grid(state, draft.category, pick, theme));
     }
     let monthly = draft.repeat == Repeat::Monthly;
     if !monthly {
@@ -288,19 +332,55 @@ fn form<'a>(
     // Salário quase sempre cai na conta: a escolha some para a ficha caber na tela.
     let usual_place = income && monthly && draft.place == MoneyPlace::Bank;
     if !special && !usual_place {
-        let places = if income { &PLACES[..2] } else { &PLACES[..] };
-        let name = if income { "Entrou em" } else { "Saiu de" };
-        let choice = wide_switch(places, draft.place, FinanceMessage::DraftPlace, theme);
-        body = body.push(labeled(name, choice, theme));
+        body = body.push(places(state, draft, theme));
     }
-    if !special && known.is_none_or(|entry| entry.group.is_none()) {
+    let single = known.is_none_or(|entry| entry.group.is_none());
+    if !special && !between && single {
         body = body.push(labeled("Repete", repeat(state, draft, theme), theme));
     }
-    if let Some(problem) = draft.problem {
-        let size = theme.fs(FONT_SIZE_SM);
-        body = body.push(shaped_text(problem, size, FONT_SANS_MEDIUM, theme.danger));
-    }
+    body = body.push(problem(draft.problem, theme));
     card(body.push(actions(known, theme)), theme)
+}
+
+/// Largura do valor ao lado do nome; o rótulo comprido das parcelas pede a linha toda.
+fn value_width(draft: &Draft, part: bool, theme: EstudyTheme) -> Length {
+    if part || draft.category == MoneyCategory::Transfer {
+        Length::Fill
+    } else {
+        Length::Fixed(theme.fs(VALUE))
+    }
+}
+
+fn name(draft: &Draft, theme: EstudyTheme) -> View<'_> {
+    let income = draft.category.is_income();
+    let hint = if income { "Salário" } else { "Mercado" };
+    // Da altura do valor ao lado.
+    let title = text_input(hint, &draft.title)
+        .on_input(FinanceMessage::DraftTitle)
+        .on_submit(FinanceMessage::SaveDraft)
+        .padding([SPACE_2 + 3.0, SPACE_3])
+        .size(theme.fs(FONT_SIZE_BASE))
+        .style(move |_, status| theme.soft_input_style(status));
+    labeled("O que foi", title, theme)
+}
+
+/// De onde sai, onde entra ou as duas pontas.
+fn places<'a>(state: &'a FinanceState, draft: &Draft, theme: EstudyTheme) -> View<'a> {
+    let between = draft.category == MoneyCategory::Transfer;
+    let income = draft.category.is_income();
+    let accounts = state.book.accounts.iter();
+    let accounts: Vec<_> = accounts
+        .filter(|account| !(income || between) || account.kind != AccountKind::Card)
+        .collect();
+    let from = place_choice(&accounts, draft.place, FinanceMessage::DraftPlace, theme);
+    if between {
+        let to = place_choice(&accounts, draft.to, FinanceMessage::DraftTo, theme);
+        return column![labeled("De", from, theme), labeled("Para", to, theme)]
+            .spacing(SPACE_2 + 2.0)
+            .into();
+    }
+    let name = if income { "Entrou em" } else { "Saiu de" };
+    labeled(name, from, theme)
 }
 
 /// O que a pessoa costuma lançar, com o valor da última vez.
@@ -313,7 +393,7 @@ fn suggestions<'a>(
     let since = today - Days::new(SUGGEST_FROM);
     let mut chips = Row::new().spacing(SPACE_1);
     for entry in state.book.usual(income, since, SUGGESTIONS) {
-        let icon = icon_for(&entry.title, entry.category);
+        let icon = icon_for(&state.book, &entry.title, entry.category);
         let said = format!("{} {}", entry.title, format_cents(entry.cents));
         let said = if state.hidden {
             entry.title.clone()
@@ -368,49 +448,100 @@ fn actions<'a>(known: Option<&MoneyEntry>, theme: EstudyTheme) -> View<'a> {
         .into()
 }
 
-fn categories<'a>(draft: &Draft, theme: EstudyTheme) -> View<'a> {
-    let all: &[MoneyCategory] = if draft.category.is_income() {
-        &MoneyCategory::INCOME
+/// Temas em grade; nos gastos, o último cria um novo.
+pub(super) fn category_grid<'a>(
+    state: &'a FinanceState,
+    active: MoneyCategory,
+    pick: fn(MoneyCategory) -> FinanceMessage,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let income = active.is_income();
+    let all = if income {
+        MoneyCategory::INCOME.to_vec()
     } else {
-        &MoneyCategory::SPENDING
+        state.book.spending()
     };
+    let mut cells: Vec<View<'a>> = all
+        .into_iter()
+        .map(|category| category_choice(state, category, active == category, pick, theme))
+        .collect();
+    if !income {
+        cells.push(new_theme_cell(theme));
+    }
     let mut lines = column![].spacing(SPACE_1);
-    for chunk in all.chunks(COLUMNS) {
-        let mut line = Row::new().spacing(SPACE_1);
-        for category in chunk {
-            line = line.push(category_choice(
-                *category,
-                draft.category == *category,
-                theme,
-            ));
+    let mut line = Row::new().spacing(SPACE_1);
+    let count = cells.len();
+    for (at, cell) in cells.into_iter().enumerate() {
+        line = line.push(cell);
+        if (at + 1) % COLUMNS == 0 {
+            lines = lines.push(line);
+            line = Row::new().spacing(SPACE_1);
         }
-        for _ in chunk.len()..COLUMNS {
-            line = line.push(space().width(Length::Fill));
-        }
+    }
+    let missing = (COLUMNS - count % COLUMNS) % COLUMNS;
+    for _ in 0..missing {
+        line = line.push(space().width(Length::Fill));
+    }
+    if missing > 0 {
         lines = lines.push(line);
     }
     lines.into()
 }
 
-fn category_choice<'a>(category: MoneyCategory, active: bool, theme: EstudyTheme) -> View<'a> {
+fn new_theme_cell<'a>(theme: EstudyTheme) -> View<'a> {
+    let plus = container(icon_svg(Icon::Plus, 16.0, theme.text_muted))
+        .center(Length::Fixed(30.0))
+        .style(move |_| container::Style {
+            border: Border {
+                color: theme.border_subtle,
+                width: 1.5,
+                radius: RADIUS_CONTROL.into(),
+            },
+            ..container::Style::default()
+        });
+    grid_cell(
+        plus.into(),
+        "Novo",
+        false,
+        own(OwnMessage::Theme(None)),
+        theme,
+    )
+}
+
+fn category_choice(
+    state: &FinanceState,
+    category: MoneyCategory,
+    active: bool,
+    pick: fn(MoneyCategory) -> FinanceMessage,
+    theme: EstudyTheme,
+) -> View<'_> {
+    // O nome inteiro não cabe em um quarto da ficha.
+    let name = if category == MoneyCategory::Gig {
+        "Extra"
+    } else {
+        state.book.category_name(category)
+    };
+    let tile = category_tile(&state.book, category, theme);
+    grid_cell(tile, name, active, pick(category), theme)
+}
+
+fn grid_cell<'a>(
+    tile: View<'a>,
+    name: &'a str,
+    active: bool,
+    message: FinanceMessage,
+    theme: EstudyTheme,
+) -> View<'a> {
     let ink = if active {
         theme.text_primary
     } else {
         theme.text_muted
     };
     let size = theme.fs(FONT_SIZE_XS);
-    // O nome inteiro não cabe em um quarto da ficha.
-    let name = if category == MoneyCategory::Gig {
-        "Extra"
-    } else {
-        category.label()
-    };
     let name = shaped_text(name, size, FONT_SANS_MEDIUM, ink).wrapping(text::Wrapping::None);
-    let face = column![category_tile(category, theme), name]
-        .spacing(2.0)
-        .align_x(Alignment::Center);
-    button(container(face).center_x(Length::Fill))
-        .on_press(FinanceMessage::DraftCategory(category))
+    let face = column![tile, name].spacing(2.0).align_x(Alignment::Center);
+    button(container(face).center_x(Length::Fill).clip(true))
+        .on_press(message)
         .padding([SPACE_1, 0.0])
         .width(Length::Fill)
         .style(move |_, status| {
@@ -441,15 +572,28 @@ fn repeat<'a>(state: &FinanceState, draft: &Draft, theme: EstudyTheme) -> View<'
         Repeat::Once => {}
         Repeat::Parts => {
             let count = format!("{}x", draft.parts);
-            let share = parse_cents(&draft.value).unwrap_or(0) / i64::from(draft.parts.max(1));
-            lines = lines.push(
-                row![
-                    capsule(count, 46.0, FinanceMessage::DraftParts, theme),
-                    container(quiet(format!("{} por mês", state.money(share)), theme))
-                        .align_right(Length::Fill),
-                ]
-                .align_y(Alignment::Center),
-            );
+            let parts = i64::from(draft.parts.max(1));
+            let cents = parse_cents(&draft.value).unwrap_or(0);
+            // O outro lado da conta: quem digita o total vê a parcela, e o contrário.
+            let said = if draft.each {
+                format!("{} no total", state.money(cents * parts))
+            } else {
+                format!("{} por mês", state.money(cents / parts))
+            };
+            lines = lines
+                .push(wide_switch(
+                    &EACH,
+                    draft.each,
+                    FinanceMessage::DraftEach,
+                    theme,
+                ))
+                .push(
+                    row![
+                        capsule(count, 46.0, FinanceMessage::DraftParts, theme),
+                        container(quiet(said, theme)).align_right(Length::Fill),
+                    ]
+                    .align_y(Alignment::Center),
+                );
         }
         Repeat::Monthly => {
             if income {
@@ -479,12 +623,19 @@ fn field<'a>(
 }
 
 /// Totais do mês ou do assunto escolhido.
-fn summary<'a>(state: &FinanceState, today: NaiveDate, theme: EstudyTheme) -> View<'a> {
+fn summary<'a>(state: &'a FinanceState, today: NaiveDate, theme: EstudyTheme) -> View<'a> {
     let month = state.month(today);
     let pair = |name: &'static str, cents: i64| {
         row![
             container(plain(name, theme)).width(Length::Fill),
             amount(state.money(cents), theme.text_primary, theme),
+        ]
+        .into()
+    };
+    let way = |name: &'static str, income: bool, cents: i64| {
+        row![
+            container(plain(name, theme)).width(Length::Fill),
+            way_amount(income, &state.money(cents), theme),
         ]
         .into()
     };
@@ -498,7 +649,11 @@ fn summary<'a>(state: &FinanceState, today: NaiveDate, theme: EstudyTheme) -> Vi
         if let Some(limit) = state.book.limits.get(&category) {
             rows.push(pair("Limite", *limit));
         }
-        let head = (icon_of(category), color_of(category), filter_name(category));
+        let head = (
+            icon_of(&state.book, category),
+            color_of(&state.book, category),
+            filter_name(state, category),
+        );
         let close = icon_button(Icon::X, FinanceMessage::Filter(None), theme);
         return linked_sheet(head, close, super::parts::ruled(rows, theme), theme);
     }
@@ -508,7 +663,7 @@ fn summary<'a>(state: &FinanceState, today: NaiveDate, theme: EstudyTheme) -> Vi
         .first()
         .copied()
         .unwrap_or((month, 0, 0));
-    let rows = vec![pair("Entrou", income), pair("Gastou", spent)];
+    let rows = vec![way("Entrou", true, income), way("Gastou", false, spent)];
     let head = (Icon::BarChart3, CategoryColor::Ochre, "No mês");
     sheet(head, None, super::parts::ruled(rows, theme), theme)
 }

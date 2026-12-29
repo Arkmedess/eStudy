@@ -263,8 +263,8 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ## 4.5 Hábitos
 
-- Duas abas: `Semana` e `Histórico`, com o cadastro numa linha no cabeçalho (`Academia 3x`, `Ler — 10 páginas`).
-- `Semana`: blocos de hoje, a grade da semana e, no pé, até quatro sugestões do que ainda não se acompanha. Com altura, entra a meta do mês.
+- Duas abas: `Marcar` e `Histórico`, com o cadastro numa linha no cabeçalho (`Academia 3x`, `Ler — 10 páginas`).
+- `Marcar`: uma lista só, do dia escolhido. No topo, os sete dias da semana; o círculo da linha marca aquele dia e as letras à direita só mostram o que já foi feito. Sobrando altura, entram sugestões e a meta do mês.
 - Ficha sempre ao lado: clicar no hábito mostra sequência, recorde, 17 semanas dia a dia e os dias da semana em que mais se faz. Nome, detalhe, meta e cor mudam ali e são gravados na hora; `Excluir` tem `Desfazer`. Nome vazio não é gravado.
 - `Histórico`: o mês com o desenho de cada hábito feito, um filtro por hábito e o dia aberto ao lado para marcar o que ficou esquecido. Na meta do mês, o traço marca onde o mês anterior terminou.
 - O desenho de cada hábito sai do nome (`features/habits/ideas.rs`); sem palavra conhecida, um broto.
@@ -352,12 +352,14 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ## 4.12 Finanças
 
-- Cabeçalho padrão com o olho ao lado do nome, as abas `O mês`, `Lançamentos` e `Planejar`, o mês com setas, o campo `Mercado 84,90 ontem` e os botões `Saiu` (discreto) e `Entrou` (principal).
+- Cabeçalho padrão com o olho ao lado do nome, as abas `O mês`, `Lançamentos` e `Planejar`, o mês com setas, o campo `Mercado 84,90 ontem` e os botões `Saiu` (vermelho) e `Entrou` (verde).
+- **Verde é só o que entra e vermelho só o que sai** (`success` e `danger`). Temas de gasto usam as outras cores, nunca verde; o mesmo vale para os que a pessoa cria.
+- **Contas e temas próprios:** a lista é da pessoa. Poupança fica fora do `Livre`; passar de uma conta para outra não é gasto nem ganho.
 - **O mês:** valor livre em serifa e duas faixas de ícones na mesma escala, `Entra` e `Sai`. O que ainda falta é listrado; o que veio do mês anterior, cinza. À direita, `Próximos dias` com `Paguei` ou `Recebi` (vencido usa `danger`), os lugares do dinheiro e os últimos lançamentos, na quantidade que couber.
 - A partir de `560px` de corpo os cartões preenchem a altura, sem rolagem; abaixo disso a página rola.
 - **Saldo dia a dia** (`flow.rs`, em `Canvas`): degraus, porque o saldo só muda quando algo acontece. Cheio até hoje, tracejado e claro no que está previsto, com o ícone das quatro maiores mudanças.
 - **Lançamentos:** agrupados por dia, com a soma quando há mais de um, e a ficha sempre ao lado. Assuntos são uma grade de quatro ícones; escolhas curtas usam `wide_switch` na largura toda.
-- **Planejar:** três colunas. O que entra, o que sai e as metas; quanto gastar e o que sobra; a conta escolhida com valor, alcance, dias e partes.
+- **Planejar:** três colunas. O que entra, o que sai e as metas; quanto gastar e o que sobra; a conta escolhida com valor, alcance, dias e partes. `Adicionar` em cada lista cria na própria coluna. A meta mostra quanto falta, quanto guardar por mês e quando chega.
 - Cada assunto tem uma cor só, em `parts.rs`. O ícone sai do nome (`icon_for`) e, sem palavra conhecida, do assunto. Limite estourado usa `danger` e mostra os dois valores, nunca só a cor.
 - Valor escondido vira `R$ ••••`; barras e gráfico ficam, porque mostram proporção. Esconder é livre, mostrar pede a senha.
 - Coluna lateral de `330px` (`400px` a partir de `1350px`); abaixo de `900px` ela desce.

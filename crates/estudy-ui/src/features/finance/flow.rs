@@ -211,7 +211,7 @@ impl<Message> canvas::Program<Message> for Flow {
             let mut area = lived.clone();
             area.push(Point::new(last.x, scale.y(0)));
             area.push(Point::new(first.x, scale.y(0)));
-            frame.fill(&trace(&area), CategoryColor::Sage.chip(self.theme));
+            frame.fill(&trace(&area), CategoryColor::Slate.chip(self.theme));
         }
         let from = self.lived.len().saturating_sub(1);
         let planned = Self::steps(&scale, &self.planned, from);
@@ -219,11 +219,11 @@ impl<Message> canvas::Program<Message> for Flow {
             let mut area = planned.clone();
             area.push(Point::new(last.x, scale.y(0)));
             area.push(Point::new(first.x, scale.y(0)));
-            let faint = blend(self.theme.card, CategoryColor::Sage.chip(self.theme), 0.35);
+            let faint = blend(self.theme.card, CategoryColor::Slate.chip(self.theme), 0.35);
             frame.fill(&trace(&area), faint);
         }
         let line = Stroke::default()
-            .with_color(CategoryColor::Sage.solid(self.theme))
+            .with_color(CategoryColor::Slate.solid(self.theme))
             .with_width(2.0);
         frame.stroke(&trace(&lived), line);
         frame.stroke(

@@ -11,12 +11,12 @@ use iced::{Alignment, Border, Element, Length, Size};
 
 use super::ledger::view_ledger;
 use super::month::{view_first_steps, view_month};
-use super::parts::{View, icon_button, plain};
+use super::parts::{View, icon_button, plain, way_ink};
 use super::plan::view_plan;
 use super::state::{FinanceMessage, FinanceState, FinanceTab};
 use crate::shared::hover::name_tip;
 use crate::shared::month_name_pt;
-use crate::shared::page::{entry_field, main_action, page_frame, page_title, thin_scroll};
+use crate::shared::page::{entry_field, page_frame, page_title, thin_scroll};
 
 const TABS: [(FinanceTab, &str); 3] = [
     (FinanceTab::Month, "O mês"),
@@ -115,8 +115,8 @@ fn header(state: &FinanceState, area: Space, theme: EstudyTheme) -> View<'_> {
             FinanceMessage::Add,
             theme,
         ),
-        went_out(theme),
-        main_action(Icon::ArrowDown, "Entrou", FinanceMessage::New(true), theme),
+        way_button(false, theme),
+        way_button(true, theme),
     ]
     .spacing(SPACE_2)
     .align_y(Alignment::Center);
@@ -134,19 +134,35 @@ fn header(state: &FinanceState, area: Space, theme: EstudyTheme) -> View<'_> {
     lines.into()
 }
 
-/// Par discreto do botão `Entrou`.
-fn went_out<'a>(theme: EstudyTheme) -> View<'a> {
-    let size = theme.fs(FONT_SIZE_BASE);
+/// `Saiu` em vermelho e `Entrou` em verde, do mesmo tamanho.
+fn way_button<'a>(income: bool, theme: EstudyTheme) -> View<'a> {
+    let (icon, name, color) = if income {
+        (Icon::ArrowDown, "Entrou", CategoryColor::Sage)
+    } else {
+        (Icon::ArrowUp, "Saiu", CategoryColor::Coral)
+    };
+    let (ink, size) = (way_ink(income, theme), theme.fs(FONT_SIZE_BASE));
     let face = row![
-        icon_svg(Icon::ArrowUp, 15.0, theme.text_primary),
-        shaped_text("Saiu", size, FONT_SANS_SEMIBOLD, theme.text_primary),
+        icon_svg(icon, 16.0, ink),
+        shaped_text(name, size, FONT_SANS_SEMIBOLD, ink),
     ]
     .spacing(SPACE_2)
     .align_y(Alignment::Center);
     button(face)
-        .on_press(FinanceMessage::New(false))
+        .on_press(FinanceMessage::New(income))
         .padding([SPACE_2, SPACE_4])
-        .style(move |_, status| theme.pill_button_style(false, status))
+        .style(move |_, status| {
+            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            button::Style {
+                background: Some(color.chip(theme).into()),
+                border: Border {
+                    color: if hovered { ink } else { color.chip(theme) },
+                    width: 1.5,
+                    radius: RADIUS_PILL.into(),
+                },
+                ..button::Style::default()
+            }
+        })
         .into()
 }
 

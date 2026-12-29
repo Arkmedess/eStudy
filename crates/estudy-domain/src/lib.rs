@@ -54,10 +54,10 @@ pub use covers::{CoverCandidate, CoverQuery, CoverRef, DRAWN_COVER, best_cover};
 pub use error::DomainError;
 pub use events::{DomainEvent, EventBusPort, InMemoryEventBus};
 pub use finance::{
-    DueKind, Installments, MAX_PARTS, MoneyBook, MoneyCategory, MoneyChange, MoneyDue, MoneyEntry,
-    MoneyGoal, MoneyLine, MoneyMonth, MoneyPlace, MoneyPlan, PlanPart, format_cents, month_end,
-    month_start, parse_cents, parse_goal, parse_money_day, parse_money_line, share_cents,
-    split_in_parts,
+    AccountKind, DueKind, Installments, MAX_PARTS, MoneyAccount, MoneyBook, MoneyCategory,
+    MoneyChange, MoneyDue, MoneyEntry, MoneyGoal, MoneyLine, MoneyMonth, MoneyPlace, MoneyPlan,
+    MoneyTheme, PlanPart, format_cents, month_end, month_start, monthly_to_save, months_to_save,
+    parse_cents, parse_money_day, parse_money_line, share_cents, split_in_parts,
 };
 pub use focus::{
     DspTrack, FocusDetails, FocusModality, FocusPhase, FocusSessionDraft,

@@ -1,7 +1,7 @@
 //! Resumo do mês em Finanças, só para leitura.
 
 use chrono::NaiveDate;
-use estudy_domain::{MoneyCategory, format_cents};
+use estudy_domain::format_cents;
 use estudy_storage::{MONEY_HIDDEN, SqliteFinanceRepository, SqlitePreferencesRepository};
 use rusqlite::Connection;
 use serde::Serialize;
@@ -43,7 +43,7 @@ pub struct Due {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CategorySpending {
     /// Nome.
-    pub name: &'static str,
+    pub name: String,
     /// Gasto no mês.
     pub spent: String,
     /// Limite que a pessoa definiu.
@@ -66,11 +66,11 @@ impl FinanceService {
         }
         let book = SqliteFinanceRepository::load(conn)?;
         let month = book.month(today, today);
-        let categories = MoneyCategory::SPENDING.into_iter().filter_map(|category| {
+        let categories = book.spending().into_iter().filter_map(|category| {
             let spent = book.spent(category, today);
             let limit = book.limits.get(&category).copied();
             (spent > 0 || limit.is_some()).then(|| CategorySpending {
-                name: category.label(),
+                name: book.category_name(category).to_string(),
                 spent: format_cents(spent),
                 limit: limit.map(format_cents),
             })

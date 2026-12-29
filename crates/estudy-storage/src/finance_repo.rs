@@ -2,8 +2,8 @@
 
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use estudy_domain::{
-    EntityId, MoneyBook, MoneyCategory, MoneyChange, MoneyEntry, MoneyGoal, MoneyPlace, MoneyPlan,
-    PlanPart, month_start,
+    AccountKind, EntityId, MoneyAccount, MoneyBook, MoneyCategory, MoneyChange, MoneyEntry,
+    MoneyGoal, MoneyPlace, MoneyPlan, MoneyTheme, PlanPart, month_start,
 };
 use rusqlite::{Connection, Row, Transaction, params};
 
@@ -12,7 +12,6 @@ use crate::error::StorageError;
 /// Preferência que esconde os valores: `on` ou `off`. Vale também para os agentes.
 pub const MONEY_HIDDEN: &str = "finance.hidden";
 
-const CARD_DAY: &str = "card_day";
 const LIMIT: &str = "limit.";
 const START: &str = "start.";
 
@@ -25,7 +24,7 @@ impl SqliteFinanceRepository {
         let mut book = MoneyBook::default();
         let mut stmt = conn.prepare(
             "SELECT id, title, cents, category, place, day, group_id, part, parts,
-                    due_month, slice
+                    due_month, slice, to_place
              FROM finance_entries ORDER BY day DESC, id DESC",
         )?;
         for entry in stmt.query_map([], |row| Ok(entry_of(row)))? {
@@ -51,6 +50,7 @@ impl SqliteFinanceRepository {
         for goal in stmt.query_map([], |row| Ok(goal_of(row)))? {
             book.apply(MoneyChange::SaveGoal(goal??));
         }
+        load_own(conn, &mut book)?;
         let mut stmt = conn.prepare("SELECT key, value FROM finance_settings")?;
         for setting in stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))? {
             let (key, value): (String, i64) = setting?;
@@ -76,6 +76,43 @@ impl SqliteFinanceRepository {
     }
 }
 
+/// Contas e temas da pessoa, na ordem em que foram criados.
+fn load_own(conn: &Connection, book: &mut MoneyBook) -> Result<(), StorageError> {
+    let mut stmt =
+        conn.prepare("SELECT key, name, kind, card_day FROM finance_accounts ORDER BY key")?;
+    let rows = stmt.query_map([], |row| {
+        let (key, kind): (String, String) = (row.get(0)?, row.get(2)?);
+        let ends = MoneyPlace::from_key(&key).zip(AccountKind::from_key(&kind));
+        let (name, card_day) = (row.get(1)?, row.get(3)?);
+        Ok(ends.map(|(place, kind)| MoneyAccount {
+            place,
+            name,
+            kind,
+            card_day,
+        }))
+    })?;
+    for account in rows {
+        if let Some(account) = account? {
+            book.apply(MoneyChange::SaveAccount(account));
+        }
+    }
+    let mut stmt = conn.prepare("SELECT id, name, icon, color FROM finance_themes")?;
+    let rows = stmt.query_map([], |row| {
+        let id: String = row.get(0)?;
+        Ok((id, row.get(1)?, row.get(2)?, row.get(3)?))
+    })?;
+    for theme in rows {
+        let (id, name, icon, color) = theme?;
+        book.apply(MoneyChange::SaveTheme(MoneyTheme {
+            id: EntityId::parse(&id)?,
+            name,
+            icon,
+            color,
+        }));
+    }
+    Ok(())
+}
+
 fn day_text(day: NaiveDate) -> String {
     day.format("%Y-%m-%d").to_string()
 }
@@ -88,12 +125,13 @@ fn write(tx: &Transaction<'_>, change: &MoneyChange, at: &str) -> Result<(), Sto
             params![key, value],
         )
     };
+    let unset = |key: String| tx.execute("DELETE FROM finance_settings WHERE key = ?1", [key]);
     match change {
         MoneyChange::SaveEntry(entry) => tx.execute(
             "INSERT OR REPLACE INTO finance_entries
              (id, title, cents, category, place, day, group_id, part, parts, updated_at,
-              due_month, slice)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+              due_month, slice, to_place)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 entry.id.to_string(),
                 entry.title,
@@ -107,6 +145,7 @@ fn write(tx: &Transaction<'_>, change: &MoneyChange, at: &str) -> Result<(), Sto
                 at,
                 entry.due.map(|(month, _)| day_text(month)),
                 entry.due.map(|(_, slice)| slice),
+                entry.to.map(MoneyPlace::key),
             ],
         )?,
         MoneyChange::DeleteEntry(id) => tx.execute(
@@ -147,7 +186,30 @@ fn write(tx: &Transaction<'_>, change: &MoneyChange, at: &str) -> Result<(), Sto
             set(format!("{LIMIT}{}", category.key()), *cents)?
         }
         MoneyChange::SetStart(place, cents) => set(format!("{START}{}", place.key()), *cents)?,
-        MoneyChange::SetCardDay(day) => set(CARD_DAY.to_string(), i64::from(*day))?,
+        MoneyChange::SaveAccount(account) => tx.execute(
+            "INSERT OR REPLACE INTO finance_accounts (key, name, kind, card_day)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                account.place.key(),
+                account.name,
+                account.kind.key(),
+                account.card_day.clamp(1, 31),
+            ],
+        )?,
+        MoneyChange::DeleteAccount(place) => {
+            let key = place.key();
+            unset(format!("{START}{key}"))?;
+            tx.execute("DELETE FROM finance_accounts WHERE key = ?1", [key])?
+        }
+        MoneyChange::SaveTheme(theme) => tx.execute(
+            "INSERT OR REPLACE INTO finance_themes (id, name, icon, color)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![theme.id.to_string(), theme.name, theme.icon, theme.color],
+        )?,
+        MoneyChange::DeleteTheme(id) => {
+            unset(format!("{LIMIT}{}", MoneyCategory::Custom(*id).key()))?;
+            tx.execute("DELETE FROM finance_themes WHERE id = ?1", [id.to_string()])?
+        }
     };
     Ok(())
 }
@@ -191,9 +253,6 @@ fn parts_of(conn: &Connection, plan: EntityId) -> Result<Vec<PlanPart>, StorageE
 }
 
 fn setting_of(key: &str, value: i64) -> Option<MoneyChange> {
-    if key == CARD_DAY {
-        return u32::try_from(value).ok().map(MoneyChange::SetCardDay);
-    }
     if let Some(category) = key.strip_prefix(LIMIT) {
         return MoneyCategory::from_key(category).map(|c| MoneyChange::SetLimit(c, value));
     }
@@ -218,6 +277,7 @@ fn entry_of(row: &Row<'_>) -> Result<Option<MoneyEntry>, StorageError> {
     let group: Option<String> = row.get(6)?;
     let part: Option<u8> = row.get(7)?;
     let due: Option<String> = row.get(9)?;
+    let to: Option<String> = row.get(11)?;
     Ok(Some(MoneyEntry {
         id: EntityId::parse(&row.get::<_, String>(0)?)?,
         title: row.get(1)?,
@@ -228,6 +288,7 @@ fn entry_of(row: &Row<'_>) -> Result<Option<MoneyEntry>, StorageError> {
         group: group.as_deref().map(EntityId::parse).transpose()?,
         part: part.zip(row.get(8)?),
         due: due.as_deref().and_then(read_day).zip(row.get(10)?),
+        to: to.as_deref().and_then(MoneyPlace::from_key),
     }))
 }
 
@@ -287,6 +348,7 @@ mod tests {
             group: None,
             part: None,
             due: None,
+            to: None,
         };
         let plan = MoneyPlan {
             id: EntityId::new_v7(),
@@ -303,6 +365,7 @@ mod tests {
             id: EntityId::new_v7(),
             group: Some(plan.id),
             due: Some((month_start(day), 2)),
+            to: Some(MoneyPlace::Cash),
             ..bought.clone()
         };
         let goal = MoneyGoal {
@@ -310,6 +373,21 @@ mod tests {
             title: "Notebook".to_string(),
             target: 350_000,
             monthly: 20_000,
+        };
+        let card = MoneyAccount {
+            name: "Roxo".to_string(),
+            card_day: 28,
+            ..MoneyAccount::standard().remove(2)
+        };
+        let savings = MoneyAccount {
+            name: "Reserva".to_string(),
+            ..MoneyAccount::new(AccountKind::Savings)
+        };
+        let theme = MoneyTheme {
+            id: EntityId::new_v7(),
+            name: "Gatos".to_string(),
+            icon: "paw".to_string(),
+            color: 2,
         };
         let mut changes: Vec<_> = split_in_parts(&bought, 6)
             .into_iter()
@@ -322,7 +400,11 @@ mod tests {
             MoneyChange::SaveGoal(goal.clone()),
             MoneyChange::SetLimit(MoneyCategory::Food, 45_000),
             MoneyChange::SetStart(MoneyPlace::Bank, -1_200),
-            MoneyChange::SetCardDay(28),
+            MoneyChange::SaveAccount(card),
+            MoneyChange::SaveAccount(savings.clone()),
+            MoneyChange::SetStart(savings.place, 7_000),
+            MoneyChange::SaveTheme(theme.clone()),
+            MoneyChange::SetLimit(theme.category(), 9_000),
         ]);
         let mut book = MoneyBook::default();
         for change in changes.clone() {
@@ -336,6 +418,8 @@ mod tests {
             MoneyChange::DeletePlan(plan.id),
             MoneyChange::DeleteGoal(goal.id),
             MoneyChange::SetLimit(MoneyCategory::Food, 0),
+            MoneyChange::DeleteAccount(savings.place),
+            MoneyChange::DeleteTheme(theme.id),
         ];
         for change in gone.clone() {
             book.apply(change);
@@ -363,7 +447,12 @@ mod tests {
         .unwrap();
         conn.execute_batch(include_str!("../migrations/0005_finance_parts.sql"))
             .unwrap();
+        conn.execute_batch("INSERT INTO finance_settings VALUES ('card_day', 28)")
+            .unwrap();
+        conn.execute_batch(include_str!("../migrations/0006_finance_accounts.sql"))
+            .unwrap();
         let book = SqliteFinanceRepository::load(&conn).unwrap();
+        assert_eq!(book.accounts[2].card_day, 28);
         assert_eq!(book.plans[0].cents, 11_050);
         let on = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
         assert_eq!(book.dues(on(12, 28)).len(), 0);
