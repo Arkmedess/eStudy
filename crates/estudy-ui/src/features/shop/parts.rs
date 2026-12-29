@@ -320,6 +320,38 @@ pub(super) fn window_preview<'a>(look: &Preview, width: f32) -> View<'a> {
         .into()
 }
 
+/// Prévia do item escolhido. A peça sozinha aparece grande; tema e conjunto, na janela inteira.
+pub(super) fn stage<'a>(key: &str, look: &Preview, width: f32) -> View<'a> {
+    let theme = look.theme;
+    let height = (width * 0.56).round();
+    let framed = |art: View<'a>| {
+        container(art)
+            .center(Length::Fill)
+            .width(Length::Fixed(width))
+            .height(Length::Fixed(height))
+            .clip(true)
+            .style(move |_| filled(theme.surface_soft, RADIUS_CONTROL))
+            .into()
+    };
+    match piece_of(key) {
+        None | Some(Piece::Theme(_)) => window_preview(look, width),
+        Some(Piece::Wall(_)) => thumb(Drawing::Wall(look.wall), height, theme),
+        Some(Piece::Clock(face)) => framed(thumb(Drawing::Clock(face), height * 0.84, theme)),
+        Some(Piece::Shelf(wood)) => framed(thumb(Drawing::Shelf(wood), height * 0.8, theme)),
+        Some(Piece::Pet(_) | Piece::Neck(_) | Piece::Glasses) => {
+            let pet = view_pet(theme.companion.look, PetPose::Sit, height * 0.8);
+            let floor = container(pet)
+                .center_x(Length::Fixed(width))
+                .align_bottom(Length::Fixed(height))
+                .padding(Padding::ZERO.bottom(SPACE_2));
+            stack![thumb(Drawing::Wall(look.wall), height, theme), floor]
+                .width(Length::Fixed(width))
+                .height(Length::Fixed(height))
+                .into()
+        }
+    }
+}
+
 /// Nome da prateleira e a explicação dela.
 pub(super) const fn slot_label(slot: CosmeticSlot) -> (&'static str, &'static str) {
     match slot {

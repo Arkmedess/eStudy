@@ -8,14 +8,13 @@ use estudy_domain::{
 use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_MD, FONT_SIZE_SM,
-    INSET_BLOCK, Icon, PetPlace, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
+    INSET_BLOCK, Icon, PetPlace, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
 };
 use iced::widget::{Space, button, column, container, row};
 use iced::{Alignment, Border, Length};
 
 use super::parts::{
-    View, block, grid, item_card, muted, name_of, slot_label, standing_label, wide_button,
-    window_preview,
+    View, block, grid, item_card, muted, name_of, slot_label, stage, standing_label, wide_button,
 };
 use super::state::{Aisle, ShopMessage, Standing};
 use super::view::{ShopProps, can_take_off};
@@ -43,10 +42,6 @@ const OVERVIEW: [Aisle; 7] = [
     Aisle::Slot(CosmeticSlot::Banner),
     Aisle::Slot(CosmeticSlot::Accessory),
 ];
-/// Nome, preço, título da prateleira e respiros de uma linha de cartões.
-const AROUND_ART: f32 = 98.0;
-/// Filtros e margens do cartão.
-const AROUND_ROWS: f32 = 76.0;
 
 pub(super) fn view<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> View<'a> {
     let side = if props.roomy() { 590.0 } else { 392.0 };
@@ -81,15 +76,13 @@ fn shelves<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> container::Containe
         chips = chips.push(aisle_tab(label, aisle, props.state.aisle == aisle, theme));
     }
     let art = if props.roomy() { 116.0 } else { 76.0 };
-    let mut rows = column![].spacing(SPACE_3);
+    let mut rows = column![].spacing(SPACE_5);
     if props.state.aisle == Aisle::All {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let fit = ((props.body_height() - AROUND_ROWS) / (art + AROUND_ART)).max(2.0) as usize;
-        for aisle in OVERVIEW.into_iter().take(fit) {
-            rows = rows.push(shelf(props, aisle, art, true, theme));
+        for aisle in OVERVIEW {
+            rows = rows.push(shelf(props, aisle, art, theme));
         }
     } else {
-        rows = rows.push(shelf(props, props.state.aisle, art, false, theme));
+        rows = rows.push(shelf(props, props.state.aisle, art, theme));
     }
     let chips = chips.wrap().vertical_spacing(SPACE_1);
     let body: View<'a> = if props.columns() {
@@ -102,14 +95,8 @@ fn shelves<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> container::Containe
         .width(Length::Fill)
 }
 
-/// Uma prateleira; em `Tudo` só a primeira linha, com o que está à venda na frente.
-fn shelf<'a>(
-    props: &ShopProps<'a>,
-    aisle: Aisle,
-    art: f32,
-    first_line: bool,
-    theme: EstudyTheme,
-) -> View<'a> {
+/// Uma prateleira, com o que está à venda na frente.
+fn shelf<'a>(props: &ShopProps<'a>, aisle: Aisle, art: f32, theme: EstudyTheme) -> View<'a> {
     let (title, note) = match aisle {
         Aisle::Slot(slot) => slot_label(slot),
         _ => ("Conjuntos", "peças que combinam, com desconto no que falta"),
@@ -125,9 +112,6 @@ fn shelf<'a>(
         Standing::ForSale(_) => 0,
         _ => 1,
     });
-    if first_line {
-        keys.truncate(columns);
-    }
     let cards = keys
         .into_iter()
         .map(|key| {
@@ -192,16 +176,16 @@ fn keys_of(aisle: Aisle) -> Vec<&'static str> {
 fn detail_card<'a>(props: &ShopProps<'a>, width: f32, theme: EstudyTheme) -> View<'a> {
     let key = props.state.selected;
     let standing = props.state.standing(key, &props.worn);
-    let set = find_set(key);
-    let note = match set {
-        Some(set) => format!("{}.", set.note),
-        None if hides_pet(props, key) => {
+    let note = match (find_set(key), find_item(key)) {
+        (Some(set), _) => format!("{}.", set.note),
+        _ if hides_pet(props, key) => {
             "Seu pet está escondido na Início. Mostre em Ajustes › Pet.".to_string()
         }
-        None => "Só essa peça trocada no seu visual.".to_string(),
+        (_, Some(item)) => format!("{}.", purpose(item.slot)),
+        _ => String::new(),
     };
     let mut body = column![
-        container(window_preview(&props.tried, width)).center_x(Length::Fill),
+        container(stage(key, &props.tried, width)).center_x(Length::Fill),
         muted(note, theme)
     ]
     .spacing(SPACE_3)
@@ -216,7 +200,19 @@ fn detail_card<'a>(props: &ShopProps<'a>, width: f32, theme: EstudyTheme) -> Vie
     block(emblem, Some(standing_label(standing, theme)), body, theme).into()
 }
 
-/// Se o item é do pet e ele não aparece na prévia.
+/// Onde a peça aparece no app.
+const fn purpose(slot: CosmeticSlot) -> &'static str {
+    match slot {
+        CosmeticSlot::Theme => "Muda as cores e as formas do app inteiro",
+        CosmeticSlot::Banner => "A paisagem do topo da Início",
+        CosmeticSlot::Clock => "O relógio da Início e do Foco",
+        CosmeticSlot::Pet => "Fica na Início, no Foco, na Leitura e no Jardim",
+        CosmeticSlot::Accessory => "Seu pet usa em todas as telas",
+        CosmeticSlot::Shelf => "A madeira da estante da Leitura",
+    }
+}
+
+/// Se o item é do pet e ele não aparece na Início.
 fn hides_pet(props: &ShopProps<'_>, key: &str) -> bool {
     let on_pet = |item: &ShopItem| matches!(item.slot, CosmeticSlot::Pet | CosmeticSlot::Accessory);
     find_item(key).is_some_and(on_pet) && props.tried.theme.companion.at(PetPlace::Home).is_none()
