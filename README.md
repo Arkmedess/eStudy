@@ -66,16 +66,6 @@ Sem o instalador, baixe o pacote na [página de versões](https://github.com/Ark
 
 Quando sai uma versão nova, o app avisa na barra do topo, e o botão `Atualizar` fica em Ajustes › Seus dados. Rodar o comando de instalação de novo faz o mesmo. Seus dados ficam.
 
-### Instalar outra versão
-
-Troque o número pelo da versão que você quer, a partir da `v0.12.0`:
-
-```bash
-V=v0.12.0
-curl -fsSL https://github.com/Arkmedess/eStudy/releases/download/$V/install.sh |
-  ESTUDY_SITE=https://github.com/Arkmedess/eStudy/releases/download/$V sh
-```
-
 ### Remover
 
 ```bash

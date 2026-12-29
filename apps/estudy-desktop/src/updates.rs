@@ -155,7 +155,23 @@ fn swap(new: &Path, dir: &Path) -> Result<(), String> {
         fs::rename(new.join(program), dir.join(program))
             .map_err(|err| format!("Não consegui trocar o {program}: {err}"))?;
     }
+    refresh_menu(new, dir);
     Ok(())
+}
+
+/// Atalho e ícones da versão nova. Só na pasta que o instalador usa; sem eles o app funciona igual.
+fn refresh_menu(new: &Path, dir: &Path) {
+    let Some(prefix) = dir.parent().filter(|_| dir.ends_with("bin")) else {
+        return;
+    };
+    let done = Command::new("sh")
+        .arg(new.join("install.sh"))
+        .arg("--menu")
+        .env("ESTUDY_PREFIX", prefix)
+        .status();
+    if !done.is_ok_and(|status| status.success()) {
+        tracing::warn!(target: "estudy.desktop", "atalho e ícones não atualizados");
+    }
 }
 
 /// Abre a versão instalada depois que esta fechou e gravou tudo.

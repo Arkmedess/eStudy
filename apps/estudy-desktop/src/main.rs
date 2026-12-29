@@ -1217,6 +1217,16 @@ fn ensure_default_profile(conn: &Connection) -> Result<(EntityId, String), Stora
     Ok((entity_id, default_name))
 }
 
+/// Ícone entregue junto da janela: no X11 ele aparece mesmo sem o atalho instalado. O Wayland
+/// ignora isto e usa o `estudy.desktop`.
+fn window_icon() -> Option<iced::window::Icon> {
+    let file: &[u8] = include_bytes!("../../../packaging/linux/icones/128.png");
+    let mut reader = png::Decoder::new(file).read_info().ok()?;
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    let frame = reader.next_frame(&mut pixels).ok()?;
+    iced::window::icon::from_rgba(pixels, frame.width, frame.height).ok()
+}
+
 /// Janela normal, ou a de captura com o tamanho pedido.
 fn window_settings(capture: Option<&ScreenshotOptions>) -> iced::window::Settings {
     let mut window = iced::window::Settings {
@@ -1225,6 +1235,7 @@ fn window_settings(capture: Option<&ScreenshotOptions>) -> iced::window::Setting
         min_size: Some(iced::Size::new(480.0, 360.0)),
         // A barra do topo é do app; a do sistema apareceria por cima dela.
         decorations: false,
+        icon: window_icon(),
         ..iced::window::Settings::default()
     };
     // Mesmo nome do `estudy.desktop`: é assim que o sistema acha o ícone.
