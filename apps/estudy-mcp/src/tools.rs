@@ -12,6 +12,10 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::path::Path;
 
+use crate::views::{AgendaView, MonthView, TaskView};
+
+const MONEY_CLOSED: &str = "A pessoa escondeu os valores de Finanças. Só ela pode mostrar, no olho \
+                            da tela de Finanças do eStudy.";
 const REFUSED: &str = "A pessoa não liberou alterações por agentes. Ela pode ligar no eStudy, em \
                        Ajustes › Agentes. Nada foi gravado.";
 /// Quanto de cada texto recebido fica no registro.
@@ -266,12 +270,22 @@ fn consult(
     Ok(match tool {
         "estudos_resumo" => json!(StudiesService::summary(conn, today)?),
         "materias_lista" => json!(StudiesService::subjects(conn)?),
-        "tarefas_abertas" => json!(TasksService::open_tasks(conn)?),
+        "tarefas_abertas" => {
+            let tasks = TasksService::open(conn)?.into_iter();
+            json!(tasks.map(TaskView::from).collect::<Vec<_>>())
+        }
         "agenda_dia" => {
             let args: DayArgs = read_args(args)?;
-            json!(AgendaService::day(conn, day_or(args.dia, today)?)?)
+            let day = day_or(args.dia, today)?;
+            let items = AgendaService::between(conn, day, day)?.into_iter();
+            json!(items.map(AgendaView::from).collect::<Vec<_>>())
         }
-        "financas_mes" => json!(FinanceService::month(conn, today)?),
+        "financas_mes" => {
+            if !AgentAccess::may_read_money(conn)? {
+                return Err(AppError::Invalid(MONEY_CLOSED.to_string()));
+            }
+            json!(MonthView::from(FinanceService::month(conn, today)?))
+        }
         _ => json!(HabitsService::today(conn, today)?),
     })
 }

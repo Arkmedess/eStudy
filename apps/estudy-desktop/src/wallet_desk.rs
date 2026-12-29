@@ -5,7 +5,8 @@ use estudy_storage::{SqliteWalletRepository, StorageError};
 use estudy_ui::{WalletRequest, WalletView};
 use rusqlite::Connection;
 
-use crate::{DesktopShell, LOCAL_WALLET_SECRET};
+use crate::DesktopShell;
+use estudy_app::LOCAL_WALLET_SECRET;
 
 /// Carteira como está no banco; a que não abre explica o motivo na tela.
 pub fn read(conn: &Connection, profile_id: &EntityId) -> WalletView {

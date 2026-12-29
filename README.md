@@ -120,7 +120,7 @@ git config core.hooksPath .githooks                  # validação antes do comm
 | `crates/estudy-domain` | Regras puras, sem banco nem tela |
 | `crates/estudy-storage` | SQLite: repositórios, migrações e cópias |
 | `crates/estudy-audio` | Sons de foco gerados na hora |
-| `crates/estudy-app` | Um serviço por módulo, usado pelo servidor MCP |
+| `crates/estudy-app` | Um serviço por módulo: a porta do servidor MCP e do futuro app de celular |
 | `crates/estudy-ui-kit` | Temas, fontes, ícones e desenhos |
 | `crates/estudy-ui` | Telas |
 | `apps/estudy-desktop` | O aplicativo e a captura de telas |

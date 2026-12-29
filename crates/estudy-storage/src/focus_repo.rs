@@ -152,6 +152,15 @@ impl SqliteFocusRepository {
         })
     }
 
+    /// Se o bloco já está no banco.
+    pub fn is_recorded(conn: &Connection, id: &EntityId) -> Result<bool, StorageError> {
+        Ok(conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM study_sessions WHERE id = ?1)",
+            [id.to_string()],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Acrescenta a um bloco já gravado o que a pessoa contou sobre ele.
     pub fn save_details(
         conn: &mut Connection,

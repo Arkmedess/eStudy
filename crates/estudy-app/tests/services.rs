@@ -23,7 +23,7 @@ fn empty_database_reports_nothing_instead_of_sample_data() {
     let studies = StudiesService::summary(&conn, today).unwrap();
     assert!(studies.current_subject.is_none());
     assert_eq!(studies.due_reviews.len(), 0);
-    assert_eq!(TasksService::open_tasks(&conn).unwrap().len(), 0);
+    assert_eq!(TasksService::open(&conn).unwrap().len(), 0);
     assert_eq!(HabitsService::today(&conn, today).unwrap().len(), 0);
 }
 
@@ -80,8 +80,8 @@ fn habits_report_progress_against_the_weekly_goal() {
 }
 
 #[test]
-fn the_month_in_numbers_is_closed_with_the_eye() {
-    use estudy_app::FinanceService;
+fn hiding_the_month_closes_it_only_to_agents() {
+    use estudy_app::{AgentAccess, FinanceService};
     use estudy_domain::{MoneyCategory, MoneyChange, MoneyEntry, MoneyPlace};
     use estudy_storage::{MONEY_HIDDEN, SqliteFinanceRepository, SqlitePreferencesRepository};
 
@@ -108,11 +108,12 @@ fn the_month_in_numbers_is_closed_with_the_eye() {
     SqliteFinanceRepository::save(&mut conn, &changes, Utc::now()).unwrap();
 
     let month = FinanceService::month(&conn, today).unwrap();
-    assert_eq!(month.free, "1.115,10");
+    assert_eq!(month.free, 111_510);
     assert_eq!(month.categories.len(), 1);
-    assert_eq!(month.categories[0].spent, "84,90");
+    assert_eq!(month.categories[0].spent, 8_490);
 
+    assert!(AgentAccess::may_read_money(&conn).unwrap());
     SqlitePreferencesRepository::set(&conn, MONEY_HIDDEN, "on", Utc::now()).unwrap();
-    let refused = FinanceService::month(&conn, today).unwrap_err().to_string();
-    assert!(refused.contains("escondeu") && !refused.contains("1.115"));
+    assert!(!AgentAccess::may_read_money(&conn).unwrap());
+    assert_eq!(FinanceService::month(&conn, today).unwrap().free, 111_510);
 }

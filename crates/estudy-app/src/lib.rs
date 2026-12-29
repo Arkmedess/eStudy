@@ -1,33 +1,48 @@
 //! Casos de uso do **eStudy** por módulo.
 //!
-//! O servidor MCP consulta e grava por estes serviços; nenhum cliente externo escreve no
-//! `SQLite` por fora deles. Os serviços devolvem somente o que está gravado, sem dados de
-//! exemplo, e repetir um pedido de criação devolve o item que já existe.
+//! É a porta única de quem está fora da interface do computador: o servidor MCP hoje e o app de
+//! celular depois. Os serviços devolvem os tipos do domínio, com datas e centavos; cada cliente
+//! formata os textos do seu jeito. Só sai o que está gravado, sem dados de exemplo, e repetir um
+//! pedido de criação devolve o item que já existe.
+//!
+//! A feature `agents`, ligada por padrão, traz a ligação com os agentes instalados no computador.
+//! O celular compila sem ela.
 
 mod access;
 mod agenda;
+mod books;
+#[cfg(feature = "agents")]
 mod connect;
 mod error;
 mod finance;
+mod focus;
 mod habits;
 mod lock;
 mod notes;
+mod profile;
 mod studies;
 mod tasks;
+mod wallet;
 
 pub use access::AgentAccess;
-pub use agenda::{AgendaItem, AgendaService, NewEvent};
+pub use agenda::{AgendaService, NewEvent};
+pub use books::BooksService;
+#[cfg(feature = "agents")]
 pub use connect::{Agent, ConnectError, Link, Places, Server};
 pub use error::AppError;
-pub use finance::{CategorySpending, Due, FinanceService, MonthSummary};
-pub use habits::{HabitStatus, HabitsService};
+pub use finance::{CategorySpending, FinanceService, MonthSummary};
+pub use focus::FocusService;
+pub use habits::{HabitStatus, HabitsService, NewHabit};
 pub use lock::{MIN_PASSWORD, PasswordLock};
 pub use notes::{NewNote, NotesService};
+pub use profile::{Profile, open};
 pub use studies::{DueReview, StudiesService, StudiesSummary, SubjectProgress, SubjectSummary};
-pub use tasks::{NewTask, OpenTask, TaskChange, TasksService};
+pub use tasks::{NewTask, TaskChange, TasksService};
+pub use wallet::{LOCAL_WALLET_SECRET, WalletService};
 
 pub use estudy_storage::{
-    AgentAction, AgentOutcome, AppPaths, StorageError, open_existing, open_read_only,
+    AgentAction, AgentOutcome, AppPaths, BookshelfSnapshot, RecordedFocusOutcome, StorageError,
+    StudiesSnapshot, open_existing, open_read_only,
 };
 pub use rusqlite::Connection;
 

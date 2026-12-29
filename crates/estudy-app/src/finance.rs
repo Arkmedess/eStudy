@@ -1,98 +1,73 @@
-//! Resumo do mês em Finanças, só para leitura.
+//! Módulo de Finanças. Valores sempre em centavos.
 
-use chrono::NaiveDate;
-use estudy_domain::format_cents;
-use estudy_storage::{MONEY_HIDDEN, SqliteFinanceRepository, SqlitePreferencesRepository};
+use chrono::{DateTime, NaiveDate, Utc};
+use estudy_domain::{MoneyBook, MoneyChange, MoneyDue};
+use estudy_storage::{SqliteFinanceRepository, StorageError};
 use rusqlite::Connection;
-use serde::Serialize;
 
-use crate::AppError;
-
-const CLOSED: &str = "A pessoa escondeu os valores de Finanças. Só ela pode mostrar, no olho da \
-                      tela de Finanças do eStudy.";
-
-/// O mês corrente; valores em reais, como `1.234,56`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// O mês corrente, em centavos.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MonthSummary {
     /// O que já entrou.
-    pub income: String,
+    pub income: i64,
     /// O que já saiu da conta e do dinheiro.
-    pub out: String,
+    pub out: i64,
     /// Livre até o fim do mês, já contando o que falta pagar e receber.
-    pub free: String,
+    pub free: i64,
     /// Falta pagar ou receber.
-    pub dues: Vec<Due>,
+    pub dues: Vec<MoneyDue>,
     /// Gasto e limite de cada assunto.
     pub categories: Vec<CategorySpending>,
 }
 
-/// Conta que vence até o fim do mês.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Due {
-    /// Nome.
-    pub title: String,
-    /// Vencimento.
-    pub day: NaiveDate,
-    /// Valor.
-    pub amount: String,
-    /// `true` quando é dinheiro a receber.
-    pub income: bool,
-}
-
-/// Quanto foi em um assunto.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// Quanto foi em um assunto, em centavos.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CategorySpending {
     /// Nome.
     pub name: String,
     /// Gasto no mês.
-    pub spent: String,
+    pub spent: i64,
     /// Limite que a pessoa definiu.
-    pub limit: Option<String>,
+    pub limit: Option<i64>,
 }
 
-/// Consultas de Finanças.
+/// Casos de uso de Finanças.
 pub struct FinanceService;
 
 impl FinanceService {
+    /// Tudo o que a pessoa registrou, com as contas prontas do domínio.
+    pub fn book(conn: &Connection) -> Result<MoneyBook, StorageError> {
+        SqliteFinanceRepository::load(conn)
+    }
+
+    /// Grava as mudanças, todas ou nenhuma.
+    pub fn save(
+        conn: &mut Connection,
+        changes: &[MoneyChange],
+        now: DateTime<Utc>,
+    ) -> Result<(), StorageError> {
+        SqliteFinanceRepository::save(conn, changes, now)
+    }
+
     /// Resume o mês de `today`.
-    ///
-    /// # Errors
-    ///
-    /// Recusa quando os valores estão escondidos e repassa falhas do banco.
-    pub fn month(conn: &Connection, today: NaiveDate) -> Result<MonthSummary, AppError> {
-        let hidden = SqlitePreferencesRepository::get(conn, MONEY_HIDDEN)?;
-        if hidden.as_deref() == Some("on") {
-            return Err(AppError::Invalid(CLOSED.to_string()));
-        }
-        let book = SqliteFinanceRepository::load(conn)?;
+    pub fn month(conn: &Connection, today: NaiveDate) -> Result<MonthSummary, StorageError> {
+        let book = Self::book(conn)?;
         let month = book.month(today, today);
         let categories = book.spending().into_iter().filter_map(|category| {
             let spent = book.spent(category, today);
             let limit = book.limits.get(&category).copied();
             (spent > 0 || limit.is_some()).then(|| CategorySpending {
                 name: book.category_name(category).to_string(),
-                spent: format_cents(spent),
-                limit: limit.map(format_cents),
+                spent,
+                limit,
             })
         });
         Ok(MonthSummary {
-            income: format_cents(month.income),
-            out: format_cents(month.out),
-            free: format_cents(month.free()),
+            income: month.income,
+            out: month.out,
+            free: month.free(),
             categories: categories.collect(),
-            dues: month
-                .dues
-                .iter()
-                .map(|due| Due {
-                    title: match due.part {
-                        Some((at, total)) => format!("{} ({at} de {total})", due.title),
-                        None => due.title.clone(),
-                    },
-                    day: due.day,
-                    amount: format_cents(due.cents),
-                    income: due.category.is_income(),
-                })
-                .collect(),
+            dues: month.dues,
         })
     }
 }

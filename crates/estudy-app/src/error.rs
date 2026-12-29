@@ -43,6 +43,11 @@ fn within(text: String, what: &str, max: usize) -> Result<String, AppError> {
     Ok(text)
 }
 
+/// Item pedido que o banco não tem.
+pub(crate) fn missing(what: &str) -> AppError {
+    AppError::NotFound(what.to_string())
+}
+
 /// Identificador recebido em texto.
 pub(crate) fn id(raw: &str) -> Result<EntityId, AppError> {
     EntityId::parse(raw).map_err(|err| AppError::Invalid(err.to_string()))

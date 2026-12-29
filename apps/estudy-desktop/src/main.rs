@@ -17,15 +17,14 @@ mod wallet_desk;
 mod weather;
 
 use app_prefs::AppPrefs;
-use chrono::{Datelike, SecondsFormat, Utc};
-use estudy_app::PasswordLock;
+use chrono::{Datelike, Utc};
+use estudy_app::{LOCAL_WALLET_SECRET, PasswordLock, Profile};
 use estudy_audio::AudioController;
 use estudy_domain::{ClockPort, EntityId, FocusDetails, FocusSessionDraft, SystemClock};
 use estudy_storage::{
     AppPaths, SearchEntityKind, SqliteBookshelfRepository, SqliteCalendarRepository,
     SqliteFocusRepository, SqliteHabitsRepository, SqliteProjectRepository, SqliteSearchRepository,
-    SqliteSecondBrainRepository, SqliteStudiesRepository, StorageError, apply_migrations,
-    data_version, open_connection,
+    SqliteSecondBrainRepository, SqliteStudiesRepository, StorageError, data_version,
 };
 use estudy_ui::features::focus::{FREE_BLOCK, FocusLogEntry, FocusMessage};
 use estudy_ui::{
@@ -48,7 +47,6 @@ use tracing_subscriber::util::SubscriberInitExt;
 const COVERS_DEMO: &str = "reading-covers";
 /// A mesma demonstração com a troca de capa aberta.
 const COVER_PICKER_DEMO: &str = "reading-covers-pick";
-const LOCAL_WALLET_SECRET: &[u8] = b"estudy-local-wallet-v1";
 
 #[derive(Debug, Clone)]
 enum ShellMessage {
@@ -210,14 +208,14 @@ impl DesktopShell {
             .and_then(|paths| init_structured_logging(&paths.logs_dir()));
 
         match paths_res.and_then(|paths| {
-            let db_res = open_and_migrate_with_paths(&paths)?;
+            let db_res = estudy_app::open(&paths, Utc::now())?;
             Ok((paths, db_res))
         }) {
-            Ok((paths, (conn, profile_id, display_name))) => Self::boot_loaded_shell(
+            Ok((paths, (conn, profile))) => Self::boot_loaded_shell(
                 clock,
                 conn,
-                profile_id,
-                display_name,
+                profile.id,
+                profile.name,
                 paths,
                 boot_started,
                 log_guard,
@@ -358,7 +356,10 @@ impl DesktopShell {
         let (Some(conn), Some(paths)) = (&self.conn, self.app_paths.clone()) else {
             return Ok(());
         };
-        let (profile_id, name) = ensure_default_profile(conn)?;
+        let Profile {
+            id: profile_id,
+            name,
+        } = Profile::load(conn, Utc::now())?;
         // Sem a conexão, descartar o estado antigo não grava nada por cima do restaurado.
         let Some(conn) = self.conn.take() else {
             return Ok(());
@@ -1184,40 +1185,6 @@ fn parse_data_dir_arg() -> Option<PathBuf> {
         }
     }
     None
-}
-
-fn open_and_migrate_with_paths(
-    paths: &AppPaths,
-) -> Result<(Connection, EntityId, String), StorageError> {
-    let mut conn = open_connection(&paths.db_path())?;
-    apply_migrations(&mut conn, Some(&paths.backups_dir()), Utc::now())?;
-    let (profile_id, name) = ensure_default_profile(&conn)?;
-    Ok((conn, profile_id, name))
-}
-
-fn ensure_default_profile(conn: &Connection) -> Result<(EntityId, String), StorageError> {
-    let existing: Option<(String, String)> = conn
-        .query_row(
-            "SELECT id, display_name FROM local_profiles WHERE deleted_at IS NULL ORDER BY created_at ASC LIMIT 1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .ok();
-
-    if let Some((raw_id, name)) = existing
-        && let Ok(parsed_id) = EntityId::parse(&raw_id)
-    {
-        return Ok((parsed_id, name));
-    }
-
-    let entity_id = EntityId::new_v7();
-    let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
-    let default_name = "Estudante".to_string();
-    conn.execute(
-        "INSERT INTO local_profiles (id, display_name, created_at, updated_at) VALUES (?1, ?2, ?3, ?4)",
-        rusqlite::params![entity_id.to_string(), default_name, now, now],
-    )?;
-    Ok((entity_id, default_name))
 }
 
 /// Ícone entregue junto da janela: no X11 ele aparece mesmo sem o atalho instalado. O Wayland

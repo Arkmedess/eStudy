@@ -61,7 +61,7 @@ impl AppPaths {
         }
     }
 
-    /// Cria um layout totalmente isolado sob uma raiz única (ideal para testes e `--e2e`).
+    /// Põe tudo sob uma raiz única: a pasta privada do app no celular, ou uma pasta de teste.
     #[must_use]
     pub fn from_sandbox_root(root: &Path) -> Self {
         Self {

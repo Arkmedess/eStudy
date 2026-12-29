@@ -3,7 +3,7 @@
 use chrono::NaiveDate;
 
 use crate::ids::EntityId;
-use crate::studies::{SpacedReview, StudySessionRecord};
+use crate::studies::{RecallRating, SpacedReview, StudySessionRecord};
 
 /// Começo do título das revisões criadas a partir de um erro.
 pub const REDO_PREFIX: &str = "Refazer: ";
@@ -51,6 +51,14 @@ impl StudyTopic {
             card_ids: Vec::new(),
             error_ids: Vec::new(),
             note_ids: Vec::new(),
+        }
+    }
+
+    /// Conta uma revisão: lembrou ou esqueceu.
+    pub const fn count_recall(&mut self, rating: RecallRating) {
+        match rating {
+            RecallRating::Again => self.forgot += 1,
+            RecallRating::Hard | RecallRating::Good | RecallRating::Easy => self.recalled += 1,
         }
     }
 }

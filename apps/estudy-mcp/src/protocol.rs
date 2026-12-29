@@ -58,8 +58,8 @@ mod tests {
     use chrono::TimeZone;
     use estudy_app::{AgentOutcome, open_existing};
     use estudy_storage::{
-        AGENT_WRITES, AgentAction, SqliteAgentLogRepository, SqlitePreferencesRepository,
-        apply_migrations, open_connection,
+        AGENT_WRITES, AgentAction, MONEY_HIDDEN, SqliteAgentLogRepository,
+        SqlitePreferencesRepository, apply_migrations, open_connection,
     };
     use std::path::PathBuf;
     use tempfile::TempDir;
@@ -191,6 +191,22 @@ mod tests {
             .filter(|action| action.args_json.contains("Prova"))
             .count();
         assert_eq!(named, 2);
+    }
+
+    #[test]
+    fn agents_read_hours_and_reais_until_the_person_hides_them() {
+        let (_dir, db) = database("on");
+        let args = json!({ "titulo": "Aula", "dia": "2026-12-23", "inicio": "08:00" });
+        assert!(!use_tool("compromisso_criar", &args, &db).1);
+        let (agenda, _) = use_tool("agenda_dia", &json!({}), &db);
+        assert!(agenda.contains("08:00") && agenda.contains("09:00"));
+
+        let (month, refused) = use_tool("financas_mes", &json!({}), &db);
+        assert!(!refused && month.contains("0,00"), "{month}");
+        let conn = open_existing(&db).unwrap();
+        SqlitePreferencesRepository::set(&conn, MONEY_HIDDEN, "on", now()).unwrap();
+        let (month, refused) = use_tool("financas_mes", &json!({}), &db);
+        assert!(refused && month.contains("escondeu") && !month.contains("0,00"));
     }
 
     #[test]

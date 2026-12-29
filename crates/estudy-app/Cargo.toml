@@ -5,18 +5,27 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Casos de uso do eStudy por módulo, compartilhados pela interface e pelo servidor MCP."
+description = "Casos de uso do eStudy por módulo, para o servidor MCP e o app de celular."
+
+[features]
+default = ["agents"]
+# Ligação com os agentes de IA do computador; o celular compila sem ela.
+agents = ["dep:directories", "dep:serde_json"]
 
 [dependencies]
 argon2.workspace = true
 chrono.workspace = true
-directories.workspace = true
+directories = { workspace = true, optional = true }
 estudy-domain = { path = "../estudy-domain" }
 estudy-storage = { path = "../estudy-storage" }
 rusqlite.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, optional = true }
 thiserror.workspace = true
+
+[[test]]
+name = "connect"
+required-features = ["agents"]
 
 [dev-dependencies]
 tempfile.workspace = true

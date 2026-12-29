@@ -4,27 +4,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use estudy_domain::{EntityId, Task, TaskPriority, TaskStatus, same_topic};
 use estudy_storage::{SqliteProjectRepository, StorageError};
 use rusqlite::Connection;
-use serde::Serialize;
 
 use crate::Saved;
-use crate::error::{AppError, body, id, title};
-
-/// Tarefa ainda não concluída.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct OpenTask {
-    /// Identificador.
-    pub id: String,
-    /// Título da tarefa.
-    pub title: String,
-    /// Situação no quadro.
-    pub status: &'static str,
-    /// Prioridade.
-    pub priority: &'static str,
-    /// Dia de fazer, com a hora quando a pessoa a escolheu.
-    pub day: Option<String>,
-    /// Prazo de entrega, quando houver.
-    pub deadline: Option<String>,
-}
+use crate::error::{AppError, body, id, missing, title};
 
 /// Tarefa a criar.
 #[derive(Debug, Clone)]
@@ -56,20 +38,16 @@ pub struct TaskChange {
 pub struct TasksService;
 
 impl TasksService {
-    /// Todas as tarefas abertas.
-    pub fn open_tasks(conn: &Connection) -> Result<Vec<OpenTask>, StorageError> {
-        Ok(SqliteProjectRepository::list_tasks(conn)?
-            .into_iter()
-            .filter(|task| task.status != TaskStatus::Done)
-            .map(|task| OpenTask {
-                id: task.id.to_string(),
-                day: task.planned_stamp().map(str::to_string),
-                deadline: task.deadline().map(|day| day.to_string()),
-                title: task.title,
-                status: task.status.label(),
-                priority: task.priority.label(),
-            })
-            .collect())
+    /// Todas as tarefas, inclusive as concluídas.
+    pub fn list(conn: &Connection) -> Result<Vec<Task>, StorageError> {
+        SqliteProjectRepository::list_tasks(conn)
+    }
+
+    /// Só as tarefas ainda não concluídas.
+    pub fn open(conn: &Connection) -> Result<Vec<Task>, StorageError> {
+        let mut tasks = Self::list(conn)?;
+        tasks.retain(|task| task.status != TaskStatus::Done);
+        Ok(tasks)
     }
 
     /// Cria uma tarefa; o mesmo título aberto no mesmo dia não entra duas vezes.
@@ -124,11 +102,7 @@ impl TasksService {
         if *change == TaskChange::default() {
             return Err(AppError::Invalid("nada a mudar".to_string()));
         }
-        let wanted = id(task_id)?;
-        let mut task = SqliteProjectRepository::list_tasks(conn)?
-            .into_iter()
-            .find(|task| task.id == wanted)
-            .ok_or_else(|| AppError::NotFound("tarefa não encontrada".to_string()))?;
+        let mut task = find(conn, task_id)?;
         if let Some(raw) = &change.title {
             task.title = title(raw, "título")?;
         }
@@ -142,6 +116,26 @@ impl TasksService {
         SqliteProjectRepository::save_task(conn, &task, None)?;
         Ok(Saved::new(task.id, &task.title, false))
     }
+
+    /// Apaga uma tarefa.
+    pub fn delete(
+        conn: &mut Connection,
+        task_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        let task = find(conn, task_id)?;
+        Ok(SqliteProjectRepository::soft_delete_task(
+            conn, &task.id, now,
+        )?)
+    }
+}
+
+fn find(conn: &Connection, task_id: &str) -> Result<Task, AppError> {
+    let wanted = id(task_id)?;
+    TasksService::list(conn)?
+        .into_iter()
+        .find(|task| task.id == wanted)
+        .ok_or_else(|| missing("tarefa não encontrada"))
 }
 
 fn day_of(task: &Task) -> Option<&str> {

@@ -1,28 +1,14 @@
 //! Módulo de Agenda.
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
-use estudy_domain::{CalendarEvent, EntityId, expand_calendar_items, same_topic};
+use estudy_domain::{
+    CalendarEvent, CalendarOccurrence, EntityId, expand_calendar_items, same_topic,
+};
 use estudy_storage::{SqliteCalendarRepository, SqliteProjectRepository, StorageError};
 use rusqlite::Connection;
-use serde::Serialize;
 
 use crate::Saved;
-use crate::error::{AppError, body, title};
-
-/// Compromisso ou prazo de um dia.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct AgendaItem {
-    /// Título.
-    pub title: String,
-    /// Início (`HH:MM`); ausente quando ocupa o dia todo.
-    pub start: Option<String>,
-    /// Fim (`HH:MM`); ausente quando ocupa o dia todo.
-    pub end: Option<String>,
-    /// É o prazo de uma tarefa.
-    pub is_task: bool,
-    /// A tarefa já foi concluída.
-    pub done: bool,
-}
+use crate::error::{AppError, body, id, missing, title};
 
 /// Compromisso a criar.
 #[derive(Debug, Clone)]
@@ -43,20 +29,15 @@ pub struct NewEvent {
 pub struct AgendaService;
 
 impl AgendaService {
-    /// Compromissos e prazos do dia, em ordem de horário.
-    pub fn day(conn: &Connection, day: NaiveDate) -> Result<Vec<AgendaItem>, StorageError> {
+    /// Compromissos e prazos de `from` a `to`, em ordem de dia e horário.
+    pub fn between(
+        conn: &Connection,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<CalendarOccurrence>, StorageError> {
         let events = SqliteCalendarRepository::list_events(conn)?;
         let tasks = SqliteProjectRepository::list_tasks(conn)?;
-        Ok(expand_calendar_items(&events, &tasks, day, day)
-            .into_iter()
-            .map(|item| AgendaItem {
-                start: (!item.all_day).then(|| clock(item.start_minute)),
-                end: (!item.all_day).then(|| clock(item.end_minute)),
-                is_task: item.is_task_deadline,
-                done: item.is_completed,
-                title: item.title,
-            })
-            .collect())
+        Ok(expand_calendar_items(&events, &tasks, from, to))
     }
 
     /// Cria um compromisso; o mesmo título no mesmo início não entra duas vezes.
@@ -91,10 +72,22 @@ impl AgendaService {
         SqliteCalendarRepository::save_event(conn, &event, None)?;
         Ok(Saved::new(event.id, &event.title, true))
     }
-}
 
-fn clock(minute: u16) -> String {
-    format!("{:02}:{:02}", minute / 60, minute % 60)
+    /// Apaga um compromisso e as repetições dele.
+    pub fn delete(
+        conn: &mut Connection,
+        event_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        let wanted = id(event_id)?;
+        let events = SqliteCalendarRepository::list_events(conn)?;
+        if !events.iter().any(|event| event.id == wanted) {
+            return Err(missing("compromisso não encontrado"));
+        }
+        Ok(SqliteCalendarRepository::soft_delete_event(
+            conn, &wanted, now,
+        )?)
+    }
 }
 
 fn span(new: &NewEvent) -> Result<(DateTime<Utc>, DateTime<Utc>), AppError> {

@@ -95,13 +95,7 @@ impl StudiesState {
             return;
         }
         let id = self.ensure_topic(subject_id, title, "");
-        self.edit_topic(id, |topic| {
-            if rating == RecallRating::Again {
-                topic.forgot += 1;
-            } else {
-                topic.recalled += 1;
-            }
-        });
+        self.edit_topic(id, |topic| topic.count_recall(rating));
     }
 
     /// Diz de qual assunto foi o último registro feito.

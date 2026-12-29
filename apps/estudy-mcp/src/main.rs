@@ -5,6 +5,7 @@
 mod connect;
 mod protocol;
 mod tools;
+mod views;
 
 use connect::Order;
 use estudy_app::AppPaths;

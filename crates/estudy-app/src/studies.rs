@@ -2,15 +2,15 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use estudy_domain::{
-    EntityId, Flashcard, ReviewAlgorithm, SpacedReview, StudySubject, current_cycle_subject,
-    same_topic,
+    EntityId, Flashcard, REDO_PREFIX, RecallRating, ReviewAlgorithm, SpacedReview, StudySubject,
+    StudyTopic, current_cycle_subject, same_topic,
 };
-use estudy_storage::{SqliteStudiesRepository, StorageError};
+use estudy_storage::{SqliteStudiesRepository, StorageError, StudiesSnapshot};
 use rusqlite::Connection;
 use serde::Serialize;
 
 use crate::Saved;
-use crate::error::{AppError, body, title};
+use crate::error::{AppError, body, id, missing, title};
 
 const MAX_CARDS: usize = 100;
 
@@ -28,12 +28,14 @@ pub struct SubjectProgress {
 /// Matéria cadastrada.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SubjectSummary {
+    /// Identificador.
+    pub id: String,
     /// Nome.
     pub name: String,
     /// Está no ciclo de estudos.
     pub in_cycle: bool,
-    /// Data da prova (`AAAA-MM-DD`), quando houver.
-    pub exam_date: Option<String>,
+    /// Data da prova, quando houver.
+    pub exam_date: Option<NaiveDate>,
     /// Cartões da matéria.
     pub cards: usize,
 }
@@ -41,12 +43,14 @@ pub struct SubjectSummary {
 /// Revisão vencida ou que vence hoje.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DueReview {
+    /// Identificador da revisão.
+    pub id: String,
     /// Tópico a revisar.
     pub topic: String,
     /// Matéria do tópico.
     pub subject: String,
-    /// Data de vencimento (`AAAA-MM-DD`).
-    pub due_date: String,
+    /// Data de vencimento.
+    pub due_date: NaiveDate,
 }
 
 /// Situação atual dos estudos.
@@ -76,6 +80,7 @@ impl StudiesService {
             .iter()
             .filter(|review| review.due_date <= today)
             .map(|review| DueReview {
+                id: review.id.to_string(),
                 topic: review.topic_title.clone(),
                 subject: data
                     .subjects
@@ -83,7 +88,7 @@ impl StudiesService {
                     .find(|subject| subject.id == review.subject_id)
                     .map(|subject| subject.name.clone())
                     .unwrap_or_default(),
-                due_date: review.due_date.to_string(),
+                due_date: review.due_date,
             })
             .collect();
         Ok(StudiesSummary {
@@ -105,9 +110,10 @@ impl StudiesService {
             .subjects
             .iter()
             .map(|subject| SubjectSummary {
+                id: subject.id.to_string(),
                 name: subject.name.clone(),
                 in_cycle: subject.active_in_cycle,
-                exam_date: subject.exam_date.map(|day| day.to_string()),
+                exam_date: subject.exam_date,
                 cards: cards_of(subject.id),
             })
             .collect())
@@ -148,6 +154,57 @@ impl StudiesService {
         };
         SqliteStudiesRepository::save_review(conn, &review, now)?;
         Ok(Saved::new(review.id, &review.topic_title, true))
+    }
+
+    /// Matérias, revisões, cartões, erros, sessões e assuntos, como estão gravados.
+    pub fn everything(conn: &Connection) -> Result<StudiesSnapshot, StorageError> {
+        SqliteStudiesRepository::load_all(conn)
+    }
+
+    /// Reagenda uma revisão pelo quanto a pessoa lembrou e conta isso no assunto.
+    ///
+    /// Devolve o próximo vencimento.
+    pub fn rate_review(
+        conn: &Connection,
+        review_id: &str,
+        rating: RecallRating,
+        now: DateTime<Utc>,
+    ) -> Result<NaiveDate, AppError> {
+        let wanted = id(review_id)?;
+        let mut data = SqliteStudiesRepository::load_all(conn)?;
+        let review = data
+            .reviews
+            .iter_mut()
+            .find(|review| review.id == wanted)
+            .ok_or_else(|| missing("revisão não encontrada"))?;
+        review.apply_review(rating, now.date_naive());
+        let tx = conn.unchecked_transaction().map_err(StorageError::from)?;
+        SqliteStudiesRepository::save_review(&tx, review, now)?;
+        if !review.topic_title.starts_with(REDO_PREFIX) {
+            let mut topic = topic_of(&data.topics, review);
+            topic.count_recall(rating);
+            SqliteStudiesRepository::save_topic(&tx, &topic, now)?;
+        }
+        tx.commit().map_err(StorageError::from)?;
+        Ok(review.due_date)
+    }
+
+    /// Reagenda um cartão pelo quanto a pessoa lembrou e devolve o próximo vencimento.
+    pub fn rate_card(
+        conn: &Connection,
+        card_id: &str,
+        rating: RecallRating,
+        now: DateTime<Utc>,
+    ) -> Result<NaiveDate, AppError> {
+        let wanted = id(card_id)?;
+        let mut card = SqliteStudiesRepository::load_all(conn)?
+            .flashcards
+            .into_iter()
+            .find(|card| card.id == wanted)
+            .ok_or_else(|| missing("cartão não encontrado"))?;
+        card.apply_rating(rating, now.date_naive());
+        SqliteStudiesRepository::save_flashcard(conn, &card, now)?;
+        Ok(card.due_date)
     }
 
     /// Cria cartões para revisar hoje, todos ou nenhum; devolve quantos entraram.
@@ -202,6 +259,23 @@ impl StudiesService {
         tx.commit().map_err(StorageError::from)?;
         Ok(fronts.len() - known)
     }
+}
+
+/// Assunto da revisão no sumário, ou um novo no fim dele.
+fn topic_of(topics: &[StudyTopic], review: &SpacedReview) -> StudyTopic {
+    let siblings = || topics.iter().filter(|t| t.subject_id == review.subject_id);
+    siblings()
+        .find(|topic| same_topic(&topic.title, &review.topic_title))
+        .cloned()
+        .unwrap_or_else(|| {
+            let last = siblings().map(|topic| topic.position + 1).max();
+            StudyTopic::new(
+                review.subject_id,
+                &review.topic_title,
+                "",
+                last.unwrap_or(0),
+            )
+        })
 }
 
 fn find_subject<'a>(

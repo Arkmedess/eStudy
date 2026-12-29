@@ -2,15 +2,15 @@
 
 use chrono::{DateTime, Utc};
 use estudy_domain::{EntityId, KnowledgeNote, NoteKind, same_topic};
-use estudy_storage::SqliteSecondBrainRepository;
+use estudy_storage::{SqliteSecondBrainRepository, StorageError};
 use rusqlite::Connection;
 
 use crate::Saved;
-use crate::error::{AppError, body, title};
+use crate::error::{AppError, body, id, missing, title};
 
 const MAX_TAGS: usize = 10;
 
-/// Anotação a criar.
+/// Conteúdo de uma anotação, para criar ou trocar.
 #[derive(Debug, Clone)]
 pub struct NewNote {
     /// Título.
@@ -25,6 +25,35 @@ pub struct NewNote {
 pub struct NotesService;
 
 impl NotesService {
+    /// Todas as anotações, com o texto.
+    pub fn list(conn: &Connection) -> Result<Vec<KnowledgeNote>, StorageError> {
+        SqliteSecondBrainRepository::list_notes(conn)
+    }
+
+    /// Troca título, texto e etiquetas de uma anotação.
+    pub fn update(
+        conn: &Connection,
+        note_id: &str,
+        new: &NewNote,
+        now: DateTime<Utc>,
+    ) -> Result<Saved, AppError> {
+        let mut note = find(conn, note_id)?;
+        note.title = title(&new.title, "título")?;
+        note.body_md = body(&new.body_md, "texto")?;
+        note.tags = tags(&new.tags)?;
+        note.updated_at = now;
+        SqliteSecondBrainRepository::save_note(conn, &note)?;
+        Ok(Saved::new(note.id, &note.title, false))
+    }
+
+    /// Apaga uma anotação.
+    pub fn delete(conn: &Connection, note_id: &str, now: DateTime<Utc>) -> Result<(), AppError> {
+        let note = find(conn, note_id)?;
+        Ok(SqliteSecondBrainRepository::delete_note(
+            conn, &note.id, now,
+        )?)
+    }
+
     /// Cria uma anotação; o mesmo título com o mesmo texto não entra duas vezes.
     pub fn create(conn: &Connection, new: &NewNote, now: DateTime<Utc>) -> Result<Saved, AppError> {
         let title = title(&new.title, "título")?;
@@ -51,6 +80,14 @@ impl NotesService {
         SqliteSecondBrainRepository::save_note(conn, &note)?;
         Ok(Saved::new(note.id, &note.title, true))
     }
+}
+
+fn find(conn: &Connection, note_id: &str) -> Result<KnowledgeNote, AppError> {
+    let wanted = id(note_id)?;
+    NotesService::list(conn)?
+        .into_iter()
+        .find(|note| note.id == wanted)
+        .ok_or_else(|| missing("anotação não encontrada"))
 }
 
 fn tags(raw: &[String]) -> Result<Vec<String>, AppError> {

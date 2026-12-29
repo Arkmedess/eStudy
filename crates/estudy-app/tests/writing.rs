@@ -78,7 +78,7 @@ fn repeating_a_task_returns_the_one_that_exists() {
     assert_eq!(again.unwrap().id, first.id);
     let other_day = TasksService::create(&mut conn, &task("Ler capítulo 3", None), now());
     assert!(other_day.unwrap().created);
-    assert_eq!(TasksService::open_tasks(&conn).unwrap().len(), 2);
+    assert_eq!(TasksService::open(&conn).unwrap().len(), 2);
 }
 
 #[test]
@@ -170,21 +170,23 @@ fn events_show_up_on_their_day_in_order() {
     let backwards = AgendaService::create(&mut conn, &event("X", at(10), at(9)), now());
     assert!(matches!(backwards, Err(AppError::Invalid(_))));
 
-    let shown: Vec<_> = AgendaService::day(&conn, day(24))
+    let shown: Vec<_> = AgendaService::between(&conn, day(24), day(24))
         .unwrap()
         .into_iter()
-        .map(|item| (item.title, item.start, item.end))
+        .map(|item| {
+            let hours = (!item.all_day).then_some((item.start_minute / 60, item.end_minute / 60));
+            (item.title, hours)
+        })
         .collect();
-    let hour = |text: &str| Some(text.to_string());
     assert_eq!(
         shown,
         [
-            ("Feriado".to_string(), None, None),
-            ("Aula".to_string(), hour("08:00"), hour("10:00")),
-            ("Dentista".to_string(), hour("15:00"), hour("16:00")),
+            ("Feriado".to_string(), None),
+            ("Aula".to_string(), Some((8, 10))),
+            ("Dentista".to_string(), Some((15, 16))),
         ]
     );
-    assert_eq!(AgendaService::day(&conn, day(25)).unwrap(), []);
+    assert_eq!(AgendaService::between(&conn, day(25), day(25)).unwrap(), []);
 }
 
 #[test]
