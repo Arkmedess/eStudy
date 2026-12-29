@@ -8,5 +8,5 @@ mod state;
 mod strip;
 mod view;
 
-pub use state::{GardenMessage, GardenRequest, GardenState, GardenTab};
+pub use state::{GardenMessage, GardenRequest, GardenState, GardenTab, HerbariumShelf};
 pub use view::{GardenProps, view_garden_page};

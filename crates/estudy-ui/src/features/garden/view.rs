@@ -4,9 +4,9 @@ use chrono::{DateTime, Datelike, NaiveDate, Timelike, Utc};
 use estudy_domain::{GardenStats, Ornament, Species, StudySubject};
 use estudy_ui_kit::widgets::{icon_svg, segmented_switch, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE, GardenLight, GardenSpan,
-    GardenView, INSET_CARD, INSET_CHIP, Icon, PetPlace, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
-    SPACE_4, view_garden,
+    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE, FloraMood, GardenLight,
+    GardenSpan, GardenView, INSET_CARD, INSET_CHIP, Icon, PetPlace, RADIUS_PILL, SPACE_1, SPACE_2,
+    SPACE_3, SPACE_4, view_garden,
 };
 use iced::widget::{Space, button, column, container, row, stack};
 use iced::{Alignment, Border, Element, Length, Size};
@@ -66,6 +66,19 @@ impl GardenProps<'_> {
 
     pub(super) fn light(&self, theme: EstudyTheme) -> GardenLight {
         GardenLight::at(self.now.hour(), self.now.month(), theme.mode)
+    }
+
+    /// O que a planta mostra: a constelação acende um astro por dia seguido, e o Natal ganha um
+    /// presente por dia de dezembro com foco.
+    pub(super) const fn mood(&self, species: Species, stats: &GardenStats) -> FloraMood {
+        let lit = match species {
+            Species::Christmas => stats.last_december,
+            _ => stats.streak,
+        };
+        FloraMood {
+            lit,
+            moving: self.animated,
+        }
     }
 
     pub(super) fn is_small(&self) -> bool {
@@ -151,7 +164,7 @@ fn garden_tab<'a>(props: &GardenProps<'a>, stats: &GardenStats, theme: EstudyThe
             container(scene(props, theme)).height(STACKED_SCENE),
             row![today, week].spacing(SPACE_3),
             row![seeds, almost].spacing(SPACE_3),
-            container(details::selected(props, theme)).height(STACKED_DETAILS),
+            container(details::selected(props, stats, theme)).height(STACKED_DETAILS),
             details::same_day(props, theme),
         ]
         .spacing(SPACE_3);
@@ -169,7 +182,7 @@ fn garden_tab<'a>(props: &GardenProps<'a>, stats: &GardenStats, theme: EstudyThe
         .spacing(SPACE_3)
         .width(Length::Fill);
     let right = column![
-        details::selected(props, theme),
+        details::selected(props, stats, theme),
         details::same_day(props, theme)
     ]
     .spacing(SPACE_3)

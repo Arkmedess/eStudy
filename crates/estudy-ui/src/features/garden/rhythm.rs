@@ -6,8 +6,8 @@ use chrono::{Datelike, Days, NaiveDate, Timelike};
 use estudy_domain::{GardenBlock, GardenStats, Species, Stage};
 use estudy_ui_kit::widgets::{progress_track, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SIZE_XS, Icon, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
-    view_plant_portrait,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SIZE_XS, FloraMood, Icon, SPACE_1, SPACE_2,
+    SPACE_3, SPACE_4, view_plant_portrait,
 };
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path};
 use iced::widget::{Column, Row, Space, column, container, row, text};
@@ -329,6 +329,7 @@ fn biggest<'a>(props: &GardenProps<'a>, blocks: &[&GardenBlock], theme: EstudyTh
             .push(view_plant_portrait(
                 props.light(theme),
                 (block.species, block.stage()),
+                FloraMood::default(),
                 theme.card,
             ))
             .push(column![

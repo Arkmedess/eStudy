@@ -7,6 +7,8 @@ use std::fmt::Write as _;
 
 use estudy_domain::{Species, Stage};
 
+use crate::rare_plants;
+
 const LEAF: &str = "#6d9c5e";
 const STEM: &str = "#4f7a45";
 const BARK: &str = "#8a6446";
@@ -117,7 +119,7 @@ impl Pen {
     }
 
     /// Lâmina que sai do chão em `x` e termina em `tip`.
-    fn blade(&mut self, x: f32, tip: (f32, f32), width: f32, color: &str) {
+    pub(crate) fn blade(&mut self, x: f32, tip: (f32, f32), width: f32, color: &str) {
         let (tx, ty) = tip;
         let middle = f32::midpoint(x, tx) + (tx - x) * 0.1;
         let bend = ty * 0.75;
@@ -134,7 +136,14 @@ impl Pen {
         );
     }
 
-    fn stem(&mut self, from: (f32, f32), to: (f32, f32), bend: f32, width: f32, color: &str) {
+    pub(crate) fn stem(
+        &mut self,
+        from: (f32, f32),
+        to: (f32, f32),
+        bend: f32,
+        width: f32,
+        color: &str,
+    ) {
         let path = format!(
             "M{:.1} {:.1}Q{:.1} {:.1} {:.1} {:.1}",
             from.0,
@@ -212,7 +221,7 @@ impl Pen {
         }
     }
 
-    fn trunk(&mut self, height: f32, wide: f32) {
+    pub(crate) fn trunk(&mut self, height: f32, wide: f32) {
         let (low, high) = (height * 0.4, height);
         self.fill(
             &format!(
@@ -239,7 +248,7 @@ impl Pen {
         );
     }
 
-    fn sprout(&mut self, color: &str) {
+    pub(crate) fn sprout(&mut self, color: &str) {
         self.stem((0.0, 0.0), (0.0, -15.0), 2.0, 2.4, STEM);
         self.leaf((0.0, -13.0), 14.0, -152.0, color, 0.42);
         self.leaf((0.0, -14.0), 14.0, -28.0, color, 0.42);
@@ -255,6 +264,11 @@ impl Pen {
 
     /// A planta, com o pé na origem.
     pub(crate) fn plant(&mut self, species: Species, stage: Stage) {
+        self.plant_at(species, stage, false);
+    }
+
+    /// A planta como ela fica de dia ou de noite; só a flor-da-lua muda.
+    pub(crate) fn plant_at(&mut self, species: Species, stage: Stage, night: bool) {
         match species {
             Species::Daisy => daisy(self, stage),
             Species::Tulip => tulip(self, stage),
@@ -269,6 +283,7 @@ impl Pen {
             Species::Cactus => cactus(self, stage),
             Species::Echeveria => echeveria(self, stage),
             Species::Jabuticaba => jabuticaba(self, stage),
+            _ => rare_plants::draw(self, species, stage, night),
         }
     }
 }

@@ -6,6 +6,7 @@ use chrono::{DateTime, Datelike, Days, NaiveDate, Timelike, Utc};
 
 use crate::focus::{FocusDetails, FocusModality, FocusSessionDraft};
 use crate::ids::EntityId;
+use crate::rarity::Rarity;
 
 /// Foco mínimo, em minutos, para um bloco interrompido deixar uma muda.
 pub const SEEDLING_MINUTES: u32 = 5;
@@ -79,11 +80,27 @@ pub enum Species {
     Echeveria,
     /// Jabuticabeira.
     Jabuticaba,
+    /// Glicínia.
+    Wisteria,
+    /// Bordo-japonês.
+    Maple,
+    /// Flor-da-lua.
+    Moonflower,
+    /// Árvore de Natal.
+    Christmas,
+    /// Guardiã da mata.
+    Guardian,
+    /// Flor-coroa.
+    Crown,
+    /// Árvore cósmica.
+    Cosmic,
+    /// Árvore-constelação.
+    Constellation,
 }
 
 impl Species {
     /// Todas as espécies, na ordem do Herbário.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 21] = [
         Self::Daisy,
         Self::Echeveria,
         Self::Tulip,
@@ -97,6 +114,14 @@ impl Species {
         Self::Cherry,
         Self::Lemon,
         Self::Jabuticaba,
+        Self::Wisteria,
+        Self::Maple,
+        Self::Moonflower,
+        Self::Christmas,
+        Self::Guardian,
+        Self::Crown,
+        Self::Constellation,
+        Self::Cosmic,
     ];
 
     /// Chave gravada no banco.
@@ -116,6 +141,14 @@ impl Species {
             Self::Cactus => "cacto",
             Self::Echeveria => "echeveria",
             Self::Jabuticaba => "jabuticabeira",
+            Self::Wisteria => "glicinia",
+            Self::Maple => "bordo",
+            Self::Moonflower => "flor_da_lua",
+            Self::Christmas => "arvore_natal",
+            Self::Guardian => "guardia_mata",
+            Self::Crown => "flor_coroa",
+            Self::Cosmic => "arvore_cosmica",
+            Self::Constellation => "arvore_constelacao",
         }
     }
 
@@ -142,6 +175,14 @@ impl Species {
             Self::Cactus => "Cacto",
             Self::Echeveria => "Rosa-de-pedra",
             Self::Jabuticaba => "Jabuticabeira",
+            Self::Wisteria => "Glicínia",
+            Self::Maple => "Bordo-japonês",
+            Self::Moonflower => "Flor-da-lua",
+            Self::Christmas => "Árvore de Natal",
+            Self::Guardian => "Guardiã da mata",
+            Self::Crown => "Flor-coroa",
+            Self::Cosmic => "Árvore cósmica",
+            Self::Constellation => "Árvore-constelação",
         }
     }
 
@@ -149,11 +190,24 @@ impl Species {
     #[must_use]
     pub const fn kind(self) -> PlantKind {
         match self {
-            Self::Daisy | Self::Tulip | Self::Lavender | Self::Sunflower => PlantKind::Flower,
+            Self::Daisy
+            | Self::Tulip
+            | Self::Lavender
+            | Self::Sunflower
+            | Self::Moonflower
+            | Self::Crown => PlantKind::Flower,
             Self::Hydrangea | Self::Rose => PlantKind::Shrub,
-            Self::Ipe | Self::Cherry | Self::Pine | Self::Lemon | Self::Jabuticaba => {
-                PlantKind::Tree
-            }
+            Self::Ipe
+            | Self::Cherry
+            | Self::Pine
+            | Self::Lemon
+            | Self::Jabuticaba
+            | Self::Wisteria
+            | Self::Maple
+            | Self::Christmas
+            | Self::Guardian
+            | Self::Cosmic
+            | Self::Constellation => PlantKind::Tree,
             Self::Cactus | Self::Echeveria => PlantKind::Succulent,
         }
     }
@@ -174,6 +228,36 @@ impl Species {
             Self::Cherry => "7 dias seguidos",
             Self::Lemon => "200 questões resolvidas",
             Self::Jabuticaba => "400 h de foco somadas",
+            Self::Wisteria => "60 blocos concluídos",
+            Self::Maple => "50 h de foco somadas",
+            Self::Moonflower => "10 blocos depois das 21h",
+            Self::Christmas => "7 dias no mesmo dezembro",
+            Self::Guardian => "14 sementes conquistadas",
+            Self::Crown => "30 dias seguidos",
+            Self::Cosmic => "250 h de foco somadas",
+            Self::Constellation => "100 h de foco somadas",
+        }
+    }
+
+    /// Nome da forma que a planta toma no estágio, em quem tem mais de uma.
+    #[must_use]
+    pub const fn form(self, stage: Stage) -> Option<&'static str> {
+        match (self, stage) {
+            (Self::Constellation, Stage::Formed) => Some("Chorão"),
+            (Self::Constellation, Stage::Full) => Some("Florida"),
+            _ => None,
+        }
+    }
+
+    /// Raridade, que decide o desenho e o movimento.
+    #[must_use]
+    pub const fn rarity(self) -> Rarity {
+        match self {
+            Self::Wisteria | Self::Maple | Self::Moonflower => Rarity::Rare,
+            Self::Christmas | Self::Guardian | Self::Crown | Self::Cosmic | Self::Constellation => {
+                Rarity::Legendary
+            }
+            _ => Rarity::Common,
         }
     }
 }
@@ -363,6 +447,9 @@ pub struct GardenStats {
     long: usize,
     questions: u32,
     best_week: usize,
+    best_december: usize,
+    /// Dias com bloco no dezembro mais recente.
+    pub last_december: usize,
 }
 
 impl GardenStats {
@@ -393,6 +480,12 @@ impl GardenStats {
             *weeks.entry((week.year(), week.week())).or_default() += 1;
         }
         stats.best_week = weeks.into_values().max().unwrap_or(0);
+        let mut decembers: BTreeMap<i32, usize> = BTreeMap::new();
+        for day in days.iter().filter(|day| day.month() == 12) {
+            *decembers.entry(day.year()).or_default() += 1;
+        }
+        stats.last_december = decembers.values().next_back().copied().unwrap_or(0);
+        stats.best_december = decembers.into_values().max().unwrap_or(0);
         stats
     }
 
@@ -414,8 +507,25 @@ impl GardenStats {
             Species::Cherry => (self.best_streak, 7),
             Species::Lemon => (questions, 200),
             Species::Jabuticaba => (hours, 400),
+            Species::Wisteria => (self.finished, 60),
+            Species::Maple => (hours, 50),
+            Species::Moonflower => (self.late, 10),
+            Species::Christmas => (self.best_december, 7),
+            Species::Guardian => (self.gathered(), 14),
+            Species::Crown => (self.best_streak, 30),
+            Species::Cosmic => (hours, 250),
+            Species::Constellation => (hours, 100),
         };
         Progress::new(done, needed)
+    }
+
+    /// Sementes comuns e raras já conquistadas.
+    fn gathered(&self) -> usize {
+        Species::ALL
+            .into_iter()
+            .filter(|species| species.rarity() != Rarity::Legendary)
+            .filter(|species| self.progress(*species).earned())
+            .count()
     }
 
     /// Semente ainda não conquistada que está mais perto.
@@ -499,6 +609,17 @@ mod tests {
     }
 
     #[test]
+    fn the_constellation_tree_has_two_forms_and_the_others_only_one() {
+        let forms = Stage::ALL.map(|stage| Species::Constellation.form(stage));
+        assert_eq!(forms, [None, None, Some("Chorão"), Some("Florida")]);
+        assert!(
+            Stage::ALL
+                .iter()
+                .all(|s| Species::Cosmic.form(*s).is_none())
+        );
+    }
+
+    #[test]
     fn the_plant_grows_with_the_focused_minutes() {
         let stages = [0, 14, 15, 24, 25, 49, 50, 120].map(Stage::of);
         assert_eq!(
@@ -546,6 +667,41 @@ mod tests {
         );
         assert_eq!((stats.best_streak, stats.streak), (5, 5));
         assert_eq!(GardenStats::of(&blocks, day(21)).streak, 0);
+    }
+
+    #[test]
+    fn december_days_count_only_inside_the_same_year() {
+        let mut blocks: Vec<_> = (1..=5).map(|d| block(d, 10, 25)).collect();
+        let mut earlier = block(20, 10, 25);
+        earlier.started_at = Utc.with_ymd_and_hms(2025, 12, 20, 10, 0, 0).unwrap();
+        blocks.push(earlier);
+        let stats = GardenStats::of(&blocks, day(5));
+        let tree = |stats: &GardenStats| stats.progress(Species::Christmas).done;
+        assert_eq!((tree(&stats), stats.last_december), (5, 5));
+
+        blocks.extend((6..=7).map(|d| block(d, 10, 25)));
+        let stats = GardenStats::of(&blocks, day(7));
+        assert!(stats.progress(Species::Christmas).earned());
+    }
+
+    #[test]
+    fn the_guardian_waits_for_the_other_seeds() {
+        let guardian = |stats: &GardenStats| stats.progress(Species::Guardian).done;
+        assert_eq!(guardian(&GardenStats::of(&[], day(1))), 2);
+        let everything = GardenStats {
+            finished: 60,
+            minutes: 60 * 60,
+            best_streak: 7,
+            readings: 5,
+            early: 3,
+            late: 10,
+            long: 1,
+            questions: 200,
+            best_week: 7,
+            ..GardenStats::default()
+        };
+        assert!(everything.progress(Species::Guardian).earned());
+        assert!(!everything.progress(Species::Crown).earned());
     }
 
     #[test]

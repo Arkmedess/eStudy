@@ -2,6 +2,7 @@
 
 mod book_art;
 mod coin;
+mod flora;
 pub mod fonts;
 mod garden_art;
 mod garden_view;
@@ -15,6 +16,7 @@ mod ornaments;
 mod pet;
 mod pet_motion;
 mod plants;
+mod rare_plants;
 mod room;
 mod scene;
 pub mod sparkline;
@@ -22,6 +24,7 @@ pub mod theme;
 pub mod widgets;
 
 pub use coin::view_coin;
+pub use flora::FloraMood;
 pub use fonts::{
     FONT_MONO, FONT_MONO_MEDIUM, FONT_SANS, FONT_SANS_BOLD, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
     FONT_SERIF, FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE,

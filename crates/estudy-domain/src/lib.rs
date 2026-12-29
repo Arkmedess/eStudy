@@ -21,6 +21,7 @@ pub mod ids;
 pub mod note_text;
 pub mod projects;
 pub mod quick_entry;
+pub mod rarity;
 pub mod reading;
 pub mod routine;
 pub mod second_brain;
@@ -80,6 +81,7 @@ pub use projects::{
     TaskStatus, TaskTurn, classify_task_turn, validate_focus_pin_budget,
 };
 pub use quick_entry::{QuickEntry, normalize, parse_quick_entry};
+pub use rarity::Rarity;
 pub use reading::{
     READING_MOODS, ReadingEntry, ReadingSpan, days_left, join_reading_comment, pace_per_day,
     pages_by_day, pages_on, parse_reading_entry, reading_pace, reading_plan, reading_streaks,

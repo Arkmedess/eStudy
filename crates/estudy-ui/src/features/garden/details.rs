@@ -1,6 +1,6 @@
 //! Coluna da direita: a planta escolhida e as outras do mesmo dia.
 
-use estudy_domain::{GardenBlock, Species};
+use estudy_domain::{GardenBlock, GardenStats, Species};
 use estudy_ui_kit::widgets::{hairline_divider, shaped_text};
 use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_MONO, FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM,
@@ -19,19 +19,28 @@ use crate::shared::hover::icon_tile;
 
 const NOTE_LETTERS: usize = 110;
 
-pub(super) fn selected<'a>(props: &GardenProps<'a>, theme: EstudyTheme) -> View<'a> {
+pub(super) fn selected<'a>(
+    props: &GardenProps<'a>,
+    stats: &GardenStats,
+    theme: EstudyTheme,
+) -> View<'a> {
     let body = props.state.current().map_or_else(
-        || first_plant(props, theme),
-        |block| plant_card(props, block, theme),
+        || first_plant(props, stats, theme),
+        |block| plant_card(props, block, stats, theme),
     );
     tile(body, Length::Fill, theme).into()
 }
 
 /// Sem nenhum bloco ainda: o que vai nascer aqui.
-fn first_plant<'a>(props: &GardenProps<'a>, theme: EstudyTheme) -> View<'a> {
+fn first_plant<'a>(props: &GardenProps<'a>, stats: &GardenStats, theme: EstudyTheme) -> View<'a> {
     let look = (props.seed, estudy_domain::Stage::Sprout);
     column![
-        view_plant_portrait(props.light(theme), look, theme.card),
+        view_plant_portrait(
+            props.light(theme),
+            look,
+            props.mood(props.seed, stats),
+            theme.card
+        ),
         title("Seu primeiro broto", theme),
         quiet(
             "Cada bloco de foco vira uma planta. Quanto mais minutos, maior ela cresce.",
@@ -47,7 +56,12 @@ fn title<'a>(name: &'static str, theme: EstudyTheme) -> View<'a> {
     shaped_text(name, size, FONT_SERIF_MEDIUM, theme.text_primary).into()
 }
 
-fn plant_card<'a>(props: &GardenProps<'a>, block: &'a GardenBlock, theme: EstudyTheme) -> View<'a> {
+fn plant_card<'a>(
+    props: &GardenProps<'a>,
+    block: &'a GardenBlock,
+    stats: &GardenStats,
+    theme: EstudyTheme,
+) -> View<'a> {
     let category = category_of(block, props.subjects);
     let waiting = props.state.nursery().iter().any(|b| b.id == block.id);
     let stage = if waiting {
@@ -87,6 +101,7 @@ fn plant_card<'a>(props: &GardenProps<'a>, block: &'a GardenBlock, theme: Estudy
         view_plant_portrait(
             props.light(theme),
             (block.species, block.stage()),
+            props.mood(block.species, stats),
             theme.card
         ),
         column![name, quiet(time, theme)],

@@ -142,6 +142,11 @@ fn seed<'a>(
         Species::Ipe => "Ipê",
         Species::Echeveria => "Suculenta",
         Species::Jabuticaba => "Jabuticaba",
+        Species::Maple => "Bordo",
+        Species::Christmas => "Natal",
+        Species::Guardian => "Guardiã",
+        Species::Constellation => "Constelação",
+        Species::Cosmic => "Cósmica",
         _ => species.label(),
     };
     let name = shaped_text(name, size, FONT_SANS_MEDIUM, ink).wrapping(text::Wrapping::None);
@@ -187,9 +192,18 @@ pub(super) fn choice_style(
 /// O que falta, na unidade da regra.
 pub(super) fn missing(species: Species, left: u32) -> String {
     let unit = match species {
-        Species::Tulip | Species::Lavender | Species::Sunflower => "blocos",
-        Species::Hydrangea | Species::Rose | Species::Cherry => "dias",
+        Species::Tulip
+        | Species::Lavender
+        | Species::Sunflower
+        | Species::Wisteria
+        | Species::Moonflower => "blocos",
+        Species::Hydrangea
+        | Species::Rose
+        | Species::Cherry
+        | Species::Christmas
+        | Species::Crown => "dias",
         Species::Lemon => "questões",
+        Species::Guardian => "sementes",
         Species::Cactus | Species::Pine => return species.rule().to_string(),
         _ => "h de foco",
     };
@@ -198,6 +212,7 @@ pub(super) fn missing(species: Species, left: u32) -> String {
         (1, "blocos") => "bloco",
         (1, "dias") => "dia",
         (1, "questões") => "questão",
+        (1, "sementes") => "semente",
         _ => unit,
     };
     format!("{verb} {left} {unit}")

@@ -461,7 +461,7 @@ fn seed_garden(app: &mut EstudyApp, subview: &str) {
                 questions: if mix % 3 == 0 { (12, 10) } else { (0, 0) },
                 note: (mix % 2 == 0)
                     .then(|| "Fechei os exercícios 4 a 7. Falta revisar o sinal.".to_string()),
-                species: Species::ALL[mix as usize % 11],
+                species: Species::ALL[mix as usize * 7 % Species::ALL.len()],
             })
         })
         .collect();
@@ -476,6 +476,14 @@ fn seed_garden(app: &mut EstudyApp, subview: &str) {
         "garden-month" => send(GardenMessage::SetSpan(GardenSpan::Month)),
         "garden-year" => send(GardenMessage::SetSpan(GardenSpan::Year)),
         "garden-herbarium" => send(GardenMessage::OpenSpecies(Species::Ipe)),
+        "garden-legends" => send(GardenMessage::OpenSpecies(Species::Constellation)),
+        "garden-weeping" => {
+            send(GardenMessage::OpenSpecies(Species::Constellation));
+            send(GardenMessage::ShowForm(estudy_domain::Stage::Formed));
+        }
+        "garden-cosmic" => send(GardenMessage::OpenSpecies(Species::Cosmic)),
+        "garden-christmas" => send(GardenMessage::OpenSpecies(Species::Christmas)),
+        "garden-guardian" => send(GardenMessage::OpenSpecies(Species::Guardian)),
         "garden-rhythm" => send(GardenMessage::SetTab(GardenTab::Rhythm)),
         "garden-nursery" => send(GardenMessage::Touch(GardenTouch::Nursery)),
         _ => {}

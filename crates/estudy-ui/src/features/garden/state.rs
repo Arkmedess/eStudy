@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
-use estudy_domain::{EntityId, GardenBlock, GardenStats, Species, split_nursery};
+use estudy_domain::{EntityId, GardenBlock, GardenStats, Rarity, Species, Stage, split_nursery};
 use estudy_ui_kit::{BedPlant, CategoryColor, GardenBed, GardenSpan, GardenTouch, Soil};
 
 use crate::shared::{month_name_pt, weekday_full_pt};
@@ -28,6 +28,39 @@ pub enum GardenTab {
     Rhythm,
 }
 
+/// Prateleira do Herbário.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HerbariumShelf {
+    /// As comuns.
+    Common,
+    /// As raras e as lendárias.
+    Special,
+}
+
+impl HerbariumShelf {
+    /// As duas, na ordem da tela.
+    pub const ALL: [Self; 2] = [Self::Common, Self::Special];
+
+    /// Onde a espécie fica.
+    #[must_use]
+    pub fn of(species: Species) -> Self {
+        if species.rarity() == Rarity::Common {
+            Self::Common
+        } else {
+            Self::Special
+        }
+    }
+
+    /// Nome exibido.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Common => "Comuns",
+            Self::Special => "Raras e lendárias",
+        }
+    }
+}
+
 /// Mensagens da fatia.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GardenMessage {
@@ -47,6 +80,10 @@ pub enum GardenMessage {
     ChooseSeed(Species),
     /// Abre a ficha da espécie no Herbário.
     OpenSpecies(Species),
+    /// Mostra outra forma da espécie aberta no Herbário.
+    ShowForm(Stage),
+    /// Troca a prateleira do Herbário.
+    OpenShelf(HerbariumShelf),
     /// Texto de "No que você vai focar?".
     DraftChanged(String),
     /// Começa um bloco com o texto digitado.
@@ -105,6 +142,10 @@ pub struct GardenState {
     pub follow: bool,
     /// Espécie aberta no Herbário; sem escolha, vale a próxima semente.
     pub species: Option<Species>,
+    /// Prateleira aberta no Herbário; sem escolha, a da ficha.
+    pub shelf: Option<HerbariumShelf>,
+    /// Forma mostrada na ficha; sem escolha, a plena.
+    pub form: Option<Stage>,
     /// Texto de "No que você vai focar?".
     pub draft: String,
 }
@@ -119,6 +160,8 @@ impl Default for GardenState {
             selected: None,
             follow: false,
             species: None,
+            shelf: None,
+            form: None,
             draft: String::new(),
         }
     }
@@ -162,8 +205,12 @@ impl GardenState {
                     .earned();
                 return earned.then_some(GardenRequest::Seed(species));
             }
+            GardenMessage::OpenShelf(row) => self.shelf = Some(row),
+            GardenMessage::ShowForm(stage) => self.form = Some(stage),
             GardenMessage::OpenSpecies(species) => {
+                self.form = None;
                 self.species = Some(species);
+                self.shelf = Some(HerbariumShelf::of(species));
                 self.tab = GardenTab::Herbarium;
             }
             GardenMessage::DraftChanged(text) => self.draft = text,
@@ -670,6 +717,19 @@ mod tests {
             Some(GardenRequest::Seed(Species::Daisy))
         );
         assert_eq!(choose(Species::Jabuticaba), None);
+    }
+
+    #[test]
+    fn opening_a_plant_opens_its_shelf() {
+        let mut state = GardenState::default();
+        state.update(GardenMessage::OpenSpecies(Species::Guardian), day(12, 23));
+        assert_eq!(state.shelf, Some(HerbariumShelf::Special));
+        state.update(
+            GardenMessage::OpenShelf(HerbariumShelf::Common),
+            day(12, 23),
+        );
+        assert_eq!(state.shelf, Some(HerbariumShelf::Common));
+        assert_eq!(state.species, Some(Species::Guardian));
     }
 
     #[test]

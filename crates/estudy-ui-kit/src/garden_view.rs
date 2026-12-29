@@ -14,6 +14,7 @@ use iced::{
     Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, alignment, mouse, window,
 };
 
+use crate::flora::{FloraMood, view_flora};
 use crate::fonts::{FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM};
 use crate::garden_art::{
     GardenLight, Iso, PLANT_FRAME, Plot, Soil, airborne, bed, horizon, lone_ornament, lone_plant,
@@ -409,7 +410,7 @@ fn scattered(count: usize) -> Vec<(f32, f32)> {
     (0..count).map(|i| cells[i * 16 / count]).collect()
 }
 
-fn beds_art(map: &Map, theme: EstudyTheme) -> String {
+fn beds_art(map: &Map, night: bool, theme: EstudyTheme) -> String {
     // A plaquinha tem a cor viva do claro; a luz da hora escurece depois.
     let mut day = theme;
     day.mode = ThemeMode::Light;
@@ -422,7 +423,7 @@ fn beds_art(map: &Map, theme: EstudyTheme) -> String {
         for spot in &placed.spots {
             pen.group(spot.center, spot.scale, |pen| {
                 pen.mound(21.0);
-                pen.plant(spot.plant.species, spot.plant.stage);
+                pen.plant_at(spot.plant.species, spot.plant.stage, night);
                 if let Some(color) = spot.plant.tag {
                     tag(pen, &hex(color.solid(day)));
                 }
@@ -492,7 +493,7 @@ impl<Message> canvas::Program<Message> for Backdrop {
                 (w, h),
                 map.props,
                 (&garden.view.nursery, garden.view.ornament),
-                &beds_art(&map, garden.theme),
+                &beds_art(&map, garden.view.light.is_night(), garden.theme),
                 (RADIUS_CARD, garden.theme.bg),
             )
         });
@@ -584,10 +585,11 @@ impl<Message> canvas::Program<Message> for Front {
         let pose = stroll.pose();
         let area = pet_area(pose, stroll.spot(), map.props) + (bounds.position() - Point::ORIGIN);
         let next = if self.0.animated {
-            let pet = self
-                .0
-                .companion
-                .and_then(|_| stroll.clock.update(event, (pose, area), cursor));
+            let pet = self.0.companion.and_then(|look| {
+                stroll
+                    .clock
+                    .update(event, (look.rarity(), pose, area), cursor)
+            });
             let air = stroll.breeze.request(event, bounds, cursor);
             pet.into_iter().chain(air).min().map(redraw)
         } else {
@@ -653,7 +655,7 @@ impl<Message> canvas::Program<Message> for Front {
             let pose = stroll.pose();
             let mut area = pet_area(pose, spot, map.props);
             let (moment, lift) = if garden.animated {
-                stroll.clock.now(pose)
+                stroll.clock.now(look.rarity(), pose)
             } else {
                 (Moment::default(), 0.0)
             };
@@ -971,12 +973,18 @@ impl<Message> canvas::Program<Message> for Framed {
 }
 
 /// Retrato de uma planta com céu ao fundo, ocupando o espaço; `behind` é a cor em volta.
+///
+/// As raras e as lendárias, quando plenas, têm um cenário só delas, que `mood` movimenta.
 #[must_use]
 pub fn view_plant_portrait<'a, Message: 'a>(
     light: GardenLight,
     (species, stage): (Species, Stage),
+    mood: FloraMood,
     behind: Color,
 ) -> Element<'a, Message> {
+    if let Some(scene) = view_flora((species, stage), mood, behind) {
+        return scene;
+    }
     filling(Framed {
         picture: Picture::Portrait(species, stage),
         light,
@@ -1106,7 +1114,7 @@ mod tests {
             (1474.0, 795.0),
             1.0,
             (&[Species::Rose], None),
-            &beds_art(&map, theme),
+            &beds_art(&map, false, theme),
             (16.0, theme.bg),
         );
         assert_eq!(art.matches("<g ").count(), art.matches("</g>").count());

@@ -66,7 +66,7 @@ impl GardenLight {
         }
     }
 
-    const fn is_night(self) -> bool {
+    pub(crate) const fn is_night(self) -> bool {
         matches!(self.part, DayPart::Night)
     }
 
@@ -800,7 +800,7 @@ pub(crate) fn portrait(
     let scale = (h * 0.0062).min(w * 0.0088) * closer;
     pen.group((w / 2.0, h * 0.88), scale, |pen| {
         pen.mound(24.0);
-        pen.plant(species, stage);
+        pen.plant_at(species, stage, light.is_night());
     });
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\">{}{}{}</svg>",
@@ -929,7 +929,7 @@ pub(crate) fn lone_plant(
 ) -> String {
     let mut pen = Pen::default();
     pen.mound(21.0);
-    pen.plant(species, stage);
+    pen.plant_at(species, stage, light.is_night());
     let art = ghost.map_or_else(
         || light.wash(&pen.0),
         |color| silhouette(&pen.0, &hex(color)),
