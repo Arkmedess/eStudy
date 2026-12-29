@@ -1,8 +1,9 @@
-//! Fatia vertical do módulo de Hábitos: hoje, a semana, o mês e o ritmo.
+//! Fatia vertical do módulo de Hábitos: a semana, a ficha de cada hábito e o histórico.
 
 mod history;
+mod ideas;
 mod popup;
-mod side;
+mod sheet;
 mod state;
 mod view;
 mod week;

@@ -68,10 +68,7 @@ pub use garden::{
     GardenBlock, GardenStats, PlantKind, Progress, SEEDLING_MINUTES, Species, Stage,
     species_before_garden, split_nursery,
 };
-pub use habits::{
-    Habit, HabitActivity, HabitEntry, Streak, days_in_month, overall_monthly_adherence_pct,
-    parse_habit_entry,
-};
+pub use habits::{Habit, HabitActivity, HabitEntry, Streak, days_in_month, parse_habit_entry};
 pub use ids::EntityId;
 pub use note_text::{
     Citation, LineKind, NoteLine, NoteSpan, SpanStyle, citations, dated_tasks, line_mark,

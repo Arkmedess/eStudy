@@ -180,7 +180,7 @@ Vale para toda tela nova ou redesenhada.
 Toda tela usa `shared/page.rs`: emblema e nome (`page_title`), abas ao lado, campo de uma linha (`entry_field`) e uma ação principal (`main_action`) no canto direito. `page_frame` dá as margens e `thin_scroll` a rolagem. Início e Foco são as exceções: a primeira abre com a paisagem e o segundo é só o relógio e o que o cerca.
 
 ### Altura que sobra
-Janela alta não vira vazio: blocos principais crescem até um limite (linhas de Hábitos até `80px`, estante até `1,85×`) e mostram mais histórico. O que não tem o que mostrar fica do tamanho do conteúdo.
+Janela alta não vira vazio: blocos principais crescem até um limite (linhas de Hábitos até `84px`, estante até `1,85×`) e mostram mais histórico. O que não tem o que mostrar fica do tamanho do conteúdo.
 
 ### Estados de um item clicável
 | Estado | Aparência | Onde |
@@ -263,8 +263,12 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ## 4.5 Hábitos
 
-- Três abas: `Semana`, `Mês` e `Ritmo`, com o cadastro numa linha no cabeçalho (`Academia 3x`, `Ler — 10 páginas`).
-- `Semana`: blocos de hoje, a grade da semana (com as últimas 8 semanas em barras, cheias quando a meta foi cumprida) e a constância em 30 dias, dia a dia quando há altura; ao lado, o que falta agora, o mês e os hábitos que se marcam sozinhos.
+- Duas abas: `Semana` e `Histórico`, com o cadastro numa linha no cabeçalho (`Academia 3x`, `Ler — 10 páginas`).
+- `Semana`: blocos de hoje, a grade da semana e, no pé, até quatro sugestões do que ainda não se acompanha. Com altura, entra a meta do mês.
+- Ficha sempre ao lado: clicar no hábito mostra sequência, recorde, 17 semanas dia a dia e os dias da semana em que mais se faz. Nome, detalhe, meta e cor mudam ali e são gravados na hora; `Excluir` tem `Desfazer`. Nome vazio não é gravado.
+- `Histórico`: o mês com o desenho de cada hábito feito, um filtro por hábito e o dia aberto ao lado para marcar o que ficou esquecido. Na meta do mês, o traço marca onde o mês anterior terminou.
+- O desenho de cada hábito sai do nome (`features/habits/ideas.rs`); sem palavra conhecida, um broto.
+- Sem hábitos, a tela oferece oito prontos.
 - Meta por semana; a sequência conta dias no hábito diário e semanas na meta nos demais.
 - `Estudar Inglês` acompanha a matéria `Inglês Técnico`: basta uma palavra em comum.
 - O jardim fica fora de Hábitos.

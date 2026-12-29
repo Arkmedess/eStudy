@@ -12,7 +12,9 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Finanças: botões `Saiu` e `Entrou`, com ficha própria para cada um. As entradas têm assunto: salário, bolsa, trabalho extra, venda, presente e outros.
 - Finanças: a ficha vazia sugere o que você costuma lançar, com o último valor, e o assunto acompanha o nome digitado. `Internet 49,90 dia 26 todo mês` já cria a conta.
 - Loja: fundos Floresta e Neve, relógios Folhas e Neve, gato siamês, raposa, bandana, coroa de flores, tábuas Musgo e Ébano, e os conjuntos Floresta e Inverno.
-- Hábitos: `Excluir hábito` na correção, com `Desfazer`.
+- Hábitos: ficha ao lado com sequência, recorde, 17 semanas dia a dia e os dias em que você mais faz. Nome, detalhe, meta e cor mudam ali mesmo, e `Excluir` tem `Desfazer`.
+- Hábitos › Histórico: o mês com o desenho de cada hábito. Clique em um dia passado para marcar o que esqueceu, ou veja um hábito só.
+- Hábitos: sugestões prontas para criar com um clique, na tela vazia e no pé da semana.
 - Instalador: ícone também em PNG, em vários tamanhos, para menus que não leem SVG.
 
 ### Corrigido
@@ -26,6 +28,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 - Finanças: cada lançamento tem o desenho do que foi (carrinho, ônibus, pizza), o mês mostra em duas faixas o que entra e o que sai, e o saldo dia a dia marca as maiores mudanças. O que ainda falta aparece listrado.
 - Finanças › Planejar: o que entra e o que sai todo mês ficam em listas separadas, com a correção ao lado.
+- Hábitos: `Mês` e `Ritmo` viraram uma aba só, `Histórico`, e cada hábito tem o desenho do que é. A meta do mês mostra onde o mês anterior terminou.
 - Loja: as seções viraram abas de texto e saíram os selos repetidos.
 - README: a instalação é um comando só, sempre da última versão.
 - O resumo que aparece ao passar o mouse ficou mais leve: faixa com a cor e o ícone do assunto, sem contorno, e no `Seu dia` diz quanto falta para começar ou terminar.

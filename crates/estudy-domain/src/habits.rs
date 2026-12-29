@@ -74,16 +74,6 @@ impl Habit {
         }
     }
 
-    /// Quanto da meta foi cumprido nos últimos `days` dias, de 0 a 1.
-    #[must_use]
-    pub fn goal_share(&self, today: NaiveDate, days: u16) -> f32 {
-        let first = today - Duration::days(i64::from(days.max(1)) - 1);
-        let done = self.completed_dates.range(first..=today).count();
-        let expected = f32::from(days.max(1)) * f32::from(self.weekly_goal.clamp(1, 7)) / 7.0;
-        let done = u16::try_from(done).unwrap_or(u16::MAX);
-        (f32::from(done) / expected).min(1.0)
-    }
-
     /// Maior número de dias seguidos já marcado.
     #[must_use]
     pub fn longest_run(&self) -> u32 {
@@ -97,12 +87,6 @@ impl Habit {
             previous = Some(*date);
         }
         best
-    }
-
-    /// Ainda pede atenção hoje: não foi feito e a meta da semana não fechou.
-    #[must_use]
-    pub fn is_due(&self, today: NaiveDate) -> bool {
-        !self.is_done_on(today) && self.completions_in_week(today) < self.weekly_goal
     }
 
     /// Se a atividade feita em outro módulo conta para este hábito.
@@ -120,19 +104,6 @@ impl Habit {
                     || studies_part_of(&title, &subject)
             }
         }
-    }
-
-    /// O hábito escrito como se digita, para corrigir no mesmo campo.
-    #[must_use]
-    pub fn entry_text(&self) -> String {
-        let mut text = self.title.clone();
-        if !self.subtitle.is_empty() {
-            text = format!("{text} — {}", self.subtitle);
-        }
-        if self.weekly_goal < 7 {
-            text = format!("{text} {}x", self.weekly_goal);
-        }
-        text
     }
 
     /// Dias marcados desde a segunda-feira da semana de `today`, inclusive.
@@ -154,14 +125,21 @@ impl Habit {
         u32::try_from(count).unwrap_or(u32::MAX)
     }
 
-    /// Porcentagem (`0..=100`) da meta semanal cumprida nos dias decorridos do mês até `today`.
+    /// Dias que a meta semanal pede no mês inteiro.
     #[must_use]
-    pub fn monthly_adherence_pct(&self, year: i32, month: u32, today: NaiveDate) -> u8 {
-        let elapsed_days = elapsed_days_in_month(year, month, today).max(1);
+    pub fn month_goal(&self, year: i32, month: u32) -> u32 {
         let goal = u32::from(self.weekly_goal.clamp(1, 7));
-        let done = self.completions_in_month(year, month);
-        let pct = (done * 700) / (goal * elapsed_days);
-        u8::try_from(pct.min(100)).unwrap_or(100)
+        (goal * days_in_month(year, month) + 3) / 7
+    }
+
+    /// Quantas vezes foi feito em cada dia da semana, de segunda a domingo.
+    #[must_use]
+    pub fn weekday_counts(&self) -> [u16; 7] {
+        let mut counts = [0_u16; 7];
+        for date in &self.completed_dates {
+            counts[date.weekday().num_days_from_monday() as usize] += 1;
+        }
+        counts
     }
 }
 
@@ -258,25 +236,6 @@ fn take_goal(words: &mut Vec<&str>) -> u8 {
     })
 }
 
-/// Calcula o percentual médio mensal (`0..=100`) de um conjunto de hábitos.
-#[must_use]
-pub fn overall_monthly_adherence_pct(
-    habits: &[Habit],
-    year: i32,
-    month: u32,
-    today: NaiveDate,
-) -> u8 {
-    if habits.is_empty() {
-        return 0;
-    }
-    let total: u32 = habits
-        .iter()
-        .map(|h| u32::from(h.monthly_adherence_pct(year, month, today)))
-        .sum();
-    let count = u32::try_from(habits.len()).unwrap_or(1);
-    u8::try_from((total / count).min(100)).unwrap_or(100)
-}
-
 /// Retorna o total de dias no mês (28..=31).
 #[must_use]
 pub fn days_in_month(year: i32, month: u32) -> u32 {
@@ -289,12 +248,4 @@ pub fn days_in_month(year: i32, month: u32) -> u32 {
         return 30;
     };
     (first_next - Duration::days(1)).day()
-}
-
-fn elapsed_days_in_month(year: i32, month: u32, today: NaiveDate) -> u32 {
-    if year == today.year() && month == today.month() {
-        today.day()
-    } else {
-        days_in_month(year, month)
-    }
 }

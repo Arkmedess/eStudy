@@ -227,6 +227,12 @@ pub enum Icon {
     Pizza,
     /// Internet.
     Wifi,
+    /// Globo (idiomas).
+    Globe,
+    /// Halter (treino).
+    Dumbbell,
+    /// Elo (marca sozinho).
+    Link2,
     /// Celular.
     Smartphone,
     /// Computador.
@@ -779,6 +785,21 @@ const ICON_SPECS: &[IconSpec] = &[
         geometry: r#"<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>"#,
     },
     IconSpec {
+        icon: Icon::Globe,
+        name: "globe",
+        geometry: r#"<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Dumbbell,
+        name: "dumbbell",
+        geometry: r#"<rect x="5" y="6" width="4" height="12" rx="1.5"/><rect x="15" y="6" width="4" height="12" rx="1.5"/><path d="M9 12h6"/><path d="M2 10v4"/><path d="M22 10v4"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Link2,
+        name: "link-2",
+        geometry: r#"<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/>"#,
+    },
+    IconSpec {
         icon: Icon::Smartphone,
         name: "smartphone",
         geometry: r#"<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>"#,
@@ -812,7 +833,7 @@ const ICON_SPECS: &[IconSpec] = &[
 
 impl Icon {
     /// Lista completa dos ícones suportados pelo eStudy.
-    pub const ALL: [Self; 112] = [
+    pub const ALL: [Self; 115] = [
         Self::Home,
         Self::Search,
         Self::Command,
@@ -915,6 +936,9 @@ impl Icon {
         Self::Pill,
         Self::Pizza,
         Self::Wifi,
+        Self::Globe,
+        Self::Dumbbell,
+        Self::Link2,
         Self::Smartphone,
         Self::Laptop,
         Self::Ellipsis,

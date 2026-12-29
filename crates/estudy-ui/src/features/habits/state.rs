@@ -1,12 +1,11 @@
 //! Estado e transições do módulo de Hábitos.
 
 use chrono::{Datelike, Duration, NaiveDate};
-use estudy_domain::{
-    EntityId, Habit, HabitActivity, overall_monthly_adherence_pct, parse_habit_entry,
-};
+use estudy_domain::{EntityId, Habit, HabitActivity, days_in_month, parse_habit_entry};
 use estudy_ui_kit::{CategoryColor, Icon};
 use std::collections::BTreeSet;
 
+use super::ideas::IDEAS;
 use crate::command_palette::{AppRoute, PaletteAction, PaletteCommand};
 
 /// Dados de exemplo para capturas e testes; ficam fora do programa publicado.
@@ -16,13 +15,11 @@ mod samples;
 /// Visões da tela de Hábitos.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HabitsTab {
-    /// Hoje, a semana e o mês em um olhar.
+    /// Hoje, a semana e a ficha do hábito escolhido.
     #[default]
     Week,
-    /// Calendário do mês com a aderência de cada hábito.
-    Month,
-    /// Constância das últimas semanas.
-    Rhythm,
+    /// Calendário do mês, com o dia aberto para corrigir.
+    History,
 }
 
 /// Mensagens de interação da fatia Hábitos.
@@ -45,9 +42,21 @@ pub enum HabitsMessage {
     NewTitleChanged(String),
     /// Grava a linha digitada: cria um hábito ou salva o que está em correção.
     CreateHabit,
-    /// Leva um hábito ao campo para correção, ou desiste dela.
-    EditHabit(Option<EntityId>),
-    /// Troca a cor do hábito em correção.
+    /// Abre a ficha de um hábito na visão da semana.
+    Open(EntityId),
+    /// Cria um dos hábitos sugeridos, pela posição na lista.
+    AddIdea(usize),
+    /// Muda o nome do hábito aberto na ficha.
+    Rename(String),
+    /// Muda o detalhe do hábito aberto na ficha.
+    Describe(String),
+    /// Uma vez a mais ou a menos por semana.
+    StepGoal(i8),
+    /// Escolhe o dia aberto no histórico.
+    OpenDay(NaiveDate),
+    /// Mostra no calendário um hábito só, ou todos.
+    ShowOnly(Option<EntityId>),
+    /// Troca a cor do hábito aberto na ficha.
     NewColorSelected(usize),
     /// Remove um hábito da lista.
     RemoveHabit(EntityId),
@@ -70,8 +79,14 @@ pub struct HabitsState {
     pub tab: HabitsTab,
     /// Linha digitada no campo de registro.
     pub new_title: String,
-    /// Hábito em correção no campo, se houver.
-    pub editing: Option<EntityId>,
+    /// Hábito aberto na ficha; sem escolha, o primeiro.
+    pub open: Option<EntityId>,
+    /// Dia aberto no histórico.
+    pub day: NaiveDate,
+    /// Único hábito mostrado no calendário, se houver.
+    pub only: Option<EntityId>,
+    /// O campo do nome está vazio; o hábito guarda o nome anterior até alguém escrever outro.
+    pub(super) nameless: bool,
     dirty_habit_ids: BTreeSet<EntityId>,
     deleted_habit_ids: BTreeSet<EntityId>,
 }
@@ -87,7 +102,10 @@ impl HabitsState {
             view_month: today.month(),
             tab: HabitsTab::default(),
             new_title: String::new(),
-            editing: None,
+            open: None,
+            day: today,
+            only: None,
+            nameless: false,
             dirty_habit_ids: BTreeSet::new(),
             deleted_habit_ids: BTreeSet::new(),
         }
@@ -109,10 +127,20 @@ impl HabitsState {
         (done, self.habits.len())
     }
 
-    /// Percentual médio do mês exibido (`0..=100`).
+    /// Hábito mostrado na ficha.
     #[must_use]
-    pub fn monthly_overall_pct(&self, today: NaiveDate) -> u8 {
-        overall_monthly_adherence_pct(&self.habits, self.view_year, self.view_month, today)
+    pub fn open_habit(&self) -> Option<&Habit> {
+        let chosen = self.habits.iter().find(|h| Some(h.id) == self.open);
+        chosen.or_else(|| self.habits.first())
+    }
+
+    /// Muda o hábito da ficha e o separa para gravar.
+    fn change_open(&mut self, change: impl FnOnce(&mut Habit)) {
+        let open = self.open_habit().map(|h| h.id);
+        if let Some(habit) = self.habits.iter_mut().find(|h| Some(h.id) == open) {
+            change(habit);
+            self.dirty_habit_ids.insert(habit.id);
+        }
     }
 
     /// Processa uma mensagem MVU atualizando o estado de hábitos.
@@ -132,28 +160,51 @@ impl HabitsState {
                     self.view_year * 12 + (self.view_month.cast_signed() - 1) + delta_months;
                 self.view_year = total.div_euclid(12);
                 self.view_month = u32::try_from(total.rem_euclid(12) + 1).unwrap_or(1);
+                // O dia aberto acompanha o mês exibido.
+                let last = days_in_month(self.view_year, self.view_month);
+                let day = self.day.day().min(last);
+                self.day = NaiveDate::from_ymd_opt(self.view_year, self.view_month, day)
+                    .unwrap_or(self.day);
             }
             HabitsMessage::SetTab(tab) => self.tab = tab,
             HabitsMessage::NewTitleChanged(val) => self.new_title = val,
-            HabitsMessage::EditHabit(target) => {
-                let habit = target.and_then(|id| self.habits.iter().find(|h| h.id == id));
-                self.editing = habit.map(|h| h.id);
-                self.new_title = habit.map(Habit::entry_text).unwrap_or_default();
+            HabitsMessage::Open(id) => {
+                self.open_sheet(id);
             }
-            HabitsMessage::NewColorSelected(color) => {
-                let editing = self.editing;
-                if let Some(habit) = self.habits.iter_mut().find(|h| Some(h.id) == editing) {
-                    habit.color_index = color;
-                    self.dirty_habit_ids.insert(habit.id);
+            HabitsMessage::AddIdea(index) => {
+                if let Some(idea) = IDEAS.get(index) {
+                    self.add(Habit {
+                        id: EntityId::new_v7(),
+                        title: idea.title.to_string(),
+                        subtitle: idea.detail.to_string(),
+                        color_index: idea.color_index,
+                        weekly_goal: idea.weekly_goal,
+                        completed_dates: BTreeSet::new(),
+                    });
                 }
             }
+            HabitsMessage::Rename(name) => {
+                self.nameless = name.trim().is_empty();
+                if !self.nameless {
+                    self.change_open(|habit| habit.title = name);
+                }
+            }
+            HabitsMessage::Describe(detail) => self.change_open(|habit| habit.subtitle = detail),
+            HabitsMessage::StepGoal(step) => self.change_open(|habit| {
+                habit.weekly_goal = habit.weekly_goal.saturating_add_signed(step).clamp(1, 7);
+            }),
+            HabitsMessage::NewColorSelected(color) => {
+                self.change_open(|habit| habit.color_index = color);
+            }
+            HabitsMessage::OpenDay(day) => self.day = day,
+            HabitsMessage::ShowOnly(only) => self.only = only,
             HabitsMessage::CreateHabit => self.submit_entry(),
             HabitsMessage::RemoveHabit(id) => {
-                if self.editing == Some(id) {
-                    self.editing = None;
-                    self.new_title.clear();
-                }
                 self.habits.retain(|h| h.id != id);
+                if self.only == Some(id) {
+                    self.only = None;
+                }
+                self.nameless = false;
                 self.dirty_habit_ids.remove(&id);
                 self.deleted_habit_ids.insert(id);
             }
@@ -161,8 +212,12 @@ impl HabitsState {
                 let id = habit.id;
                 self.deleted_habit_ids.remove(&id);
                 if !self.habits.iter().any(|h| h.id == id) {
-                    self.habits.push(habit);
+                    // Volta para a mesma linha: os identificadores seguem a ordem de criação.
+                    let place = self.habits.iter().position(|h| h.id > id);
+                    self.habits
+                        .insert(place.unwrap_or(self.habits.len()), habit);
                 }
+                self.open_sheet(id);
                 self.dirty_habit_ids.insert(id);
             }
         }
@@ -172,26 +227,29 @@ impl HabitsState {
         let Some(entry) = parse_habit_entry(&self.new_title) else {
             return;
         };
-        let editing = self.editing.take();
-        let id = if let Some(habit) = self.habits.iter_mut().find(|h| Some(h.id) == editing) {
-            habit.title = entry.title;
-            habit.subtitle = entry.detail;
-            habit.weekly_goal = entry.weekly_goal;
-            habit.id
-        } else {
-            let id = EntityId::new_v7();
-            self.habits.push(Habit {
-                id,
-                title: entry.title,
-                subtitle: entry.detail,
-                color_index: self.habits.len() % CategoryColor::ALL.len(),
-                weekly_goal: entry.weekly_goal,
-                completed_dates: BTreeSet::new(),
-            });
-            id
-        };
-        self.dirty_habit_ids.insert(id);
+        self.add(Habit {
+            id: EntityId::new_v7(),
+            title: entry.title,
+            subtitle: entry.detail,
+            color_index: self.habits.len() % CategoryColor::ALL.len(),
+            weekly_goal: entry.weekly_goal,
+            completed_dates: BTreeSet::new(),
+        });
         self.new_title.clear();
+    }
+
+    /// Guarda um hábito novo, já aberto na ficha para ajustar o resto.
+    fn add(&mut self, habit: Habit) {
+        let id = habit.id;
+        self.habits.push(habit);
+        self.dirty_habit_ids.insert(id);
+        self.open_sheet(id);
+    }
+
+    fn open_sheet(&mut self, id: EntityId) {
+        self.open = Some(id);
+        self.nameless = false;
+        self.tab = HabitsTab::Week;
     }
 
     /// Marca no dia os hábitos que acompanham a atividade e devolve os nomes marcados agora.

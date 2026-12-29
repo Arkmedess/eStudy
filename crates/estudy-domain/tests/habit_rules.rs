@@ -47,14 +47,6 @@ fn a_single_line_names_the_habit_its_detail_and_the_weekly_goal() {
 }
 
 #[test]
-fn the_entry_text_of_a_habit_parses_back_to_it() {
-    let mut reading = habit("Ler", 5, &[]);
-    reading.subtitle = "20 páginas".to_string();
-    assert_eq!(entry(&reading.entry_text()), owned("Ler", "20 páginas", 5));
-    assert_eq!(habit("Meditar", 7, &[]).entry_text(), "Meditar");
-}
-
-#[test]
 fn a_daily_habit_counts_days_and_a_weekly_one_counts_weeks_on_goal() {
     // Dezembro de 2026: o dia 7 é segunda-feira.
     assert_eq!(
@@ -75,13 +67,6 @@ fn the_longest_run_survives_a_later_gap() {
 }
 
 #[test]
-fn a_habit_is_due_until_done_today_or_the_week_goal_is_met() {
-    assert!(habit("Academia", 2, &[14]).is_due(day(16)));
-    assert!(!habit("Academia", 2, &[14, 15]).is_due(day(16)));
-    assert!(!habit("Meditar", 7, &[16]).is_due(day(16)));
-}
-
-#[test]
 fn reading_and_studying_reach_the_habits_that_name_them() {
     let reading = HabitActivity::Reading;
     assert!(habit("Leitura", 7, &[]).follows(reading));
@@ -99,11 +84,16 @@ fn reading_and_studying_reach_the_habits_that_name_them() {
 }
 
 #[test]
-fn the_share_of_the_goal_compares_marks_with_what_the_period_asked_for() {
-    let daily = habit("Ler", 7, &[18, 19, 20, 21, 22]);
-    assert!((daily.goal_share(day(22), 10) - 0.5).abs() < 0.001);
+fn the_month_goal_follows_the_weekly_one() {
+    assert_eq!(habit("Ler", 7, &[]).month_goal(2026, 12), 31);
+    assert_eq!(habit("Academia", 4, &[]).month_goal(2026, 12), 18);
+    assert_eq!(habit("Academia", 4, &[]).month_goal(2026, 2), 16);
+    assert_eq!(habit("Faxina", 1, &[]).month_goal(2026, 11), 4);
+}
 
-    let twice = habit("Academia", 2, &[2, 9, 10, 16, 17]);
-    assert!((twice.goal_share(day(22), 7) - 1.0).abs() < 0.001);
-    assert!((twice.goal_share(day(22), 21) - (5.0 / 6.0)).abs() < 0.001);
+#[test]
+fn weekdays_are_counted_from_monday() {
+    // 7 e 14 de dezembro de 2026 caem na segunda; 13, no domingo.
+    let counts = habit("Ler", 7, &[7, 13, 14]).weekday_counts();
+    assert_eq!(counts, [2, 0, 0, 0, 0, 0, 1]);
 }

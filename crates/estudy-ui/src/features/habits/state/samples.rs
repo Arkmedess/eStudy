@@ -1,6 +1,8 @@
 //! Hábitos de exemplo.
 
-use super::{BTreeSet, Duration, EntityId, Habit, HabitsState, NaiveDate};
+use chrono::Weekday;
+
+use super::{BTreeSet, Datelike, Duration, EntityId, Habit, HabitsState, NaiveDate};
 
 impl HabitsState {
     /// Inicializa uma amostra acolhedora de hábitos alinhada à data atual.
@@ -11,18 +13,22 @@ impl HabitsState {
         let mut english_dates = BTreeSet::new();
         let mut focus_dates = BTreeSet::new();
 
-        for back in 0..14_i64 {
+        for back in 0..112_i64 {
             let d = today - Duration::days(back);
-            if back % 2 == 0 || back < 4 {
+            // Domingo é folga na maioria das semanas, como no uso de verdade.
+            if d.weekday() == Weekday::Sun && back % 3 != 0 {
+                continue;
+            }
+            if back * 37 % 11 < 8 {
                 reading_dates.insert(d);
             }
-            if back % 3 != 1 {
+            if back * 29 % 13 < 8 {
                 workout_dates.insert(d);
             }
-            if back != 2 && back != 6 {
+            if back * 41 % 17 < 13 {
                 english_dates.insert(d);
             }
-            if back < 6 || back % 2 == 1 {
+            if back < 6 || back * 23 % 19 < 17 {
                 focus_dates.insert(d);
             }
         }
@@ -42,7 +48,7 @@ impl HabitsState {
                     title: "Academia".to_string(),
                     subtitle: "Treino de força · 50 min".to_string(),
                     color_index: 0,
-                    weekly_goal: 5,
+                    weekly_goal: 4,
                     completed_dates: workout_dates,
                 },
                 Habit {

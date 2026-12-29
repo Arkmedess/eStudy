@@ -613,11 +613,17 @@ fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
 fn apply_habits_subview(app: &mut EstudyApp, subview: &str) {
     match subview {
         "habits-empty" => app.habits_state.habits.clear(),
-        "habits-month" => app.habits_state.tab = HabitsTab::Month,
-        "habits-rhythm" => app.habits_state.tab = HabitsTab::Rhythm,
-        "habits-edit" => {
-            if let Some(id) = app.habits_state.habits.first().map(|h| h.id) {
-                app.update(AppMessage::Habits(HabitsMessage::EditHabit(Some(id))));
+        "habits-history" => app.habits_state.tab = HabitsTab::History,
+        "habits-only" => {
+            app.habits_state.tab = HabitsTab::History;
+            app.habits_state.only = app.habits_state.habits.first().map(|h| h.id);
+        }
+        "habits-new" => {
+            app.update(AppMessage::Habits(HabitsMessage::AddIdea(3)));
+        }
+        "habits-many" => {
+            for idea in 0..5 {
+                app.update(AppMessage::Habits(HabitsMessage::AddIdea(idea)));
             }
         }
         _ => {}

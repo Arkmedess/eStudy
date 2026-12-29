@@ -1,494 +1,526 @@
 //! Blocos de hoje e a grade da semana.
 
 use chrono::{Datelike, Duration, NaiveDate};
-use estudy_domain::{Habit, HabitActivity, Streak};
-use estudy_ui_kit::widgets::{card, color_dot, icon_svg, shaped_text};
+use estudy_domain::{Habit, Streak};
+use estudy_ui_kit::widgets::{card, hairline_divider, icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE, FONT_SIZE_MD,
     FONT_SIZE_SM, FONT_SIZE_XS, INSET_CHIP, Icon, RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL,
-    SPACE_1, SPACE_2, SPACE_3,
+    SPACE_1, SPACE_2, SPACE_3, SPACE_5,
 };
-use iced::widget::{Space, button, column, container, row, space};
-use iced::{Alignment, Border, Element, Length};
+use iced::widget::{Space, button, column, container, row, space, text};
+use iced::{Alignment, Border, Length};
 
+use super::ideas::{Idea, icon_for, missing};
 use super::state::{HabitsMessage, HabitsState};
-use super::view::goal_label;
-use crate::shared::cards::{badge, filled, tile_heading};
-use crate::shared::hover::lift;
+use super::view::{View, extra_for_goals, goal_label};
+use crate::shared::cards::filled;
+use crate::shared::hover::{icon_tile, lift};
 use crate::shared::month_name_pt;
 
-/// Largura mínima de um bloco de hoje.
-const TILE_FROM: f32 = 210.0;
-/// Semanas anteriores resumidas ao lado do nome, e a largura delas.
-const PAST_WEEKS: i64 = 8;
-const PAST_WIDTH: f32 = 124.0;
-/// Largura a partir da qual o resumo das semanas cabe na linha.
-const PAST_FROM: f32 = 820.0;
-
-/// Medidas da aba, que crescem quando sobra altura na janela.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Scale {
-    /// Altura de um bloco de hoje.
-    tile: f32,
-    /// Altura de uma linha da semana.
-    row: f32,
-    /// Lado da célula de um dia.
-    day: f32,
-    /// Lado do círculo de marcação.
-    mark: f32,
-}
-
-impl Scale {
-    /// Reparte entre os hábitos a altura que os outros blocos não usam.
-    #[allow(clippy::cast_precision_loss)]
-    pub(super) fn for_height(height: f32, habits: usize) -> Self {
-        let habits = habits.max(1);
-        let others = 440.0 + 60.0 * habits.div_ceil(2) as f32 + 80.0 * habits.div_ceil(4) as f32;
-        let row = ((height - others) / habits as f32).clamp(38.0, 80.0);
-        let growth = (row - 38.0) / 42.0;
-        let mark = 26.0 + 10.0 * growth;
-        Self {
-            tile: 72.0 + 20.0 * growth,
-            row,
-            // O botão estica o círculo até a sua largura: a célula é o círculo mais o recuo.
-            day: mark + 2.0 * SPACE_1,
-            mark,
-        }
-    }
-
-    /// Há folga para mostrar os 30 dias um a um.
-    pub(super) fn is_roomy(self) -> bool {
-        self.row > 56.0
-    }
-}
+pub(super) const WEEKDAYS: [&str; 7] = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
+/// Largura mínima de um bloco de hoje, a altura dele e o lado do círculo.
+const TILE_FROM: f32 = 190.0;
+const TILE: f32 = 62.0;
+const CIRCLE: f32 = 34.0;
+/// Altura de uma linha da semana, no mínimo e no máximo.
+const ROW: [f32; 2] = [46.0, 84.0];
+/// Lado do círculo de um dia.
+const MARK: f32 = 26.0;
+/// Título do cartão com o espaço abaixo.
+pub(super) const HEAD: f32 = 42.0;
+/// Nomes dos dias com o espaço abaixo.
+const NAMES: f32 = 46.0;
+/// Linha `Adicionar` no pé da semana.
+const MORE: f32 = 58.0;
+/// Largura de uma sugestão no pé da semana; aparecem até quatro.
+const CHIP: f32 = 128.0;
 /// Abaixo disto os dias ficam mais juntos.
 const NARROW: f32 = 620.0;
-const WEEKDAYS: [&str; 7] = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 
-/// Sequência em palavras; vazia enquanto não há o que contar.
-pub(super) fn streak_label(streak: Streak) -> String {
-    match streak {
-        Streak::Days(0) | Streak::Weeks(0) => "comece hoje".to_string(),
-        Streak::Days(1) => "1 dia seguido".to_string(),
-        Streak::Days(n) => format!("{n} dias seguidos"),
-        Streak::Weeks(1) => "1 semana na meta".to_string(),
-        Streak::Weeks(n) => format!("{n} semanas na meta"),
+/// Como a visão da semana usa a altura da janela.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Fit {
+    /// Altura de uma linha da semana.
+    row: f32,
+    /// Altura do cartão da semana, quando ele vai até o fim da janela.
+    week: Option<f32>,
+    /// Tudo cabe sem rolar.
+    pub(super) fills: bool,
+    /// Sobra altura para a meta do mês.
+    pub(super) with_goals: bool,
+}
+
+impl Fit {
+    pub(super) fn new(state: &HabitsState, width: f32, height: f32, theme: EstudyTheme) -> Self {
+        let more = if missing(state).next().is_some() {
+            theme.fs(MORE)
+        } else {
+            0.0
+        };
+        let today = today_height(state.habits.len(), width, theme);
+        let fixed = SPACE_5 * 2.0 + theme.fs(HEAD + NAMES) + more;
+        Self::split(
+            state.habits.len(),
+            height - today - SPACE_3,
+            fixed,
+            extra_for_goals(state, theme),
+            theme.fs(ROW[0]),
+        )
+    }
+
+    /// Reparte a altura: primeiro as linhas, depois a meta do mês, por fim linhas mais altas.
+    fn split(habits: usize, height: f32, fixed: f32, goals: f32, smallest: f32) -> Self {
+        #[allow(clippy::cast_precision_loss)]
+        let lines = habits.max(1) as f32;
+        let needed = fixed + lines * smallest;
+        if height < needed {
+            return Self {
+                row: smallest,
+                week: None,
+                fills: false,
+                with_goals: false,
+            };
+        }
+        let with_goals = height >= needed + goals;
+        let week = if with_goals { height - goals } else { height };
+        Self {
+            row: ((week - fixed) / lines).clamp(smallest, ROW[1].max(smallest)),
+            week: Some(week),
+            fills: true,
+            with_goals,
+        }
     }
 }
 
-/// De onde o hábito pode ser marcado sozinho.
-pub(super) fn link_hint(habit: &Habit) -> Option<(Icon, &'static str)> {
-    if habit.follows(HabitActivity::Reading) {
-        Some((Icon::BookOpen, "marca pela Leitura"))
-    } else if habit.follows(HabitActivity::Study("")) {
-        Some((Icon::GraduationCap, "marca pelos Estudos"))
+/// Blocos por linha, repartidos para a última não ficar com um só.
+fn tile_columns(width: f32, habits: usize) -> usize {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let most = ((width - SPACE_5 * 2.0) / TILE_FROM) as usize;
+    let lines = habits.div_ceil(most.clamp(1, 6)).max(1);
+    habits.div_ceil(lines).max(1)
+}
+
+fn today_height(habits: usize, width: f32, theme: EstudyTheme) -> f32 {
+    #[allow(clippy::cast_precision_loss)]
+    let lines = habits.div_ceil(tile_columns(width, habits)) as f32;
+    SPACE_5 * 2.0 + theme.fs(HEAD) + lines * (theme.fs(TILE) + SPACE_2) - SPACE_2
+}
+
+/// Título de cartão com uma anotação discreta à direita.
+pub(super) fn heading<'a>(
+    icon: Icon,
+    category: CategoryColor,
+    title: impl text::IntoFragment<'a>,
+    aside: View<'a>,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let title = shaped_text(
+        title,
+        theme.fs(FONT_SIZE_MD),
+        FONT_SANS_SEMIBOLD,
+        theme.text_primary,
+    );
+    let line = row![
+        icon_tile(icon, category, 30.0, theme),
+        title.width(Length::Fill),
+        aside
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center);
+    container(line)
+        .height(Length::Fixed(theme.fs(HEAD) - SPACE_3))
+        .center_y(Length::Shrink)
+        .into()
+}
+
+pub(super) fn note<'a>(content: impl text::IntoFragment<'a>, theme: EstudyTheme) -> View<'a> {
+    shaped_text(content, theme.fs(FONT_SIZE_SM), FONT_SANS, theme.text_muted).into()
+}
+
+/// Seta de avançar ou voltar; sem mensagem, fica apagada.
+pub(super) fn arrow<'a>(
+    icon: Icon,
+    on_press: Option<HabitsMessage>,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let ink = if on_press.is_some() {
+        theme.text_primary
     } else {
-        None
+        theme.surface_soft
+    };
+    button(icon_svg(icon, 16.0, ink))
+        .on_press_maybe(on_press)
+        .padding(SPACE_1)
+        .style(move |_, status| theme.subtle_button_style(status))
+        .into()
+}
+
+/// Sequência em palavras quando já vale contar; antes disso, a semana.
+fn progress_note(habit: &Habit, today: NaiveDate) -> String {
+    match habit.streak(today) {
+        Streak::Days(days @ 2..) => format!("{days} dias seguidos"),
+        Streak::Weeks(weeks @ 2..) => format!("{weeks} semanas na meta"),
+        _ => format!(
+            "{} de {} na semana",
+            habit.completions_in_week(today),
+            habit.weekly_goal
+        ),
     }
 }
 
 /// Os hábitos de hoje, um bloco de um clique cada.
-pub(super) fn view_today<'a, Message: Clone + 'a>(
-    state: &'a HabitsState,
+pub(super) fn view_today(
+    state: &HabitsState,
     today: NaiveDate,
-    (width, scale): (f32, Scale),
+    width: f32,
     theme: EstudyTheme,
-    map_msg: &impl Fn(HabitsMessage) -> Message,
-) -> Element<'a, Message> {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let columns = ((width / TILE_FROM) as usize).clamp(1, 4);
+) -> View<'_> {
+    let columns = tile_columns(width, state.habits.len());
     let (done, total) = state.today_progress(today);
-    let head = row![
-        container(tile_heading(
-            Icon::Flame,
-            CategoryColor::Coral,
-            "Hoje",
-            None,
-            theme
-        ))
-        .width(Length::Fill),
-        badge(
-            format!("{done} de {total} feitos"),
-            CategoryColor::Sage.solid(theme),
-            CategoryColor::Sage.chip(theme),
-            theme,
-        ),
-    ]
-    .align_y(Alignment::Center);
-    let mut grid = column![head].spacing(SPACE_2);
+    let said = note(format!("{done} de {total} feitos"), theme);
+    let head = heading(Icon::Flame, CategoryColor::Coral, "Hoje", said, theme);
+    let mut grid = column![].spacing(SPACE_2);
     for chunk in state.habits.chunks(columns) {
         let mut line = row![].spacing(SPACE_2);
         for habit in chunk {
-            let toggle = map_msg(HabitsMessage::ToggleHabitDate {
-                habit_id: habit.id,
-                date: today,
-            });
-            line = line.push(today_tile(habit, today, toggle, scale, theme));
-        }
-        for _ in chunk.len()..columns {
-            line = line.push(space().width(Length::FillPortion(1)));
+            line = line.push(today_tile(habit, today, theme));
         }
         grid = grid.push(line);
     }
-    card(grid, theme).width(Length::Fill).into()
-}
-
-fn today_tile<'a, Message: Clone + 'a>(
-    habit: &'a Habit,
-    today: NaiveDate,
-    on_press: Message,
-    scale: Scale,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    let category = CategoryColor::from_index(habit.color_index);
-    let done = habit.is_done_on(today);
-    let mut detail = streak_label(habit.streak(today));
-    if habit.weekly_goal < 7 {
-        let week = format!("{}/{}", habit.completions_in_week(today), habit.weekly_goal);
-        // Sem semana fechada ainda, "comece hoje" contradiz um bloco já marcado.
-        detail = match habit.streak(today) {
-            Streak::Weeks(0) => format!("{week} na semana"),
-            _ => format!("{week} · {detail}"),
-        };
-    }
-    let mut text = column![
-        shaped_text(
-            habit.title.as_str(),
-            theme.fs(FONT_SIZE_MD),
-            FONT_SANS_SEMIBOLD,
-            theme.text_primary,
-        ),
-        shaped_text(
-            detail,
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS,
-            theme.text_primary
-        ),
-    ]
-    .spacing(2.0)
-    .width(Length::Fill);
-    let note = link_hint(habit).map_or_else(
-        || {
-            // Só o começo do detalhe cabe no bloco; a semana mostra inteiro.
-            let short = habit.subtitle.split(" · ").next().unwrap_or_default();
-            (None, short.to_string())
-        },
-        |(icon, hint)| (Some(icon), hint.to_string()),
-    );
-    let mut foot = row![].spacing(SPACE_1).align_y(Alignment::Center);
-    if let Some(icon) = note.0 {
-        foot = foot.push(icon_svg(icon, 11.0, category.solid(theme)));
-    }
-    let foot_text = if note.1.is_empty() {
-        goal_label(habit.weekly_goal)
-    } else {
-        note.1
-    };
-    text = text.push(foot.push(shaped_text(
-        foot_text,
-        theme.fs(FONT_SIZE_XS),
-        FONT_SANS,
-        category.solid(theme),
-    )));
-    let tile = button(
-        row![check_mark(done, category, scale.mark, theme), text]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center),
-    )
-    .on_press(on_press)
-    .padding(INSET_CHIP)
-    .width(Length::FillPortion(1))
-    .height(Length::Fixed(scale.tile))
-    .clip(true)
-    .style(move |_, _| button::Style {
-        background: Some(category.chip(theme).into()),
-        text_color: theme.text_primary,
-        border: Border {
-            radius: RADIUS_PANEL.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    });
-    lift(tile, RADIUS_PANEL, theme)
-}
-
-/// Círculo de marcação desenhado; quem clica é o bloco ou a célula em volta.
-fn check_mark<'a, Message: 'a>(
-    done: bool,
-    category: CategoryColor,
-    side: f32,
-    theme: EstudyTheme,
-) -> Element<'a, Message> {
-    let paint = category.solid(theme);
-    let inner: Element<'a, Message> = if done {
-        icon_svg(Icon::Check, side * 0.56, theme.on_accent)
-    } else {
-        Space::new().into()
-    };
-    container(inner)
-        .center_x(Length::Fixed(side))
-        .center_y(Length::Fixed(side))
-        .style(move |_| container::Style {
-            border: Border {
-                color: paint,
-                width: 1.5,
-                radius: RADIUS_PILL.into(),
-            },
-            ..filled(if done { paint } else { theme.card }, RADIUS_PILL)
-        })
+    card(column![head, grid].spacing(SPACE_3), theme)
+        .width(Length::Fill)
         .into()
 }
 
-pub(super) fn view_week<'a, Message: Clone + 'a>(
-    state: &'a HabitsState,
-    today: NaiveDate,
-    (width, scale): (f32, Scale),
-    theme: EstudyTheme,
-    map_msg: &(impl Fn(HabitsMessage) -> Message + Clone + 'a),
-) -> Element<'a, Message> {
-    let end = state.week_start + Duration::days(6);
-    let range = if state.week_start.month() == end.month() {
-        format!(
-            "{} a {} de {}",
-            state.week_start.day(),
-            end.day(),
-            month_name_pt(end.month())
-        )
-    } else {
-        format!(
-            "{} de {} a {} de {}",
-            state.week_start.day(),
-            month_name_pt(state.week_start.month()),
-            end.day(),
-            month_name_pt(end.month())
-        )
-    };
-    let arrow = |icon, delta| {
-        button(icon_svg(icon, 14.0, theme.text_muted))
-            .on_press(map_msg(HabitsMessage::ShiftWeek(delta)))
-            .padding(SPACE_1)
-            .style(move |_, status| theme.subtle_button_style(status))
-    };
-    let head = row![
-        container(tile_heading(
-            Icon::Calendar,
-            CategoryColor::Sage,
-            "A semana",
-            None,
-            theme
-        ))
-        .width(Length::Fill),
-        arrow(Icon::ChevronLeft, -1),
-        shaped_text(range, theme.fs(FONT_SIZE_SM), FONT_SANS, theme.text_muted),
-        arrow(Icon::ChevronRight, 1),
-    ]
-    .spacing(SPACE_2)
-    .align_y(Alignment::Center);
-
-    let narrow = width < NARROW;
-    let mut names = row![space().width(Length::Fill)]
-        .spacing(cell_gap(narrow))
-        .align_y(Alignment::End);
-    if width >= PAST_FROM {
-        names = names.push(
-            container(shaped_text(
-                "últimas 8 semanas",
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS,
-                theme.text_muted,
-            ))
-            .width(Length::Fixed(PAST_WIDTH)),
-        );
-    }
-    for (offset, name) in (0_i64..).zip(WEEKDAYS) {
-        let day = state.week_start + Duration::days(offset);
-        let ink = if day == today {
-            theme.accent
-        } else {
-            theme.text_muted
-        };
-        names = names.push(
-            column![
-                shaped_text(name, theme.fs(FONT_SIZE_XS), FONT_SANS, ink),
-                shaped_text(
-                    day.day().to_string(),
-                    theme.fs(FONT_SIZE_SM),
-                    FONT_SANS_SEMIBOLD,
-                    ink
-                ),
-            ]
-            .width(Length::Fixed(scale.day))
-            .align_x(Alignment::Center),
-        );
-    }
-    let names = names
-        .push(space().width(Length::Fixed(34.0)))
-        .push(space().width(Length::Fixed(50.0)));
-    let mut grid = column![head, names].spacing(SPACE_2);
-    for habit in &state.habits {
-        grid = grid.push(week_row(
-            habit,
-            (state.week_start, today),
-            (width, scale),
-            theme,
-            map_msg,
-        ));
-    }
-    card(grid, theme).width(Length::Fill).into()
-}
-
-const fn cell_gap(narrow: bool) -> f32 {
-    if narrow { SPACE_1 } else { SPACE_3 }
-}
-
-fn week_row<'a, Message: Clone + 'a>(
-    habit: &'a Habit,
-    (week_start, today): (NaiveDate, NaiveDate),
-    (width, scale): (f32, Scale),
-    theme: EstudyTheme,
-    map_msg: &(impl Fn(HabitsMessage) -> Message + Clone + 'a),
-) -> Element<'a, Message> {
+fn today_tile(habit: &Habit, today: NaiveDate, theme: EstudyTheme) -> View<'_> {
     let category = CategoryColor::from_index(habit.color_index);
-    let mut title = column![shaped_text(
+    let done = habit.is_done_on(today);
+    let paint = category.solid(theme);
+    let (icon, ink) = if done {
+        (Icon::Check, category.chip(theme))
+    } else {
+        (icon_for(&habit.title), paint)
+    };
+    let circle = container(icon_svg(icon, 18.0, ink))
+        .center(Length::Fixed(CIRCLE))
+        .style(move |_| container::Style {
+            background: done.then(|| paint.into()),
+            border: Border {
+                color: paint,
+                width: 1.8,
+                radius: RADIUS_PILL.into(),
+            },
+            ..container::Style::default()
+        });
+    let name = shaped_text(
         habit.title.as_str(),
         theme.fs(FONT_SIZE_BASE),
         FONT_SANS_SEMIBOLD,
         theme.text_primary,
-    )];
-    if !habit.subtitle.is_empty() {
-        title = title.push(shaped_text(
-            habit.subtitle.as_str(),
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS,
-            theme.text_muted,
-        ));
-    }
-    let name = row![color_dot(category.solid(theme)), title]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center);
-    let mut line = row![container(name).width(Length::Fill).clip(true)]
-        .spacing(cell_gap(width < NARROW))
-        .height(Length::Fixed(scale.row))
-        .align_y(Alignment::Center);
-    if width >= PAST_FROM {
-        line = line.push(past_weeks(habit, week_start, scale, theme));
-    }
-    for offset in 0..7 {
-        let day = week_start + Duration::days(offset);
-        line = line.push(day_cell(habit, (day, today), scale, theme, map_msg));
-    }
-    let in_week = habit.completions_in_week(week_start + Duration::days(6));
-    let met = in_week >= habit.weekly_goal;
-    let ink = if met { theme.success } else { theme.text_muted };
-    let tool = |icon, message| {
-        button(icon_svg(icon, 13.0, theme.text_muted))
-            .on_press(map_msg(message))
-            .padding(6.0)
-            .style(move |_, status| theme.subtle_button_style(status))
-    };
-    line.push(
-        container(shaped_text(
-            format!("{in_week}/{}", habit.weekly_goal),
-            theme.fs(FONT_SIZE_XS),
-            FONT_SANS_SEMIBOLD,
-            ink,
-        ))
-        .center_x(Length::Fixed(34.0)),
     )
-    .push(
-        row![
-            tool(Icon::Pencil, HabitsMessage::EditHabit(Some(habit.id))),
-            tool(Icon::Trash2, HabitsMessage::RemoveHabit(habit.id)),
-        ]
-        .width(Length::Fixed(50.0)),
+    .wrapping(text::Wrapping::None);
+    let said = shaped_text(
+        progress_note(habit, today),
+        theme.fs(FONT_SIZE_SM),
+        FONT_SANS,
+        paint,
     )
-    .into()
+    .wrapping(text::Wrapping::None);
+    let words = container(column![name, said])
+        .width(Length::Fill)
+        .clip(true);
+    let face = row![circle, words]
+        .spacing(SPACE_3)
+        .align_y(Alignment::Center);
+    let tile = button(container(face).center_y(Length::Fill))
+        .on_press(HabitsMessage::ToggleHabitDate {
+            habit_id: habit.id,
+            date: today,
+        })
+        .padding([0.0, INSET_CHIP[1]])
+        .width(Length::Fill)
+        .height(Length::Fixed(theme.fs(TILE)))
+        .style(move |_, _| button::Style {
+            background: Some(category.chip(theme).into()),
+            border: Border {
+                radius: RADIUS_PANEL.into(),
+                ..Border::default()
+            },
+            ..button::Style::default()
+        });
+    container(lift(tile, RADIUS_PANEL, theme))
+        .width(Length::FillPortion(1))
+        .into()
 }
 
-/// Uma barra por semana, da mais antiga à exibida: cheia quando a meta foi cumprida.
-fn past_weeks<'a, Message: 'a>(
-    habit: &Habit,
-    week_start: NaiveDate,
-    scale: Scale,
+/// Círculo de um dia: cheio quando feito, contorno quando não.
+pub(super) fn day_mark<'a>(done: bool, category: CategoryColor, theme: EstudyTheme) -> View<'a> {
+    let paint = category.solid(theme);
+    let inner: View<'a> = if done {
+        icon_svg(Icon::Check, 14.0, category.chip(theme))
+    } else {
+        Space::new().into()
+    };
+    container(inner)
+        .center(Length::Fixed(MARK))
+        .style(move |_| container::Style {
+            background: done.then(|| paint.into()),
+            border: Border {
+                color: if done {
+                    paint
+                } else {
+                    theme.text_muted.scale_alpha(0.5)
+                },
+                width: 1.5,
+                radius: RADIUS_PILL.into(),
+            },
+            ..container::Style::default()
+        })
+        .into()
+}
+
+fn week_range(start: NaiveDate) -> String {
+    let end = start + Duration::days(6);
+    let (from, to) = (month_name_pt(start.month()), month_name_pt(end.month()));
+    if from == to {
+        format!("{} a {} de {to}", start.day(), end.day())
+    } else {
+        format!("{} de {from} a {} de {to}", start.day(), end.day())
+    }
+}
+
+pub(super) fn view_week(
+    state: &HabitsState,
+    today: NaiveDate,
+    (width, fit): (f32, Fit),
     theme: EstudyTheme,
-) -> Element<'a, Message> {
-    let category = CategoryColor::from_index(habit.color_index);
-    let full = scale.mark;
-    let mut bars = row![].spacing(6.0).align_y(Alignment::End);
-    for ago in (0..PAST_WEEKS).rev() {
-        let sunday = week_start + Duration::days(6 - 7 * ago);
-        let done = f32::from(habit.completions_in_week(sunday));
-        let share = (done / f32::from(habit.weekly_goal.max(1))).min(1.0);
-        let ink = if share < 1.0 {
-            category.chip(theme)
+) -> View<'_> {
+    let ahead = state.week_start + Duration::days(7) <= today;
+    let pager = row![
+        arrow(Icon::ChevronLeft, Some(HabitsMessage::ShiftWeek(-1)), theme),
+        note(week_range(state.week_start), theme),
+        arrow(
+            Icon::ChevronRight,
+            ahead.then_some(HabitsMessage::ShiftWeek(1)),
+            theme
+        ),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
+    let head = heading(
+        Icon::Calendar,
+        CategoryColor::Sage,
+        "A semana",
+        pager.into(),
+        theme,
+    );
+    let day_width = if width < NARROW { 34.0 } else { 46.0 };
+    let mut names = row![space().width(Length::Fill)].align_y(Alignment::Center);
+    for (offset, name) in (0_i64..).zip(WEEKDAYS) {
+        let day = state.week_start + Duration::days(offset);
+        let ink = if day == today {
+            theme.text_primary
         } else {
-            category.solid(theme)
+            theme.text_muted
         };
-        let bar = container(Space::new())
-            .width(Length::Fill)
-            .height(Length::Fixed(full * share))
-            .style(move |_| filled(ink, 3.0));
-        bars = bars.push(
-            container(bar)
-                .width(Length::Fixed(10.0))
-                .height(Length::Fixed(full))
-                .align_y(Alignment::End)
-                .style(move |_| filled(theme.surface_soft, 3.0)),
+        let number = day.day().to_string();
+        names = names.push(
+            column![
+                shaped_text(name, theme.fs(FONT_SIZE_XS), FONT_SANS, ink),
+                shaped_text(number, theme.fs(FONT_SIZE_XS), FONT_SANS_SEMIBOLD, ink),
+            ]
+            .width(Length::Fixed(day_width))
+            .align_x(Alignment::Center),
         );
     }
-    container(bars).width(Length::Fixed(PAST_WIDTH)).into()
+    let names = container(names.push(space().width(Length::Fixed(COUNT))))
+        .padding([0.0, SPACE_2])
+        .height(Length::Fixed(theme.fs(NAMES) - SPACE_2));
+    let open = state.open_habit().map(|h| h.id);
+    let mut lines = column![];
+    for habit in &state.habits {
+        let line = week_row(habit, (state.week_start, today), day_width, theme);
+        let paint = if Some(habit.id) == open {
+            theme.surface_soft
+        } else {
+            theme.card
+        };
+        lines = lines.push(
+            container(line)
+                .padding([0.0, SPACE_2])
+                .center_y(Length::Fixed(fit.row))
+                .style(move |_| filled(paint, RADIUS_PANEL)),
+        );
+    }
+    let mut grid = column![head, column![names, lines].spacing(SPACE_2)].spacing(SPACE_3);
+    if fit.fills {
+        grid = grid.push(space().height(Length::Fill));
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let chips = ((width - SPACE_5 * 2.0 - CHIP) / theme.fs(CHIP)).clamp(1.0, 4.0) as usize;
+    let ideas: Vec<_> = missing(state).take(chips).collect();
+    if !ideas.is_empty() {
+        grid = grid.push(more(&ideas, theme));
+    }
+    card(grid, theme)
+        .width(Length::Fill)
+        .height(fit.week.map_or(Length::Shrink, Length::Fixed))
+        .into()
+}
+
+/// Largura de `4/6` no fim da linha.
+const COUNT: f32 = 44.0;
+
+fn week_row(
+    habit: &Habit,
+    (week_start, today): (NaiveDate, NaiveDate),
+    day_width: f32,
+    theme: EstudyTheme,
+) -> View<'_> {
+    let category = CategoryColor::from_index(habit.color_index);
+    let detail = if habit.subtitle.is_empty() {
+        goal_label(habit.weekly_goal)
+    } else {
+        habit.subtitle.clone()
+    };
+    let words = column![
+        shaped_text(
+            habit.title.as_str(),
+            theme.fs(FONT_SIZE_BASE),
+            FONT_SANS_SEMIBOLD,
+            theme.text_primary,
+        )
+        .wrapping(text::Wrapping::None),
+        shaped_text(detail, theme.fs(FONT_SIZE_SM), FONT_SANS, theme.text_muted)
+            .wrapping(text::Wrapping::None),
+    ];
+    let name = row![
+        icon_tile(icon_for(&habit.title), category, 32.0, theme),
+        container(words).width(Length::Fill).clip(true),
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center);
+    let name = button(name)
+        .on_press(HabitsMessage::Open(habit.id))
+        .padding(0.0)
+        .width(Length::Fill)
+        .style(|_, _| button::Style::default());
+    let mut line = row![name].align_y(Alignment::Center);
+    for offset in 0..7 {
+        let day = week_start + Duration::days(offset);
+        line = line.push(day_cell(habit, (day, today), day_width, theme));
+    }
+    let done = habit.completions_in_week(week_start + Duration::days(6));
+    let ink = if done >= habit.weekly_goal {
+        theme.success
+    } else {
+        theme.text_primary
+    };
+    let count = shaped_text(
+        format!("{done}/{}", habit.weekly_goal),
+        theme.fs(FONT_SIZE_BASE),
+        FONT_SANS_SEMIBOLD,
+        ink,
+    );
+    line.push(container(count).align_right(Length::Fixed(COUNT)))
+        .into()
 }
 
 /// Um dia de um hábito; o que ainda não chegou não se marca.
-fn day_cell<'a, Message: Clone + 'a>(
+fn day_cell<'a>(
     habit: &Habit,
     (day, today): (NaiveDate, NaiveDate),
-    scale: Scale,
+    width: f32,
     theme: EstudyTheme,
-    map_msg: &impl Fn(HabitsMessage) -> Message,
-) -> Element<'a, Message> {
-    let category = CategoryColor::from_index(habit.color_index);
+) -> View<'a> {
     if day > today {
+        let ink = theme.text_muted.scale_alpha(0.35);
         let dot = container(Space::new())
-            .width(Length::Fixed(6.0))
-            .height(Length::Fixed(6.0))
-            .style(move |_| filled(theme.surface_soft, RADIUS_PILL));
-        return container(dot)
-            .center_x(Length::Fixed(scale.day))
-            .center_y(Length::Fixed(scale.day))
-            .into();
+            .width(Length::Fixed(5.0))
+            .height(Length::Fixed(5.0))
+            .style(move |_| filled(ink, RADIUS_PILL));
+        return container(dot).center_x(Length::Fixed(width)).into();
     }
-    button(check_mark(
-        habit.is_done_on(day),
-        category,
-        scale.mark,
-        theme,
-    ))
-    .on_press(map_msg(HabitsMessage::ToggleHabitDate {
-        habit_id: habit.id,
-        date: day,
-    }))
-    .padding(SPACE_1)
-    .width(Length::Fixed(scale.day))
-    .style(move |_, status| {
-        let mut style = theme.subtle_button_style(status);
-        style.border.radius = RADIUS_CONTROL.into();
-        style
-    })
+    let category = CategoryColor::from_index(habit.color_index);
+    let mark = day_mark(habit.is_done_on(day), category, theme);
+    button(container(mark).center_x(Length::Fill))
+        .on_press(HabitsMessage::ToggleHabitDate {
+            habit_id: habit.id,
+            date: day,
+        })
+        .padding([SPACE_2, 0.0])
+        .width(Length::Fixed(width))
+        .style(move |_, status| {
+            let mut style = theme.subtle_button_style(status);
+            style.border.radius = RADIUS_CONTROL.into();
+            style
+        })
+        .into()
+}
+
+/// Sugestões que faltam, para criar sem escrever.
+fn more<'a>(ideas: &[(usize, &'static Idea)], theme: EstudyTheme) -> View<'a> {
+    let mut line = row![note("Adicionar", theme)]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center);
+    for (index, idea) in ideas {
+        let category = CategoryColor::from_index(idea.color_index);
+        let ink = category.solid(theme);
+        let face = row![
+            icon_svg(icon_for(idea.title), 14.0, ink),
+            shaped_text(idea.title, theme.fs(FONT_SIZE_SM), FONT_SANS, ink)
+                .wrapping(text::Wrapping::None),
+        ]
+        .spacing(SPACE_1)
+        .align_y(Alignment::Center);
+        let chip = button(face)
+            .on_press(HabitsMessage::AddIdea(*index))
+            .padding([SPACE_1, SPACE_3])
+            .style(move |_, _| button::Style {
+                background: Some(category.chip(theme).into()),
+                border: Border {
+                    radius: RADIUS_PILL.into(),
+                    ..Border::default()
+                },
+                ..button::Style::default()
+            });
+        line = line.push(lift(chip, RADIUS_PILL, theme));
+    }
+    column![
+        hairline_divider(theme),
+        container(line).width(Length::Fill).clip(true)
+    ]
+    .spacing(SPACE_3)
     .into()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Scale;
+    use super::{Fit, tile_columns};
 
     #[test]
-    fn rows_grow_only_when_the_window_has_height_to_spare() {
-        let small = Scale::for_height(700.0, 4);
-        let tall = Scale::for_height(1080.0, 4);
-        let crowded = Scale::for_height(1080.0, 20);
-        assert!((small.row - 38.0).abs() < 0.01 && !small.is_roomy());
-        assert!(tall.row > small.row && tall.is_roomy());
-        assert!((crowded.row - 38.0).abs() < 0.01);
+    fn the_week_takes_the_spare_height_and_then_makes_room_for_the_goals() {
+        let small = Fit::split(4, 300.0, 200.0, 240.0, 50.0);
+        assert!(!small.fills && !small.with_goals && small.week.is_none());
+
+        let fits = Fit::split(4, 480.0, 200.0, 240.0, 50.0);
+        assert!(fits.fills && !fits.with_goals);
+        assert!((fits.row - 70.0).abs() < 0.01);
+
+        let tall = Fit::split(4, 700.0, 200.0, 240.0, 50.0);
+        assert!(tall.with_goals && tall.week == Some(460.0));
+
+        let huge = Fit::split(2, 1200.0, 200.0, 240.0, 50.0);
+        assert!((huge.row - 84.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn todays_tiles_never_leave_one_alone_in_the_last_line() {
+        assert_eq!(tile_columns(900.0, 4), 4);
+        assert_eq!(tile_columns(900.0, 5), 3);
+        assert_eq!(tile_columns(900.0, 9), 3);
+        assert_eq!(tile_columns(200.0, 3), 1);
+        assert_eq!(tile_columns(900.0, 0), 1);
     }
 }

@@ -73,6 +73,12 @@ fn should_persist_habits_and_logs_and_soft_delete() -> Result<(), StorageError> 
     assert_eq!(loaded[0].completed_dates.len(), 2);
     assert!(loaded[0].is_done_on(d2));
 
+    let d3 = NaiveDate::from_ymd_opt(2026, 11, 26).unwrap_or_default();
+    let mut changed = habit.clone();
+    changed.completed_dates = BTreeSet::from([d2, d3]);
+    SqliteHabitsRepository::save_habit(&mut conn, &changed, fixed_now())?;
+    assert_eq!(SqliteHabitsRepository::list_habits(&conn)?, [changed]);
+
     SqliteHabitsRepository::delete_habit(&conn, &habit.id, fixed_now())?;
     let after_delete = SqliteHabitsRepository::list_habits(&conn)?;
     assert_eq!(after_delete, []);

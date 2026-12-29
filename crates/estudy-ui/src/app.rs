@@ -2606,8 +2606,8 @@ impl EstudyApp {
                 today,
                 iced::Size::new(content_width, self.window_size.1),
                 theme,
-                AppMessage::Habits,
-            ),
+            )
+            .map(AppMessage::Habits),
             // A Agenda vive em `Tarefas · Mês`; `open_agenda_in_tasks` troca a rota.
             AppRoute::Calendar | AppRoute::Projects => view_projects(
                 &self.projects_state,

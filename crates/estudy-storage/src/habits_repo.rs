@@ -87,15 +87,26 @@ impl SqliteHabitsRepository {
             params![id_str, habit.title, habit.subtitle, color_i64, goal_i64, now_iso],
         )?;
 
-        tx.execute(
-            "DELETE FROM habit_logs WHERE habit_id = ?1",
-            params![id_str],
-        )?;
-        for date in &habit.completed_dates {
-            let date_str = date.format("%Y-%m-%d").to_string();
+        // O nome é salvo a cada tecla: só os dias que mudaram vão ao disco.
+        let wanted: BTreeSet<String> = habit
+            .completed_dates
+            .iter()
+            .map(|date| date.format("%Y-%m-%d").to_string())
+            .collect();
+        let saved: BTreeSet<String> = tx
+            .prepare_cached("SELECT log_date FROM habit_logs WHERE habit_id = ?1")?
+            .query_map(params![id_str], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        for date in saved.difference(&wanted) {
+            tx.execute(
+                "DELETE FROM habit_logs WHERE habit_id = ?1 AND log_date = ?2",
+                params![id_str, date],
+            )?;
+        }
+        for date in wanted.difference(&saved) {
             tx.execute(
                 "INSERT INTO habit_logs (habit_id, log_date, created_at) VALUES (?1, ?2, ?3)",
-                params![id_str, date_str, now_iso],
+                params![id_str, date, now_iso],
             )?;
         }
 
