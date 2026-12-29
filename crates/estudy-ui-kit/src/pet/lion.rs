@@ -23,34 +23,42 @@ pub(super) const FUR: Fur = Fur {
 };
 
 pub(super) const BUILD: Build = Build {
-    scale: None,
+    scale: Some(0.96),
     body: cat::BODY,
     loaf: cat::LOAF,
     stance: Stance {
-        torso: cat::TORSO,
-        head: (105.0, 50.0),
+        torso: "M42 75C40 63 49 58 62 59C74 60 80 56 92 52C108 49 117 60 115 75C113 89 101 95 89 92C79 88 71 84 61 87C50 90 44 86 42 75Z",
+        head: (108.0, 46.0),
+        skull: 0.8,
         turn: 4.0,
-        legs: (45.0, 92.0),
-        thick: 11.0,
+        legs: (54.0, 97.0),
+        hip: 78.0,
+        thick: 12.5,
+        hock: 4.0,
+        tail: (8.0, -3.0),
+        sock: None,
         gait: Gait::Step,
     },
-    seat: Seat::Upright,
+    seat: Seat::Tucked,
     eyes: EyeSpot {
-        apart: 13.0,
-        y: 46.0,
-        size: 0.95,
+        apart: 12.6,
+        y: 45.0,
+        size: 0.92,
     },
-    neck: Some((13.0, 1.0)),
-    crown: 0.0,
+    neck: Some((17.0, 1.0)),
+    crown: -6.0,
     marks: |_, _| String::new(),
     skull,
     snout,
     tail,
     sleeve: None,
+    over: None,
+    outfit: None,
     aura: None,
 };
 
-const FACE: &str = "M60 24C76 24 86 33 86 46C86 54 82 58 79 63C75 71 69 74 60 74S45 71 41 63C38 58 34 54 34 46C34 33 44 24 60 24Z";
+/// A mesma cara do protótipo, já no tamanho que cabe na juba.
+const FACE: &str = "M60.0 20.5C78.0 20.5 87.9 30.4 87.9 44.8C87.9 52.0 84.3 55.6 81.6 61.9C78.0 70.9 70.8 74.5 60.0 74.5C52.8 74.5 42.0 70.9 38.4 61.9C35.7 55.6 32.1 52.0 32.1 44.8C32.1 30.4 42.0 20.5 60.0 20.5Z";
 
 /// Gomos em volta da cara; `puff` estufa a juba.
 fn mane(fur: &Fur, puff: f32) -> String {
@@ -61,30 +69,30 @@ fn mane(fur: &Fur, puff: f32) -> String {
                 art,
                 "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=\"{r}\" fill=\"{color}\" {edge}/>",
                 60.0 + (reach.0 + puff) * turn.cos(),
-                45.0 + (reach.1 + puff) * turn.sin(),
+                47.0 + (reach.1 + puff) * turn.sin(),
             );
             art
         })
     };
-    ring(13, (31.0, 27.0), 11.0, fur.left, &outline(fur.contour))
+    ring(14, (34.0, 34.0), 12.0, fur.left, &outline(fur.contour))
         + &format!(
-            "<ellipse cx=\"60\" cy=\"45\" rx=\"33\" ry=\"30\" fill=\"{}\"/>",
+            "<ellipse cx=\"60\" cy=\"47\" rx=\"37\" ry=\"37\" fill=\"{}\"/>",
             fur.left
         )
-        + &ring(11, (26.0, 22.0), 8.5, "#d17f3d", "")
+        + &ring(12, (29.0, 29.0), 9.0, "#d17f3d", "")
 }
 
 fn skull(fur: &Fur, head: &Head) -> String {
     let puff = f32::from([0_u8, 1, 3, 4, 4, 3, 2, 1][usize::from(head.flair % 8)]) * 0.55;
     let ear = format!(
-        "<g transform=\"rotate({} 40 28)\"><circle cx=\"37\" cy=\"24\" r=\"7\" fill=\"{}\" {}/><circle cx=\"37.6\" cy=\"25\" r=\"3.4\" fill=\"{}\"/></g>",
+        "<g transform=\"rotate({} 40 28)\"><circle cx=\"34\" cy=\"24\" r=\"8\" fill=\"{}\" {}/><circle cx=\"34.6\" cy=\"25\" r=\"4\" fill=\"{}\"/></g>",
         -head.ears,
         fur.base,
         outline(fur.contour),
         fur.ear,
     );
     let muzzle = format!(
-        "<ellipse cx=\"60\" cy=\"63\" rx=\"17\" ry=\"12\" fill=\"{}\"/>",
+        "<ellipse cx=\"60\" cy=\"62.8\" rx=\"18\" ry=\"12.6\" fill=\"{}\"/>",
         fur.belly
     );
     mane(fur, puff) + &mirrored(&ear, &ear) + &shape("face", FACE, fur, &head.turned(muzzle))

@@ -1,4 +1,4 @@
-//! O Cometa: filhote felpudo cor de creme, de orelhas dobradas, estrela na testa e rabo de cometa.
+//! O Cometa: filhote viajante que flutua sobre a lua, de capa ao vento.
 
 use std::fmt::Write as _;
 
@@ -6,217 +6,252 @@ use super::PetPose;
 use super::cat;
 use super::legs::Seat;
 use super::parts::{
-    Aura, Build, EyeSpot, Eyes, Fur, Gait, Head, Mouth, Part, Pattern, Stance, TailAt, blush, limb,
-    line, mirrored, mouth, outline, shape, spark, swing,
+    Aura, Build, EyeSpot, Fur, Gait, Head, Part, Pattern, Stance, TailAt, blush, limb, line,
+    mirrored, mouth, outline, shape, swing,
 };
 use crate::pet_motion::Moment;
 
 const GOLD: &str = "#ffd76a";
 
 pub(super) const FUR: Fur = Fur {
-    base: "#fbefd9",
-    left: "#e8a448",
-    right: "#f4cf92",
-    belly: "#fffbf3",
-    paw: "#f7d9a3",
-    ear: "#ef9f8d",
-    contour: "#7a5236",
+    base: "#fdfcf8",
+    left: "#e0a566",
+    right: "#7f93c6",
+    belly: "#ffffff",
+    paw: "#fdfcf8",
+    ear: "#a9b9dc",
+    contour: "#5a6480",
     iris: None,
     pattern: Pattern::Plain,
 };
 
 pub(super) const BUILD: Build = Build {
-    scale: Some(0.92),
+    scale: None,
     body: cat::BODY,
     loaf: cat::LOAF,
     stance: Stance {
-        torso: cat::TORSO,
-        head: (106.0, 49.0),
+        torso: "M50 76C48 65 55 60 65 60H92C104 58 111 65 109 77C107 88 98 92 89 90C80 87 74 84 66 87C56 90 51 85 50 76Z",
+        head: (103.0, 45.0),
+        skull: 0.86,
         turn: 5.0,
-        legs: (45.0, 92.0),
-        thick: 11.0,
+        legs: (60.0, 95.0),
+        hip: 78.0,
+        thick: 9.5,
+        hock: 4.0,
+        tail: (14.0, -4.0),
+        sock: None,
         gait: Gait::Step,
     },
-    seat: Seat::Upright,
+    seat: Seat::Tucked,
     eyes: EyeSpot {
-        apart: 15.0,
-        y: 46.0,
-        size: 1.12,
+        apart: 14.0,
+        y: 44.0,
+        size: 1.0,
     },
-    neck: Some((1.0, 1.0)),
-    crown: 0.0,
+    neck: Some((3.0, 1.0)),
+    crown: -1.0,
     marks,
     skull,
     snout,
     tail,
     sleeve: None,
-    aura: Some(orbit),
+    over: Some(cape_in_the_wind),
+    outfit: Some(collar),
+    aura: Some(moon),
 };
 
-/// Cara redonda e bochechuda, com um tufo de pelo de cada lado.
-const FACE: &str = "M60 19C78 18 90 28 91 43C92 50 95 54 92 60L87 61L86 67L79 68C74 74 68 77 60 77S46 74 41 68L34 67L33 61L28 60C25 54 28 50 29 43C30 28 42 18 60 19Z";
+const CAPE: &str = "#34437c";
+const HEM: &str = "#1f2a57";
+const FACE: &str = "M60 17C80 17 91 28 91 44C91 52 87 56 84 63C80 73 72 77 60 77S40 73 36 63C33 56 29 52 29 44C29 28 40 17 60 17Z";
 
-/// Peito felpudo e o dorso cor de mel.
+/// A mancha azul, que pega um olho e o lado do corpo.
 fn marks(fur: &Fur, part: Part) -> String {
-    match part {
-        Part::Face => String::new(),
-        Part::Body => format!(
-            "<path d=\"M36 62H84C84 74 80 78 76 77L73 84L67 81L60 89L53 81L47 84L44 77C40 78 36 74 36 62Z\" fill=\"{}\"/>",
-            fur.belly
-        ),
-        Part::Loaf => format!(
-            "<path d=\"M50 50H124V86C110 72 96 84 88 74C78 82 64 70 50 72Z\" fill=\"{}\"/>",
-            fur.right
-        ),
-        Part::Flank => format!(
-            "<path d=\"M26 50H100V66C92 64 88 74 80 70C72 80 62 68 54 75C46 80 36 70 26 80Z\" fill=\"{}\"/>",
-            fur.right
-        ),
-    }
-}
-
-fn skull(fur: &Fur, head: &Head) -> String {
-    // A orelha pende felpuda ao lado da cara; em alerta, abre.
-    let open = (head.ears * -2.0).clamp(-6.0, 10.0);
-    let ear = |turn: f32| {
-        format!(
-            "<g transform=\"rotate({turn} 40 22)\"><path d=\"M45 19C34 11 23 17 18 29C14 38 15 45 11 51L17 52L15 59L22 58L23 64C32 61 35 50 36 41C37 32 41 27 45 19Z\" fill=\"{}\" {}/><path d=\"M20 34C18 41 18 46 17 50M27 33C25 42 25 49 23 55\" fill=\"none\" {} opacity=\".7\"/></g>",
-            fur.left,
-            outline(fur.contour),
-            line(1.6, "#b9742a"),
-        )
-    };
-    let paint = format!(
-        "<path d=\"M70 34C80 32 88 40 88 50C82 58 70 56 67 48C65 42 66 36 70 34Z\" fill=\"{}\"/><ellipse cx=\"60\" cy=\"63\" rx=\"20\" ry=\"14\" fill=\"{}\"/>",
-        fur.right, fur.belly,
-    );
-    let tuft = format!(
-        "<path d=\"M50 21C48 13 53 9 57 13C57 6 65 5 65 12C70 10 73 15 70 21Z\" fill=\"{}\" {}/>",
-        fur.base,
-        outline(fur.contour),
-    );
-    tuft + &shape("face", FACE, fur, &head.turned(paint))
-        + &head.turned(spark((60.0, 30.0), 9.0, "#c9812f") + &spark((60.0, 30.0), 7.0, GOLD))
-        + &mirrored(&ear(open + head.sway * 3.0), &ear(open - head.sway * 3.0))
-}
-
-fn snout(fur: &Fur, head: &Head) -> String {
-    let ink = fur.contour;
-    let tongue = if head.mouth == Mouth::Smile && head.eyes != Eyes::Closed {
-        format!(
-            "<path d=\"M60.500 65.500h7v4.500q0 3.800-3.500 3.800t-3.500-3.800Z\" fill=\"#ef9088\" {}/>",
-            line(1.6, ink)
-        )
-    } else {
-        String::new()
+    let (x, y, rx, ry) = match part {
+        Part::Face => (76.0, 42.0, 15.0, 16.0),
+        Part::Body => (80.0, 84.0, 13.0, 11.0),
+        Part::Loaf => (98.0, 72.0, 18.0, 15.0),
+        Part::Flank => (52.0, 68.0, 14.0, 12.0),
     };
     format!(
-        "{}{tongue}{}<path d=\"M52.500 54.500C52.500 51 56 50 60 50S67.500 51 67.500 54.500C67.500 58 63.500 60.500 60 60.500S52.500 58 52.500 54.500Z\" fill=\"{ink}\"/><ellipse cx=\"57.4\" cy=\"53\" rx=\"2\" ry=\"1.2\" fill=\"#fff\" opacity=\".75\"/>",
-        blush(22.0, 57.0),
-        mouth(head, 64.0, ink),
+        "<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"{rx}\" ry=\"{ry}\" fill=\"{}\"/>",
+        fur.ear
     )
 }
 
-/// O rabo: um facho largo que clareia por dentro, com a estrela na ponta.
-fn tail(fur: &Fur, at: TailAt, m: Moment) -> String {
-    let (path, tips) = match at {
-        TailAt::Rest | TailAt::Curious | TailAt::Cheer => (
-            swing(
-                [
-                    "M82 102C96 100 100 88 98 72",
-                    "M82 102C98 101 105 89 104 72",
-                    "M82 102C100 102 110 92 110 75",
-                ],
-                m,
-            ),
-            [(98.0, 66.0), (104.0, 66.0), (110.0, 69.0)],
-        ),
-        TailAt::Low => (
-            swing(
-                [
-                    "M82 106C94 110 104 106 107 97",
-                    "M82 106C96 111 106 108 110 99",
-                    "M82 106C98 112 108 110 112 101",
-                ],
-                m,
-            ),
-            [(108.0, 92.0), (111.0, 94.0), (113.0, 96.0)],
-        ),
-        TailAt::Hanging => (
-            swing(
-                [
-                    "M80 104C92 106 96 116 92 126",
-                    "M80 104C96 104 102 114 100 126",
-                    "M80 104C98 103 108 112 108 123",
-                ],
-                m,
-            ),
-            [(91.0, 132.0), (99.0, 132.0), (108.0, 129.0)],
-        ),
-        TailAt::Asleep => (
-            "M112 98C108 110 92 110 76 108",
-            [(70.0, 106.0), (70.0, 107.0), (70.0, 104.0)],
-        ),
-        TailAt::Walk if m.step < 2 => ("M36 72C22 70 16 60 17 46", [(17.0, 40.0); 3]),
-        TailAt::Walk => ("M36 72C21 73 12 63 11 50", [(11.0, 44.0); 3]),
-    };
-    let tip = match m.tail {
-        ..0 => tips[0],
-        0 => tips[1],
-        1.. => tips[2],
-    };
-    let glint = f32::from([0_u8, 1, 2, 3, 3, 2, 1, 1][usize::from(m.flair % 8)]);
-    let halo = format!(
-        "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{GOLD}\" opacity=\".28\"/>",
-        tip.0,
-        tip.1,
-        9.0 + glint
-    );
-    limb(path, fur.left, 13.0, fur.contour)
-        + &format!(
-            "<path d=\"{path}\" fill=\"none\" {}/><path d=\"{path}\" fill=\"none\" {}/>",
-            line(8.4, "#ffc95e"),
-            line(3.6, "#fff3c4"),
+fn skull(fur: &Fur, head: &Head) -> String {
+    // A orelha pende da testa, uma de cada cor; em alerta, abre para o lado.
+    let open = (head.ears * -2.0).clamp(-6.0, 8.0);
+    let ear = |turn: f32, fill: &str, edge: &str| {
+        format!(
+            "<g transform=\"rotate({turn} 42 22)\"><path d=\"M45 19C34 10 23 17 17 33C13 45 15 55 21 57C30 58 33 48 36 40C38 32 42 27 45 19Z\" fill=\"{fill}\" {}/></g>",
+            outline(edge),
         )
-        + &halo
-        + &spark(tip, 12.0 + glint, "#c9812f")
-        + &spark(tip, 10.0 + glint, GOLD)
-        + &spark(tip, 3.4, "#ffffff")
+    };
+    let paint = marks(fur, Part::Face)
+        + &format!(
+            "<ellipse cx=\"60\" cy=\"66\" rx=\"16\" ry=\"11\" fill=\"{}\"/>",
+            fur.belly
+        );
+    shape("face", FACE, fur, &head.turned(paint))
+        + &mirrored(
+            &ear(open + head.sway * 3.0, fur.left, "#7d5730"),
+            &ear(open - head.sway * 3.0, fur.right, "#46557f"),
+        )
 }
 
-/// Uma estrela cadente dá a volta nele, passando por trás e pela frente.
-fn orbit(pose: PetPose, m: Moment) -> Aura {
-    let flat = matches!(pose, PetPose::Sleep | PetPose::Nap | PetPose::Peek);
-    if m.flair == 0 || flat {
-        return Aura::default();
-    }
-    let place = |step: f32| {
-        let turn = (step / 8.0).mul_add(std::f32::consts::TAU, 0.4);
-        (
-            52.0_f32.mul_add(turn.cos(), 60.0),
-            15.0_f32.mul_add(turn.sin(), 74.0),
-        )
-    };
-    let step = f32::from(m.flair);
-    let mut art = String::new();
-    for (back, r) in [(0.9, 1.6), (0.6, 2.4), (0.3, 3.2)] {
-        let (x, y) = place(step - back);
+fn snout(_: &Fur, head: &Head) -> String {
+    const NOSE: &str = "#3c4560";
+    format!(
+        "{}<path d=\"M53 53.5C53 50.5 56 49.6 60 49.6S67 50.5 67 53.5C67 57 63 59.6 60 59.6S53 57 53 53.5Z\" fill=\"{NOSE}\"/><ellipse cx=\"57.6\" cy=\"52.4\" rx=\"1.9\" ry=\"1.1\" fill=\"#fff\" opacity=\".6\"/>{}",
+        blush(20.0, 55.0),
+        mouth(head, 63.0, NOSE),
+    )
+}
+
+/// Estrela de cinco pontas arredondadas.
+fn star((x, y): (f32, f32), r: f32, color: &str) -> String {
+    let mut path = String::new();
+    for step in 0..10_u8 {
+        let turn =
+            f32::from(step).mul_add(std::f32::consts::PI / 5.0, -std::f32::consts::FRAC_PI_2);
+        let far = if step % 2 == 0 { r } else { r * 0.45 };
         let _ = write!(
-            art,
-            "<circle cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"{r}\" fill=\"{GOLD}\" opacity=\".55\"/>"
+            path,
+            "{}{:.1} {:.1}",
+            if step == 0 { 'M' } else { 'L' },
+            x + far * turn.cos(),
+            y + far * turn.sin()
         );
     }
-    let (x, y) = place(step);
-    art += &spark((x.round(), y.round()), 7.0, "#fff3c4");
-    if y > 74.0 {
-        Aura {
-            front: art,
-            ..Aura::default()
-        }
+    format!(
+        "<path d=\"{path}Z\" fill=\"{color}\" {}/>",
+        line(r * 0.18, color)
+    )
+}
+
+/// O colarinho da capa, preso por uma estrela.
+fn collar() -> String {
+    format!(
+        "<path d=\"M40 72C50 80 70 80 80 72L79 80C68 86 52 86 41 80Z\" fill=\"{CAPE}\" {}/>{}",
+        outline(HEM),
+        star((60.0, 82.0), 5.5, GOLD),
+    )
+}
+
+/// Sentado, a capa sai por trás do ombro, ao lado do rabo.
+fn tail(fur: &Fur, at: TailAt, m: Moment) -> String {
+    let path = match at {
+        TailAt::Rest | TailAt::Curious | TailAt::Cheer | TailAt::Low => swing(
+            [
+                "M82 98C92 97 97 89 96 78",
+                "M82 98C94 96 100 88 100 77",
+                "M82 98C96 97 104 90 105 79",
+            ],
+            m,
+        ),
+        TailAt::Hanging => swing(
+            [
+                "M80 104C90 105 94 113 91 123",
+                "M80 104C94 104 100 112 100 122",
+                "M80 104C98 102 107 109 109 118",
+            ],
+            m,
+        ),
+        TailAt::Asleep => "M112 98C108 109 98 109 86 107",
+        TailAt::Walk if m.step < 2 => "M36 72C25 69 20 60 23 48",
+        TailAt::Walk => "M36 72C23 71 15 63 16 51",
+    };
+    let cape = if matches!(at, TailAt::Asleep | TailAt::Walk) {
+        String::new()
     } else {
-        Aura {
-            behind: art,
-            ..Aura::default()
-        }
+        let wave = f32::from([0_i8, 2, 4, 2, 0, -2, -3, -2][usize::from(m.flair % 8)]) * 1.6;
+        format!(
+            "<g transform=\"rotate({wave} 46 68)\"><path d=\"M44 66C26 72 10 86 2 100C14 98 20 102 24 108C34 100 44 98 54 98Z\" fill=\"{CAPE}\" {}/>{}{}{}</g>",
+            outline(HEM),
+            star((20.0, 95.0), 2.6, "#ffe59a"),
+            star((33.0, 85.0), 2.0, "#ffe59a"),
+            star((36.0, 96.0), 1.5, "#ffffff"),
+        )
+    };
+    cape + &limb(path, fur.base, 8.0, fur.contour)
+}
+
+/// Andando, a capa voa por cima do dorso; deitado, ela o cobre.
+fn cape_in_the_wind(_: &Fur, at: TailAt, m: Moment) -> String {
+    if matches!(at, TailAt::Asleep) {
+        // Dormindo, ela vira cobertor.
+        return format!(
+            "<path d=\"M62 66C78 53 108 58 118 82C122 92 121 102 116 109C111 103 105 107 100 101C94 105 88 99 82 101C76 94 68 88 60 84Z\" fill=\"{CAPE}\" {}/>{}{}{}",
+            outline(HEM),
+            star((88.0, 72.0), 2.6, "#ffe59a"),
+            star((105.0, 86.0), 2.2, "#ffe59a"),
+            star((88.0, 89.0), 1.5, "#ffffff"),
+        );
+    }
+    if !matches!(at, TailAt::Walk) {
+        return String::new();
+    }
+    let lift = if m.step % 2 == 1 { -4.0 } else { 0.0 };
+    format!(
+        "<path d=\"M97 57C80 {} 58 {} 34 {}C40 {} 39 {} 35 {}C48 {} 58 {} 66 {}C78 82 90 78 100 72Z\" fill=\"{CAPE}\" {}/>{}{}{}",
+        50.0 + lift,
+        46.0 + lift,
+        52.0 + lift * 1.6,
+        58.0 + lift,
+        64.0 + lift,
+        71.0 + lift,
+        70.0 + lift,
+        74.0 + lift,
+        81.0 + lift * 0.4,
+        outline(HEM),
+        star((50.0, 61.0 + lift), 2.6, "#ffe59a"),
+        star((68.0, 66.0 + lift), 2.2, "#ffe59a"),
+        star((82.0, 64.0), 1.5, "#ffffff"),
+    )
+}
+
+/// A lua em que ele se senta, as estrelas em volta e a cadente, que cruza o céu.
+fn moon(pose: PetPose, m: Moment) -> Aura {
+    if !matches!(
+        pose,
+        PetPose::Sit | PetPose::Look | PetPose::Yawn | PetPose::Cheer | PetPose::Read
+    ) {
+        return Aura::default();
+    }
+    let step = usize::from(m.flair % 8);
+    let twinkle = |lag: usize| [1.0, 0.8, 0.5, 0.35, 0.5, 0.8, 1.0, 1.0][(step + lag) % 8];
+    let mut behind = String::from(
+        "<path d=\"M14 88C16 116 44 130 72 122C92 116 106 102 108 86C92 100 66 104 46 100C32 97 21 94 14 88Z\" fill=\"#f7dc8a\" stroke=\"#b98f3a\" stroke-width=\"1.9\" stroke-linejoin=\"round\"/><g fill=\"#e6c263\"><ellipse cx=\"52\" cy=\"115\" rx=\"4\" ry=\"2.6\"/><ellipse cx=\"76\" cy=\"113\" rx=\"3\" ry=\"2\"/><ellipse cx=\"32\" cy=\"106\" rx=\"2.6\" ry=\"1.8\"/></g>",
+    );
+    for (at, r, lag) in [
+        ((8.0, 34.0), 3.4, 0),
+        ((106.0, 22.0), 2.8, 3),
+        ((112.0, 58.0), 2.2, 5),
+    ] {
+        let _ = write!(
+            behind,
+            "<g opacity=\"{}\">{}</g>",
+            twinkle(lag),
+            star(at, r, GOLD)
+        );
+    }
+    if m.flair > 0 {
+        let far = f32::from(m.flair) * 15.0;
+        let (x, y) = (far - 4.0, far.mul_add(0.24, 2.0));
+        let _ = write!(
+            behind,
+            "<path d=\"M{} {}L{x} {y}\" fill=\"none\" {} opacity=\".85\"/>{}",
+            x - 20.0,
+            y - 7.0,
+            line(2.4, "#ffe9ad"),
+            star((x, y), 4.0, GOLD),
+        );
+    }
+    // Sobe e desce devagar, com a lua junto.
+    let float = [0.0, 0.6, 1.4, 2.0, 2.2, 1.8, 1.0, 0.4][step];
+    Aura {
+        behind,
+        place: Some(format!("translate(9 {}) scale(.89)", 5.0 - float)),
+        ..Aura::default()
     }
 }

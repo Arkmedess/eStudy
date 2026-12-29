@@ -220,8 +220,8 @@ fn charm(key: &str) -> Option<&'static str> {
         "calopsita" => "Levanta o topete e canta.",
         "leao" => "Sacode a juba.",
         "axolote" => "As guelras acendem e soltam bolhas.",
-        "cometa" => "Uma estrela cadente dá a volta nele.",
-        "nebula" => "Tem um planeta que gira à sua volta.",
+        "cometa" => "Flutua na lua, e às vezes passa uma estrela cadente.",
+        "nebula" => "Três olhos e um planeta que gira em volta.",
         "acessorio_coroa" => "Os vaga-lumes acendem um depois do outro.",
         _ => return None,
     })

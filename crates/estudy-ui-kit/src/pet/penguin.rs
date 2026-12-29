@@ -1,6 +1,5 @@
 //! O pinguim: fraque azul, bico curto e nadadeiras que batem quando ele se empolga.
 
-use super::cat;
 use super::legs::Seat;
 use super::parts::{
     Build, EyeSpot, Fur, Gait, Head, Part, Pattern, Stance, TailAt, blush, line, mirrored, outline,
@@ -23,41 +22,56 @@ pub(super) const FUR: Fur = Fur {
 
 pub(super) const BUILD: Build = Build {
     scale: None,
-    body: cat::BODY,
-    loaf: cat::LOAF,
+    body: BODY,
+    loaf: LOAF,
     stance: Stance {
-        torso: cat::TORSO,
-        head: (107.0, 49.0),
-        turn: 5.0,
-        legs: (45.0, 92.0),
-        thick: 11.0,
+        torso: "",
+        head: (60.0, 47.0),
+        skull: 1.0,
+        turn: 0.0,
+        legs: (0.0, 0.0),
+        hip: 0.0,
+        thick: 0.0,
+        hock: 0.0,
+        tail: (0.0, 0.0),
+        sock: None,
         gait: Gait::Waddle,
     },
     seat: Seat::Webbed,
     eyes: EyeSpot {
-        apart: 12.5,
-        y: 44.0,
-        size: 0.95,
+        apart: 12.0,
+        y: 47.0,
+        size: 1.0,
     },
-    neck: Some((1.0, 1.0)),
+    neck: Some((7.0, 1.12)),
     crown: 0.0,
     marks,
     skull,
     snout,
     tail,
     sleeve: Some("#4d6190"),
+    over: Some(flippers),
+    outfit: Some(scarf),
     aura: None,
 };
 
-const FACE: &str = "M60 14C80 14 91 28 91 46C91 63 79 74 60 74S29 63 29 46C29 28 40 14 60 14Z";
-/// Máscara clara em coração.
+/// Deitado de bruços, afinando até os pés.
+pub(super) const LOAF: &str =
+    "M30 92C31 68 50 57 74 59C98 61 114 76 124 97C127 106 118 112 104 112H60C42 112 29 108 30 92Z";
+/// Corpo inteiriço, do topo da cabeça aos pés.
+const BODY: &str = "M60 14C82 14 92 34 92 62C92 94 82 111 60 111S28 94 28 62C28 34 38 14 60 14Z";
+/// A cabeça sozinha, para quando o corpo não aparece.
+const FACE: &str = "M60 14C82 14 92 32 92 50C92 66 79 76 60 76S28 66 28 50C28 32 38 14 60 14Z";
+/// O alto do corpo, sem a linha de baixo, para a cabeça virar sem emenda.
+const DOME: &str = "M28 62C28 34 38 14 60 14C82 14 92 34 92 62";
+/// Máscara clara em coração, que desce até a barriga.
 const MASK: &str =
-    "M60 32C52 20 35 25 35 43C35 62 46 72 60 74C74 72 85 62 85 43C85 25 68 20 60 32Z";
+    "M60 36C52 24 34 28 35 46C36 56 39 58 38 80H82C81 58 84 56 85 46C86 28 68 24 60 36Z";
 
 fn marks(fur: &Fur, part: Part) -> String {
     match part {
         Part::Body => format!(
-            "<ellipse cx=\"60\" cy=\"92\" rx=\"22\" ry=\"31\" fill=\"{}\"/>",
+            "<path d=\"M38 64C36 96 46 110 60 110S84 96 82 64Z\" fill=\"{}\"/>",
             fur.belly
         ),
         Part::Loaf => format!(
@@ -69,8 +83,23 @@ fn marks(fur: &Fur, part: Part) -> String {
 }
 
 fn skull(fur: &Fur, head: &Head) -> String {
-    let mask = format!("<path d=\"{MASK}\" fill=\"{}\"/>", fur.belly);
-    shape("face", FACE, fur, &head.turned(mask))
+    let mask = head.turned(format!("<path d=\"{MASK}\" fill=\"{}\"/>", fur.belly));
+    if head.alone {
+        return shape("face", FACE, fur, &mask);
+    }
+    format!(
+        "<path d=\"{DOME}L90 78H30Z\" fill=\"{}\"/>{mask}<path d=\"{DOME}\" fill=\"none\" {}/>",
+        fur.base,
+        outline(fur.contour)
+    )
+}
+
+/// O cachecol vermelho dele.
+fn scarf() -> String {
+    let edge = outline("#8c2f2b");
+    format!(
+        "<g fill=\"#d8574d\" {edge}><path d=\"M31 74C44 82 76 82 89 74L90 82C76 90 44 90 30 82Z\"/><path d=\"M74 84L80 102L69 103L67 86Z\"/></g>"
+    )
 }
 
 fn snout(_: &Fur, head: &Head) -> String {
@@ -91,28 +120,48 @@ fn snout(_: &Fur, head: &Head) -> String {
     } else {
         19.0
     };
-    blush(glow, 56.0) + &beak
+    blush(glow, 57.0) + &beak
+}
+
+/// Uma nadadeira, girada no ombro.
+fn flipper(fur: &Fur, turn: f32) -> String {
+    format!(
+        "<g transform=\"rotate({turn} 32 58)\"><path d=\"M31 54C20 62 15 76 18 88C26 87 33 80 35 70Z\" fill=\"{}\" {}/></g>",
+        fur.right,
+        outline(fur.contour),
+    )
+}
+
+/// As nadadeiras que ficam na frente: erguidas na festa e largadas ao lado de quem dorme.
+fn flippers(fur: &Fur, at: TailAt, m: Moment) -> String {
+    match at {
+        TailAt::Cheer => {
+            let wave = f32::from(m.step) * 9.0;
+            mirrored(&flipper(fur, 84.0 + wave), &flipper(fur, 102.0 - wave))
+        }
+        TailAt::Asleep => format!(
+            "<path d=\"M86 76C101 79 113 90 116 103C104 104 90 99 83 90Z\" fill=\"{}\" {}/>",
+            fur.right,
+            outline(fur.contour),
+        ),
+        _ => String::new(),
+    }
 }
 
 /// As nadadeiras, atrás do corpo, e a ponta do fraque.
 fn tail(fur: &Fur, at: TailAt, m: Moment) -> String {
     if matches!(at, TailAt::Cheer) {
-        // Os braços erguidos já são as asas.
+        // Erguidas, elas passam para a frente do corpo.
         return String::new();
     }
     if matches!(at, TailAt::Asleep) {
         return format!(
-            "<path d=\"M106 92C118 96 122 104 120 111C110 111 102 107 98 101Z\" fill=\"{}\" {}/>",
-            fur.right,
-            outline(fur.contour),
+            "<g fill=\"{}\" {}><ellipse cx=\"122\" cy=\"104\" rx=\"9\" ry=\"4.6\" transform=\"rotate(-16 122 104)\"/><ellipse cx=\"117\" cy=\"109\" rx=\"10\" ry=\"4.6\"/></g>",
+            fur.paw,
+            outline("#a9641f"),
         );
     }
     let beat = f32::from([0_u8, 3, 6, 3, 0, 3, 6, 3][usize::from(m.flair % 8)]) * 5.0;
     let open = beat + f32::from(m.tail.unsigned_abs()) * 14.0;
-    let flipper = format!(
-        "<g transform=\"rotate({open} 38 70)\"><path d=\"M40 66C28 72 20 84 20 98C30 98 39 92 44 82Z\" fill=\"{}\" {}/></g>",
-        fur.right,
-        outline(fur.contour),
-    );
-    mirrored(&flipper, &flipper)
+    mirrored(&flipper(fur, open), &flipper(fur, open))
 }

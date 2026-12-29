@@ -1,12 +1,12 @@
 //! A calopsita: cara amarela, bochechas laranja, topete que levanta e um assobio.
 
 use super::PetPose;
-use super::cat;
 use super::legs::Seat;
 use super::parts::{
     Aura, Build, EyeSpot, Fur, Gait, Head, Mouth, Pattern, Stance, TailAt, line, mirrored, outline,
     shape,
 };
+use super::penguin;
 use crate::pet_motion::Moment;
 
 const YELLOW: &str = "#f8e27c";
@@ -15,8 +15,8 @@ pub(super) const FUR: Fur = Fur {
     base: "#a9afb8",
     left: "#8f959f",
     right: "#8f959f",
-    belly: "#c9ced6",
-    paw: "#d99a78",
+    belly: "#c5cad1",
+    paw: "#c98a6a",
     ear: "#8f959f",
     contour: "#5b6068",
     iris: None,
@@ -24,109 +24,132 @@ pub(super) const FUR: Fur = Fur {
 };
 
 pub(super) const BUILD: Build = Build {
-    scale: Some(0.88),
-    body: cat::BODY,
-    loaf: cat::LOAF,
+    scale: Some(0.84),
+    body: BODY,
+    loaf: penguin::LOAF,
     stance: Stance {
-        torso: cat::TORSO,
-        head: (107.0, 49.0),
-        turn: 5.0,
-        legs: (45.0, 92.0),
-        thick: 11.0,
+        torso: "",
+        head: (60.0, 47.0),
+        skull: 1.0,
+        turn: 0.0,
+        legs: (0.0, 0.0),
+        hip: 0.0,
+        thick: 9.0,
+        hock: 0.0,
+        tail: (0.0, 0.0),
+        sock: None,
         gait: Gait::Waddle,
     },
-    seat: Seat::Webbed,
+    seat: Seat::Perched,
     eyes: EyeSpot {
-        apart: 13.0,
-        y: 42.0,
-        size: 0.95,
+        apart: 12.0,
+        y: 39.0,
+        size: 1.0,
     },
-    neck: Some((-1.0, 0.95)),
-    crown: 2.0,
+    neck: Some((-8.0, 0.86)),
+    crown: 0.0,
     marks: |_, _| String::new(),
     skull,
     snout,
     tail,
     sleeve: Some("#a9afb8"),
+    over: Some(wings),
+    outfit: None,
     aura: Some(whistle),
 };
 
-const FACE: &str = "M60 19C79 19 89 31 89 46C89 62 78 72 60 72S31 62 31 46C31 31 41 19 60 19Z";
+const BODY: &str = "M60 52C42 54 34 70 34 84C34 100 45 110 60 110S86 100 86 84C86 70 78 54 60 52Z";
+const FACE: &str = "M60 16C78 16 87 28 87 43C87 58 77 66 60 66S33 58 33 43C33 28 42 16 60 16Z";
 
 fn skull(fur: &Fur, head: &Head) -> String {
-    // Curiosa ou assobiando, o topete fica em pé.
-    let raise = f32::from([0_u8, 2, 4, 5, 5, 4, 2, 1][usize::from(head.flair % 8)]) * 3.6;
-    let turn = 14.0 - raise + head.ears * 1.5;
-    let feather = |angle: f32, long: f32| {
-        format!(
-            "<path transform=\"rotate({angle} 60 24)\" d=\"M55 25C51 {} 55 {} 60 {}C64 {} 66 {} 65 25Z\" fill=\"{YELLOW}\" {}/>",
-            24.0 - long * 0.4,
-            24.0 - long * 0.8,
-            24.0 - long,
-            24.0 - long * 0.7,
-            24.0 - long * 0.35,
-            line(1.7, "#a98a2c"),
-        )
-    };
-    let crest =
-        feather(turn + 26.0, 20.0) + &feather(turn + 4.0, 26.0) + &feather(turn - 18.0, 23.0);
+    // Curiosa ou assobiando, o topete fica em pé; quieta, deita um pouco.
+    let raise = f32::from([0_u8, 2, 4, 5, 5, 4, 2, 1][usize::from(head.flair % 8)]) * -3.0;
+    let turn = raise + head.ears * 1.5;
     let paint = format!("<rect x=\"20\" y=\"10\" width=\"80\" height=\"66\" fill=\"{YELLOW}\"/>");
-    crest + &shape("face", FACE, fur, &paint)
+    format!(
+        "<g transform=\"rotate({turn} 60 24)\" fill=\"#f6d85c\" {}><path d=\"M56 20C50 8 50 -2 54 -9C58 -2 60 6 61 18Z\"/><path d=\"M61 19C60 6 64 -4 71 -10C73 -1 71 10 66 20Z\"/><path d=\"M66 21C70 10 77 4 84 2C83 11 78 19 70 25Z\"/></g>{}",
+        line(1.7, "#a98a2c"),
+        shape(
+            "face",
+            FACE,
+            &Fur {
+                contour: "#8d7a35",
+                ..*fur
+            },
+            &paint
+        )
+    )
 }
 
 fn snout(_: &Fur, head: &Head) -> String {
-    let cheeks = [40.0, 80.0]
-        .map(|x| format!("<circle cx=\"{x}\" cy=\"54\" r=\"6.6\" fill=\"#ee8950\"/>"))
-        .concat();
     let edge = line(1.7, "#7d6a5a");
     let gape = if head.mouth == Mouth::Smile {
         if head.flair % 2 == 1 { 3.0 } else { 0.0 }
     } else {
-        5.0 * head.gape
+        6.0 * head.gape
+    };
+    let lower = if gape > 0.0 {
+        format!(
+            "<path d=\"M55 53Q60 {} 65 53Z\" fill=\"#8c5a52\" {edge}/>",
+            62.0 + gape
+        )
+    } else {
+        String::new()
     };
     format!(
-        "{cheeks}<path d=\"M55.5 56Q60 {} 64.5 56Z\" fill=\"#8c5a52\" {edge}/><path d=\"M53 49Q60 45 67 49Q66 58 60 62Q54 58 53 49Z\" fill=\"#dccbb9\" {edge}/>",
-        66.0 + gape
+        "<g fill=\"#ee8950\"><ellipse cx=\"41\" cy=\"50\" rx=\"7.5\" ry=\"7\"/><ellipse cx=\"79\" cy=\"50\" rx=\"7.5\" ry=\"7\"/></g>{lower}<path d=\"M53 45Q60 41 67 45Q66 56 60 59Q54 56 53 45Z\" fill=\"#d9c7b5\" {edge}/><path d=\"M54.5 49Q60 52 65.5 49\" fill=\"none\" {}/>",
+        line(1.3, "#7d6a5a")
     )
 }
 
-/// Rabo comprido e as asas, com a faixa branca.
-fn tail(fur: &Fur, at: TailAt, m: Moment) -> String {
-    if matches!(at, TailAt::Cheer) {
-        // Os braços erguidos já são as asas.
-        return String::new();
-    }
-    let edge = outline(fur.contour);
-    if matches!(at, TailAt::Asleep) {
-        return format!(
-            "<path d=\"M104 90C118 94 126 104 128 112C114 113 104 108 96 100Z\" fill=\"{}\" {edge}/>",
-            fur.right
-        );
-    }
-    let open = f32::from(m.tail.unsigned_abs()) * 16.0;
-    let wing = format!(
-        "<g transform=\"rotate({open} 40 66)\"><path d=\"M42 62C29 68 22 84 27 101C37 98 45 86 46 74Z\" fill=\"{}\" {edge}/><path d=\"M33 76C29 83 28 89 30 95\" fill=\"none\" {}/></g>",
-        fur.right,
-        line(3.2, "#fbfaf5"),
-    );
-    let drop = if matches!(at, TailAt::Hanging) {
-        14.0
-    } else {
-        0.0
+/// Rabo comprido, que aparece de lado.
+fn tail(fur: &Fur, at: TailAt, _: Moment) -> String {
+    let path = match at {
+        TailAt::Asleep => "M104 90C118 94 126 104 128 112C114 113 104 108 96 100Z",
+        TailAt::Hanging => "M66 96C74 110 84 124 95 132C95 116 90 98 80 86Z",
+        _ => "M66 96C75 104 85 110 97 111C95 101 88 92 80 86Z",
     };
     format!(
-        "<path d=\"M66 98C78 104 90 {} 102 {}C100 {} 92 94 82 88Z\" fill=\"{}\" {edge}/>{}",
-        108.0 + drop,
-        112.0 + drop,
-        102.0 + drop,
+        "<path d=\"{path}\" fill=\"{}\" {}/>",
         fur.left,
-        mirrored(&wing, &wing),
+        outline(fur.contour)
     )
+}
+
+/// As asas fechadas dos lados, com a faixa branca; animada, ela abre um pouco.
+fn wings(fur: &Fur, at: TailAt, m: Moment) -> String {
+    if matches!(at, TailAt::Asleep) {
+        return format!(
+            "<path d=\"M66 76C82 68 104 78 118 98C100 104 78 102 68 92Z\" fill=\"{}\" {}/><path d=\"M74 82C88 78 100 86 108 95\" fill=\"none\" {}/>",
+            fur.right,
+            outline(fur.contour),
+            line(3.4, "#fbfaf5"),
+        );
+    }
+    let wing = |open: f32| {
+        format!(
+            "<g transform=\"rotate({open} 38 62)\"><path d=\"M38 62C26 72 26 92 38 102C44 92 45 74 38 62Z\" fill=\"{}\" {}/><path d=\"M36 70C32 78 32 88 36 95\" fill=\"none\" {}/></g>",
+            fur.right,
+            outline(fur.contour),
+            line(3.4, "#fbfaf5"),
+        )
+    };
+    if matches!(at, TailAt::Cheer) {
+        let wave = f32::from(m.step) * 9.0;
+        return mirrored(&wing(106.0 + wave), &wing(124.0 - wave));
+    }
+    let open = f32::from(m.tail.unsigned_abs()) * 14.0;
+    mirrored(&wing(open), &wing(open))
 }
 
 /// Duas notas que sobem enquanto ela assobia.
 fn whistle(pose: PetPose, m: Moment) -> Aura {
-    if m.flair == 0 || matches!(pose, PetPose::Sleep | PetPose::Nap | PetPose::Peek) {
+    if m.flair == 0
+        || matches!(
+            pose,
+            PetPose::Sleep | PetPose::Nap | PetPose::Peek | PetPose::Cheer
+        )
+    {
         return Aura::default();
     }
     let rise = f32::from(m.flair);

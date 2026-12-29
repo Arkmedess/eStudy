@@ -76,26 +76,26 @@ pub(super) struct EyeSpot {
     pub(super) size: f32,
 }
 
-/// Como o bicho fica de quatro patas, de lado.
+/// Como o bicho fica de quatro patas, de lado, nas medidas da pose de andar.
 pub(super) struct Stance {
     pub(super) torso: &'static str,
-    /// Centro da cabeça.
+    /// Centro e tamanho da cabeça.
     pub(super) head: (f32, f32),
+    pub(super) skull: f32,
     /// Quanto a cara vira para a frente do caminho.
     pub(super) turn: f32,
-    /// Onde nascem as patas de trás e da frente.
+    /// Onde nascem as patas de trás e da frente, e a que altura.
     pub(super) legs: (f32, f32),
+    pub(super) hip: f32,
     /// Grossura das patas.
     pub(super) thick: f32,
+    /// Quanto o jarrete dobra para trás; zero em quem anda de perna reta.
+    pub(super) hock: f32,
+    /// Quanto o rabo sai do lugar do molde.
+    pub(super) tail: (f32, f32),
+    /// Cor da canela, em quem tem meia.
+    pub(super) sock: Option<&'static str>,
     pub(super) gait: Gait,
-}
-
-impl Stance {
-    /// As patas no tronco encurtado de quem anda.
-    pub(super) fn stride(&self) -> (f32, f32) {
-        let inward = |x: f32| x.mul_add(0.86, 15.3);
-        (inward(self.legs.0) + 1.0, inward(self.legs.1) + 1.0)
-    }
 }
 
 /// Jeito de andar.
@@ -107,6 +107,10 @@ pub(super) enum Gait {
     Hop,
     /// De pé, em duas patas, gingando.
     Waddle,
+    /// Flutuando, sem tocar o chão.
+    Hover,
+    /// Nadando, de corpo esticado.
+    Swim,
 }
 
 /// O molde de uma espécie; as poses só conhecem isto.
@@ -131,6 +135,10 @@ pub(super) struct Build {
     pub(super) tail: fn(&Fur, TailAt, Moment) -> String,
     /// Cor dos braços e das pernas, em quem os tem diferentes do corpo.
     pub(super) sleeve: Option<&'static str>,
+    /// O que ele tem por cima do corpo, sob a cabeça: asa ou capa.
+    pub(super) over: Option<fn(&Fur, TailAt, Moment) -> String>,
+    /// O que ele usa no pescoço quando a pessoa não escolheu nada além da coleira.
+    pub(super) outfit: Option<fn() -> String>,
     /// O que anda em volta dele, nos raros e nos lendários.
     pub(super) aura: Option<fn(PetPose, Moment) -> Aura>,
 }
@@ -140,6 +148,8 @@ pub(super) struct Build {
 pub(super) struct Aura {
     pub(super) behind: String,
     pub(super) front: String,
+    /// Encaixe do conjunto no quadro, em quem não toca o chão.
+    pub(super) place: Option<String>,
 }
 
 /// Um bicho pronto para ser desenhado.
@@ -175,6 +185,8 @@ pub(super) struct Head {
     pub(super) ears: f32,
     /// Quanto a boca do bocejo está aberta.
     pub(super) gape: f32,
+    /// Sem corpo embaixo: o contorno do queixo aparece inteiro.
+    pub(super) alone: bool,
     /// Orelhas deitadas para trás.
     pub(super) laid: bool,
     /// O abano do rabo, para quem abana as orelhas.
@@ -194,6 +206,7 @@ impl Head {
         ears: 0.0,
         gape: 1.0,
         laid: false,
+        alone: false,
         sway: 0.0,
         turn: 0.0,
         flair: 0,
@@ -493,6 +506,11 @@ impl Pet {
     }
 
     pub(super) fn neck(&self) -> String {
+        // A coleira comum, que já vem no app, dá lugar à peça própria do bicho.
+        let plain = matches!(self.look.neck, Neckwear::Bare | Neckwear::Collar);
+        if let Some(own) = self.build.outfit.filter(|_| plain) {
+            return own();
+        }
         let art = neckwear(self.look.neck);
         let Some((drop, wide)) = self.build.neck.filter(|_| !art.is_empty()) else {
             return art;
@@ -500,6 +518,23 @@ impl Pet {
         format!(
             "<g transform=\"translate({} {drop}) scale({wide} 1)\">{art}</g>",
             60.0 * (1.0 - wide),
+        )
+    }
+
+    /// O que ele usa no pescoço, visto de quem está deitado: vira para o lado do corpo.
+    pub(super) fn scruff(&self, pose: Head) -> String {
+        format!(
+            "<g transform=\"{}\"><g transform=\"rotate(-52 60 47)\">{}</g></g>",
+            pose.transform,
+            self.neck(),
+        )
+    }
+
+    /// Mancha da cor da barriga, para quem está de lado.
+    pub(super) fn underside(&self, (x, y): (f32, f32), (rx, ry): (f32, f32)) -> String {
+        format!(
+            "<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"{rx}\" ry=\"{ry}\" fill=\"{}\"/>",
+            self.fur.belly
         )
     }
 
@@ -513,6 +548,12 @@ impl Pet {
         shape("body", self.build.body, fur, &marks)
     }
 
+    pub(super) fn over(&self, at: TailAt, m: Moment) -> String {
+        self.build
+            .over
+            .map_or_else(String::new, |draw| draw(&self.fur, at, m))
+    }
+
     pub(super) fn tail(&self, at: TailAt, m: Moment) -> String {
         (self.build.tail)(&self.fur, at, m)
     }
@@ -523,7 +564,7 @@ impl Pet {
 
     /// Mão que segura ou acena; a ave usa a ponta da asa, e não o pé.
     pub(super) fn hand(&self, x: f32, y: f32, (rx, ry): (f32, f32)) -> String {
-        if self.build.seat != Seat::Webbed {
+        if !self.build.seat.is_bird() {
             return self.paw(x, y, (rx, ry));
         }
         format!(

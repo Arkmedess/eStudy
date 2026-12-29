@@ -25,11 +25,16 @@ pub(super) const BUILD: Build = Build {
     body: cat::BODY,
     loaf: cat::LOAF,
     stance: Stance {
-        torso: "M30 86C27 64 44 52 63 55C80 58 88 64 98 66C108 70 110 84 102 93C94 100 80 98 66 99H46C35 99 31 95 30 86Z",
-        head: (105.0, 56.0),
+        torso: "M41.1 84.5C38.5 65.5 53.1 55.2 69.5 57.8C84.1 60.4 91.0 65.5 99.6 67.3C108.2 70.7 109.9 82.7 103.0 90.5C96.1 96.5 84.1 94.8 72.1 95.6H54.9C45.4 95.6 42.0 92.2 41.1 84.5Z",
+        head: (105.0, 57.5),
+        skull: 0.86,
         turn: 4.0,
-        legs: (52.0, 93.0),
+        legs: (61.0, 96.3),
+        hip: 80.0,
         thick: 10.0,
+        hock: 0.0,
+        tail: (10.0, 1.5),
+        sock: None,
         gait: Gait::Hop,
     },
     seat: Seat::LongFeet,
@@ -45,6 +50,8 @@ pub(super) const BUILD: Build = Build {
     snout,
     tail,
     sleeve: None,
+    over: None,
+    outfit: None,
     aura: None,
 };
 

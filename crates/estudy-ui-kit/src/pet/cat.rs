@@ -83,10 +83,15 @@ pub(super) const BUILD: Build = Build {
     loaf: LOAF,
     stance: Stance {
         torso: TORSO,
-        head: (107.0, 50.0),
+        head: (109.0, 45.0),
+        skull: 0.82,
         turn: 6.0,
-        legs: (45.0, 92.0),
-        thick: 11.0,
+        legs: (55.0, 94.0),
+        hip: 76.0,
+        thick: 9.0,
+        hock: 4.0,
+        tail: (12.0, -5.0),
+        sock: None,
         gait: Gait::Step,
     },
     seat: Seat::Upright,
@@ -102,6 +107,8 @@ pub(super) const BUILD: Build = Build {
     snout,
     tail,
     sleeve: None,
+    over: None,
+    outfit: None,
     aura: None,
 };
 
@@ -110,8 +117,8 @@ pub(super) const BODY: &str =
     "M60 58C40 58 31 80 31 96C31 109 41 112 60 112S89 109 89 96C89 80 80 58 60 58Z";
 pub(super) const LOAF: &str =
     "M32 88C32 66 52 56 76 58C104 60 118 76 118 92C118 108 102 112 74 112S32 108 32 88Z";
-/// De quatro patas: anca redonda, dorso levemente baixo e barriga recolhida.
-pub(super) const TORSO: &str = "M31 82C29 66 40 59 53 60C66 61 74 64 88 60C104 57 112 68 109 82C107 95 96 97 86 95C76 93 68 93 58 96C44 100 33 96 31 82Z";
+/// De quatro patas: esguio, com o dorso em arco leve e a barriga recolhida.
+const TORSO: &str = "M46 77C43 64 51 57 63 57C74 57 82 60 92 57C104 54 111 62 109 73C107 84 98 88 89 86C80 84 71 80 62 84C53 88 48 85 46 77Z";
 
 const TAIL: [&str; 3] = [
     "M82 104C98 108 104 92 94 82C89 76 89 69 94 66",

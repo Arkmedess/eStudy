@@ -9,12 +9,20 @@ use super::parts::{EDGE, Pet, limb, line};
 pub(super) enum Seat {
     /// Patas da frente retas, com a coxa e o pé de trás dos lados.
     Upright,
-    /// Sentado de bumbum no chão, com as solas viradas para a frente.
-    Plush,
     /// Pés compridos no chão e mãos pequenas junto ao peito.
     LongFeet,
-    /// Dois pés com membrana; as asas fazem de mãos.
+    /// Corpo de pelúcia, só com a ponta das patas à mostra.
+    Tucked,
+    /// Dois pés largos de ave; as asas fazem de mãos.
     Webbed,
+    /// Duas perninhas finas de ave.
+    Perched,
+}
+
+impl Seat {
+    pub(super) const fn is_bird(self) -> bool {
+        matches!(self, Self::Webbed | Self::Perched)
+    }
 }
 
 /// Meia distância entre as patas da frente e entre as de trás.
@@ -118,70 +126,54 @@ fn sole(pet: &Pet, (x, y): (f32, f32), (rx, ry): (f32, f32), turn: f32) -> Strin
     art + "</g></g>"
 }
 
-/// Pé de ave, com três dedos ligados pela membrana.
-fn web(pet: &Pet, x: f32, y: f32) -> String {
+/// Pé de ave: largo no pinguim, uma perninha fina na calopsita.
+fn bird_foot(pet: &Pet, x: f32, y: f32) -> String {
+    if pet.build.seat == Seat::Perched {
+        return format!(
+            "<path d=\"M{} {}v7M{} {}v7\" fill=\"none\" {}/>",
+            x - 2.5,
+            y - 3.0,
+            x + 2.5,
+            y - 3.0,
+            line(2.6, pet.fur.paw),
+        );
+    }
     format!(
-        "<path d=\"M{x} {}C{} {} {} {} {} {y}Q{} {} {} {}Q{x} {} {} {}Q{} {} {} {y}C{} {} {} {} {x} {}Z\" fill=\"{}\" {}/>",
-        y - 8.0,
-        x - 5.0,
-        y - 8.0,
-        x - 9.0,
-        y - 4.0,
-        x - 11.0,
-        x - 7.0,
-        y + 3.4,
-        x - 3.6,
-        y + 0.6,
-        y + 4.4,
-        x + 3.6,
-        y + 0.6,
-        x + 7.0,
-        y + 3.4,
-        x + 11.0,
-        x + 9.0,
-        y - 4.0,
-        x + 5.0,
-        y - 8.0,
-        y - 8.0,
+        "<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"11\" ry=\"5\" fill=\"{}\" {}/>",
         pet.fur.paw,
-        line(EDGE, pet.fur.contour),
+        line(EDGE, "#a9641f"),
     )
 }
 
-/// Pé de quem anda em duas patas.
-pub(super) fn step_foot(pet: &Pet, x: f32, y: f32) -> String {
-    if pet.build.seat == Seat::Webbed {
-        web(pet, x, y)
-    } else {
-        pet.paw(x, y, (9.0, 6.0))
+/// Os pés de ave, que nascem por trás do corpo; `lift` ergue um de cada vez.
+pub(super) fn bird_feet(pet: &Pet, lift: (f32, f32)) -> String {
+    if !pet.build.seat.is_bird() {
+        return String::new();
     }
+    bird_foot(pet, 48.0, 111.0 - lift.0) + &bird_foot(pet, 72.0, 111.0 - lift.1)
 }
 
 /// As patas de quem está sentado, com as mãos livres ou não.
 pub(super) fn seated(pet: &Pet) -> String {
     match pet.build.seat {
         Seat::Upright => pair(&(haunch(pet) + &foreleg(pet))),
-        Seat::Plush => {
-            let arm = limb(
-                "M39 82C35 90 39 97 47 98",
-                pet.sleeve(),
-                pet.build.stance.thick - 1.0,
-                pet.fur.contour,
-            );
-            soles(pet) + &pair(&(arm + &pet.paw(49.0, 98.0, (7.0, 6.2))))
-        }
         Seat::LongFeet => soles(pet) + &pair(&pet.paw(53.0, 90.0, (5.4, 6.4))),
-        Seat::Webbed => soles(pet),
+        Seat::Tucked => tips(pet),
+        Seat::Webbed | Seat::Perched => String::new(),
     }
+}
+
+fn tips(pet: &Pet) -> String {
+    pet.paw(48.0, 108.0, (9.0, 6.0)) + &pet.paw(72.0, 108.0, (9.0, 6.0))
 }
 
 /// Só os pés de trás, para quem está com as mãos ocupadas.
 pub(super) fn soles(pet: &Pet) -> String {
     match pet.build.seat {
         Seat::Upright => pair(&sole(pet, (41.0, 106.0), (8.4, 9.2), -16.0)),
-        Seat::Plush => pair(&sole(pet, (38.0, 105.0), (9.8, 10.6), -20.0)),
         Seat::LongFeet => pair(&sole(pet, (43.0, 103.0), (8.0, 13.0), -20.0)),
-        Seat::Webbed => web(pet, 47.0, 109.0) + &web(pet, 73.0, 109.0),
+        Seat::Tucked => tips(pet),
+        Seat::Webbed | Seat::Perched => String::new(),
     }
 }
 
@@ -191,8 +183,8 @@ pub(super) fn dangling(pet: &Pet, sway: f32) -> String {
         .into_iter()
         .fold(String::new(), |art, (x, side)| {
             let foot = x + side * sway;
-            if pet.build.seat == Seat::Webbed {
-                return art + &web(pet, foot + side * -4.0, 115.0);
+            if pet.build.seat.is_bird() {
+                return art + &bird_foot(pet, foot + side * -5.0, 113.0);
             }
             let long = if pet.build.seat == Seat::LongFeet {
                 9.0
@@ -210,7 +202,7 @@ pub(super) fn dangling(pet: &Pet, sway: f32) -> String {
 
 /// Mãos apoiadas na beirada, entre as pernas.
 pub(super) fn resting(pet: &Pet) -> String {
-    if pet.build.seat == Seat::Webbed {
+    if pet.build.seat.is_bird() {
         return String::new();
     }
     let arm = limb(
@@ -220,25 +212,4 @@ pub(super) fn resting(pet: &Pet) -> String {
         pet.fur.contour,
     );
     pair(&(arm + &pet.paw(54.0, 104.0, (6.0, 5.4))))
-}
-
-/// Braços soltos de quem anda em pé e não é ave.
-pub(super) fn idle_arms(pet: &Pet, lean: f32) -> String {
-    if pet.build.seat == Seat::Webbed {
-        return String::new();
-    }
-    let arm = |swing: f32| {
-        let hand = 96.0 - swing;
-        limb(
-            &format!("M41 80C35 85 32 90 {} {hand}", 31.0 - swing * 0.4),
-            pet.sleeve(),
-            pet.build.stance.thick - 1.0,
-            pet.fur.contour,
-        ) + &pet.paw(31.0 - swing * 0.4, hand, (6.2, 5.8))
-    };
-    format!(
-        "{}<g transform=\"translate(120 0) scale(-1 1)\">{}</g>",
-        arm(lean * 0.8),
-        arm(lean * -0.8)
-    )
 }
