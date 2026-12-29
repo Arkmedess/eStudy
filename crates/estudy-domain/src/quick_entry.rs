@@ -87,7 +87,8 @@ fn trailing_deadline(words: &[String], today: NaiveDate) -> Option<(usize, Naive
 }
 
 /// Minúsculas sem acento nem pontuação final.
-pub(crate) fn normalize(word: &str) -> String {
+#[must_use]
+pub fn normalize(word: &str) -> String {
     word.to_lowercase()
         .trim_end_matches([',', '.', ';', '!'])
         .chars()

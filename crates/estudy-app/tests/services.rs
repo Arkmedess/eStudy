@@ -97,6 +97,7 @@ fn the_month_in_numbers_is_closed_with_the_eye() {
             day: today,
             group: None,
             part: None,
+            due: None,
         })
     };
     let changes = [

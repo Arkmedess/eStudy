@@ -55,8 +55,9 @@ pub use error::DomainError;
 pub use events::{DomainEvent, EventBusPort, InMemoryEventBus};
 pub use finance::{
     DueKind, Installments, MAX_PARTS, MoneyBook, MoneyCategory, MoneyChange, MoneyDue, MoneyEntry,
-    MoneyGoal, MoneyLine, MoneyMonth, MoneyPlace, MoneyPlan, format_cents, month_end, month_start,
-    parse_cents, parse_goal, parse_money_day, parse_money_line, split_in_parts,
+    MoneyGoal, MoneyLine, MoneyMonth, MoneyPlace, MoneyPlan, PlanPart, format_cents, month_end,
+    month_start, parse_cents, parse_goal, parse_money_day, parse_money_line, share_cents,
+    split_in_parts,
 };
 pub use focus::{
     DspTrack, FocusDetails, FocusModality, FocusPhase, FocusSessionDraft,
@@ -81,7 +82,7 @@ pub use projects::{
     ProjectFramework, ProjectStatus, Task, TaskChecklistItem, TaskPriority, TaskProjectLink,
     TaskStatus, TaskTurn, classify_task_turn, validate_focus_pin_budget,
 };
-pub use quick_entry::{QuickEntry, parse_quick_entry};
+pub use quick_entry::{QuickEntry, normalize, parse_quick_entry};
 pub use reading::{
     READING_MOODS, ReadingEntry, ReadingSpan, days_left, join_reading_comment, pace_per_day,
     pages_by_day, pages_on, parse_reading_entry, reading_pace, reading_plan, reading_streaks,

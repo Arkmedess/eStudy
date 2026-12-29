@@ -43,7 +43,7 @@ flowchart TB
     UIKit["crates/estudy-ui-kit\n(EstudyTheme, 7 Presets WCAG AA, 9 Fontes, 18 IllustratedIcon, 100 Icon, Canvas)"]
 
     Domain["crates/estudy-domain\n(Entidades, ClockPort, EventBusPort, FSRS, Cadeia HMAC)"]
-    Storage["crates/estudy-storage\n(rusqlite WAL, FTS5, Migrações v1 a v4, Repositórios)"]
+    Storage["crates/estudy-storage\n(rusqlite WAL, FTS5, Migrações v1 a v5, Repositórios)"]
     Audio["crates/estudy-audio\n(Síntese DSP Procedural + Canal Lock-Free)"]
 
     Desktop --> UI

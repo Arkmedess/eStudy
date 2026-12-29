@@ -84,10 +84,13 @@ impl FinanceService {
                 .dues
                 .iter()
                 .map(|due| Due {
-                    title: due.title.clone(),
+                    title: match due.part {
+                        Some((at, total)) => format!("{} ({at} de {total})", due.title),
+                        None => due.title.clone(),
+                    },
                     day: due.day,
                     amount: format_cents(due.cents),
-                    income: due.category == MoneyCategory::Income,
+                    income: due.category.is_income(),
                 })
                 .collect(),
         })

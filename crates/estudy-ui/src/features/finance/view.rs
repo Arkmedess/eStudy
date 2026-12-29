@@ -3,8 +3,8 @@
 use chrono::{Datelike, NaiveDate};
 use estudy_ui_kit::widgets::{icon_svg, segmented_switch, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SIZE_SM, Icon, RADIUS_PILL, SPACE_2,
-    SPACE_3, SPACE_4,
+    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE, FONT_SIZE_SM,
+    Icon, RADIUS_PILL, SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{button, column, container, row, space, tooltip};
 use iced::{Alignment, Border, Element, Length, Size};
@@ -32,6 +32,8 @@ const TALL_FROM: f32 = 900.0;
 /// Abaixo disto o lançamento rápido desce para a segunda linha.
 const ONE_LINE_FROM: f32 = 1120.0;
 const EYE: f32 = 34.0;
+/// Barra da janela, título da tela e margens.
+const ABOVE: f32 = 120.0;
 
 /// Espaço da tela e o dia de hoje.
 #[derive(Debug, Clone, Copy)]
@@ -51,6 +53,16 @@ impl Space {
         } else {
             Some(400.0)
         }
+    }
+
+    /// Altura abaixo do cabeçalho.
+    pub(super) fn body(self) -> f32 {
+        let second_line = if self.width < ONE_LINE_FROM {
+            44.0
+        } else {
+            0.0
+        };
+        self.height - ABOVE - second_line
     }
 
     pub(super) fn is_tall(self) -> bool {
@@ -74,9 +86,9 @@ pub(crate) fn view_finance(
         FinanceTab::Month if state.book.is_empty() => {
             thin_scroll(view_first_steps(state, area, theme), theme)
         }
-        FinanceTab::Month => thin_scroll(view_month(state, area, theme), theme),
+        FinanceTab::Month => view_month(state, area, theme),
         FinanceTab::Ledger => view_ledger(state, area, theme),
-        FinanceTab::Plan => thin_scroll(view_plan(state, area, theme), theme),
+        FinanceTab::Plan => view_plan(state, area, theme),
     };
     page_frame(header(state, area, theme), body)
 }
@@ -103,7 +115,8 @@ fn header(state: &FinanceState, area: Space, theme: EstudyTheme) -> View<'_> {
             FinanceMessage::Add,
             theme,
         ),
-        main_action(Icon::Plus, "Lançar", FinanceMessage::Add, theme),
+        went_out(theme),
+        main_action(Icon::ArrowDown, "Entrou", FinanceMessage::New(true), theme),
     ]
     .spacing(SPACE_2)
     .align_y(Alignment::Center);
@@ -119,6 +132,22 @@ fn header(state: &FinanceState, area: Space, theme: EstudyTheme) -> View<'_> {
         lines = lines.push(container(said).align_right(Length::Fill));
     }
     lines.into()
+}
+
+/// Par discreto do botão `Entrou`.
+fn went_out<'a>(theme: EstudyTheme) -> View<'a> {
+    let size = theme.fs(FONT_SIZE_BASE);
+    let face = row![
+        icon_svg(Icon::ArrowUp, 15.0, theme.text_primary),
+        shaped_text("Saiu", size, FONT_SANS_SEMIBOLD, theme.text_primary),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
+    button(face)
+        .on_press(FinanceMessage::New(false))
+        .padding([SPACE_2, SPACE_4])
+        .style(move |_, status| theme.pill_button_style(false, status))
+        .into()
 }
 
 /// Esconde na hora; mostrar pode pedir a senha do app.

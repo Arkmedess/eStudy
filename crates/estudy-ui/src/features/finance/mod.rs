@@ -8,5 +8,8 @@ mod plan;
 mod state;
 mod view;
 
-pub use state::{Draft, FinanceMessage, FinanceState, FinanceTab, MoneyGlance, Removed, Repeat};
+pub use state::{
+    Draft, FinanceMessage, FinanceState, FinanceTab, MoneyGlance, PlanEdit, Removed, Repeat,
+    SliceChange, Slices, When,
+};
 pub(crate) use view::view_finance;

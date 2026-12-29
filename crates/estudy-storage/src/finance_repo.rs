@@ -3,6 +3,7 @@
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use estudy_domain::{
     EntityId, MoneyBook, MoneyCategory, MoneyChange, MoneyEntry, MoneyGoal, MoneyPlace, MoneyPlan,
+    PlanPart, month_start,
 };
 use rusqlite::{Connection, Row, Transaction, params};
 
@@ -23,7 +24,8 @@ impl SqliteFinanceRepository {
     pub fn load(conn: &Connection) -> Result<MoneyBook, StorageError> {
         let mut book = MoneyBook::default();
         let mut stmt = conn.prepare(
-            "SELECT id, title, cents, category, place, day, group_id, part, parts
+            "SELECT id, title, cents, category, place, day, group_id, part, parts,
+                    due_month, slice
              FROM finance_entries ORDER BY day DESC, id DESC",
         )?;
         for entry in stmt.query_map([], |row| Ok(entry_of(row)))? {
@@ -32,8 +34,17 @@ impl SqliteFinanceRepository {
         let mut stmt =
             conn.prepare("SELECT id, title, cents, category, place, since FROM finance_plans")?;
         for plan in stmt.query_map([], |row| Ok(plan_of(row)))? {
-            if let Some(plan) = plan?? {
+            if let Some(mut plan) = plan?? {
+                plan.parts = parts_of(conn, plan.id)?;
                 book.apply(MoneyChange::SavePlan(plan));
+            }
+        }
+        let mut stmt = conn.prepare("SELECT plan_id, month, cents FROM finance_plan_months")?;
+        for month in stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))? {
+            let (plan, month, cents): (String, String, i64) = month?;
+            if let Some(month) = read_day(&month) {
+                let plan = EntityId::parse(&plan)?;
+                book.apply(MoneyChange::SetPlanMonth(plan, month, Some(cents)));
             }
         }
         let mut stmt = conn.prepare("SELECT id, title, target, monthly FROM finance_goals")?;
@@ -80,8 +91,9 @@ fn write(tx: &Transaction<'_>, change: &MoneyChange, at: &str) -> Result<(), Sto
     match change {
         MoneyChange::SaveEntry(entry) => tx.execute(
             "INSERT OR REPLACE INTO finance_entries
-             (id, title, cents, category, place, day, group_id, part, parts, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+             (id, title, cents, category, place, day, group_id, part, parts, updated_at,
+              due_month, slice)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 entry.id.to_string(),
                 entry.title,
@@ -93,28 +105,29 @@ fn write(tx: &Transaction<'_>, change: &MoneyChange, at: &str) -> Result<(), Sto
                 entry.part.map(|(part, _)| part),
                 entry.part.map(|(_, parts)| parts),
                 at,
+                entry.due.map(|(month, _)| day_text(month)),
+                entry.due.map(|(_, slice)| slice),
             ],
         )?,
         MoneyChange::DeleteEntry(id) => tx.execute(
             "DELETE FROM finance_entries WHERE id = ?1",
             [id.to_string()],
         )?,
-        MoneyChange::SavePlan(plan) => tx.execute(
-            "INSERT OR REPLACE INTO finance_plans
-             (id, title, cents, category, place, since, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                plan.id.to_string(),
-                plan.title,
-                plan.cents,
-                plan.category.key(),
-                plan.place.key(),
-                day_text(plan.since),
-                at,
-            ],
+        MoneyChange::SavePlan(plan) => write_plan(tx, plan, at)?,
+        MoneyChange::SetPlanMonth(id, month, Some(cents)) => tx.execute(
+            "INSERT INTO finance_plan_months (plan_id, month, cents) VALUES (?1, ?2, ?3)
+             ON CONFLICT(plan_id, month) DO UPDATE SET cents = excluded.cents",
+            params![id.to_string(), day_text(month_start(*month)), cents],
+        )?,
+        MoneyChange::SetPlanMonth(id, month, None) => tx.execute(
+            "DELETE FROM finance_plan_months WHERE plan_id = ?1 AND month = ?2",
+            params![id.to_string(), day_text(month_start(*month))],
         )?,
         MoneyChange::DeletePlan(id) => {
-            tx.execute("DELETE FROM finance_plans WHERE id = ?1", [id.to_string()])?
+            let id = id.to_string();
+            tx.execute("DELETE FROM finance_plan_parts WHERE plan_id = ?1", [&id])?;
+            tx.execute("DELETE FROM finance_plan_months WHERE plan_id = ?1", [&id])?;
+            tx.execute("DELETE FROM finance_plans WHERE id = ?1", [&id])?
         }
         MoneyChange::SaveGoal(goal) => tx.execute(
             "INSERT OR REPLACE INTO finance_goals (id, title, target, monthly, updated_at)
@@ -137,6 +150,44 @@ fn write(tx: &Transaction<'_>, change: &MoneyChange, at: &str) -> Result<(), Sto
         MoneyChange::SetCardDay(day) => set(CARD_DAY.to_string(), i64::from(*day))?,
     };
     Ok(())
+}
+
+fn write_plan(tx: &Transaction<'_>, plan: &MoneyPlan, at: &str) -> Result<usize, StorageError> {
+    let id = plan.id.to_string();
+    tx.execute("DELETE FROM finance_plan_parts WHERE plan_id = ?1", [&id])?;
+    for (seq, part) in (1_i64..).zip(&plan.parts) {
+        tx.execute(
+            "INSERT INTO finance_plan_parts (plan_id, seq, day, percent) VALUES (?1, ?2, ?3, ?4)",
+            params![id, seq, part.day, part.percent],
+        )?;
+    }
+    Ok(tx.execute(
+        "INSERT OR REPLACE INTO finance_plans
+         (id, title, cents, category, place, since, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            id,
+            plan.title,
+            plan.cents,
+            plan.category.key(),
+            plan.place.key(),
+            day_text(plan.since),
+            at,
+        ],
+    )?)
+}
+
+fn parts_of(conn: &Connection, plan: EntityId) -> Result<Vec<PlanPart>, StorageError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT day, percent FROM finance_plan_parts WHERE plan_id = ?1 ORDER BY seq",
+    )?;
+    let parts = stmt.query_map([plan.to_string()], |row| {
+        Ok(PlanPart {
+            day: row.get(0)?,
+            percent: row.get(1)?,
+        })
+    })?;
+    Ok(parts.collect::<Result<_, _>>()?)
 }
 
 fn setting_of(key: &str, value: i64) -> Option<MoneyChange> {
@@ -166,6 +217,7 @@ fn entry_of(row: &Row<'_>) -> Result<Option<MoneyEntry>, StorageError> {
     };
     let group: Option<String> = row.get(6)?;
     let part: Option<u8> = row.get(7)?;
+    let due: Option<String> = row.get(9)?;
     Ok(Some(MoneyEntry {
         id: EntityId::parse(&row.get::<_, String>(0)?)?,
         title: row.get(1)?,
@@ -175,6 +227,7 @@ fn entry_of(row: &Row<'_>) -> Result<Option<MoneyEntry>, StorageError> {
         day,
         group: group.as_deref().map(EntityId::parse).transpose()?,
         part: part.zip(row.get(8)?),
+        due: due.as_deref().and_then(read_day).zip(row.get(10)?),
     }))
 }
 
@@ -195,6 +248,7 @@ fn plan_of(row: &Row<'_>) -> Result<Option<MoneyPlan>, StorageError> {
         category,
         place,
         since,
+        parts: Vec::new(),
     }))
 }
 
@@ -232,6 +286,7 @@ mod tests {
             day,
             group: None,
             part: None,
+            due: None,
         };
         let plan = MoneyPlan {
             id: EntityId::new_v7(),
@@ -240,6 +295,15 @@ mod tests {
             category: MoneyCategory::Housing,
             place: MoneyPlace::Bank,
             since: day,
+            parts: [(5, 40), (20, 60)]
+                .map(|(day, percent)| PlanPart { day, percent })
+                .to_vec(),
+        };
+        let received = MoneyEntry {
+            id: EntityId::new_v7(),
+            group: Some(plan.id),
+            due: Some((month_start(day), 2)),
+            ..bought.clone()
         };
         let goal = MoneyGoal {
             id: EntityId::new_v7(),
@@ -253,6 +317,8 @@ mod tests {
             .collect();
         changes.extend([
             MoneyChange::SavePlan(plan.clone()),
+            MoneyChange::SetPlanMonth(plan.id, day, Some(5_500)),
+            MoneyChange::SaveEntry(received),
             MoneyChange::SaveGoal(goal.clone()),
             MoneyChange::SetLimit(MoneyCategory::Food, 45_000),
             MoneyChange::SetStart(MoneyPlace::Bank, -1_200),
@@ -276,5 +342,32 @@ mod tests {
         }
         SqliteFinanceRepository::save(&mut conn, &gone, Utc::now()).unwrap();
         assert_eq!(SqliteFinanceRepository::load(&conn).unwrap(), book);
+    }
+
+    #[test]
+    fn plans_saved_before_the_parts_stay_settled_and_keep_the_last_value() {
+        let conn = open_in_memory().unwrap();
+        for sql in [
+            include_str!("../migrations/0001_initial_v1.sql"),
+            include_str!("../migrations/0004_finance.sql"),
+        ] {
+            conn.execute_batch(sql).unwrap();
+        }
+        let plan = EntityId::new_v7().to_string();
+        conn.execute_batch(&format!(
+            "INSERT INTO finance_plans VALUES ('{plan}','Luz',9000,'housing','bank','2026-10-12','x');
+             INSERT INTO finance_entries (id,title,cents,category,place,day,group_id,updated_at)
+             VALUES ('{}','Luz',11050,'housing','bank','2026-12-13','{plan}','x');",
+            EntityId::new_v7()
+        ))
+        .unwrap();
+        conn.execute_batch(include_str!("../migrations/0005_finance_parts.sql"))
+            .unwrap();
+        let book = SqliteFinanceRepository::load(&conn).unwrap();
+        assert_eq!(book.plans[0].cents, 11_050);
+        let on = |month, day| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        assert_eq!(book.dues(on(12, 28)).len(), 0);
+        let next = NaiveDate::from_ymd_opt(2027, 1, 5).unwrap();
+        assert_eq!(book.dues(next)[0].cents, 11_050);
     }
 }

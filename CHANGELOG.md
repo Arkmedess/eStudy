@@ -6,6 +6,35 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Adicionado
+
+- Finanças: salário e outras contas de todo mês podem cair em duas partes, com a porcentagem e o dia de cada uma (40% dia 5, 60% dia 20). Dá para mudar o valor só do mês ou dali em diante, e zero pula o mês.
+- Finanças: botões `Saiu` e `Entrou`, com ficha própria para cada um. As entradas têm assunto: salário, bolsa, trabalho extra, venda, presente e outros.
+- Finanças: a ficha vazia sugere o que você costuma lançar, com o último valor, e o assunto acompanha o nome digitado. `Internet 49,90 dia 26 todo mês` já cria a conta.
+- Loja: fundos Floresta e Neve, relógios Folhas e Neve, gato siamês, raposa, bandana, coroa de flores, tábuas Musgo e Ébano, e os conjuntos Floresta e Inverno.
+- Hábitos: `Excluir hábito` na correção, com `Desfazer`.
+- Instalador: ícone também em PNG, em vários tamanhos, para menus que não leem SVG.
+
+### Corrigido
+
+- Os avisos no canto da tela não sumiam. Agora somem em 5 segundos, em 10 quando têm `Desfazer` e em 20 no de versão nova.
+- Na busca (`Ctrl+K`), o comando de backup na nuvem só abria os Ajustes, e essa nuvem não existe. Agora ele se chama `exportar dados` e grava um arquivo com tudo na pasta Documentos.
+- No tema escuro, a neve das montanhas do banner saía preta e a sombra dos canteiros do Jardim clareava a grama.
+- O cachorro e o coelho dormiam com a língua e os dentes à mostra.
+
+### Alterado
+
+- Finanças: cada lançamento tem o desenho do que foi (carrinho, ônibus, pizza), o mês mostra em duas faixas o que entra e o que sai, e o saldo dia a dia marca as maiores mudanças. O que ainda falta aparece listrado.
+- Finanças › Planejar: o que entra e o que sai todo mês ficam em listas separadas, com a correção ao lado.
+- Loja: as seções viraram abas de texto e saíram os selos repetidos.
+- README: a instalação é um comando só, sempre da última versão.
+- O resumo que aparece ao passar o mouse ficou mais leve: faixa com a cor e o ícone do assunto, sem contorno, e no `Seu dia` diz quanto falta para começar ou terminar.
+- Os compromissos do `Seu dia` usam a cor do próprio assunto.
+- Os bichos ganharam contorno mais fino, no tom do pelo, e sombra suave.
+- O banner da Início e o fundo do Jardim têm luz e sombra mais suaves. As plantas não mudaram.
+- O sol e a lua do banner saíram de trás do cartão do clima.
+- O pet que comemora aparece no canto esquerdo, sem cobrir os controles do Pomodoro.
+
 ## [0.12.2] - 2026-12-23
 
 ### Corrigido

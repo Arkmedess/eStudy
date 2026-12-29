@@ -1,10 +1,10 @@
 //! Estado e regras da tela de Finanças.
 
-use chrono::{Datelike, Months, NaiveDate};
+use chrono::{Datelike, Days, Months, NaiveDate};
 use estudy_domain::{
     DueKind, EntityId, MAX_PARTS, MoneyBook, MoneyCategory, MoneyChange, MoneyEntry, MoneyPlace,
-    MoneyPlan, format_cents, month_end, month_start, parse_cents, parse_goal, parse_money_day,
-    parse_money_line, split_in_parts,
+    MoneyPlan, PlanPart, format_cents, month_end, month_start, parse_cents, parse_goal,
+    parse_money_day, parse_money_line, share_cents, split_in_parts,
 };
 
 use crate::shared::day_month;
@@ -42,6 +42,122 @@ pub enum Repeat {
     Parts,
 }
 
+/// Dia escolhido na ficha.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum When {
+    /// Hoje.
+    #[default]
+    Today,
+    /// Ontem.
+    Yesterday,
+    /// Escrito no campo.
+    Other,
+}
+
+/// Como uma conta que se repete cai no mês: de uma vez ou em duas partes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Slices {
+    /// Em duas partes.
+    pub two: bool,
+    /// Quanto vem na primeira, em centésimos.
+    pub percent: u8,
+    /// Dia de cada parte.
+    pub days: [u32; 2],
+}
+
+/// Uma mudança em [`Slices`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SliceChange {
+    /// Uma ou duas partes.
+    Two(bool),
+    /// Um passo a mais ou a menos na primeira parte.
+    Percent(i8),
+    /// Um dia a mais ou a menos na parte dada.
+    Day(usize, i8),
+}
+
+impl Slices {
+    /// Tudo em um dia, com uma segunda parte pronta para o caso de ser dividida.
+    fn on(day: u32) -> Self {
+        let day = day.clamp(1, 31);
+        Self {
+            two: false,
+            percent: 50,
+            days: [day, if day > 16 { 31 } else { day + 15 }],
+        }
+    }
+
+    fn of(plan: &MoneyPlan) -> Self {
+        match plan.slices()[..] {
+            [first, second, ..] => Self {
+                two: true,
+                percent: first.percent,
+                days: [first.day, second.day],
+            },
+            [only] => Self::on(only.day),
+            [] => Self::on(plan.since.day()),
+        }
+    }
+
+    pub(super) fn parts(self) -> Vec<PlanPart> {
+        let part = |at: usize, percent| PlanPart {
+            day: self.days[at],
+            percent,
+        };
+        if self.two {
+            vec![part(0, self.percent), part(1, 100 - self.percent)]
+        } else {
+            vec![part(0, 100)]
+        }
+    }
+
+    /// A segunda parte vem sempre depois da primeira.
+    fn apply(&mut self, change: SliceChange) {
+        match change {
+            SliceChange::Two(two) => {
+                self.two = two;
+                if two && self.days[1] <= self.days[0] {
+                    *self = Self {
+                        two,
+                        percent: self.percent,
+                        ..Self::on(self.days[0].min(30))
+                    };
+                }
+            }
+            SliceChange::Percent(step) => {
+                let next = self.percent.saturating_add_signed(step.saturating_mul(5));
+                self.percent = next.clamp(5, 95);
+            }
+            SliceChange::Day(at, step) => {
+                let [first, second] = self.days;
+                let (low, high) = match at {
+                    0 if self.two => (1, second - 1),
+                    0 => (1, 31),
+                    _ => (first + 1, 31),
+                };
+                let at = at.min(1);
+                let next = self.days[at].saturating_add_signed(step.into());
+                self.days[at] = next.clamp(low, high);
+            }
+        }
+    }
+}
+
+/// Correção de uma conta que se repete.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanEdit {
+    /// Conta.
+    pub id: EntityId,
+    /// Valor digitado.
+    pub value: String,
+    /// O valor é só deste mês.
+    pub month_only: bool,
+    /// Quando cai.
+    pub slices: Slices,
+    /// O que impede de gravar.
+    pub problem: Option<&'static str>,
+}
+
 /// Ficha de um lançamento novo ou existente.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Draft {
@@ -53,6 +169,8 @@ pub struct Draft {
     pub value: String,
     /// Dia digitado.
     pub day: String,
+    /// Qual atalho de dia está marcado.
+    pub when: When,
     /// Assunto.
     pub category: MoneyCategory,
     /// De onde sai.
@@ -61,6 +179,10 @@ pub struct Draft {
     pub repeat: Repeat,
     /// Número de parcelas.
     pub parts: u8,
+    /// Em que dias cai, quando se repete todo mês.
+    pub slices: Slices,
+    /// A pessoa escolheu o assunto; o nome não o troca mais.
+    pub chosen: bool,
     /// O que impede de gravar.
     pub problem: Option<&'static str>,
 }
@@ -78,6 +200,8 @@ pub enum FinanceMessage {
     Typed(String),
     /// Lança o que foi digitado; vazio abre a ficha.
     Add,
+    /// Abre a ficha em branco: `true` para dinheiro que entrou.
+    New(bool),
     /// Mostra só uma categoria.
     Filter(Option<MoneyCategory>),
     /// Abre a ficha de um lançamento.
@@ -88,6 +212,22 @@ pub enum FinanceMessage {
     DraftValue(String),
     /// Dia na ficha.
     DraftDay(String),
+    /// Troca o sentido da ficha: `true` para dinheiro que entrou.
+    DraftIncome(bool),
+    /// Atalho de dia na ficha.
+    DraftWhen(When),
+    /// Preenche a ficha com algo já lançado antes.
+    Suggest(EntityId),
+    /// Muda os dias e as partes da conta à vista.
+    Slice(SliceChange),
+    /// Abre a correção de uma conta que se repete.
+    SelectPlan(EntityId),
+    /// Valor digitado da conta.
+    PlanValue(String),
+    /// Se o valor é só deste mês.
+    PlanMonthOnly(bool),
+    /// Grava a conta.
+    SavePlan,
     /// Categoria na ficha.
     DraftCategory(MoneyCategory),
     /// Lugar na ficha.
@@ -161,6 +301,7 @@ pub struct FinanceState {
     pub draft: Option<Draft>,
     /// Meses antes do atual.
     pub(super) months_back: u32,
+    pub(super) plan_edit: Option<PlanEdit>,
     pub(super) typed: String,
     pub(super) not_understood: bool,
     pub(super) filter: Option<MoneyCategory>,
@@ -218,7 +359,38 @@ impl FinanceState {
                 self.hidden = !self.hidden;
                 self.balance = None;
             }
-            FinanceMessage::SetTab(tab) => self.tab = tab,
+            FinanceMessage::SetTab(tab) => {
+                self.tab = tab;
+                match tab {
+                    FinanceTab::Ledger if self.draft.is_none() => {
+                        self.draft = Some(self.blank(false, today));
+                    }
+                    FinanceTab::Plan if self.plan_edit.is_none() => {
+                        let first = self
+                            .sorted_plans(true)
+                            .chain(self.sorted_plans(false))
+                            .next();
+                        if let Some(id) = first.map(|plan| plan.id) {
+                            self.select_plan(id, today);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            FinanceMessage::New(income) => {
+                self.tab = FinanceTab::Ledger;
+                self.draft = Some(self.blank(income, today));
+            }
+            FinanceMessage::Suggest(id) => self.suggest(id),
+            FinanceMessage::Slice(change) => self.slice(change),
+            FinanceMessage::SelectPlan(id) => self.select_plan(id, today),
+            FinanceMessage::PlanValue(text) => {
+                if let Some(edit) = &mut self.plan_edit {
+                    (edit.value, edit.problem) = (text, None);
+                }
+            }
+            FinanceMessage::PlanMonthOnly(only) => self.scope_plan(only, today),
+            FinanceMessage::SavePlan => self.save_plan(today),
             FinanceMessage::StepMonth(step) => {
                 self.months_back = if step < 0 {
                     self.months_back + 1
@@ -235,7 +407,10 @@ impl FinanceState {
                 self.filter = category;
                 self.tab = FinanceTab::Ledger;
             }
-            FinanceMessage::Select(id) => self.open(id),
+            FinanceMessage::Select(id) => {
+                self.open(id);
+                self.mark_when(today);
+            }
             FinanceMessage::Settle(kind) => self.settle(kind, today),
             FinanceMessage::StopPlan(id) => return self.stop_plan(id),
             FinanceMessage::StepLimit(category, step) => self.step_limit(category, step, today),
@@ -265,23 +440,58 @@ impl FinanceState {
             FinanceMessage::DeleteDraft => return self.delete_draft(),
             FinanceMessage::CloseDraft => self.draft = None,
             FinanceMessage::SaveDraft => self.save_draft(today),
-            other => self.edit_draft(other),
+            other => self.edit_draft(other, today),
         }
         None
     }
 
-    fn edit_draft(&mut self, message: FinanceMessage) {
+    fn edit_draft(&mut self, message: FinanceMessage, today: NaiveDate) {
         let Some(draft) = &mut self.draft else {
             return;
         };
         draft.problem = None;
         match message {
-            FinanceMessage::DraftTitle(text) => draft.title = text,
+            FinanceMessage::DraftTitle(text) => {
+                draft.title = text;
+                let known = self.book.recall(draft.title.trim());
+                if let Some(category) = known.filter(|category| {
+                    !draft.chosen && category.is_income() == draft.category.is_income()
+                }) {
+                    draft.category = category;
+                }
+            }
+            FinanceMessage::DraftIncome(income) => {
+                let known = self.book.recall(draft.title.trim());
+                let known = known.filter(|category| category.is_income() == income);
+                draft.category = known.unwrap_or(usual_category(income));
+                draft.chosen = false;
+                if income && draft.place == MoneyPlace::Card {
+                    draft.place = MoneyPlace::Bank;
+                }
+                if income && draft.repeat == Repeat::Parts {
+                    draft.repeat = Repeat::Once;
+                }
+            }
+            FinanceMessage::DraftWhen(when) => {
+                draft.when = when;
+                match when {
+                    When::Today => draft.day = day_text(today),
+                    When::Yesterday => draft.day = day_text(today - Days::new(1)),
+                    When::Other => {}
+                }
+            }
             FinanceMessage::DraftValue(text) => draft.value = text,
             FinanceMessage::DraftDay(text) => draft.day = text,
-            FinanceMessage::DraftCategory(category) => draft.category = category,
+            FinanceMessage::DraftCategory(category) => {
+                (draft.category, draft.chosen) = (category, true);
+            }
             FinanceMessage::DraftPlace(place) => draft.place = place,
-            FinanceMessage::DraftRepeat(repeat) => draft.repeat = repeat,
+            FinanceMessage::DraftRepeat(repeat) => {
+                draft.repeat = repeat;
+                if let Some(day) = parse_money_day(&draft.day, today) {
+                    draft.slices = Slices::on(day.day());
+                }
+            }
             FinanceMessage::DraftParts(step) => {
                 draft.parts = draft.parts.saturating_add_signed(step).clamp(2, MAX_PARTS);
             }
@@ -292,27 +502,17 @@ impl FinanceState {
     fn add_typed(&mut self, today: NaiveDate) {
         self.tab = FinanceTab::Ledger;
         if self.typed.trim().is_empty() {
-            self.draft = Some(Draft {
-                id: None,
-                title: String::new(),
-                value: String::new(),
-                day: day_text(today),
-                category: self.filter.unwrap_or(MoneyCategory::Food),
-                place: MoneyPlace::Bank,
-                repeat: Repeat::Once,
-                parts: 2,
-                problem: None,
-            });
+            self.draft = Some(self.blank(false, today));
             return;
         }
         let Some(line) = parse_money_line(&self.typed, today) else {
             self.not_understood = true;
             return;
         };
-        let category = if line.income {
-            MoneyCategory::Income
-        } else {
-            self.book.guess(&line.title)
+        let category = match self.book.recall(&line.title) {
+            Some(known) if !line.income || known.is_income() => known,
+            _ if line.income => MoneyCategory::Income,
+            _ => MoneyCategory::Other,
         };
         let entry = MoneyEntry {
             id: EntityId::new_v7(),
@@ -323,10 +523,15 @@ impl FinanceState {
             day: line.day,
             group: None,
             part: None,
+            due: None,
         };
         let id = entry.id;
         self.typed.clear();
         self.filter = None;
+        if line.monthly {
+            self.save_monthly(entry, Slices::on(line.day.day()), today);
+            return;
+        }
         self.show_month_of(entry.day, today);
         if line.parts > 1 {
             self.save_parts(&entry, line.parts);
@@ -334,6 +539,7 @@ impl FinanceState {
             self.change(MoneyChange::SaveEntry(entry));
         }
         self.open(id);
+        self.mark_when(today);
     }
 
     /// O lançamento recém-gravado precisa estar no mês à vista.
@@ -357,13 +563,156 @@ impl FinanceState {
             title: entry.title.clone(),
             value: format_cents(entry.cents),
             day: day_text(entry.day),
+            when: When::Other,
             category: entry.category,
             place: entry.place,
             repeat: Repeat::Once,
             parts: 2,
+            slices: Slices::on(entry.day.day()),
+            chosen: true,
             problem: None,
         });
         self.tab = FinanceTab::Ledger;
+    }
+
+    /// Marca Hoje ou Ontem quando é o dia do lançamento aberto.
+    fn mark_when(&mut self, today: NaiveDate) {
+        if let Some(draft) = &mut self.draft {
+            draft.when = if draft.day == day_text(today) {
+                When::Today
+            } else if draft.day == day_text(today - Days::new(1)) {
+                When::Yesterday
+            } else {
+                When::Other
+            };
+        }
+    }
+
+    /// Ficha vazia, no assunto do filtro quando ele é do mesmo sentido.
+    fn blank(&self, income: bool, today: NaiveDate) -> Draft {
+        let filter = self
+            .filter
+            .filter(|only| only.is_income() == income && *only != MoneyCategory::Income);
+        Draft {
+            id: None,
+            title: String::new(),
+            value: String::new(),
+            day: day_text(today),
+            when: When::Today,
+            category: filter.unwrap_or(usual_category(income)),
+            place: MoneyPlace::Bank,
+            repeat: Repeat::Once,
+            parts: 2,
+            slices: Slices::on(today.day()),
+            chosen: false,
+            problem: None,
+        }
+    }
+
+    fn suggest(&mut self, id: EntityId) {
+        let Some(entry) = self.entry(id).cloned() else {
+            return;
+        };
+        if let Some(draft) = &mut self.draft {
+            draft.title = entry.title;
+            draft.value = format_cents(entry.cents);
+            draft.category = entry.category;
+            draft.place = entry.place;
+            draft.problem = None;
+        }
+    }
+
+    fn slice(&mut self, change: SliceChange) {
+        let edited = match self.tab {
+            FinanceTab::Plan => self.plan_edit.as_mut().map(|edit| &mut edit.slices),
+            _ => self.draft.as_mut().map(|draft| &mut draft.slices),
+        };
+        if let Some(slices) = edited {
+            slices.apply(change);
+        }
+    }
+
+    /// Contas que se repetem, de um sentido, pelo dia em que caem.
+    pub(super) fn sorted_plans(&self, income: bool) -> impl Iterator<Item = &MoneyPlan> {
+        let mut plans: Vec<_> = self
+            .book
+            .plans
+            .iter()
+            .filter(|plan| plan.category.is_income() == income)
+            .collect();
+        plans.sort_by_key(|plan| plan.slices()[0].day);
+        plans.into_iter()
+    }
+
+    pub(super) fn plan(&self, id: EntityId) -> Option<&MoneyPlan> {
+        self.book.plans.iter().find(|plan| plan.id == id)
+    }
+
+    fn select_plan(&mut self, id: EntityId, today: NaiveDate) {
+        self.tab = FinanceTab::Plan;
+        let Some(plan) = self.plan(id) else {
+            return;
+        };
+        let expected = self.book.expected(plan, today);
+        self.plan_edit = Some(PlanEdit {
+            id,
+            value: format_cents(expected),
+            month_only: expected != plan.cents,
+            slices: Slices::of(plan),
+            problem: None,
+        });
+    }
+
+    /// Trocar o alcance mostra o valor que vale nele, a menos que a pessoa já tenha digitado outro.
+    fn scope_plan(&mut self, only: bool, today: NaiveDate) {
+        let known = self.plan_edit.as_ref().and_then(|edit| self.plan(edit.id));
+        let Some((month, always)) = known.map(|p| (self.book.expected(p, today), p.cents)) else {
+            return;
+        };
+        if let Some(edit) = &mut self.plan_edit {
+            let (was, now) = if only {
+                (always, month)
+            } else {
+                (month, always)
+            };
+            if edit.value == format_cents(was) {
+                edit.value = format_cents(now);
+            }
+            (edit.month_only, edit.problem) = (only, None);
+        }
+    }
+
+    fn save_plan(&mut self, today: NaiveDate) {
+        let Some(edit) = self.plan_edit.clone() else {
+            return;
+        };
+        let Some(mut plan) = self.plan(edit.id).cloned() else {
+            return;
+        };
+        // Zero só faz sentido em um mês: é o mês pulado.
+        let skipped = edit.month_only && edit.value.trim().trim_matches(['0', ',']).is_empty();
+        let typed = if skipped && !edit.value.trim().is_empty() {
+            Some(0)
+        } else {
+            parse_cents(&edit.value)
+        };
+        let Some(cents) = typed else {
+            if let Some(edit) = &mut self.plan_edit {
+                edit.problem = Some("Escreva o valor, como 1.800,00.");
+            }
+            return;
+        };
+        let only = (edit.month_only && cents != plan.cents).then_some(cents);
+        self.change(MoneyChange::SetPlanMonth(plan.id, today, only));
+        let parts = edit.slices.parts();
+        if !edit.month_only || parts != plan.slices() {
+            if !edit.month_only {
+                plan.cents = cents;
+            }
+            plan.parts = parts;
+            self.change(MoneyChange::SavePlan(plan));
+        }
+        self.select_plan(edit.id, today);
     }
 
     pub(super) fn entry(&self, id: EntityId) -> Option<&MoneyEntry> {
@@ -394,7 +743,8 @@ impl FinanceState {
             }
             (Some(cents), Some(day)) => (cents, day),
         };
-        let (repeat, parts) = (draft.repeat, draft.parts);
+        let (repeat, parts, slices) = (draft.repeat, draft.parts, draft.slices);
+        let (known, income) = (draft.id, draft.category.is_income());
         let mut entry = MoneyEntry {
             id: draft.id.unwrap_or_else(EntityId::new_v7),
             title,
@@ -404,23 +754,36 @@ impl FinanceState {
             day,
             group: None,
             part: None,
+            due: None,
         };
         if let Some(known) = self.entry(entry.id) {
-            (entry.group, entry.part) = (known.group, known.part);
+            (entry.group, entry.part, entry.due) = (known.group, known.part, known.due);
         }
         let id = entry.id;
         match repeat {
             Repeat::Once => self.change(MoneyChange::SaveEntry(entry)),
             Repeat::Parts => self.save_parts(&entry, parts),
-            Repeat::Monthly => self.save_monthly(entry, today),
+            Repeat::Monthly => {
+                self.save_monthly(entry, slices, today);
+                return;
+            }
         }
         self.show_month_of(day, today);
         self.draft = None;
-        self.open(id);
+        if known.is_some() {
+            self.open(id);
+            self.mark_when(today);
+        } else {
+            // Pronta para o próximo, que costuma ser do mesmo sentido.
+            self.draft = Some(self.blank(income, today));
+        }
     }
 
-    /// A conta passa a se repetir; o lançamento deste mês só entra se o dia já chegou.
-    fn save_monthly(&mut self, mut entry: MoneyEntry, today: NaiveDate) {
+    /// A conta passa a se repetir. Um lançamento que já existia quita a parte dele neste mês, se o
+    /// dia já chegou; sem ele, nada é dado como pago.
+    fn save_monthly(&mut self, mut entry: MoneyEntry, slices: Slices, today: NaiveDate) {
+        let parts = slices.parts();
+        let saved = self.entry(entry.id).is_some();
         let plan = MoneyPlan {
             id: EntityId::new_v7(),
             title: entry.title.clone(),
@@ -428,14 +791,25 @@ impl FinanceState {
             category: entry.category,
             place: entry.place,
             since: entry.day,
+            parts,
         };
-        entry.group = Some(plan.id);
-        self.change(MoneyChange::SavePlan(plan));
-        if entry.day <= today {
+        let id = plan.id;
+        if saved && entry.day <= today {
+            let near = |part: &PlanPart| part.day.abs_diff(entry.day.day());
+            let days = plan.parts.iter().map(near).enumerate();
+            let at = days.min_by_key(|(_, far)| *far).map_or(0, |(at, _)| at);
+            entry.cents = share_cents(plan.cents, &plan.parts)[at];
+            entry.group = Some(id);
+            entry.due = u8::try_from(at + 1)
+                .ok()
+                .map(|slice| (month_start(entry.day), slice));
             self.change(MoneyChange::SaveEntry(entry));
-        } else {
+        } else if saved {
             self.change(MoneyChange::DeleteEntry(entry.id));
         }
+        self.change(MoneyChange::SavePlan(plan));
+        self.draft = None;
+        self.select_plan(id, today);
     }
 
     fn delete_draft(&mut self) -> Option<Removed> {
@@ -467,21 +841,17 @@ impl FinanceState {
                 day: today,
                 ..entry
             }),
-            DueKind::Plan(id) => self
-                .book
-                .plans
-                .iter()
-                .find(|plan| plan.id == id)
-                .map(|plan| MoneyEntry {
-                    id: EntityId::new_v7(),
-                    title: due.title.clone(),
-                    cents: due.cents,
-                    category: due.category,
-                    place: plan.place,
-                    day: today,
-                    group: Some(id),
-                    part: None,
-                }),
+            DueKind::Plan { id, month, slice } => self.plan(id).map(|plan| MoneyEntry {
+                id: EntityId::new_v7(),
+                title: due.title.clone(),
+                cents: due.cents,
+                category: due.category,
+                place: plan.place,
+                day: today,
+                group: Some(id),
+                part: None,
+                due: Some((month, slice)),
+            }),
             DueKind::CardBill => Some(MoneyEntry {
                 id: EntityId::new_v7(),
                 title: due.title.clone(),
@@ -491,6 +861,7 @@ impl FinanceState {
                 day: today,
                 group: None,
                 part: None,
+                due: None,
             }),
         };
         if let Some(entry) = paid {
@@ -500,11 +871,16 @@ impl FinanceState {
 
     fn stop_plan(&mut self, id: EntityId) -> Option<Removed> {
         let plan = self.book.plans.iter().find(|plan| plan.id == id)?.clone();
+        let months = self.book.plan_months.iter();
+        let mut undo: Vec<_> = months
+            .filter(|((of, _), _)| *of == id)
+            .map(|((_, month), cents)| MoneyChange::SetPlanMonth(id, *month, Some(*cents)))
+            .collect();
         self.change(MoneyChange::DeletePlan(id));
-        Some(Removed {
-            notice: format!("“{}” não se repete mais.", plan.title),
-            undo: vec![MoneyChange::SavePlan(plan)],
-        })
+        self.plan_edit = None;
+        let notice = format!("“{}” não se repete mais.", plan.title);
+        undo.push(MoneyChange::SavePlan(plan));
+        Some(Removed { notice, undo })
     }
 
     fn delete_goal(&mut self, id: EntityId) -> Option<Removed> {
@@ -533,6 +909,7 @@ impl FinanceState {
             day: today,
             group: Some(id),
             part: None,
+            due: None,
         };
         self.change(MoneyChange::SaveEntry(entry));
     }
@@ -626,6 +1003,15 @@ pub(super) fn day_text(day: NaiveDate) -> String {
     day.format("%d/%m/%Y").to_string()
 }
 
+/// Assunto mais comum de cada sentido, quando o nome não diz outro.
+const fn usual_category(income: bool) -> MoneyCategory {
+    if income {
+        MoneyCategory::Salary
+    } else {
+        MoneyCategory::Food
+    }
+}
+
 /// `done / total` preso entre zero e um.
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 pub(super) fn ratio(done: i64, total: i64) -> f32 {
@@ -698,6 +1084,93 @@ mod tests {
         assert_eq!(state.book.dues(today()).len(), 0);
         assert_eq!(state.book.entries[0].cents, 4_990);
         assert_eq!(state.book.entries[0].day, today());
+    }
+
+    #[test]
+    fn a_salary_is_split_received_and_changed_for_one_month() {
+        let mut state = FinanceState::default();
+        send(
+            &mut state,
+            [
+                FinanceMessage::New(true),
+                FinanceMessage::DraftTitle("Salário".to_string()),
+                FinanceMessage::DraftValue("1.800".to_string()),
+                FinanceMessage::DraftRepeat(Repeat::Monthly),
+                FinanceMessage::Slice(SliceChange::Two(true)),
+                FinanceMessage::Slice(SliceChange::Percent(-2)),
+                FinanceMessage::SaveDraft,
+            ],
+        );
+        // Nada é dado como recebido; a tela vai para o planejamento.
+        assert_eq!(state.book.entries.len(), 0);
+        assert_eq!(state.tab, FinanceTab::Plan);
+        let days: Vec<_> = state.book.plans[0].slices();
+        assert_eq!((days[0].day, days[0].percent), (23, 40));
+        assert_eq!((days[1].day, days[1].percent), (31, 60));
+        let dues = state.book.dues(today());
+        assert_eq!((dues[0].cents, dues[1].cents), (72_000, 108_000));
+        send(&mut state, [FinanceMessage::Settle(dues[0].kind)]);
+        assert_eq!(state.book.dues(today()).len(), 1);
+
+        send(
+            &mut state,
+            [
+                FinanceMessage::PlanMonthOnly(true),
+                FinanceMessage::PlanValue("2.000".to_string()),
+                FinanceMessage::SavePlan,
+            ],
+        );
+        assert_eq!(state.book.plans[0].cents, 180_000);
+        assert_eq!(state.book.dues(today())[0].cents, 120_000);
+        send(
+            &mut state,
+            [
+                FinanceMessage::PlanValue("0".to_string()),
+                FinanceMessage::SavePlan,
+            ],
+        );
+        assert_eq!(state.book.dues(today()).len(), 0);
+
+        let id = state.book.plans[0].id;
+        let before = state.book.clone();
+        let removed = state.update(FinanceMessage::StopPlan(id), today()).unwrap();
+        assert_eq!(state.book.plan_months.len(), 0);
+        for change in removed.undo {
+            state.change(change);
+        }
+        assert_eq!(state.book, before);
+    }
+
+    #[test]
+    fn a_bill_already_paid_settles_its_own_month() {
+        let mut state = FinanceState::default();
+        send(&mut state, typed("Aluguel 550 10/12"));
+        send(
+            &mut state,
+            [
+                FinanceMessage::DraftRepeat(Repeat::Monthly),
+                FinanceMessage::SaveDraft,
+            ],
+        );
+        assert_eq!(state.book.entries.len(), 1);
+        assert_eq!(state.book.dues(today()).len(), 0);
+        send(&mut state, typed("Internet 49,90 dia 26 todo mês"));
+        assert_eq!(state.book.entries.len(), 1);
+        assert_eq!(state.book.dues(today()).len(), 1);
+    }
+
+    #[test]
+    fn the_name_picks_the_subject_until_the_person_does() {
+        let mut state = FinanceState::default();
+        let title = |text: &str| FinanceMessage::DraftTitle(text.to_string());
+        let of = |state: &FinanceState| state.draft.as_ref().unwrap().category;
+        send(&mut state, [FinanceMessage::New(false), title("Farmácia")]);
+        assert_eq!(of(&state), MoneyCategory::Health);
+        send(&mut state, [title("Salário")]);
+        assert_eq!(of(&state), MoneyCategory::Health);
+        let fun = FinanceMessage::DraftCategory(MoneyCategory::Fun);
+        send(&mut state, [fun, title("Mercado")]);
+        assert_eq!(of(&state), MoneyCategory::Fun);
     }
 
     #[test]

@@ -16,9 +16,9 @@ use estudy_ui::{
     CalendarMessage, CopyEntry, EstudyApp, FinanceMessage, FinanceState, FinanceTab, GardenMessage,
     GardenTab, HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
     Invite, LayoutMessage, LibraryView, LockMessage, LockPrompt, ModeChoice, NextStep,
-    PaletteMessage, ProjectsMessage, ReadingTab, RitualMessage, RoutineMessage, SecondBrainMessage,
-    SettingsMessage, SettingsTab, ShopMessage, ShopTab, StudiesTab, TasksViewMode, UpdateStage,
-    WalletView,
+    PaletteMessage, ProjectsMessage, ReadingTab, Repeat, RitualMessage, RoutineMessage,
+    SecondBrainMessage, SettingsMessage, SettingsTab, ShopMessage, ShopTab, SliceChange,
+    StudiesTab, TasksViewMode, UpdateStage, WalletView,
 };
 use estudy_ui_kit::{GardenSpan, GardenTouch};
 
@@ -750,6 +750,19 @@ fn apply_shop_subview(app: &mut EstudyApp, subview: &str) {
             app.update(Shop(ShopMessage::Select("tema_lavanda")));
             app.update(Shop(ShopMessage::AskBuy("tema_lavanda")));
         }
+        // `shop-see:raposa` escolhe a peça; `shop-try:raposa` prova no app.
+        _ if subview.contains(':') => {
+            let (action, wanted) = subview.split_once(':').unwrap_or_default();
+            let items = estudy_domain::CATALOG.iter().map(|item| item.key);
+            let mut keys = items.chain(estudy_domain::SETS.iter().map(|set| set.key));
+            if let Some(key) = keys.find(|key| *key == wanted) {
+                app.update(Shop(if action == "shop-try" {
+                    ShopMessage::Try(key)
+                } else {
+                    ShopMessage::Select(key)
+                }));
+            }
+        }
         "shop-trying" => app.update(Shop(ShopMessage::Try("tema_lavanda"))),
         "shop-pet" => app.update(estudy_ui::AppMessage::Settings(
             estudy_ui::SettingsMessage::SeeInShop(estudy_ui_kit::PetCoat::Rabbit),
@@ -779,7 +792,15 @@ fn apply_finance_subview(app: &mut EstudyApp, subview: &str) {
             send(FinanceMessage::Typed("Padaria 12,40".to_string()));
             send(FinanceMessage::Add);
         }
-        "finance-new" => send(FinanceMessage::Add),
+        "finance-new" => send(FinanceMessage::New(false)),
+        "finance-salary" => {
+            send(FinanceMessage::New(true));
+            send(FinanceMessage::DraftTitle("Salário".to_string()));
+            send(FinanceMessage::DraftValue("1.800,00".to_string()));
+            send(FinanceMessage::DraftRepeat(Repeat::Monthly));
+            send(FinanceMessage::Slice(SliceChange::Two(true)));
+            send(FinanceMessage::Slice(SliceChange::Percent(-2)));
+        }
         "finance-plan" => send(FinanceMessage::SetTab(FinanceTab::Plan)),
         "finance-past" => send(FinanceMessage::StepMonth(-1)),
         "finance-hidden" => send(FinanceMessage::ToggleValues),

@@ -12,6 +12,8 @@ use crate::quick_entry::normalize;
 const DEFAULT_CARD_DAY: u32 = 10;
 /// Maior valor aceito, em centavos: dez bilhões de reais.
 const MAX_CENTS: i64 = 1_000_000_000_000;
+/// Até quantos dias depois uma conta do mês anterior ainda aparece em aberto.
+const LATE_DAYS: u64 = 10;
 /// Máximo de parcelas de uma compra.
 pub const MAX_PARTS: u8 = 48;
 
@@ -32,8 +34,18 @@ pub enum MoneyCategory {
     Health,
     /// O que não coube nas outras.
     Other,
-    /// Dinheiro que entra.
+    /// Dinheiro que entra, sem um tipo mais certo.
     Income,
+    /// Salário.
+    Salary,
+    /// Bolsa de estudos, estágio ou monitoria.
+    Scholarship,
+    /// Trabalho extra.
+    Gig,
+    /// Algo vendido.
+    Sale,
+    /// Dinheiro ganho de presente.
+    Gift,
     /// Pagamento da fatura: tira da conta e abate do cartão.
     CardBill,
     /// Dinheiro guardado para uma meta.
@@ -52,7 +64,17 @@ impl MoneyCategory {
         Self::Other,
     ];
 
-    const KEYS: [(Self, &'static str); 10] = [
+    /// Tipos de entrada, na ordem em que aparecem.
+    pub const INCOME: [Self; 6] = [
+        Self::Salary,
+        Self::Scholarship,
+        Self::Gig,
+        Self::Sale,
+        Self::Gift,
+        Self::Income,
+    ];
+
+    const KEYS: [(Self, &'static str); 15] = [
         (Self::Housing, "housing"),
         (Self::Food, "food"),
         (Self::Transport, "transport"),
@@ -61,6 +83,11 @@ impl MoneyCategory {
         (Self::Health, "health"),
         (Self::Other, "other"),
         (Self::Income, "income"),
+        (Self::Salary, "salary"),
+        (Self::Scholarship, "scholarship"),
+        (Self::Gig, "gig"),
+        (Self::Sale, "sale"),
+        (Self::Gift, "gift"),
         (Self::CardBill, "card_bill"),
         (Self::Savings, "savings"),
     ];
@@ -87,11 +114,29 @@ impl MoneyCategory {
             Self::School => "Faculdade",
             Self::Fun => "Lazer",
             Self::Health => "Saúde",
-            Self::Other => "Outros",
-            Self::Income => "Entrada",
+            Self::Other | Self::Income => "Outros",
+            Self::Salary => "Salário",
+            Self::Scholarship => "Bolsa",
+            Self::Gig => "Trabalho extra",
+            Self::Sale => "Venda",
+            Self::Gift => "Presente",
             Self::CardBill => "Fatura",
             Self::Savings => "Guardado",
         }
+    }
+}
+
+impl MoneyCategory {
+    /// Se é dinheiro que entra.
+    #[must_use]
+    pub fn is_income(self) -> bool {
+        Self::INCOME.contains(&self)
+    }
+
+    /// Se conta para `group`; [`Self::Income`] junta todas as entradas.
+    #[must_use]
+    pub fn belongs_to(self, group: Self) -> bool {
+        self == group || (group == Self::Income && self.is_income())
     }
 }
 
@@ -170,6 +215,17 @@ pub struct MoneyEntry {
     pub group: Option<EntityId>,
     /// Parcela e total de parcelas.
     pub part: Option<(u8, u8)>,
+    /// Mês e parte da conta que se repete que este lançamento quitou.
+    pub due: Option<(NaiveDate, u8)>,
+}
+
+/// Parte do valor de uma conta que se repete e o dia em que ela cai.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlanPart {
+    /// Dia do mês.
+    pub day: u32,
+    /// Quanto do total, em centésimos; a última parte leva o que sobrar.
+    pub percent: u8,
 }
 
 /// Conta que se repete todo mês.
@@ -185,8 +241,41 @@ pub struct MoneyPlan {
     pub category: MoneyCategory,
     /// De onde sai ou onde entra.
     pub place: MoneyPlace,
-    /// Primeira vez; o dia do mês vem daqui.
+    /// Primeira vez; o dia do mês vem daqui quando não há partes.
     pub since: NaiveDate,
+    /// Quando cai, se não for tudo no dia de `since`.
+    pub parts: Vec<PlanPart>,
+}
+
+impl MoneyPlan {
+    /// As partes, sempre ao menos uma.
+    #[must_use]
+    pub fn slices(&self) -> Vec<PlanPart> {
+        if self.parts.is_empty() {
+            return vec![PlanPart {
+                day: self.since.day(),
+                percent: 100,
+            }];
+        }
+        self.parts.clone()
+    }
+}
+
+/// Quanto cabe a cada parte; os centavos que sobram ficam na última.
+#[must_use]
+pub fn share_cents(cents: i64, parts: &[PlanPart]) -> Vec<i64> {
+    let mut left = cents;
+    let last = parts.len().saturating_sub(1);
+    let shares = parts.iter().enumerate().map(|(at, part)| {
+        let share = if at == last {
+            left
+        } else {
+            cents * i64::from(part.percent) / 100
+        };
+        left -= share;
+        share
+    });
+    shares.collect()
 }
 
 /// Algo para que a pessoa guarda dinheiro.
@@ -211,6 +300,8 @@ pub enum MoneyChange {
     DeleteEntry(EntityId),
     /// Cria ou troca uma conta que se repete.
     SavePlan(MoneyPlan),
+    /// Valor diferente só em um mês; `None` volta ao de sempre e zero pula o mês.
+    SetPlanMonth(EntityId, NaiveDate, Option<i64>),
     /// Para de repetir; o que já foi lançado fica.
     DeletePlan(EntityId),
     /// Cria ou troca uma meta.
@@ -232,6 +323,8 @@ pub struct MoneyBook {
     pub entries: Vec<MoneyEntry>,
     /// Contas que se repetem.
     pub plans: Vec<MoneyPlan>,
+    /// Meses em que uma conta tem outro valor.
+    pub plan_months: BTreeMap<(EntityId, NaiveDate), i64>,
     /// Metas.
     pub goals: Vec<MoneyGoal>,
     /// Limite de cada categoria no mês.
@@ -247,6 +340,7 @@ impl Default for MoneyBook {
         Self {
             entries: Vec::new(),
             plans: Vec::new(),
+            plan_months: BTreeMap::new(),
             goals: Vec::new(),
             limits: BTreeMap::new(),
             starts: BTreeMap::new(),
@@ -258,8 +352,15 @@ impl Default for MoneyBook {
 /// De onde vem algo que falta pagar ou receber.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DueKind {
-    /// Conta que se repete e ainda não foi lançada no mês.
-    Plan(EntityId),
+    /// Parte de uma conta que se repete e ainda não foi lançada.
+    Plan {
+        /// Conta.
+        id: EntityId,
+        /// Primeiro dia do mês a que se refere.
+        month: NaiveDate,
+        /// Qual parte, a partir de um.
+        slice: u8,
+    },
     /// Lançamento com data adiante.
     Entry(EntityId),
     /// Fatura do cartão.
@@ -279,6 +380,8 @@ pub struct MoneyDue {
     pub day: NaiveDate,
     /// Valor em centavos.
     pub cents: i64,
+    /// Parte e total de partes, quando a conta cai em mais de um dia.
+    pub part: Option<(u8, u8)>,
 }
 
 /// Compra parcelada ainda em andamento.
@@ -313,13 +416,13 @@ impl MoneyMonth {
     /// Falta sair.
     #[must_use]
     pub fn to_pay(&self) -> i64 {
-        self.dues_where(|category| category != MoneyCategory::Income)
+        self.dues_where(|category| !category.is_income())
     }
 
     /// Falta entrar.
     #[must_use]
     pub fn to_receive(&self) -> i64 {
-        self.dues_where(|category| category == MoneyCategory::Income)
+        self.dues_where(MoneyCategory::is_income)
     }
 
     /// O que sobra depois de tudo o que falta.
@@ -369,7 +472,16 @@ impl MoneyBook {
                 self.plans.push(plan);
                 self.plans.sort_by_key(|plan| (plan.since.day(), plan.id));
             }
-            MoneyChange::DeletePlan(id) => self.plans.retain(|plan| plan.id != id),
+            MoneyChange::SetPlanMonth(id, month, Some(cents)) => {
+                self.plan_months.insert((id, month_start(month)), cents);
+            }
+            MoneyChange::SetPlanMonth(id, month, None) => {
+                self.plan_months.remove(&(id, month_start(month)));
+            }
+            MoneyChange::DeletePlan(id) => {
+                self.plans.retain(|plan| plan.id != id);
+                self.plan_months.retain(|(plan, _), _| *plan != id);
+            }
             MoneyChange::SaveGoal(goal) => {
                 self.goals.retain(|known| known.id != goal.id);
                 self.goals.push(goal);
@@ -411,33 +523,59 @@ impl MoneyBook {
         self.balance(MoneyPlace::Bank, on) + self.balance(MoneyPlace::Cash, on)
     }
 
-    /// Valor que se espera de uma conta que se repete: o da última vez.
+    /// Valor de uma conta que se repete em um mês: o combinado só para ele ou o de sempre.
     #[must_use]
-    pub fn expected(&self, plan: &MoneyPlan) -> i64 {
-        let last = self.entries.iter().find(|e| e.group == Some(plan.id));
-        last.map_or(plan.cents, |entry| entry.cents)
+    pub fn expected(&self, plan: &MoneyPlan, month: NaiveDate) -> i64 {
+        let only = self.plan_months.get(&(plan.id, month_start(month)));
+        only.copied().unwrap_or(plan.cents)
     }
 
-    /// O que falta pagar ou receber no mês de `today`.
+    /// As partes de uma conta que ainda não foram lançadas em um mês.
+    fn open_slices(&self, plan: &MoneyPlan, month: NaiveDate) -> Vec<MoneyDue> {
+        let slices = plan.slices();
+        let shares = share_cents(self.expected(plan, month), &slices);
+        let total = u8::try_from(slices.len()).unwrap_or(u8::MAX);
+        (1..=total)
+            .zip(slices.iter().zip(shares))
+            .map(|(slice, (part, cents))| MoneyDue {
+                kind: DueKind::Plan {
+                    id: plan.id,
+                    month,
+                    slice,
+                },
+                title: plan.title.clone(),
+                category: plan.category,
+                day: day_in(month, part.day),
+                cents,
+                part: (total > 1).then_some((slice, total)),
+            })
+            .filter(|due| due.cents > 0 && due.day >= plan.since)
+            .filter(|due| {
+                let DueKind::Plan { slice, .. } = due.kind else {
+                    return false;
+                };
+                let paid = |entry: &MoneyEntry| {
+                    entry.group == Some(plan.id) && entry.due == Some((month, slice))
+                };
+                !self.entries.iter().any(paid)
+            })
+            .collect()
+    }
+
+    /// O que falta pagar ou receber no mês de `today`, com o que venceu há pouco no anterior.
     #[must_use]
     pub fn dues(&self, today: NaiveDate) -> Vec<MoneyDue> {
         let (from, to) = (month_start(today), month_end(today));
         let in_month = |entry: &&MoneyEntry| (from..=to).contains(&entry.day);
-        let mut dues: Vec<_> = self
-            .plans
-            .iter()
-            .filter(|plan| month_start(plan.since) <= from)
-            .filter(|plan| {
-                let mut month = self.entries.iter().filter(in_month);
-                !month.any(|entry| entry.group == Some(plan.id))
+        // O salário do dia 30 pode cair no dia 2; depois disso, é conta esquecida.
+        let recent = today - Days::new(LATE_DAYS);
+        let mut dues: Vec<_> = [from - Months::new(1), from]
+            .into_iter()
+            .flat_map(|month| {
+                let open = self.plans.iter().map(move |plan| (plan, month));
+                open.flat_map(|(plan, month)| self.open_slices(plan, month))
             })
-            .map(|plan| MoneyDue {
-                kind: DueKind::Plan(plan.id),
-                title: plan.title.clone(),
-                category: plan.category,
-                day: day_in(today, plan.since.day()),
-                cents: self.expected(plan),
-            })
+            .filter(|due| due.day >= from.min(recent))
             .collect();
         let ahead = self.entries.iter().filter(in_month).filter(|entry| {
             // O que ainda vai cair no cartão entra pela fatura.
@@ -449,6 +587,7 @@ impl MoneyBook {
             category: entry.category,
             day: entry.day,
             cents: entry.cents,
+            part: None,
         }));
         dues.extend(self.card_bill(today));
         dues.sort_by_key(|due| due.day);
@@ -472,6 +611,7 @@ impl MoneyBook {
             category: MoneyCategory::CardBill,
             day,
             cents,
+            part: None,
         })
     }
 
@@ -485,8 +625,7 @@ impl MoneyBook {
             .entries
             .iter()
             .filter(|entry| (from..=to).contains(&entry.day) && entry.place != MoneyPlace::Card);
-        let (income, out): (Vec<_>, Vec<_>) =
-            lived.partition(|entry| entry.category == MoneyCategory::Income);
+        let (income, out): (Vec<_>, Vec<_>) = lived.partition(|entry| entry.category.is_income());
         let sum = |entries: Vec<&MoneyEntry>| entries.iter().map(|entry| entry.cents).sum();
         MoneyMonth {
             opening: self.at_hand(from - Days::new(1)),
@@ -527,7 +666,7 @@ impl MoneyBook {
         let (from, to) = (month_start(month), month_end(month));
         self.entries
             .iter()
-            .filter(|entry| entry.category == category && (from..=to).contains(&entry.day))
+            .filter(|entry| entry.category.belongs_to(category) && (from..=to).contains(&entry.day))
             .map(|entry| entry.cents)
             .sum()
     }
@@ -593,15 +732,46 @@ impl MoneyBook {
         open.collect()
     }
 
-    /// Categoria do último lançamento com esse nome ou, sem ele, a das palavras conhecidas.
+    /// Categoria do último lançamento com esse nome ou, sem ele, a das palavras conhecidas;
+    /// `None` quando nada no nome ajuda.
     #[must_use]
-    pub fn guess(&self, title: &str) -> MoneyCategory {
+    pub fn recall(&self, title: &str) -> Option<MoneyCategory> {
         let known = self
             .entries
             .iter()
             .filter(|entry| entry.group.is_none() || entry.part.is_none())
             .find(|entry| entry.title.to_lowercase() == title.to_lowercase());
-        known.map_or_else(|| guess_by_words(title), |entry| entry.category)
+        known.map_or_else(|| guess_by_words(title), |entry| Some(entry.category))
+    }
+
+    /// A categoria lembrada ou [`MoneyCategory::Other`].
+    #[must_use]
+    pub fn guess(&self, title: &str) -> MoneyCategory {
+        self.recall(title).unwrap_or(MoneyCategory::Other)
+    }
+
+    /// Nomes mais usados desde `since`, com o valor e o assunto da última vez.
+    #[must_use]
+    pub fn usual(&self, income: bool, since: NaiveDate, count: usize) -> Vec<&MoneyEntry> {
+        let mut known: Vec<(&MoneyEntry, usize)> = Vec::new();
+        let recent = self.entries.iter().filter(|entry| {
+            entry.day >= since
+                && entry.part.is_none()
+                && entry.category.is_income() == income
+                && !matches!(
+                    entry.category,
+                    MoneyCategory::CardBill | MoneyCategory::Savings
+                )
+        });
+        for entry in recent {
+            match known.iter_mut().find(|(item, _)| item.title == entry.title) {
+                Some((_, times)) => *times += 1,
+                None => known.push((entry, 1)),
+            }
+        }
+        known.sort_by_key(|(_, times)| std::cmp::Reverse(*times));
+        known.truncate(count);
+        known.into_iter().map(|(entry, _)| entry).collect()
     }
 }
 
@@ -612,7 +782,7 @@ fn effect(entry: &MoneyEntry, place: MoneyPlace) -> i64 {
         entry.cents
     } else if entry.place != place {
         0
-    } else if entry.category == MoneyCategory::Income {
+    } else if entry.category.is_income() {
         entry.cents
     } else {
         -entry.cents
@@ -620,26 +790,21 @@ fn effect(entry: &MoneyEntry, place: MoneyPlace) -> i64 {
 }
 
 fn signed(due: &MoneyDue) -> i64 {
-    if due.category == MoneyCategory::Income {
+    if due.category.is_income() {
         due.cents
     } else {
         -due.cents
     }
 }
 
-const WORDS: [(MoneyCategory, &[&str]); 7] = [
+const WORDS: [(MoneyCategory, &[&str]); 10] = [
+    (MoneyCategory::Salary, &["salario", "ordenado"]),
     (
-        MoneyCategory::Income,
-        &[
-            "salario",
-            "bolsa",
-            "mesada",
-            "monitoria",
-            "estagio",
-            "freela",
-            "reembolso",
-        ],
+        MoneyCategory::Scholarship,
+        &["bolsa", "monitoria", "estagio"],
     ),
+    (MoneyCategory::Gig, &["freela", "freelance", "bico"]),
+    (MoneyCategory::Income, &["mesada", "reembolso"]),
     (
         MoneyCategory::Housing,
         &[
@@ -722,11 +887,11 @@ const WORDS: [(MoneyCategory, &[&str]); 7] = [
     ),
 ];
 
-fn guess_by_words(title: &str) -> MoneyCategory {
+fn guess_by_words(title: &str) -> Option<MoneyCategory> {
     let words: Vec<_> = title.split_whitespace().map(normalize).collect();
     let known = |list: &[&str]| words.iter().any(|word| list.contains(&word.as_str()));
     let found = WORDS.iter().find(|(_, list)| known(list));
-    found.map_or(MoneyCategory::Other, |(category, _)| *category)
+    found.map(|(category, _)| *category)
 }
 
 /// Lançamento escrito em uma linha, como `Mercado 84,90 ontem` ou `Fone 252 6x cartão`.
@@ -744,6 +909,8 @@ pub struct MoneyLine {
     pub day: NaiveDate,
     /// Quantas parcelas; `1` é à vista.
     pub parts: u8,
+    /// Escrito com `todo mês`: a conta se repete.
+    pub monthly: bool,
 }
 
 /// Lê uma linha: nome, valor e, depois do valor, dia, lugar e parcelas.
@@ -766,12 +933,14 @@ pub fn parse_money_line(text: &str, today: NaiveDate) -> Option<MoneyLine> {
         place: MoneyPlace::Bank,
         day: today,
         parts: 1,
+        monthly: false,
     };
     let mut title = words[..at].to_vec();
     let mut rest = at + 1;
     while let Some(word) = plain.get(rest) {
         match word.as_str() {
-            "hoje" | "no" | "na" | "em" | "de" | "dia" => {}
+            "hoje" | "no" | "na" | "em" | "de" | "dia" | "todo" => {}
+            "mes" | "mensal" => line.monthly = true,
             "ontem" => line.day = today - Days::new(1),
             "anteontem" => line.day = today - Days::new(2),
             "cartao" | "credito" => line.place = MoneyPlace::Card,
@@ -942,6 +1111,7 @@ mod tests {
             day,
             group: None,
             part: None,
+            due: None,
         }
     }
 
@@ -953,6 +1123,7 @@ mod tests {
             category,
             place: MoneyPlace::Bank,
             since,
+            parts: Vec::new(),
         }
     }
 
@@ -1076,6 +1247,7 @@ mod tests {
             today,
         );
         paid.group = Some(book.plans[0].id);
+        paid.due = Some((day(12, 1), 1));
         book.apply(MoneyChange::SaveEntry(paid));
         book.apply(MoneyChange::SaveEntry(entry(
             "Fatura do cartão",
@@ -1130,6 +1302,103 @@ mod tests {
         assert_eq!(book.installments(day(12, 31)).len(), 0);
     }
 
+    /// Salário de 1.800: 40% no dia 5 e o resto no dia 20, desde outubro.
+    fn salary() -> (MoneyBook, EntityId) {
+        let mut pay = plan("Salário", 180_000, MoneyCategory::Salary, day(10, 1));
+        pay.parts = [(5, 40), (20, 60)]
+            .map(|(day, percent)| PlanPart { day, percent })
+            .to_vec();
+        let id = pay.id;
+        let mut book = MoneyBook::default();
+        book.apply(MoneyChange::SavePlan(pay));
+        (book, id)
+    }
+
+    fn receive(book: &mut MoneyBook, due: &MoneyDue, today: NaiveDate) -> EntityId {
+        let DueKind::Plan { id, month, slice } = due.kind else {
+            unreachable!()
+        };
+        let mut got = entry(&due.title, due.cents, due.category, MoneyPlace::Bank, today);
+        (got.group, got.due) = (Some(id), Some((month, slice)));
+        let entry = got.id;
+        book.apply(MoneyChange::SaveEntry(got));
+        entry
+    }
+
+    #[test]
+    fn a_salary_in_two_parts_is_received_one_at_a_time() {
+        let (mut book, _) = salary();
+        let today = day(12, 18);
+        let dues = book.dues(today);
+        let shown: Vec<_> = dues.iter().map(|due| (due.day, due.cents)).collect();
+        assert_eq!(shown, [(day(12, 5), 72_000), (day(12, 20), 108_000)]);
+        assert_eq!(dues[1].part, Some((2, 2)));
+        let first = receive(&mut book, &dues[0], today);
+        assert_eq!(book.dues(today).len(), 1);
+        assert_eq!(book.month(today, today).free(), 180_000);
+        // Apagar o lançamento reabre a parte.
+        book.apply(MoneyChange::DeleteEntry(first));
+        assert_eq!(book.dues(today).len(), 2);
+    }
+
+    #[test]
+    fn a_month_can_have_its_own_value_or_none_at_all() {
+        let (mut book, id) = salary();
+        let total = |book: &MoneyBook, on| book.dues(on).iter().map(|due| due.cents).sum::<i64>();
+        book.apply(MoneyChange::SetPlanMonth(id, day(12, 18), Some(200_001)));
+        let dues = book.dues(day(12, 18));
+        assert_eq!((dues[0].cents, dues[1].cents), (80_000, 120_001));
+        assert_eq!(total(&book, day(11, 18)), 180_000);
+        book.apply(MoneyChange::SetPlanMonth(id, day(12, 1), Some(0)));
+        assert_eq!(total(&book, day(12, 18)), 0);
+        book.apply(MoneyChange::SetPlanMonth(id, day(12, 1), None));
+        assert_eq!(total(&book, day(12, 18)), 180_000);
+    }
+
+    #[test]
+    fn a_part_due_last_month_stays_open_for_a_few_days() {
+        let (mut book, _) = salary();
+        let days = |book: &MoneyBook, on: NaiveDate| -> Vec<_> {
+            book.dues(on).iter().map(|due| due.day).collect()
+        };
+        let now = [day(12, 5), day(12, 20)];
+        assert_eq!(days(&book, day(12, 1)), now);
+        let (mut late, id) = (book.plans[0].clone(), book.plans[0].id);
+        late.parts[1].day = 30;
+        book.apply(MoneyChange::SavePlan(late));
+        assert_eq!(
+            days(&book, day(12, 2)),
+            [day(11, 30), day(12, 5), day(12, 30)]
+        );
+        assert_eq!(days(&book, day(12, 25)), [day(12, 5), day(12, 30)]);
+        // Antes do começo não há o que receber.
+        book.plans[0].since = day(12, 10);
+        assert_eq!(days(&book, day(12, 12)), [day(12, 30)]);
+        assert_eq!(book.plans[0].id, id);
+    }
+
+    #[test]
+    fn every_kind_of_income_counts_as_money_coming_in() {
+        let mut book = december();
+        book.apply(MoneyChange::SaveEntry(entry(
+            "Freela",
+            30_000,
+            MoneyCategory::Gig,
+            MoneyPlace::Bank,
+            day(12, 9),
+        )));
+        let month = book.month(day(12, 1), day(12, 23));
+        assert_eq!(month.income, 150_000);
+        assert_eq!(book.spent(MoneyCategory::Income, day(12, 1)), 150_000);
+        assert_eq!(book.guess("Salário de dezembro"), MoneyCategory::Salary);
+        assert_eq!(book.usual(true, day(12, 1), 1).len(), 1);
+        assert!(
+            parse_money_line("Aluguel 550 dia 10 todo mês", day(12, 1))
+                .unwrap()
+                .monthly
+        );
+    }
+
     #[test]
     fn a_plan_in_day_31_fits_short_months() {
         let mut book = MoneyBook::default();
@@ -1139,7 +1408,9 @@ mod tests {
             MoneyCategory::Housing,
             day(1, 31),
         )));
-        assert_eq!(book.dues(day(2, 3))[0].day, day(2, 28));
+        // O de janeiro, sem pagar, ainda aparece por uns dias.
+        let days: Vec<_> = book.dues(day(2, 3)).iter().map(|due| due.day).collect();
+        assert_eq!(days, [day(1, 31), day(2, 28)]);
         // Antes de começar, ela não existe.
         let before = NaiveDate::from_ymd_opt(2025, 12, 5).unwrap();
         assert_eq!(book.dues(before).len(), 0);

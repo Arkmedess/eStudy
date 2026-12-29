@@ -1,19 +1,34 @@
 //! Saldo de cada dia do mês: cheio até hoje, tracejado no que está previsto.
 
-use estudy_ui_kit::{CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_XS};
+use estudy_ui_kit::{
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_XS, Icon,
+};
+use iced::advanced::svg::Svg;
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, LineDash, Path, Stroke, Text};
-use iced::{Length, Point, Rectangle, Renderer, Theme, mouse};
+use iced::{Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 
 use super::parts::View;
+use crate::shared::plants::blend;
 
-const HEIGHT: f32 = 190.0;
 const AXIS: f32 = 24.0;
 const EDGE: f32 = 4.0;
+const MARKER: f32 = 12.0;
+/// Folga no alto para os marcadores.
+const HEADROOM: f32 = 1.16;
 /// Dias com número no eixo.
 const MARKS: [u16; 6] = [1, 5, 10, 15, 20, 25];
 
+/// Entrada ou conta grande marcada na linha.
+pub(super) struct Marker {
+    /// Dia do mês, a partir de zero.
+    pub(super) at: usize,
+    pub(super) icon: Icon,
+    pub(super) color: CategoryColor,
+}
+
 struct Flow {
+    markers: Vec<Marker>,
     lived: Vec<i64>,
     planned: Vec<i64>,
     theme: EstudyTheme,
@@ -21,15 +36,18 @@ struct Flow {
 
 pub(super) fn view_flow<'a>(
     (lived, planned): (Vec<i64>, Vec<i64>),
+    markers: Vec<Marker>,
+    height: Length,
     theme: EstudyTheme,
 ) -> View<'a> {
     Canvas::new(Flow {
+        markers,
         lived,
         planned,
         theme,
     })
     .width(Length::Fill)
-    .height(Length::Fixed(HEIGHT))
+    .height(height)
     .into()
 }
 
@@ -72,7 +90,7 @@ impl Flow {
         Scale {
             step: (bounds.width - EDGE * 2.0) / position(self.days().max(2) - 1),
             low: number(values().min().unwrap_or(0)).min(0.0),
-            high: high * 1.06,
+            high: high * HEADROOM,
             floor: bounds.height - AXIS,
         }
     }
@@ -88,6 +106,33 @@ impl Flow {
             points.push(point);
         }
         points
+    }
+
+    fn balance(&self, at: usize) -> Option<i64> {
+        let ahead = || self.planned.get(at + 1 - self.lived.len().min(at + 1));
+        self.lived.get(at).or_else(ahead).copied()
+    }
+
+    /// Quem cai no mesmo dia fica lado a lado.
+    fn draw_markers(&self, frame: &mut Frame, scale: &Scale, width: f32) {
+        for (index, marker) in self.markers.iter().enumerate() {
+            let Some(cents) = self.balance(marker.at) else {
+                continue;
+            };
+            let before = self.markers[..index].iter();
+            let beside = before.filter(|other| other.at == marker.at).count();
+            let x = scale.x(position(marker.at)) + position(beside) * (MARKER * 2.0 + 3.0);
+            let center = Point::new(
+                x.clamp(MARKER + 2.0, width - MARKER - 2.0),
+                scale.y(cents).max(MARKER + 2.0),
+            );
+            frame.fill(&Path::circle(center, MARKER + 2.0), self.theme.card);
+            frame.fill(&Path::circle(center, MARKER), marker.color.chip(self.theme));
+            let side = MARKER * 1.16;
+            let corner = Point::new(center.x - side / 2.0, center.y - side / 2.0);
+            let art = Svg::new(marker.icon.cached_handle()).color(marker.color.solid(self.theme));
+            frame.draw_svg(Rectangle::new(corner, Size::new(side, side)), art);
+        }
     }
 
     fn draw_axis(&self, frame: &mut Frame, scale: &Scale, width: f32) {
@@ -168,12 +213,19 @@ impl<Message> canvas::Program<Message> for Flow {
             area.push(Point::new(first.x, scale.y(0)));
             frame.fill(&trace(&area), CategoryColor::Sage.chip(self.theme));
         }
+        let from = self.lived.len().saturating_sub(1);
+        let planned = Self::steps(&scale, &self.planned, from);
+        if let (Some(first), Some(last)) = (planned.first(), planned.last()) {
+            let mut area = planned.clone();
+            area.push(Point::new(last.x, scale.y(0)));
+            area.push(Point::new(first.x, scale.y(0)));
+            let faint = blend(self.theme.card, CategoryColor::Sage.chip(self.theme), 0.35);
+            frame.fill(&trace(&area), faint);
+        }
         let line = Stroke::default()
             .with_color(CategoryColor::Sage.solid(self.theme))
             .with_width(2.0);
         frame.stroke(&trace(&lived), line);
-        let from = self.lived.len().saturating_sub(1);
-        let planned = Self::steps(&scale, &self.planned, from);
         frame.stroke(
             &trace(&planned),
             Stroke {
@@ -185,6 +237,7 @@ impl<Message> canvas::Program<Message> for Flow {
             },
         );
         self.draw_axis(&mut frame, &scale, bounds.width);
+        self.draw_markers(&mut frame, &scale, bounds.width);
         vec![frame.into_geometry()]
     }
 }
@@ -192,12 +245,12 @@ impl<Message> canvas::Program<Message> for Flow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iced::Size;
 
     #[test]
     #[allow(clippy::float_cmp)]
     fn the_month_fills_the_width_and_debt_stays_inside() {
         let flow = Flow {
+            markers: Vec::new(),
             lived: vec![100, 100, -50],
             planned: vec![-50, 200],
             theme: EstudyTheme::resolve(
@@ -205,9 +258,11 @@ mod tests {
                 estudy_ui_kit::ThemeMode::Light,
             ),
         };
-        let bounds = Rectangle::with_size(Size::new(308.0, HEIGHT));
+        let bounds = Rectangle::with_size(Size::new(308.0, 190.0));
         let scale = flow.scale(bounds);
         assert_eq!(flow.days(), 4);
+        let known: Vec<_> = (0..5).map(|at| flow.balance(at)).collect();
+        assert_eq!(known, [Some(100), Some(100), Some(-50), Some(200), None]);
         assert_eq!(scale.x(3.0), 304.0);
         let points = Flow::steps(&scale, &flow.lived, 0);
         assert!(points.iter().all(|point| point.y <= scale.floor + 0.01));

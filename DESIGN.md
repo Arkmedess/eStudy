@@ -140,7 +140,7 @@ Faixa superior e três colunas, até `1800px` de largura:
 
 Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas a página rola.
 
-- **Detalhes sob demanda:** o clique abre a janela de detalhes (`home/popup.rs`). O `Seu dia` é uma linha do tempo (`46px` por hora): compromissos em blocos proporcionais com horário e duração, o que está acontecendo com selo `agora` e barra de andamento, e `+ adicionar` ao passar o mouse num horário vazio.
+- **Detalhes sob demanda:** o clique abre a janela de detalhes (`home/popup.rs`). O `Seu dia` é uma linha do tempo (`46px` por hora): compromissos em blocos proporcionais com horário e duração, o que está acontecendo com selo `agora` e barra de andamento, e `+ marcar às 10:00` ao passar o mouse num horário vazio.
 - **Barra do topo:** o compromisso atual ou o próximo fica no centro, a `12px` do alto; os controles de janela ficam à direita, sem fundo, alinhados à borda da faixa. `Painel` e claro/escuro ficam no rodapé da barra lateral.
 - **Moldura da janela:** o app não pede a barra do sistema (`shell/window_frame.rs`). O espaço livre do topo move a janela e maximiza com dois cliques; as bordas (`4px`, cantos de `10px`) mudam o tamanho e somem com a janela maximizada.
 - **Fundo:** folhinhas, brilhos e grãos, um por célula de `58px` (`shell/backdrop.rs`); o céu das cenas é azul claro.
@@ -192,8 +192,8 @@ Janela alta não vira vazio: blocos principais crescem até um limite (linhas de
 
 Botão nunca ignora o `status`: estilo que não muda ao passar o mouse é erro.
 
-### Cartão-resumo (ponteiro parado por `550ms`)
-`264px`, com ícone da área e título; linhas de ícone + texto (vazias somem); barra quando há andamento; por último, o que o clique faz. Use `hover::hover_card` com `hover::Summary`.
+### Cartão-resumo (ponteiro parado por `400ms`)
+`272px`, com uma faixa na cor do item (ícone e título) e, abaixo, linhas de ícone + texto (vazias somem), barra quando há andamento e o que o clique faz. Sem contorno: só a sombra. No `Seu dia`, o compromisso ganha contorno e véu na própria cor (`lift_in`), e o resumo diz quanto falta para começar ou terminar. Use `hover::hover_card` com `hover::Summary`.
 
 ### Bloco
 `RADIUS_CARD`, sem borda, sombra suave, `SPACE_4` de recuo. Todo bloco tem título com ícone pastel da área (`heading`), inclusive o `Pomodoro`.
@@ -337,6 +337,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - `Vitrine`: prateleiras por tipo, cartões com o desenho real da peça e, ao lado, a Início em miniatura com o item vestido.
 - Gastar sempre pede confirmação e mostra quanto sobra. Quando falta, diz quanto falta e em quantos dias chega no ritmo atual, sem contagem regressiva nem oferta por tempo.
 - `Provar no app` veste a tela inteira e não grava nada. Uma faixa embaixo diz o que está sendo provado e traz o caminho de volta. Fechar o app ou mexer na aparência encerra a prova.
+- As seções são abas de texto com um traço embaixo da atual, sem cápsulas: os cartões já trazem cor.
 - Conjunto custa 25% menos no que falta comprar.
 - Cada conjunto traz tema, fundo, relógio, tábua e um pet; o cartão mostra o fundo, o relógio e o pet.
 - Carteira que não confere: nada é apagado, os itens continuam em uso, compras e check-in param e a tela explica o que fazer.
@@ -347,11 +348,13 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 ## 4.12 Finanças
 
-- Cabeçalho padrão com o olho ao lado do nome, as abas `O mês`, `Lançamentos` e `Planejar`, o mês com setas e o campo `Mercado 84,90 ontem`.
-- **O mês:** valor livre em serifa e uma barra única dividida em `Saiu` (terracota), `Vai sair` (ocre) e `Livre` (sálvia). À direita, contas com `Paguei` ou `Recebi`, os lugares do dinheiro e os últimos lançamentos, na quantidade que couber sem rolar.
-- **Saldo dia a dia** (`flow.rs`, em `Canvas`): degraus, porque o saldo só muda quando algo acontece. Cheio até hoje, tracejado no que está previsto.
-- **Lançamentos:** agrupados por dia, com a ficha do escolhido ao lado. **Planejar:** limites com a média ao lado, o mês padrão, o que se repete, parcelas e metas.
-- Cada assunto tem uma cor e um ícone só, em `parts.rs`. Limite estourado usa `danger` e diz `passou`, nunca só a cor.
+- Cabeçalho padrão com o olho ao lado do nome, as abas `O mês`, `Lançamentos` e `Planejar`, o mês com setas, o campo `Mercado 84,90 ontem` e os botões `Saiu` (discreto) e `Entrou` (principal).
+- **O mês:** valor livre em serifa e duas faixas de ícones na mesma escala, `Entra` e `Sai`. O que ainda falta é listrado; o que veio do mês anterior, cinza. À direita, `Próximos dias` com `Paguei` ou `Recebi` (vencido usa `danger`), os lugares do dinheiro e os últimos lançamentos, na quantidade que couber.
+- A partir de `560px` de corpo os cartões preenchem a altura, sem rolagem; abaixo disso a página rola.
+- **Saldo dia a dia** (`flow.rs`, em `Canvas`): degraus, porque o saldo só muda quando algo acontece. Cheio até hoje, tracejado e claro no que está previsto, com o ícone das quatro maiores mudanças.
+- **Lançamentos:** agrupados por dia, com a soma quando há mais de um, e a ficha sempre ao lado. Assuntos são uma grade de quatro ícones; escolhas curtas usam `wide_switch` na largura toda.
+- **Planejar:** três colunas. O que entra, o que sai e as metas; quanto gastar e o que sobra; a conta escolhida com valor, alcance, dias e partes.
+- Cada assunto tem uma cor só, em `parts.rs`. O ícone sai do nome (`icon_for`) e, sem palavra conhecida, do assunto. Limite estourado usa `danger` e mostra os dois valores, nunca só a cor.
 - Valor escondido vira `R$ ••••`; barras e gráfico ficam, porque mostram proporção. Esconder é livre, mostrar pede a senha.
 - Coluna lateral de `330px` (`400px` a partir de `1350px`); abaixo de `900px` ela desce.
 
@@ -362,7 +365,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 ### 5.1 Ordem de Sobreposição em `EstudyApp::view`
 
 1. **Base (`row![trilho 58px, palco]`):** nunca sofre reflow.
-2. **Toast `Desfazer`:** canto inferior esquerdo com margem fixa a partir do trilho `58px`.
+2. **Toast `Desfazer`:** canto inferior esquerdo com margem fixa a partir do trilho `58px`. Some sozinho: `5s`, `10s` com `Desfazer`, `20s` no de versão nova.
 3. **Barra lateral expandida (`216px`):** abre por cima da tela, com fundo esmaecido (`0.16` alpha), sem empurrar o conteúdo. Traz marca e botão de recolher, busca, áreas em três grupos (`Hoje`, `Estudar`, `Cuidar`) com ícone na cor de cada uma e contadores, o cartão do relógio (abre o `Foco`), `Painel`, claro/escuro e `Ajustes`. Fecha ao clicar fora, com `Esc` ou ao navegar. O trilho recolhido usa a mesma ordem.
 4. **Comemoração do pet:** canto inferior direito por `4s`, ao concluir tarefa ou bloco de foco.
 5. **Gaveta `Hoje`:** painel direito com foco em agenda do dia.

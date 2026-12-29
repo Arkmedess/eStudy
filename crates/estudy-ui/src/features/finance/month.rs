@@ -2,36 +2,52 @@
 
 use chrono::{Datelike, Days, NaiveDate};
 use estudy_domain::{
-    Installments, MoneyCategory, MoneyDue, MoneyEntry, MoneyGoal, MoneyMonth, MoneyPlace, month_end,
+    Installments, MoneyCategory, MoneyDue, MoneyEntry, MoneyGoal, MoneyMonth, MoneyPlace,
 };
 use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE,
-    FONT_SIZE_DISPLAY, INSET_BLOCK, Icon, RADIUS_CHIP, SPACE_1, SPACE_2, SPACE_3, SPACE_5,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE,
+    FONT_SIZE_DISPLAY, FONT_SIZE_SM, INSET_BLOCK, INSET_CARD, Icon, RADIUS_CHIP, RADIUS_CONTROL,
+    SPACE_1, SPACE_2, SPACE_3, SPACE_5, SPACE_6,
 };
 use iced::widget::{Row, Space, button, column, container, row, text_input};
-use iced::{Alignment, Color, Length};
+use iced::{Alignment, Border, Color, Length};
 
-use super::flow::view_flow;
+use super::flow::{Marker, view_flow};
 use super::parts::{
-    View, amount, category_tile, color_of, day_mark, icon_button, legend, line, linked_sheet, pill,
-    plain, quiet, river, ruled, sheet, signed_amount,
+    Piece, PieceKind, View, amount, card, category_tile, color_of, day_mark, icon_bar, icon_button,
+    icon_for, icon_of, legend, line, linked_sheet, named_tile, pill, plain, quiet, ruled, sheet,
+    signed_amount, tall_sheet,
 };
 use super::state::{FinanceMessage, FinanceState, FinanceTab, ratio};
 use super::view::Space as Area;
 use crate::shared::cards::filled;
+use crate::shared::hover::icon_tile;
+use crate::shared::page::{spare_scroll, thin_scroll};
 use crate::shared::{day_month, month_name_pt};
 
 /// Colunas do mês a mês.
 const HISTORY: u32 = 6;
 const BARS: f32 = 104.0;
-/// Alturas usadas para saber quantos lançamentos cabem: faixa do topo com o título do cartão,
-/// lugares, moldura das contas, cada conta e cada lançamento.
-const HEADER: f32 = 190.0;
-const PLACES: f32 = 172.0;
-const DUES: f32 = 66.0;
-const DUE: f32 = 58.0;
-const ENTRY: f32 = 57.0;
+/// Alturas usadas para saber quantos lançamentos cabem: lugares, moldura das contas, cada conta,
+/// moldura dos últimos e cada lançamento.
+const PLACES: f32 = 222.0;
+const DUES: f32 = 78.0;
+const DUE: f32 = 54.0;
+const LATEST: f32 = 66.0;
+const ENTRY: f32 = 55.0;
+/// Menor altura em que o mês cabe sem rolar.
+const FITS: f32 = 560.0;
+/// Altura do saldo quando a página rola.
+const FLOW: f32 = 190.0;
+/// Largura do número grande e da legenda das faixas.
+const FIGURE: f32 = 256.0;
+const NAMES: f32 = 112.0;
+/// Quantas entradas e contas grandes são marcadas no saldo, e a partir de quanto.
+const MARKERS: usize = 4;
+const MARKED_FROM: i64 = 20_000;
+/// A partir de quantos assuntos os limites se espalham pela altura.
+const SPREAD_FROM: usize = 5;
 /// Abaixo disto os blocos do meio ficam um sob o outro.
 const PAIR_FROM: f32 = 620.0;
 
@@ -39,35 +55,53 @@ pub(super) fn view_month(state: &FinanceState, area: Area, theme: EstudyTheme) -
     let numbers = state.book.month(state.month(area.today), area.today);
     let side = area.side();
     let main = area.width - side.unwrap_or(0.0);
+    // Com altura para tudo, os cartões preenchem a tela; sem ela, a página rola.
+    let fits = side.is_some() && area.body() >= theme.fs(FITS);
     let left = column![
         hero(state, &numbers, (area, main), theme),
-        middle(state, (area, main), theme),
+        middle(state, (area, main), fits, theme),
     ]
     .spacing(SPACE_3);
     let mut aside = column![].spacing(SPACE_3);
     if state.months_back == 0 {
-        aside = aside.push(dues_card(state, &numbers.dues, theme));
+        aside = aside.push(dues_card(state, &numbers.dues, area.today, theme));
         aside = aside.push(places_card(state, area.today, theme));
     }
     let above = (state.months_back == 0).then_some(numbers.dues.len());
     let room = latest_room(area, above, theme);
-    aside = aside.push(latest_card(state, area.today, room, theme));
-    match side {
-        Some(side) => row![left.width(Length::Fill), aside.width(Length::Fixed(side))]
-            .spacing(SPACE_3)
-            .into(),
-        None => column![left, aside].spacing(SPACE_3).into(),
+    let Some(side) = side else {
+        aside = aside.push(latest_card(state, area.today, (4, false), theme));
+        return thin_scroll(column![left, aside].spacing(SPACE_3), theme);
+    };
+    let aside: View<'_> = if room > 0 {
+        aside
+            .push(latest_card(state, area.today, (room, fits), theme))
+            .into()
+    } else if fits {
+        spare_scroll(aside, theme)
+    } else {
+        aside.into()
+    };
+    let page = row![
+        left.width(Length::Fill),
+        container(aside).width(Length::Fixed(side))
+    ]
+    .spacing(SPACE_3);
+    if fits {
+        page.height(Length::Fill).into()
+    } else {
+        thin_scroll(page, theme)
     }
 }
 
-/// Quantos lançamentos recentes cabem na coluna sem rolar; nunca menos de dois.
+/// Quantos lançamentos recentes cabem na coluna sem rolar.
 fn latest_room(area: Area, dues: Option<usize>, theme: EstudyTheme) -> usize {
     let above = dues.map_or(0.0, |count| {
-        let count = f32::from(u16::try_from(count).unwrap_or(u16::MAX));
+        let count = f32::from(u16::try_from(count.max(1)).unwrap_or(u16::MAX));
         PLACES + DUES + DUE * count
     });
-    let free = area.height - HEADER - theme.fs(above);
-    let mut room = 2_u8;
+    let free = area.body() - theme.fs(above + LATEST);
+    let mut room = 0_u8;
     while room < 12 && theme.fs(ENTRY) * f32::from(room + 1) <= free {
         room += 1;
     }
@@ -83,25 +117,28 @@ pub(super) fn view_first_steps(state: &FinanceState, area: Area, theme: EstudyTh
             FONT_SERIF_MEDIUM,
             theme.text_primary,
         ),
-        plain("Diga quanto você tem hoje e lance o que entra e o que sai.", theme),
         quiet(
             "No campo do topo, “Mercado 84,90” vale para hoje; “ontem”, “23/12”, “cartão” e “6x” também funcionam depois do valor.",
             theme,
         ),
-        quiet(
-            "“Aluguel 550 dia 10”, com Todo mês na ficha, vira conta a pagar.",
+        first_step(
+            (Icon::Wallet, CategoryColor::Slate),
+            ("Quanto você tem hoje", "O saldo da conta e o dinheiro na carteira."),
+            FinanceMessage::EditBalance(MoneyPlace::Bank),
             theme,
         ),
-        row![
-            pill("Lançar", true, FinanceMessage::Add, theme),
-            pill(
-                "Dizer quanto tenho",
-                false,
-                FinanceMessage::EditBalance(MoneyPlace::Bank),
-                theme,
-            ),
-        ]
-        .spacing(SPACE_2),
+        first_step(
+            (Icon::Briefcase, CategoryColor::Sage),
+            ("O que entra", "Salário, bolsa, estágio: uma vez ou todo mês, inteiro ou em duas partes."),
+            FinanceMessage::New(true),
+            theme,
+        ),
+        first_step(
+            (Icon::ShoppingCart, CategoryColor::Terracotta),
+            ("O que sai", "Mercado, passagem, aluguel: hoje, todo mês ou em parcelas."),
+            FinanceMessage::New(false),
+            theme,
+        ),
     ]
     .spacing(SPACE_3);
     let question = container(question)
@@ -115,6 +152,38 @@ pub(super) fn view_first_steps(state: &FinanceState, area: Area, theme: EstudyTh
             .into(),
         None => column![question, places].spacing(SPACE_3).into(),
     }
+}
+
+/// Caminho para o primeiro registro: emblema, nome e o que cabe ali.
+fn first_step<'a>(
+    (icon, color): (Icon, CategoryColor),
+    (title, detail): (&'a str, &str),
+    message: FinanceMessage,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let emblem = icon_tile(icon, color, 34.0, theme);
+    let open = icon_svg(Icon::ChevronRight, 16.0, theme.text_muted);
+    button(line(emblem, title, Some(detail.to_string()), open, theme))
+        .on_press(message)
+        .padding(INSET_CARD)
+        .width(Length::Fill)
+        .style(move |_, status| {
+            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            let paint = if hovered {
+                theme.card_hover
+            } else {
+                theme.surface_soft
+            };
+            button::Style {
+                background: Some(paint.into()),
+                border: Border {
+                    radius: RADIUS_CONTROL.into(),
+                    ..Border::default()
+                },
+                ..button::Style::default()
+            }
+        })
+        .into()
 }
 
 fn hero<'a>(
@@ -131,10 +200,14 @@ fn hero<'a>(
         let month = month_name_pt(state.month(area.today).month());
         format!("Você terminou {month} com")
     };
-    let note = if running {
-        state.pace(free, area.today)
+    let waiting = numbers.to_receive();
+    let note = if !running {
+        format!("Gastou {}", state.money(numbers.out))
+    } else if waiting > 0 {
+        let sure = state.money(free - waiting);
+        format!("{sure} sem o que falta entrar")
     } else {
-        format!("Entrou {}", state.money(numbers.income))
+        state.pace(free, area.today)
     };
     let ink = if free < 0 && !state.hidden {
         theme.danger
@@ -151,101 +224,252 @@ fn hero<'a>(
         ),
         quiet(note, theme),
     ];
-    let free_name = if running { "Livre" } else { "Ficou" };
-    let mut parts = vec![(numbers.out, CategoryColor::Terracotta, "Saiu")];
-    if running {
-        parts.push((numbers.to_pay(), CategoryColor::Ochre, "Vai sair"));
-    }
-    parts.push((free, CategoryColor::Sage, free_name));
-    let shares: Vec<_> = parts
-        .iter()
-        .map(|(cents, color, _)| (*cents, *color))
-        .collect();
-    let mut names = Row::new().spacing(SPACE_5);
-    for (cents, color, name) in parts {
-        names = names.push(legend(
-            color,
-            format!("{name} {}", state.money(cents)),
-            theme,
-        ));
-    }
-    let picture = column![river(&shares, theme), names.wrap()]
-        .spacing(SPACE_3)
-        .width(Length::Fill);
-    let body: View<'a> = if main >= PAIR_FROM {
-        row![figure, picture]
-            .spacing(SPACE_5 * 2.0)
+    let paired = main >= PAIR_FROM;
+    let taken = if paired { FIGURE + SPACE_6 } else { 0.0 };
+    let room = main - taken - NAMES - 30.0 - SPACE_3 * 2.0 - INSET_BLOCK * 2.0;
+    let bars = both_ways(state, numbers, area.today, room, theme);
+    let body: View<'a> = if paired {
+        row![figure.width(Length::Fixed(theme.fs(FIGURE))), bars]
+            .spacing(SPACE_6)
             .align_y(Alignment::Center)
             .into()
     } else {
-        column![figure, picture].spacing(SPACE_3).into()
+        column![figure, bars].spacing(SPACE_3).into()
     };
-    container(body)
-        .padding(INSET_BLOCK)
-        .width(Length::Fill)
-        .style(move |_| theme.card_style())
-        .into()
+    card(body, theme)
 }
 
-fn middle(state: &FinanceState, (area, main): (Area, f32), theme: EstudyTheme) -> View<'_> {
+/// O que entra e o que sai, na mesma escala; listrado é o que ainda falta.
+fn both_ways<'a>(
+    state: &FinanceState,
+    numbers: &MoneyMonth,
+    today: NaiveDate,
+    width: f32,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let month = state.month(today);
+    let piece = |cents, color, icon, name: &str, kind| Piece {
+        cents,
+        color,
+        icon,
+        said: format!("{name}: {}", state.money(cents)),
+        kind,
+    };
+    let done = PieceKind::Done;
+    let mut incoming = vec![piece(
+        numbers.opening,
+        CategoryColor::Slate,
+        Icon::Wallet,
+        "Veio do mês anterior",
+        PieceKind::Before,
+    )];
+    let lived: Vec<_> = entries_of(state, month)
+        .filter(|entry| entry.day <= today && entry.place != MoneyPlace::Card)
+        .collect();
+    let came = lived.iter().rev().filter(|e| e.category.is_income());
+    incoming.extend(came.map(|entry| {
+        let icon = icon_for(&entry.title, entry.category);
+        piece(
+            entry.cents,
+            color_of(entry.category),
+            icon,
+            &entry.title,
+            done,
+        )
+    }));
+    let waiting = |cents, color, icon, name| piece(cents, color, icon, name, PieceKind::Waiting);
+    let to_come = (numbers.to_receive(), numbers.to_pay());
+    incoming.push(waiting(
+        to_come.0,
+        CategoryColor::Sage,
+        Icon::Calendar,
+        "Falta entrar",
+    ));
+    let paid = MoneyCategory::SPENDING
+        .into_iter()
+        .chain([MoneyCategory::CardBill, MoneyCategory::Savings]);
+    let mut outgoing: Vec<_> = paid
+        .map(|category| {
+            let of = lived.iter().filter(|entry| entry.category == category);
+            let cents = of.map(|entry| entry.cents).sum();
+            let (color, icon) = (color_of(category), icon_of(category));
+            piece(cents, color, icon, category.label(), done)
+        })
+        .collect();
+    outgoing.sort_by_key(|piece| -piece.cents);
+    outgoing.push(waiting(
+        to_come.1,
+        CategoryColor::Terracotta,
+        Icon::Calendar,
+        "Falta sair",
+    ));
+    let sum = |pieces: &[Piece]| pieces.iter().map(|piece| piece.cents.max(0)).sum::<i64>();
+    let top = sum(&incoming).max(sum(&outgoing)).max(1);
+    let way = |(icon, color), name, cents, pieces| {
+        let words = column![
+            quiet(name, theme),
+            amount(state.money(cents), theme.text_primary, theme)
+        ];
+        row![
+            icon_tile(icon, color, 30.0, theme),
+            words.width(Length::Fixed(theme.fs(NAMES))),
+            icon_bar(pieces, top, width, theme),
+        ]
+        .spacing(SPACE_3)
+        .align_y(Alignment::Center)
+    };
+    let goes = numbers.out + to_come.1;
+    let (comes_in, goes_out) = if state.months_back == 0 {
+        ("Entra", "Sai")
+    } else {
+        ("Entrou", "Saiu")
+    };
+    column![
+        way(
+            (Icon::ArrowDown, CategoryColor::Sage),
+            comes_in,
+            numbers.income + to_come.0,
+            incoming
+        ),
+        way(
+            (Icon::ArrowUp, CategoryColor::Terracotta),
+            goes_out,
+            goes,
+            outgoing
+        ),
+    ]
+    .spacing(SPACE_2)
+    .width(Length::Fill)
+    .into()
+}
+
+fn middle(
+    state: &FinanceState,
+    (area, main): (Area, f32),
+    fits: bool,
+    theme: EstudyTheme,
+) -> View<'_> {
     let month = state.month(area.today);
-    let flow = view_flow(state.book.daily(month, area.today), theme);
-    let mut first = column![limits_card(state, month, theme)].spacing(SPACE_3);
-    let mut second = column![sheet(
-        (Icon::TrendingUp, CategoryColor::Sage, "Saldo dia a dia"),
-        None,
-        flow,
-        theme,
-    )]
-    .spacing(SPACE_3);
+    let paired = main >= PAIR_FROM;
+    let tall = fits && paired;
+    let mut first = column![limits_card(state, month, tall, theme)].spacing(SPACE_3);
+    let mut second = column![flow_card(state, month, (area.today, tall), theme)].spacing(SPACE_3);
     if !state.book.goals.is_empty() {
         second = second.push(goals_card(state, theme));
     }
-    let open = state.book.installments(area.today);
-    if area.is_tall() || state.book.goals.is_empty() {
+    if area.is_tall() || !fits {
         first = first.push(history_card(state, month, theme));
+        let open = state.book.installments(area.today);
         if !open.is_empty() {
             second = second.push(installments_card(state, &open, theme));
         }
     }
-    if main >= PAIR_FROM {
-        row![
+    if paired {
+        let pair = row![
             first.width(Length::FillPortion(20)),
             second.width(Length::FillPortion(22))
         ]
-        .spacing(SPACE_3)
-        .into()
+        .spacing(SPACE_3);
+        if tall {
+            pair.height(Length::Fill).into()
+        } else {
+            pair.into()
+        }
     } else {
         column![first, second].spacing(SPACE_3).into()
     }
 }
 
+fn flow_card<'a>(
+    state: &FinanceState,
+    month: NaiveDate,
+    (today, tall): (NaiveDate, bool),
+    theme: EstudyTheme,
+) -> View<'a> {
+    let head = (Icon::TrendingUp, CategoryColor::Sage, "Saldo dia a dia");
+    let height = if tall {
+        Length::Fill
+    } else {
+        Length::Fixed(FLOW)
+    };
+    let markers = markers(state, month, today);
+    let flow = view_flow(state.book.daily(month, today), markers, height, theme);
+    if tall {
+        tall_sheet(head, None, flow, theme)
+    } else {
+        sheet(head, None, flow, theme)
+    }
+}
+
+/// As maiores mudanças do mês, vividas ou previstas.
+fn markers(state: &FinanceState, month: NaiveDate, today: NaiveDate) -> Vec<Marker> {
+    let lived = entries_of(state, month)
+        .filter(|entry| entry.day <= today && entry.place != MoneyPlace::Card)
+        .map(|entry| (entry.day, entry.cents, &entry.title, entry.category));
+    let dues = if state.months_back == 0 {
+        state.book.dues(today)
+    } else {
+        Vec::new()
+    };
+    let ahead = dues
+        .iter()
+        .map(|due| (due.day.max(today), due.cents, &due.title, due.category));
+    let mut big: Vec<_> = lived
+        .chain(ahead)
+        .filter(|(_, cents, _, _)| *cents >= MARKED_FROM)
+        .collect();
+    big.sort_by_key(|(_, cents, _, _)| -cents);
+    big.truncate(MARKERS);
+    big.sort_by_key(|(day, _, _, _)| *day);
+    let marker = |(day, _, title, category): (NaiveDate, i64, &String, MoneyCategory)| Marker {
+        at: usize::try_from(day.day0()).unwrap_or(0),
+        icon: icon_for(title, category),
+        color: color_of(category),
+    };
+    big.into_iter().map(marker).collect()
+}
+
 /// Uma barra por categoria com limite ou gasto; o clique mostra os lançamentos dela.
-fn limits_card<'a>(state: &FinanceState, month: NaiveDate, theme: EstudyTheme) -> View<'a> {
-    let mut list = column![].spacing(SPACE_1);
-    let mut empty = true;
-    for category in MoneyCategory::SPENDING {
+fn limits_card<'a>(
+    state: &FinanceState,
+    month: NaiveDate,
+    tall: bool,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let used = MoneyCategory::SPENDING.map(|category| {
         let spent = state.book.spent(category, month);
         let limit = state.book.limits.get(&category).copied().unwrap_or(0);
-        if spent > 0 || limit > 0 {
-            empty = false;
-            list = list.push(limit_line(state, category, (spent, limit), theme));
-        }
-    }
-    if empty {
+        (category, spent, limit)
+    });
+    let used: Vec<_> = used
+        .into_iter()
+        .filter(|(_, spent, limit)| spent + limit > 0)
+        .collect();
+    // Poucas linhas espalhadas pareceriam soltas; elas ficam juntas no alto.
+    let spread = tall && used.len() >= SPREAD_FROM;
+    let mut list = column![].spacing(SPACE_1);
+    if used.is_empty() {
         list = list.push(quiet("Os gastos do mês aparecem aqui, por assunto.", theme));
+    }
+    for (category, spent, limit) in used {
+        let line = limit_line(state, category, (spent, limit), theme);
+        list = list.push(if spread {
+            container(line).center_y(Length::Fill).into()
+        } else {
+            line
+        });
     }
     let title = if state.book.limits.is_empty() {
         "Para onde foi"
     } else {
         "Limites do mês"
     };
-    sheet(
-        (Icon::Target, CategoryColor::Coral, title),
-        None,
-        list,
-        theme,
-    )
+    let head = (Icon::Target, CategoryColor::Coral, title);
+    if tall {
+        tall_sheet(head, None, list, theme)
+    } else {
+        sheet(head, None, list, theme)
+    }
 }
 
 fn limit_line<'a>(
@@ -257,10 +481,8 @@ fn limit_line<'a>(
     let over = limit > 0 && spent > limit;
     let said = if limit == 0 {
         state.money(spent)
-    } else if over {
-        format!("passou {}", state.money(spent - limit))
     } else {
-        format!("restam {}", state.money(limit - spent))
+        format!("{} de {}", state.money(spent), state.money(limit))
     };
     let ink = if over { theme.danger } else { theme.text_muted };
     let color = if over {
@@ -270,12 +492,7 @@ fn limit_line<'a>(
     };
     let words = row![
         container(plain(category.label(), theme)).width(Length::Fill),
-        shaped_text(
-            said,
-            theme.fs(estudy_ui_kit::FONT_SIZE_SM),
-            estudy_ui_kit::FONT_SANS,
-            ink
-        ),
+        shaped_text(said, theme.fs(FONT_SIZE_SM), FONT_SANS, ink),
     ]
     .align_y(Alignment::Center);
     let mut facts = column![words].spacing(SPACE_1).width(Length::Fill);
@@ -296,18 +513,31 @@ fn limit_line<'a>(
 fn goals_card(state: &FinanceState, theme: EstudyTheme) -> View<'_> {
     let goals = state.book.goals.iter().map(|goal| {
         let saved = state.book.saved(goal.id);
-        let bar = progress(
-            &goal.title,
-            format!("{} de {}", state.money(saved), state.money(goal.target)),
-            ratio(saved, goal.target),
-            CategoryColor::Lavender,
-            theme,
-        );
-        let note = goal_note(state, goal, saved);
-        column![bar, quiet(note, theme)].spacing(SPACE_1).into()
+        goal_bar(state, goal, saved, theme)
     });
-    let head = (Icon::Target, CategoryColor::Lavender, "Guardando");
+    let head = (Icon::PiggyBank, CategoryColor::Lavender, "Guardando");
     sheet(head, None, ruled(goals.collect(), theme), theme)
+}
+
+/// Emblema da meta, quanto já foi juntado e a barra.
+pub(super) fn goal_bar<'a>(
+    state: &FinanceState,
+    goal: &MoneyGoal,
+    saved: i64,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let bar = progress(
+        &goal.title,
+        format!("{} de {}", state.money(saved), state.money(goal.target)),
+        ratio(saved, goal.target),
+        CategoryColor::Lavender,
+        theme,
+    );
+    let tile = named_tile(&goal.title, MoneyCategory::Savings, theme);
+    row![tile, bar]
+        .spacing(SPACE_3)
+        .align_y(Alignment::Center)
+        .into()
 }
 
 /// Ritmo da meta e quanto tempo falta nele.
@@ -363,8 +593,14 @@ pub(super) fn installments_card<'a>(
             CategoryColor::Slate,
             theme,
         );
+        let icon = icon_for(&item.title, MoneyCategory::CardBill);
+        let tile = icon_tile(icon, CategoryColor::Slate, 30.0, theme);
         let end = format!("Termina em {}.", month_name_pt(item.last.month()));
-        column![bar, quiet(end, theme)].spacing(SPACE_1).into()
+        let facts = column![bar, quiet(end, theme)].spacing(SPACE_1);
+        row![tile, facts]
+            .spacing(SPACE_3)
+            .align_y(Alignment::Center)
+            .into()
     });
     let head = (Icon::CreditCard, CategoryColor::Slate, "Em parcelas");
     sheet(head, None, ruled(items.collect(), theme), theme)
@@ -401,12 +637,12 @@ fn history_card<'a>(state: &FinanceState, month: NaiveDate, theme: EstudyTheme) 
         );
     }
     let names = row![
-        legend(CategoryColor::Sage, "entrou", theme),
-        legend(CategoryColor::Terracotta, "gastou", theme),
+        legend(CategoryColor::Sage, "Entrou", theme),
+        legend(CategoryColor::Terracotta, "Saiu", theme),
     ]
     .spacing(SPACE_5);
-    let head = (Icon::BarChart3, CategoryColor::Slate, "Mês a mês");
-    sheet(head, None, column![names, line].spacing(SPACE_2), theme)
+    let head = (Icon::BarChart3, CategoryColor::Slate, "Entrou e saiu");
+    linked_sheet(head, names.into(), line, theme)
 }
 
 fn bar<'a>(share: f32, color: Color) -> View<'a> {
@@ -417,37 +653,41 @@ fn bar<'a>(share: f32, color: Color) -> View<'a> {
         .into()
 }
 
-fn dues_card<'a>(state: &FinanceState, dues: &[MoneyDue], theme: EstudyTheme) -> View<'a> {
-    let receiving = dues.iter().any(|due| due.category == MoneyCategory::Income);
-    let title = if receiving {
-        "A pagar e receber"
-    } else {
-        "Contas a pagar"
-    };
-    let head = (Icon::Calendar, CategoryColor::Ochre, title);
+fn dues_card<'a>(
+    state: &FinanceState,
+    dues: &[MoneyDue],
+    today: NaiveDate,
+    theme: EstudyTheme,
+) -> View<'a> {
+    let head = (Icon::Calendar, CategoryColor::Ochre, "Próximos dias");
     if dues.is_empty() {
-        let said = "Nada a pagar nem a receber até o fim do mês.";
-        return sheet(head, None, quiet(said, theme), theme);
+        return sheet(head, None, quiet("Nada mais para este mês.", theme), theme);
     }
     let rows = dues.iter().map(|due| {
         let month: String = month_name_pt(due.day.month()).chars().take(3).collect();
-        let income = due.category == MoneyCategory::Income;
+        let income = due.category.is_income();
         let label = if income { "Recebi" } else { "Paguei" };
         let money = state.money(due.cents);
-        let money = if income { format!("+{money}") } else { money };
-        let words = column![plain(due.title.as_str(), theme), quiet(money, theme)];
+        let size = theme.fs(FONT_SIZE_SM);
+        let money = if income {
+            let ink = CategoryColor::Sage.solid(theme);
+            shaped_text(format!("+{money}"), size, FONT_SANS, ink).into()
+        } else {
+            quiet(money, theme)
+        };
+        let late = due.day < today;
+        let words = column![plain(due.title.as_str(), theme), money].width(Length::Fill);
         row![
-            day_mark(due.day.day(), month, theme),
-            words.width(Length::Fill),
+            day_mark(due.day.day(), month, late, theme),
+            named_tile(&due.title, due.category, theme),
+            words,
             pill(label, false, FinanceMessage::Settle(due.kind), theme),
         ]
         .spacing(SPACE_3)
         .align_y(Alignment::Center)
         .into()
     });
-    let until = dues.last().map(|due| month_end(due.day).day());
-    let aside = until.map(|day| format!("{} até dia {day}", dues.len()));
-    sheet(head, aside, ruled(rows.collect(), theme), theme)
+    sheet(head, None, ruled(rows.collect(), theme), theme)
 }
 
 /// Saldo de cada lugar; clicar corrige pelo que a pessoa vê no banco.
@@ -456,11 +696,11 @@ fn places_card(state: &FinanceState, today: NaiveDate, theme: EstudyTheme) -> Vi
     let rows = MoneyPlace::ALL.map(|place| {
         let cents = state.book.balance(place, today);
         if place == MoneyPlace::Card {
-            let title = format!("Fatura, vence dia {}", state.book.card_day);
+            let title = format!("Cartão, vence dia {}", state.book.card_day);
             return row![
-                icon_svg(Icon::CreditCard, 16.0, theme.text_muted),
+                icon_tile(Icon::CreditCard, CategoryColor::Coral, 30.0, theme),
                 container(plain(title, theme)).width(Length::Fill),
-                amount(state.money(-cents), theme.text_primary, theme),
+                amount(state.money(cents), theme.text_primary, theme),
             ]
             .spacing(SPACE_3)
             .align_y(Alignment::Center)
@@ -480,13 +720,13 @@ fn balance_line<'a>(
     cents: i64,
     theme: EstudyTheme,
 ) -> View<'a> {
-    let icon = if place == MoneyPlace::Bank {
-        Icon::Wallet
+    let (icon, color) = if place == MoneyPlace::Bank {
+        (Icon::Wallet, CategoryColor::Slate)
     } else {
-        Icon::Coins
+        (Icon::Coins, CategoryColor::Sage)
     };
     let mut body = row![
-        icon_svg(icon, 16.0, theme.text_muted),
+        icon_tile(icon, color, 30.0, theme),
         container(plain(place.label(), theme)).width(Length::Fill),
         amount(state.money(cents), theme.text_primary, theme),
     ]
@@ -524,7 +764,7 @@ fn balance_field(place: MoneyPlace, text: &str, theme: EstudyTheme) -> View<'_> 
 fn latest_card(
     state: &FinanceState,
     today: NaiveDate,
-    room: usize,
+    (room, tall): (usize, bool),
     theme: EstudyTheme,
 ) -> View<'_> {
     let month = state.month(today);
@@ -534,7 +774,7 @@ fn latest_card(
         .map(|entry| {
             let money = state.money(entry.cents);
             let content = line(
-                category_tile(entry.category, theme),
+                named_tile(&entry.title, entry.category, theme),
                 &entry.title,
                 Some(day_name(entry.day, today)),
                 signed_amount(entry.category, &money, theme),
@@ -554,7 +794,11 @@ fn latest_card(
     }
     let all = FinanceMessage::SetTab(FinanceTab::Ledger);
     let open = icon_button(Icon::ArrowUpRight, all, theme);
-    linked_sheet(head, open, ruled(rows, theme), theme)
+    if tall {
+        tall_sheet(head, Some(open), ruled(rows, theme), theme)
+    } else {
+        linked_sheet(head, open, ruled(rows, theme), theme)
+    }
 }
 
 /// Lançamentos do mês, do mais novo ao mais antigo.

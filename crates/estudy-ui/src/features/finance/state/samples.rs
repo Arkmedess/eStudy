@@ -1,11 +1,12 @@
 //! Dinheiro de exemplo.
 
+use chrono::Datelike;
 use chrono::Days;
 use estudy_domain::MoneyGoal;
 
 use super::{
     EntityId, FinanceState, MoneyCategory, MoneyChange, MoneyEntry, MoneyPlace, MoneyPlan, Months,
-    NaiveDate, month_start,
+    NaiveDate, PlanPart, month_end, month_start, share_cents,
 };
 
 impl FinanceState {
@@ -17,6 +18,24 @@ impl FinanceState {
         sample_entries(&mut state, today);
         state.pending.clear();
         state
+    }
+}
+
+impl FinanceState {
+    /// O último lançamento posto quitou esta parte.
+    fn settled(&mut self, due: (NaiveDate, u8)) {
+        let last = self
+            .book
+            .entries
+            .iter()
+            .max_by_key(|entry| entry.id)
+            .cloned();
+        if let Some(entry) = last {
+            self.change(MoneyChange::SaveEntry(MoneyEntry {
+                due: Some(due),
+                ..entry
+            }));
+        }
     }
 }
 
@@ -44,8 +63,8 @@ fn sample_plans(state: &mut FinanceState, today: NaiveDate) {
     let saved = goal.id;
     state.change(MoneyChange::SaveGoal(goal));
     for (title, day, category, cents) in [
-        ("Bolsa", 5, MoneyCategory::Income, 120_000),
-        ("Monitoria", 10, MoneyCategory::Income, 65_000),
+        ("Salário", 5, MoneyCategory::Salary, 145_000),
+        ("Bolsa", 10, MoneyCategory::Scholarship, 40_000),
         ("Aluguel do quarto", 10, MoneyCategory::Housing, 55_000),
         ("Internet", 26, MoneyCategory::Housing, 4_990),
         ("Celular", 27, MoneyCategory::Housing, 3_500),
@@ -56,13 +75,25 @@ fn sample_plans(state: &mut FinanceState, today: NaiveDate) {
             cents,
             category,
             place: MoneyPlace::Bank,
-            since: start + Days::new(day - 1),
+            since: start,
+            parts: if title == "Salário" {
+                [(5, 40), (30, 60)]
+                    .map(|(day, percent)| PlanPart { day, percent })
+                    .to_vec()
+            } else {
+                vec![PlanPart { day, percent: 100 }]
+            },
         };
         for back in 0..6 {
-            let paid = start + Months::new(back) + Days::new(day - 1);
-            if paid <= today {
-                let paid = (title, cents, category, MoneyPlace::Bank, paid);
-                put(state, paid, Some(plan.id));
+            let month = start + Months::new(back);
+            let shares = share_cents(cents, &plan.parts);
+            for (slice, (part, cents)) in (1..).zip(plan.parts.iter().zip(shares)) {
+                let paid = day_of(month, part.day);
+                if paid <= today {
+                    let paid = (title, cents, category, MoneyPlace::Bank, paid);
+                    put(state, paid, Some(plan.id));
+                    state.settled((month, slice));
+                }
             }
         }
         state.change(MoneyChange::SavePlan(plan));
@@ -94,6 +125,12 @@ fn sample_plans(state: &mut FinanceState, today: NaiveDate) {
     }
 }
 
+/// O dia dado no mês de `month`, ou o último quando ele é mais curto.
+fn day_of(month: NaiveDate, day: u32) -> NaiveDate {
+    let last = month_end(month);
+    last.with_day(day).unwrap_or(last)
+}
+
 type Sample = (&'static str, i64, MoneyCategory, MoneyPlace, NaiveDate);
 
 fn put(state: &mut FinanceState, sample: Sample, group: Option<EntityId>) {
@@ -107,6 +144,7 @@ fn put(state: &mut FinanceState, sample: Sample, group: Option<EntityId>) {
         day,
         group,
         part: None,
+        due: None,
     }));
 }
 
@@ -181,6 +219,7 @@ fn sample_entries(state: &mut FinanceState, today: NaiveDate) {
         day: month_start(today) + Days::new(1) - Months::new(2),
         group: None,
         part: None,
+        due: None,
     };
     // As duas primeiras parcelas foram pagas nas faturas dos meses anteriores.
     state.save_parts(&headphones, 6);
