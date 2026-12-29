@@ -23,7 +23,7 @@ pub(super) const FUR: Fur = Fur {
 pub(super) const BUILD: Build = Build {
     scale: None,
     body: BODY,
-    loaf: LOAF,
+    loaf: "",
     stance: Stance {
         torso: "",
         head: (60.0, 47.0),
@@ -55,11 +55,8 @@ pub(super) const BUILD: Build = Build {
     aura: None,
 };
 
-/// Deitado de bruços, afinando até os pés.
-pub(super) const LOAF: &str =
-    "M30 92C31 68 50 57 74 59C98 61 114 76 124 97C127 106 118 112 104 112H60C42 112 29 108 30 92Z";
-/// Corpo inteiriço, do topo da cabeça aos pés.
-const BODY: &str = "M60 14C82 14 92 34 92 62C92 94 82 111 60 111S28 94 28 62C28 34 38 14 60 14Z";
+/// Corpo inteiriço; o topo fica escondido sob a cabeça, que pode abaixar sem mostrar dois contornos.
+const BODY: &str = "M60 26C80 26 92 42 92 62C92 94 82 111 60 111S28 94 28 62C28 42 40 26 60 26Z";
 /// A cabeça sozinha, para quando o corpo não aparece.
 const FACE: &str = "M60 14C82 14 92 32 92 50C92 66 79 76 60 76S28 66 28 50C28 32 38 14 60 14Z";
 /// O alto do corpo, sem a linha de baixo, para a cabeça virar sem emenda.
@@ -74,11 +71,7 @@ fn marks(fur: &Fur, part: Part) -> String {
             "<path d=\"M38 64C36 96 46 110 60 110S84 96 82 64Z\" fill=\"{}\"/>",
             fur.belly
         ),
-        Part::Loaf => format!(
-            "<ellipse cx=\"60\" cy=\"112\" rx=\"40\" ry=\"16\" fill=\"{}\"/>",
-            fur.belly
-        ),
-        Part::Face | Part::Flank => String::new(),
+        Part::Face | Part::Loaf | Part::Flank => String::new(),
     }
 }
 
@@ -132,20 +125,13 @@ fn flipper(fur: &Fur, turn: f32) -> String {
     )
 }
 
-/// As nadadeiras que ficam na frente: erguidas na festa e largadas ao lado de quem dorme.
+/// Na festa, as nadadeiras se erguem na frente do corpo.
 fn flippers(fur: &Fur, at: TailAt, m: Moment) -> String {
-    match at {
-        TailAt::Cheer => {
-            let wave = f32::from(m.step) * 9.0;
-            mirrored(&flipper(fur, 84.0 + wave), &flipper(fur, 102.0 - wave))
-        }
-        TailAt::Asleep => format!(
-            "<path d=\"M86 76C101 79 113 90 116 103C104 104 90 99 83 90Z\" fill=\"{}\" {}/>",
-            fur.right,
-            outline(fur.contour),
-        ),
-        _ => String::new(),
+    if !matches!(at, TailAt::Cheer) {
+        return String::new();
     }
+    let wave = f32::from(m.step) * 9.0;
+    mirrored(&flipper(fur, 84.0 + wave), &flipper(fur, 102.0 - wave))
 }
 
 /// As nadadeiras, atrás do corpo, e a ponta do fraque.
@@ -153,13 +139,6 @@ fn tail(fur: &Fur, at: TailAt, m: Moment) -> String {
     if matches!(at, TailAt::Cheer) {
         // Erguidas, elas passam para a frente do corpo.
         return String::new();
-    }
-    if matches!(at, TailAt::Asleep) {
-        return format!(
-            "<g fill=\"{}\" {}><ellipse cx=\"122\" cy=\"104\" rx=\"9\" ry=\"4.6\" transform=\"rotate(-16 122 104)\"/><ellipse cx=\"117\" cy=\"109\" rx=\"10\" ry=\"4.6\"/></g>",
-            fur.paw,
-            outline("#a9641f"),
-        );
     }
     let beat = f32::from([0_u8, 3, 6, 3, 0, 3, 6, 3][usize::from(m.flair % 8)]) * 5.0;
     let open = beat + f32::from(m.tail.unsigned_abs()) * 14.0;

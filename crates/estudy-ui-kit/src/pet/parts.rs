@@ -505,6 +505,15 @@ impl Pet {
         )
     }
 
+    /// Cabeça e acessório. No pinguim, sem pescoço, o acessório passa por cima da máscara.
+    pub(super) fn dressed_head(&self, head: Head) -> String {
+        if self.build.seat == Seat::Webbed {
+            self.head(head) + &self.neck()
+        } else {
+            self.neck() + &self.head(head)
+        }
+    }
+
     pub(super) fn neck(&self) -> String {
         // A coleira comum, que já vem no app, dá lugar à peça própria do bicho.
         let plain = matches!(self.look.neck, Neckwear::Bare | Neckwear::Collar);

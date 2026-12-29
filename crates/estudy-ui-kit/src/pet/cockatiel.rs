@@ -6,7 +6,6 @@ use super::parts::{
     Aura, Build, EyeSpot, Fur, Gait, Head, Mouth, Pattern, Stance, TailAt, line, mirrored, outline,
     shape,
 };
-use super::penguin;
 use crate::pet_motion::Moment;
 
 const YELLOW: &str = "#f8e27c";
@@ -26,7 +25,7 @@ pub(super) const FUR: Fur = Fur {
 pub(super) const BUILD: Build = Build {
     scale: Some(0.84),
     body: BODY,
-    loaf: penguin::LOAF,
+    loaf: "",
     stance: Stance {
         torso: "",
         head: (60.0, 47.0),
@@ -64,7 +63,9 @@ const FACE: &str = "M60 16C78 16 87 28 87 43C87 58 77 66 60 66S33 58 33 43C33 28
 fn skull(fur: &Fur, head: &Head) -> String {
     // Curiosa ou assobiando, o topete fica em pé; quieta, deita um pouco.
     let raise = f32::from([0_u8, 2, 4, 5, 5, 4, 2, 1][usize::from(head.flair % 8)]) * -3.0;
-    let turn = raise + head.ears * 1.5;
+    // Dormindo, deita para trás.
+    let laid = if head.laid { 30.0 } else { 0.0 };
+    let turn = raise + head.ears * 1.5 + laid;
     let paint = format!("<rect x=\"20\" y=\"10\" width=\"80\" height=\"66\" fill=\"{YELLOW}\"/>");
     format!(
         "<g transform=\"rotate({turn} 60 24)\" fill=\"#f6d85c\" {}><path d=\"M56 20C50 8 50 -2 54 -9C58 -2 60 6 61 18Z\"/><path d=\"M61 19C60 6 64 -4 71 -10C73 -1 71 10 66 20Z\"/><path d=\"M66 21C70 10 77 4 84 2C83 11 78 19 70 25Z\"/></g>{}",
@@ -105,7 +106,6 @@ fn snout(_: &Fur, head: &Head) -> String {
 /// Rabo comprido, que aparece de lado.
 fn tail(fur: &Fur, at: TailAt, _: Moment) -> String {
     let path = match at {
-        TailAt::Asleep => "M104 90C118 94 126 104 128 112C114 113 104 108 96 100Z",
         TailAt::Hanging => "M66 96C74 110 84 124 95 132C95 116 90 98 80 86Z",
         _ => "M66 96C75 104 85 110 97 111C95 101 88 92 80 86Z",
     };
@@ -118,14 +118,6 @@ fn tail(fur: &Fur, at: TailAt, _: Moment) -> String {
 
 /// As asas fechadas dos lados, com a faixa branca; animada, ela abre um pouco.
 fn wings(fur: &Fur, at: TailAt, m: Moment) -> String {
-    if matches!(at, TailAt::Asleep) {
-        return format!(
-            "<path d=\"M66 76C82 68 104 78 118 98C100 104 78 102 68 92Z\" fill=\"{}\" {}/><path d=\"M74 82C88 78 100 86 108 95\" fill=\"none\" {}/>",
-            fur.right,
-            outline(fur.contour),
-            line(3.4, "#fbfaf5"),
-        );
-    }
     let wing = |open: f32| {
         format!(
             "<g transform=\"rotate({open} 38 62)\"><path d=\"M38 62C26 72 26 92 38 102C44 92 45 74 38 62Z\" fill=\"{}\" {}/><path d=\"M36 70C32 78 32 88 36 95\" fill=\"none\" {}/></g>",

@@ -27,11 +27,49 @@ fn on_ledge(pet: &Pet, pose: Head, m: Moment) -> String {
         + &legs::dangling(pet, f32::from(m.tail) * 2.0)
         + &pet.over(TailAt::Hanging, m)
         + &legs::resting(pet)
-        + &pet.neck()
-        + &pet.head(pose.at(m))
+        + &pet.dressed_head(pose.at(m))
+}
+
+/// Ave dorme em pé, com a cabeça afundada no peito; a calopsita recolhe uma perna.
+fn roosting(pet: &Pet, m: Moment) -> String {
+    let breath = f32::from(m.step);
+    // Asas e topete ficam quietos.
+    let still = Moment {
+        flair: 0,
+        tail: 0,
+        ..m
+    };
+    let (scale, sink, tucked) = if pet.build.seat == Seat::Perched {
+        (0.98, "translate(0 9) rotate(9 60 60)", 9.0)
+    } else {
+        (0.86, "translate(0 4) rotate(5 60 66)", 0.0)
+    };
+    let pose = Head {
+        transform: sink,
+        eyes: Eyes::Closed,
+        laid: true,
+        ..Head::REST
+    };
+    let swell = breath.mul_add(0.008, 1.0);
+    format!(
+        "<g transform=\"translate({} {}) scale({scale})\">{GROUND}{}<g transform=\"translate(0 {}) scale(1 {swell})\">{}{}{}{}</g></g>{}{}",
+        60.0_f32.mul_add(-scale, 66.0),
+        112.0_f32.mul_add(-scale, 112.0),
+        legs::bird_feet(pet, (tucked, 0.0)),
+        112.0 * (1.0 - swell),
+        pet.tail(TailAt::Rest, still),
+        pet.body(),
+        pet.over(TailAt::Rest, still),
+        pet.dressed_head(pose.at(still)),
+        snore((103.0 + breath, 37.0 - breath * 1.6), 9.0),
+        snore((116.0 + breath * 1.4, 26.0 - breath * 2.2), 6.0),
+    )
 }
 
 fn asleep(pet: &Pet, m: Moment) -> String {
+    if pet.build.seat.is_bird() {
+        return roosting(pet, m);
+    }
     let pose = Head {
         transform: "translate(-9 30) rotate(-9 60 46) translate(8 7) scale(.86)",
         eyes: Eyes::Closed,
@@ -43,11 +81,7 @@ fn asleep(pet: &Pet, m: Moment) -> String {
     // O peito sobe a partir do chão.
     let breath = f32::from(m.step);
     let swell = breath.mul_add(0.022, 1.0);
-    let hand = if pet.build.seat.is_bird() {
-        String::new()
-    } else {
-        pet.hand(46.0, 107.0, (10.0, 5.5))
-    };
+    let hand = pet.hand(46.0, 107.0, (10.0, 5.5));
     let snores = snore((92.0 + breath, 38.0 - breath * 1.6), 9.0)
         + &snore((106.0 + breath * 1.4, 28.0 - breath * 2.2), 6.0);
     if pet.build.stance.gait == Gait::Swim {
@@ -154,11 +188,7 @@ fn reading(pet: &Pet, m: Moment) -> String {
 }
 
 fn sitting(pet: &Pet, tail: TailAt, pose: Head, m: Moment) -> String {
-    seated(pet, tail, m)
-        + &legs::seated(pet)
-        + &pet.over(tail, m)
-        + &pet.neck()
-        + &pet.head(pose.at(m))
+    seated(pet, tail, m) + &legs::seated(pet) + &pet.over(tail, m) + &pet.dressed_head(pose.at(m))
 }
 
 /// Altura do pé de quem anda.
@@ -366,13 +396,12 @@ fn waddling(pet: &Pet, m: Moment) -> String {
         ..Head::REST
     };
     format!(
-        "<g transform=\"translate(13 -3) rotate({lean} 60 108)\"><g transform=\"translate(0 -{lift})\">{}{}{}{}{}{}</g></g>",
+        "<g transform=\"translate(13 -3) rotate({lean} 60 108)\"><g transform=\"translate(0 -{lift})\">{}{}{}{}{}</g></g>",
         pet.tail(TailAt::Walk, m),
         legs::bird_feet(pet, (lean.max(0.0) * 0.8, (-lean).max(0.0) * 0.8)),
         pet.body(),
         pet.over(TailAt::Walk, m),
-        pet.neck(),
-        pet.head(head.at(m)),
+        pet.dressed_head(head.at(m)),
     )
 }
 
