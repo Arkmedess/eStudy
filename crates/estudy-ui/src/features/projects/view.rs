@@ -26,7 +26,7 @@ use super::modals::{
 use super::month::view_month;
 use super::routine::{RoutineMessage, view_routine};
 use super::state::{
-    DragTarget, ProjectsMessage, ProjectsState, TasksViewMode, project_color_index,
+    DRAFT_FIELD, DragTarget, ProjectsMessage, ProjectsState, TasksViewMode, project_color_index,
 };
 use super::week::{label, mini_progress, view_week};
 use crate::shared::page::{entry_field, main_action, page_frame, page_title};
@@ -782,6 +782,7 @@ fn view_kanban_inline_footer<'a, Message: Clone + 'a>(
         let on_input = map_msg.clone();
         return row![
             text_input("Nova tarefa... (Enter)", draft_text)
+                .id(DRAFT_FIELD)
                 .on_input(move |v| on_input(ProjectsMessage::InlineKanbanDraftChanged(v)))
                 .on_submit(map_msg(ProjectsMessage::SubmitInlineKanbanDraft))
                 .padding([6.0, 9.0])

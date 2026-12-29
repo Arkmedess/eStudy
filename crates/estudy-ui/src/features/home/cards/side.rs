@@ -110,7 +110,6 @@ pub(in crate::features::home) fn view_clock<'a>(
             title: "Pomodoro".to_string(),
         },
         body,
-        props.prefs.editing,
         Length::Shrink,
         theme,
     )
@@ -278,7 +277,6 @@ pub(in crate::features::home) fn view_garden<'a>(
             title: "Jardim".to_string(),
         },
         body,
-        props.prefs.editing,
         height,
         theme,
     )
@@ -393,7 +391,6 @@ pub(in crate::features::home) fn view_finance<'a>(
             title: "Finanças".to_string(),
         },
         body,
-        props.prefs.editing,
         height,
         theme,
     )

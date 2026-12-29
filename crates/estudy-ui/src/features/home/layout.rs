@@ -175,13 +175,21 @@ impl HomeColumn {
             Self::Side => "side",
         }
     }
+
+    /// Nome exibido em Ajustes.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Tasks => "Tarefas",
+            Self::Day => "Seu dia",
+            Self::Side => "Pomodoro",
+        }
+    }
 }
 
-/// Ações do modo "Personalizar".
+/// O que Ajustes muda na Início.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LayoutMessage {
-    /// Abre ou fecha o painel.
-    ToggleEditing,
     /// Troca o fundo da faixa superior.
     SetWallpaper(Wallpaper),
     /// Oculta ou mostra um bloco.
@@ -196,7 +204,7 @@ pub enum LayoutMessage {
     ConfirmOccurrence(String),
 }
 
-/// Preferências da Início. `editing` e `city_draft` não são gravados.
+/// Preferências da Início. `city_draft` não é gravado.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HomePrefs {
     /// Fundo escolhido.
@@ -209,8 +217,6 @@ pub struct HomePrefs {
     pub city: String,
     /// Compromissos já confirmados, no formato `id@data`.
     pub confirmed: BTreeSet<String>,
-    /// Modo "Personalizar" aberto.
-    pub editing: bool,
     /// Cidade em digitação.
     pub city_draft: String,
 }
@@ -223,7 +229,6 @@ impl Default for HomePrefs {
             columns: HomeColumn::DEFAULT_ORDER,
             city: String::new(),
             confirmed: BTreeSet::new(),
-            editing: false,
             city_draft: String::new(),
         }
     }
@@ -239,11 +244,6 @@ impl HomePrefs {
     /// Aplica a mensagem e indica se há algo novo para gravar.
     pub fn apply(&mut self, message: LayoutMessage) -> bool {
         match message {
-            LayoutMessage::ToggleEditing => {
-                self.editing = !self.editing;
-                self.city_draft.clone_from(&self.city);
-                false
-            }
             LayoutMessage::CityChanged(draft) => {
                 self.city_draft = draft;
                 false

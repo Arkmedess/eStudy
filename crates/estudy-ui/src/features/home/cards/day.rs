@@ -69,7 +69,6 @@ pub(in crate::features::home) fn view_day<'a>(
             title: "Seu dia".to_string(),
         },
         body,
-        props.prefs.editing,
         height,
         theme,
     )

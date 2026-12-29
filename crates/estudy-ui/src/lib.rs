@@ -38,9 +38,9 @@ pub use features::lock::{
     LockAnswer, LockField, LockMessage, LockPrompt, LockRequest, LockState, Secret,
 };
 pub use features::projects::{
-    CONTEXT_SIDEBAR_WIDTH, ContextSubmenu, DescriptionTab, DragTarget, ProjectsMessage,
-    ProjectsState, RoutineMessage, TaskContextMenu, TaskDrawerState, TaskModalMode, TaskModalState,
-    TasksViewMode, UpcomingEventItem,
+    CONTEXT_SIDEBAR_WIDTH, ContextSubmenu, DRAFT_FIELD, DescriptionTab, DragTarget,
+    ProjectsMessage, ProjectsState, RoutineMessage, TaskContextMenu, TaskDrawerState,
+    TaskModalMode, TaskModalState, TasksViewMode, UpcomingEventItem,
 };
 pub use features::rituals::{Invite, Mood, NextStep, RitualMessage, Rituals};
 pub use features::second_brain::{BrainEditorTab, SecondBrainMessage, SecondBrainState};

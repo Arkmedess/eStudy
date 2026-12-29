@@ -74,6 +74,8 @@ pub enum PaletteAction {
     OpenPet,
     /// Abre o Drawer da Timeline "Hoje".
     OpenTodayTimeline,
+    /// Abre a janela de fechar o dia.
+    CloseDay,
     /// Abre um projeto específico em Projetos.
     OpenProject(EntityId),
     /// Abre o Drawer de uma tarefa específica.
@@ -460,6 +462,7 @@ fn default_commands() -> Vec<PaletteCommand> {
     commands
 }
 
+#[allow(clippy::too_many_lines)] // É só a lista.
 fn action_commands() -> Vec<PaletteCommand> {
     vec![
         cmd(
@@ -477,6 +480,14 @@ fn action_commands() -> Vec<PaletteCommand> {
             None,
             Icon::Clock,
             PaletteAction::OpenTodayTimeline,
+        ),
+        cmd(
+            "close-day",
+            "> fechar o dia",
+            "Ver o que rendeu e decidir o que fica para amanhã",
+            None,
+            Icon::Moon,
+            PaletteAction::CloseDay,
         ),
         cmd(
             "new-task",

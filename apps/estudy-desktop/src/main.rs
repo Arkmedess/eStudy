@@ -449,6 +449,9 @@ impl DesktopShell {
                     .and_then(iced::window::is_maximized)
                     .map(|on| ShellMessage::App(AppMessage::WindowMaximized(on))),
             ),
+            AppMessage::Projects(ProjectsMessage::OpenInlineKanbanDraft(_)) => {
+                Some(iced::widget::operation::focus(estudy_ui::DRAFT_FIELD))
+            }
             AppMessage::Home(HomeMessage::RetryLoad) => {
                 self.retry(parse_data_dir_arg().as_deref());
                 return iced::Task::none();

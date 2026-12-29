@@ -5,7 +5,7 @@ mod review;
 mod schedule;
 mod state;
 
-pub use close_day::{CloseDayProps, Leftover, view_close_day};
+pub use close_day::{CloseDayProps, DayNumber, HabitMark, Leftover, view_close_day};
 pub use review::{ReviewProps, SubjectWeek, Undecided, view_finish_review, view_review};
 pub use schedule::view_schedule;
-pub use state::{Closing, Invite, Mood, NextStep, RitualMessage, Rituals};
+pub use state::{Closing, Invite, Mood, NextStep, RitualMessage, Rituals, day_to_close};

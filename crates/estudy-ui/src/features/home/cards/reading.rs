@@ -102,7 +102,6 @@ pub(in crate::features::home) fn view_book<'a>(
             title: "Leitura".to_string(),
         },
         body,
-        props.prefs.editing,
         height,
         theme,
     )

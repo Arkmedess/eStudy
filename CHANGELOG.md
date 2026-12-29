@@ -17,6 +17,9 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Finanças: passar dinheiro de uma conta para outra sem contar como gasto nem ganho.
 - Finanças: em compra parcelada, dá para digitar o valor de cada parcela ou o da compra toda.
 - Finanças › Planejar: `Adicionar` cria ali mesmo o que entra e o que sai todo mês.
+- Início: `Adicionar` direto nas colunas `A fazer` e `Fazendo`. Enter grava e já espera a próxima.
+- Fechar o dia: botão de lua no `Seu dia` e comando na busca, a qualquer hora. A janela oferece os hábitos que ficaram sem marcar, manda tudo para amanhã com um clique e, depois, a Início resume o dia. Até as 4h ainda vale o dia anterior.
+- Loja: clicar em um item mostra a peça grande; o pet aparece vivo, na sua paisagem.
 - Hábitos: ficha ao lado com sequência, recorde, 17 semanas dia a dia e os dias em que você mais faz. Nome, detalhe, meta e cor mudam ali mesmo, e `Excluir` tem `Desfazer`.
 - Hábitos › Histórico: o mês com o desenho de cada hábito. Clique em um dia passado para marcar o que esqueceu, ou veja um hábito só.
 - Hábitos: sugestões prontas para criar com um clique, na tela vazia e no pé da semana.
@@ -38,6 +41,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Finanças: cada lançamento tem o desenho do que foi (carrinho, ônibus, pizza), o mês mostra em duas faixas o que entra e o que sai, e o saldo dia a dia marca as maiores mudanças. O que ainda falta aparece listrado.
 - Finanças › Planejar: o que entra e o que sai todo mês ficam em listas separadas, com a correção ao lado.
 - Hábitos: `Mês` e `Ritmo` viraram uma aba só, `Histórico`, e cada hábito tem o desenho do que é. A meta do mês mostra onde o mês anterior terminou.
+- Loja: `Tudo` mostra o catálogo inteiro numa rolagem, separado por tipo.
+- Início: saiu o `Personalizar`. Fundo, blocos e ordem das colunas ficam em Ajustes › Aparência, e a cidade do clima em Ajustes › Seu dia.
 - Loja: as seções viraram abas de texto e saíram os selos repetidos.
 - README: a instalação é um comando só, sempre da última versão.
 - O resumo que aparece ao passar o mouse ficou mais leve: faixa com a cor e o ícone do assunto, sem contorno, e no `Seu dia` diz quanto falta para começar ou terminar.

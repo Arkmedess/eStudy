@@ -1,18 +1,17 @@
-//! Faixa superior: saudação, hábitos, captura rápida, clima e o painel "Personalizar".
+//! Faixa superior: saudação, hábitos, captura rápida e clima.
 
 use chrono::Datelike;
 use estudy_ui_kit::widgets::{icon_svg, radio_check_circle, segmented_switch, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, Icon, RADIUS_CARD,
-    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, action_button,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
+    FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, Icon, RADIUS_CARD, SPACE_1,
+    SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{Row, Space, column, container, row, stack, text_input, tooltip};
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::HomeDeskEvent;
 use crate::features::habits::HabitsMessage;
-use crate::features::home::layout::{HomeBlock, LayoutMessage};
 use crate::features::home::state::{HomeDashboardData, HomeMessage, QuickCaptureKind};
 use crate::features::home::view::{HomeViewProps, home_width};
 use crate::features::home::wallpaper::view_wallpaper;
@@ -32,23 +31,7 @@ pub(in crate::features::home) fn view_banner<'a>(
 ) -> Element<'a, HomeDeskEvent> {
     let greeting = view_greeting(data, props, theme);
     let capture = view_capture(data, theme);
-    let tools = column![
-        view_weather(props, theme),
-        container(action_button(
-            if props.prefs.editing {
-                "Pronto"
-            } else {
-                "Personalizar"
-            },
-            None,
-            ActionKind::Quiet,
-            HomeDeskEvent::Layout(LayoutMessage::ToggleEditing),
-            theme,
-        ))
-        .style(move |_| pill(theme)),
-    ]
-    .spacing(SPACE_1)
-    .align_x(Alignment::End);
+    let tools = view_weather(props, theme);
 
     if narrow {
         return column![
@@ -184,13 +167,6 @@ fn view_capture(data: &HomeDashboardData, theme: EstudyTheme) -> Element<'_, Hom
     line.into()
 }
 
-/// Cápsula dos hábitos, legível sobre as colinas.
-fn pill(theme: EstudyTheme) -> container::Style {
-    let mut style = glass(theme);
-    style.border.radius = RADIUS_PILL.into();
-    style
-}
-
 /// Cartão translúcido sobre o papel de parede.
 fn glass(theme: EstudyTheme) -> container::Style {
     container::Style {
@@ -214,17 +190,8 @@ fn view_weather<'a>(props: &HomeViewProps<'a>, theme: EstudyTheme) -> Element<'a
     let message =
         |content: String| shaped_text(content, theme.fs(FONT_SIZE_SM), FONT_SANS, theme.text_muted);
     let body: Element<'a, HomeDeskEvent> = match props.weather {
-        _ if props.prefs.city.is_empty() => {
-            return container(action_button(
-                "Ativar clima",
-                None,
-                ActionKind::Quiet,
-                HomeDeskEvent::Layout(LayoutMessage::ToggleEditing),
-                theme,
-            ))
-            .style(move |_| pill(theme))
-            .into();
-        }
+        // Sem cidade não há clima; ela se informa em Ajustes › Seu dia.
+        _ if props.prefs.city.is_empty() => return Space::new().into(),
         None => message("Buscando o clima…".to_string()).into(),
         Some(Err(err)) => message(err.clone()).into(),
         Some(Ok(snapshot)) => {
@@ -279,67 +246,6 @@ fn divider(theme: EstudyTheme) -> container::Style {
         background: Some(theme.border_subtle.into()),
         ..container::Style::default()
     }
-}
-
-/// Opções visíveis no modo "Personalizar".
-pub(in crate::features::home) fn view_customize<'a>(
-    props: &HomeViewProps<'a>,
-    theme: EstudyTheme,
-) -> Element<'a, HomeDeskEvent> {
-    let label = |content: &'static str| {
-        shaped_text(content, theme.fs(FONT_SIZE_SM), FONT_SANS, theme.text_muted)
-    };
-    let choice = |content: String, selected: bool, message: LayoutMessage| {
-        let kind = if selected {
-            ActionKind::Secondary
-        } else {
-            ActionKind::Quiet
-        };
-        action_button(content, None, kind, HomeDeskEvent::Layout(message), theme)
-    };
-
-    let mut walls = row![label("Fundo do topo")]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center);
-    for &wallpaper in &props.wallpapers {
-        walls = walls.push(choice(
-            wallpaper.label().to_string(),
-            props.prefs.wallpaper == wallpaper,
-            LayoutMessage::SetWallpaper(wallpaper),
-        ));
-    }
-    let mut blocks = row![label("Blocos")]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center);
-    for block in HomeBlock::ALL {
-        let shown = props.prefs.shows(block);
-        let mark = if shown { "✓" } else { "+" };
-        blocks = blocks.push(choice(
-            format!("{mark} {}", block.label()),
-            shown,
-            LayoutMessage::ToggleBlock(block),
-        ));
-    }
-    let city = row![
-        label("Cidade do clima"),
-        text_input("Ex.: Recife (vazio desliga)", &props.prefs.city_draft)
-            .on_input(|v| HomeDeskEvent::Layout(LayoutMessage::CityChanged(v)))
-            .on_submit(HomeDeskEvent::Layout(LayoutMessage::SubmitCity))
-            .padding([SPACE_2, SPACE_3])
-            .size(theme.fs(FONT_SIZE_SM))
-            .width(Length::Fixed(260.0))
-            .style(move |_, status| theme.soft_input_style(status)),
-        choice("Salvar".to_string(), false, LayoutMessage::SubmitCity),
-        label("Buscar o clima usa a internet."),
-    ]
-    .spacing(SPACE_2)
-    .align_y(Alignment::Center);
-
-    container(column![walls.wrap(), blocks.wrap(), city.wrap()].spacing(SPACE_2))
-        .padding(SPACE_3)
-        .width(Length::Fill)
-        .style(move |_| theme.card_style())
-        .into()
 }
 
 const fn weekday_pt(weekday: chrono::Weekday) -> &'static str {

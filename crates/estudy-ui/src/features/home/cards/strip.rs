@@ -1,16 +1,15 @@
 //! Faixa sob a paisagem: o convite da hora e o que importa nesta semana.
 
 use estudy_domain::EntityId;
-use estudy_ui_kit::widgets::{icon_svg, radio_check_circle, shaped_text, strikethrough_text};
+use estudy_ui_kit::widgets::{radio_check_circle, shaped_text, strikethrough_text};
 use estudy_ui_kit::{
-    ActionKind, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, Icon, RADIUS_CARD,
-    SPACE_1, SPACE_2, SPACE_4, action_button,
+    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
+    FONT_SIZE_SM, Icon, RADIUS_CARD, SPACE_1, SPACE_2, SPACE_4, action_button,
 };
 use iced::widget::{Space, button, container, row};
 use iced::{Alignment, Element, Length};
 
-use super::HomeDeskEvent;
-use super::truncate_card_label;
+use super::{HomeDeskEvent, icon_tile, truncate_card_label};
 use crate::features::projects::ProjectsMessage;
 use crate::shared::cards::filled;
 
@@ -18,10 +17,22 @@ pub(in crate::features::home) const STRIP: f32 = 48.0;
 /// Letras de uma prioridade antes das reticências.
 const LETTERS: usize = 34;
 
+/// Convite para um ritual.
+pub struct StripInvite {
+    /// Frase do convite.
+    pub phrase: &'static str,
+    /// O que está em aberto; vazio não aparece.
+    pub detail: String,
+    /// Nome do botão.
+    pub action: &'static str,
+}
+
 /// O que a faixa mostra.
 pub struct HomeStrip {
-    /// Frase do convite e nome do botão.
-    pub invite: Option<(&'static str, &'static str)>,
+    /// Convite da hora.
+    pub invite: Option<StripInvite>,
+    /// Resumo do dia que já foi fechado.
+    pub closed: Option<String>,
     /// Prioridades da semana: tarefa, título e se já foi feita.
     pub priorities: Vec<(EntityId, String, bool)>,
 }
@@ -69,19 +80,24 @@ pub(in crate::features::home) fn view_strip<'a>(
             .align_y(Alignment::Center),
         );
     }
+    let alone = strip.priorities.is_empty();
+    let news = strip.invite.as_ref().map_or_else(
+        || {
+            let closed = strip.closed.as_deref()?;
+            Some(("Dia fechado", closed))
+        },
+        |invite| Some((invite.phrase, invite.detail.as_str())),
+    );
+    if let (true, Some((phrase, detail))) = (alone, news) {
+        line = line.push(news_line(phrase, detail, theme));
+    }
     line = line.push(Space::new().width(Length::Fill));
-    if let Some((phrase, action)) = strip.invite {
+    if let (false, Some((phrase, _))) = (alone, news) {
+        line = line.push(news_line(phrase, "", theme));
+    }
+    if let Some(invite) = &strip.invite {
         line = line.push(
             row![
-                icon_svg(Icon::Moon, 15.0, theme.accent),
-                strong(phrase),
-                action_button(
-                    action,
-                    None,
-                    ActionKind::Primary,
-                    HomeDeskEvent::AnswerInvite(true),
-                    theme
-                ),
                 action_button(
                     "Hoje não",
                     None,
@@ -89,10 +105,25 @@ pub(in crate::features::home) fn view_strip<'a>(
                     HomeDeskEvent::AnswerInvite(false),
                     theme
                 ),
+                action_button(
+                    invite.action,
+                    None,
+                    ActionKind::Primary,
+                    HomeDeskEvent::AnswerInvite(true),
+                    theme
+                ),
             ]
             .spacing(SPACE_2)
             .align_y(Alignment::Center),
         );
+    } else if strip.closed.is_some() {
+        line = line.push(action_button(
+            "Ver a página do dia",
+            None,
+            ActionKind::Quiet,
+            HomeDeskEvent::SeeDay,
+            theme,
+        ));
     }
     container(line)
         .padding([0.0, SPACE_4])
@@ -100,4 +131,33 @@ pub(in crate::features::home) fn view_strip<'a>(
         .center_y(Length::Fixed(STRIP))
         .style(move |_| filled(theme.card, RADIUS_CARD))
         .into()
+}
+
+/// Lua, frase e o que está em aberto.
+fn news_line<'a>(
+    phrase: &'static str,
+    detail: &str,
+    theme: EstudyTheme,
+) -> Element<'a, HomeDeskEvent> {
+    let phrase = shaped_text(
+        phrase,
+        theme.fs(FONT_SIZE_SM),
+        FONT_SANS_SEMIBOLD,
+        theme.text_primary,
+    );
+    let mut line = row![
+        icon_tile(Icon::Moon, CategoryColor::Lavender, 28.0, theme),
+        phrase
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
+    if !detail.is_empty() {
+        line = line.push(shaped_text(
+            detail.to_string(),
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS,
+            theme.text_muted,
+        ));
+    }
+    line.into()
 }

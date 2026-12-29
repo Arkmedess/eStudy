@@ -273,6 +273,8 @@ pub enum SettingsMessage {
     PickWallpaper(usize),
     /// Mostra ou oculta um bloco da Início, pela posição na lista.
     ToggleHomeBlock(usize),
+    /// Desloca uma coluna da Início, pela posição atual (`-1` esquerda, `1` direita).
+    MoveHomeColumn(usize, i8),
     /// Nome digitado; vale na hora.
     NameChanged(String),
     /// Cidade em digitação.

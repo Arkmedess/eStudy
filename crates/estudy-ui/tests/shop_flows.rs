@@ -8,7 +8,7 @@ use std::sync::Arc;
 use chrono::DateTime;
 use estudy_domain::{CATALOG, FixedClock, Headwear, SETS, WalletBook};
 use estudy_ui::{
-    AppMessage, AppRoute, EstudyApp, HomeDashboardData, HomeLoadState, LayoutMessage,
+    AppMessage, AppRoute, EstudyApp, HomeBlock, HomeDashboardData, HomeLoadState, LayoutMessage,
     PaletteMessage, SettingsMessage, SettingsTab, ShopMessage, ShopTab, WalletRequest, WalletView,
 };
 use estudy_ui_kit::{PetCoat, ThemePreset};
@@ -88,7 +88,7 @@ fn every_item_and_set_can_be_shown_and_tried() {
 fn changing_the_real_look_ends_the_trial() {
     let changes = [
         AppMessage::CycleThemePreset,
-        AppMessage::HomeLayout(LayoutMessage::ToggleEditing),
+        AppMessage::HomeLayout(LayoutMessage::ToggleBlock(HomeBlock::Garden)),
         AppMessage::Settings(SettingsMessage::SetTexture(false)),
     ];
     for change in changes {

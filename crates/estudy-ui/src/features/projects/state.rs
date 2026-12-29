@@ -248,6 +248,9 @@ pub struct ProjectsState {
     deferred_task_ids: BTreeSet<EntityId>,
 }
 
+/// Campo que cria uma tarefa na coluna; o shell põe o cursor nele ao abrir.
+pub const DRAFT_FIELD: &str = "kanban-draft";
+
 /// Mensagens da fatia Projetos / Tarefas.
 #[derive(Debug, Clone)]
 pub enum ProjectsMessage {
@@ -1232,6 +1235,7 @@ impl ProjectsState {
                     let clean = raw.trim().to_string();
                     if !clean.is_empty() {
                         self.insert_inline_task(clean, status, None, TaskTurn::Anytime, now_utc);
+                        self.inline_kanban_draft = Some((status, String::new()));
                     }
                 }
             }
@@ -1701,10 +1705,13 @@ impl ProjectsState {
                 .filter(|task| wanted.contains(&task.status))
                 .collect()
         };
+        // A que acabou de ser criada precisa aparecer, mesmo com a coluna cheia.
+        let mut todo = pick(&[TaskStatus::Todo, TaskStatus::Backlog]);
+        todo.sort_by_key(|task| std::cmp::Reverse(task.created_at));
         let mut done = pick(&[TaskStatus::Done]);
         done.sort_by_key(|task| std::cmp::Reverse(task.updated_at));
         HomeBoard {
-            todo: pick(&[TaskStatus::Todo, TaskStatus::Backlog]),
+            todo,
             doing: pick(&[TaskStatus::InProgress]),
             done,
         }

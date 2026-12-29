@@ -12,7 +12,7 @@ use super::{AppMessage, EstudyApp};
 use crate::command_palette::AppRoute;
 use crate::features::bookshelf::BookshelfMessage;
 use crate::features::focus::FocusMessage;
-use crate::features::home::{HomeBlock, HomeLoadState, LayoutMessage, Wallpaper};
+use crate::features::home::{HomeBlock, HomeColumn, HomeLoadState, LayoutMessage, Wallpaper};
 use crate::features::lock::LockPrompt;
 use crate::features::projects::RoutineMessage;
 use crate::features::settings::{
@@ -73,6 +73,11 @@ impl EstudyApp {
             SettingsMessage::ToggleHomeBlock(index) => {
                 if let Some(block) = HomeBlock::ALL.get(index) {
                     self.apply_home_layout(LayoutMessage::ToggleBlock(*block));
+                }
+            }
+            SettingsMessage::MoveHomeColumn(index, step) => {
+                if let Some(column) = self.home_prefs.columns.get(index) {
+                    self.apply_home_layout(LayoutMessage::MoveColumn(*column, step));
                 }
             }
             SettingsMessage::NameChanged(name) => self.rename(name),
@@ -171,6 +176,7 @@ impl EstudyApp {
             blocks: HomeBlock::ALL
                 .map(|item| (item.label(), prefs.shows(item)))
                 .to_vec(),
+            columns: prefs.columns.map(HomeColumn::label),
             clock: self.loadout.clock,
             shop_hidden: self.shop_state.hidden,
             has_password: self.lock.has_password,

@@ -575,6 +575,11 @@ fn uf14_should_create_tasks_inline_in_week_day_and_kanban_column_and_toggle_unsc
     app.update(AppMessage::Projects(
         ProjectsMessage::SubmitInlineKanbanDraft,
     ));
+    // Enter deixa o campo pronto para a próxima; vazio, ele fecha.
+    assert!(app.projects_state.inline_kanban_draft.is_some());
+    app.update(AppMessage::Projects(
+        ProjectsMessage::SubmitInlineKanbanDraft,
+    ));
     assert!(app.projects_state.inline_kanban_draft.is_none());
     assert_eq!(app.projects_state.tasks.len(), tasks_before + 2);
     assert_eq!(

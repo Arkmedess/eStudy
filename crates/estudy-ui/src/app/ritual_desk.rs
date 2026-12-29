@@ -5,29 +5,33 @@ use estudy_domain::{
     DAY_WINDOW_START, EntityId, ProgressUnit, RoutineKind, Task, TaskStatus, busy_blocks,
     monday_of, week_in_review,
 };
-use estudy_ui_kit::{CategoryColor, EstudyTheme};
+use estudy_ui_kit::{CategoryColor, EstudyTheme, Icon};
 use iced::Element;
 
 use super::day_desk::day_title;
 use super::{AppMessage, EstudyApp};
 use crate::command_palette::AppRoute;
 use crate::features::days::excerpt;
-use crate::features::home::HomeStrip;
+use crate::features::habits::HabitsMessage;
+use crate::features::home::{HomeStrip, StripInvite};
 use crate::features::projects::deadline::{deadline_label, short_day};
 use crate::features::projects::{
     ProjectsMessage, ProjectsSlot, TasksViewMode, project_color_index, total_free,
 };
 use crate::features::rituals::{
-    CloseDayProps, Invite, Leftover, NextStep, ReviewProps, RitualMessage, SubjectWeek, Undecided,
-    view_close_day, view_finish_review, view_review, view_schedule,
+    CloseDayProps, Closing, DayNumber, HabitMark, Invite, Leftover, NextStep, ReviewProps,
+    RitualMessage, SubjectWeek, Undecided, day_to_close, view_close_day, view_finish_review,
+    view_review, view_schedule,
 };
-use crate::shared::hours;
+use crate::shared::{hours, short_clock};
 
 /// Adiamentos que levam a tarefa para `Decidir`, e semanas sem dia que fazem o mesmo.
 const TOO_LATE: u32 = 2;
 const WEEKS_ADRIFT: i64 = 2;
 const UNDECIDED: usize = 4;
 const CANDIDATES: usize = 6;
+/// Hábitos por marcar oferecidos ao fechar o dia.
+const HABITS: usize = 6;
 /// Alcance e tamanho da lista de prazos da revisão.
 const DEADLINE_REACH: i64 = 21;
 const DEADLINES: usize = 6;
@@ -40,7 +44,20 @@ impl EstudyApp {
         let today = now.date_naive();
         match message {
             RitualMessage::Accept(Invite::CloseDay) => {
-                self.rituals.closing = Some(crate::features::rituals::Closing::default());
+                let missed = self
+                    .habits_state
+                    .home_pills(day_to_close(now), usize::MAX)
+                    .into_iter()
+                    .filter(|habit| !habit.checked)
+                    .map(|habit| habit.id)
+                    .take(HABITS)
+                    .collect();
+                self.rituals.closing = Some(Closing::new(missed));
+            }
+            RitualMessage::ToggleHabit(habit_id) => {
+                let date = day_to_close(now);
+                self.habits_state
+                    .update(HabitsMessage::ToggleHabitDate { habit_id, date });
             }
             RitualMessage::Accept(Invite::ReviewWeek) => {
                 self.route = AppRoute::Projects;
@@ -49,8 +66,11 @@ impl EstudyApp {
                     now,
                 );
             }
+            RitualMessage::Dismiss(Invite::CloseDay) => {
+                self.rituals.answer(Invite::CloseDay, day_to_close(now));
+            }
             RitualMessage::Dismiss(invite) => self.rituals.answer(invite, today),
-            RitualMessage::ConfirmClose => self.close_day(today),
+            RitualMessage::ConfirmClose => self.close_day(day_to_close(now)),
             RitualMessage::TogglePriority(task) => {
                 let next = week_in_review(today) + Days::new(7);
                 self.rituals.toggle_priority(task, next);
@@ -62,7 +82,7 @@ impl EstudyApp {
             RitualMessage::DropTask(task) => {
                 self.handle_projects_message(ProjectsMessage::DeleteTask(task));
             }
-            RitualMessage::SeeDays => self.open_day(today),
+            RitualMessage::SeeDays => self.open_day(day_to_close(now)),
             RitualMessage::FinishReview => {
                 self.rituals.answer(Invite::ReviewWeek, today);
                 let week = week_in_review(today);
@@ -114,11 +134,76 @@ impl EstudyApp {
             .filter_map(|id| self.projects_state.tasks.iter().find(|task| task.id == *id))
             .map(|task| (task.id, task.title.clone(), task.status == TaskStatus::Done))
             .collect();
+        let day = day_to_close(now);
         let invite = self.rituals.invite(now).map(|invite| match invite {
-            Invite::CloseDay => ("Hora de fechar o dia", "Fechar o dia"),
-            Invite::ReviewWeek => ("Hora de revisar a semana", "Revisar"),
+            Invite::CloseDay => StripInvite {
+                phrase: "Hora de fechar o dia",
+                detail: self.still_open(day),
+                action: "Fechar o dia",
+            },
+            Invite::ReviewWeek => StripInvite {
+                phrase: "Hora de revisar a semana",
+                detail: String::new(),
+                action: "Revisar",
+            },
         });
-        (invite.is_some() || !priorities.is_empty()).then_some(HomeStrip { invite, priorities })
+        let closed = self.achievements.log.closed.contains(&day);
+        let closed = (closed && invite.is_none()).then(|| self.day_in_a_line(day));
+        let anything = invite.is_some() || closed.is_some() || !priorities.is_empty();
+        anything.then_some(HomeStrip {
+            invite,
+            closed,
+            priorities,
+        })
+    }
+
+    /// `3 tarefas em aberto e 1 hábito por marcar`; vazio quando está tudo resolvido.
+    fn still_open(&self, day: NaiveDate) -> String {
+        let tasks = self.leftover_tasks(day).len();
+        let (kept, habits) = self.habits_state.today_progress(day);
+        let parts = [
+            (tasks, "tarefa em aberto", "tarefas em aberto"),
+            (
+                habits.saturating_sub(kept),
+                "hábito por marcar",
+                "hábitos por marcar",
+            ),
+        ];
+        let parts = parts.into_iter().filter(|(count, ..)| *count > 0);
+        let parts: Vec<_> = parts
+            .map(|(count, one, many)| format!("{count} {}", if count == 1 { one } else { many }))
+            .collect();
+        parts.join(" e ")
+    }
+
+    /// Números do dia fechado e como o seguinte começa.
+    fn day_in_a_line(&self, day: NaiveDate) -> String {
+        let numbers: Vec<_> = self
+            .day_numbers(day)
+            .into_iter()
+            .map(|number| format!("{} {}", number.value, number.name))
+            .collect();
+        let first = busy_blocks(&self.calendar_state.events, day + Days::new(1));
+        let next = first.first().map(|block| {
+            format!(
+                "Amanhã começa às {} com {}",
+                short_clock(block.start),
+                block.title
+            )
+        });
+        let parts = [
+            Some(numbers.join(", ")).filter(|line| !line.is_empty()),
+            next,
+        ];
+        let parts: Vec<_> = parts.into_iter().flatten().collect();
+        parts.join(". ")
+    }
+
+    /// Tarefas abertas marcadas até este dia.
+    fn leftover_tasks(&self, day: NaiveDate) -> Vec<&Task> {
+        let mut open = self.open_tasks();
+        open.retain(|task| task.planned_day().is_some_and(|planned| planned <= day));
+        open
     }
 
     /// Resposta ao convite que a Início mostra.
@@ -154,7 +239,7 @@ impl EstudyApp {
 
     pub(super) fn close_day_layer(&self, theme: EstudyTheme) -> Option<Element<'_, AppMessage>> {
         let closing = self.rituals.closing.as_ref()?;
-        let today = self.clock.now().date_naive();
+        let today = day_to_close(self.clock.now());
         let tomorrow = today + Days::new(1);
         let blocks = busy_blocks(&self.calendar_state.events, tomorrow);
         let study = blocks
@@ -170,9 +255,21 @@ impl EstudyApp {
             closing,
             today,
             numbers: self.day_numbers(today),
-            leftovers: open
-                .iter()
-                .filter(|task| task.planned_day().is_some_and(|day| day <= today))
+            habits: self
+                .habits_state
+                .home_pills(today, usize::MAX)
+                .into_iter()
+                .filter(|habit| closing.missed.contains(&habit.id))
+                .map(|habit| HabitMark {
+                    id: habit.id,
+                    title: habit.title,
+                    color: CategoryColor::from_index(habit.color_index),
+                    done: habit.checked,
+                })
+                .collect(),
+            leftovers: self
+                .leftover_tasks(today)
+                .into_iter()
                 .map(|task| Leftover {
                     id: task.id,
                     title: task.title.clone(),
@@ -228,8 +325,8 @@ impl EstudyApp {
         })
     }
 
-    /// Foco, tarefas, leitura e hábitos de hoje; o que não aconteceu fica de fora.
-    fn day_numbers(&self, today: NaiveDate) -> Vec<(String, &'static str)> {
+    /// Foco, tarefas, leitura e hábitos do dia; o que não aconteceu fica de fora.
+    fn day_numbers(&self, today: NaiveDate) -> Vec<DayNumber> {
         let focus = self.garden_state.minutes_on(today);
         let focus = u16::try_from(focus).unwrap_or(u16::MAX);
         let done = self
@@ -239,17 +336,36 @@ impl EstudyApp {
             .filter(|task| task.status == TaskStatus::Done)
             .filter(|task| task.updated_at.date_naive() == today)
             .count();
-        let mut numbers = vec![
-            (hours(focus), "de foco"),
-            (
+        let mut numbers = Vec::new();
+        let mut add = |icon, color, value, name| {
+            numbers.push(DayNumber {
+                icon,
+                color,
+                value,
+                name,
+            });
+        };
+        if focus > 0 {
+            add(
+                Icon::Timer,
+                CategoryColor::Terracotta,
+                hours(focus),
+                "de foco",
+            );
+        }
+        if done > 0 {
+            let name = if done == 1 {
+                "tarefa feita"
+            } else {
+                "tarefas feitas"
+            };
+            add(
+                Icon::CheckSquare,
+                CategoryColor::Sage,
                 done.to_string(),
-                if done == 1 {
-                    "tarefa feita"
-                } else {
-                    "tarefas feitas"
-                },
-            ),
-        ];
+                name,
+            );
+        }
         let library = &self.bookshelf_state;
         let counts_pages = |book: EntityId| {
             let mut books = library.books.iter();
@@ -262,11 +378,17 @@ impl EstudyApp {
             .map(|log| log.delta_units.max(0))
             .sum();
         if pages > 0 {
-            numbers.push((pages.to_string(), "páginas"));
+            add(
+                Icon::BookOpen,
+                CategoryColor::Lavender,
+                pages.to_string(),
+                "páginas",
+            );
         }
         let (kept, habits) = self.habits_state.today_progress(today);
         if habits > 0 {
-            numbers.push((format!("{kept} de {habits}"), "hábitos"));
+            let value = format!("{kept} de {habits}");
+            add(Icon::Flame, CategoryColor::Coral, value, "hábitos");
         }
         numbers
     }

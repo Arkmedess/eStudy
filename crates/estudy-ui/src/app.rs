@@ -55,7 +55,7 @@ use crate::features::lock::{LockMessage, LockState};
 use crate::features::projects::{
     ProjectsMessage, ProjectsState, TasksViewMode, view_focus_request, view_projects,
 };
-use crate::features::rituals::{RitualMessage, Rituals};
+use crate::features::rituals::{Invite, RitualMessage, Rituals};
 use crate::features::second_brain::{
     BrainEditorTab, SecondBrainMessage, SecondBrainState, view_note_page,
 };
@@ -2114,6 +2114,9 @@ impl EstudyApp {
         let now = self.clock.now();
         match action {
             PaletteAction::Navigate(route) => self.route = route,
+            PaletteAction::CloseDay => {
+                self.handle_ritual(RitualMessage::Accept(Invite::CloseDay));
+            }
             PaletteAction::OpenTodayTimeline => {
                 self.calendar_state.today_drawer_open = true;
             }
@@ -2695,7 +2698,6 @@ impl EstudyApp {
             content_width,
             content_height: self.window_size.1 - top_bar::BAR_HEIGHT,
             prefs: self.shown_home_prefs(),
-            wallpapers: self.usable_wallpapers(),
             breeze: self.settings_state.animations,
             weather: self.weather.as_ref(),
             strip: self.home_strip(),
@@ -2845,6 +2847,8 @@ fn home_event(event: HomeDeskEvent) -> AppMessage {
         HomeDeskEvent::OpenPalette => AppMessage::Palette(PaletteMessage::Toggle),
         HomeDeskEvent::PokePet => AppMessage::ToggleMascotBubble,
         HomeDeskEvent::AnswerInvite(accepted) => AppMessage::AnswerInvite(accepted),
+        HomeDeskEvent::CloseDay => AppMessage::Ritual(RitualMessage::Accept(Invite::CloseDay)),
+        HomeDeskEvent::SeeDay => AppMessage::Ritual(RitualMessage::SeeDays),
         HomeDeskEvent::ToggleMoney => AppMessage::Finance(FinanceMessage::ToggleValues),
         HomeDeskEvent::Calendar(m) => AppMessage::Calendar(m),
     }

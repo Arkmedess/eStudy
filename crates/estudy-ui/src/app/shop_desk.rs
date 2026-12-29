@@ -248,7 +248,6 @@ impl EstudyApp {
         }
         let mut home = self.home_prefs.clone();
         home.wallpaper = look.wallpaper;
-        home.editing = false;
         self.trial = Some(Trial { offer, look, home });
         self.shop_state.confirming = None;
         self.route = AppRoute::Home;

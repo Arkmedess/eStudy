@@ -5,18 +5,19 @@ use estudy_domain::{Task, TaskStatus};
 use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE,
-    FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL, SPACE_2, SPACE_3,
-    SPACE_4, ThemeMode,
+    FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2,
+    SPACE_3, SPACE_4, ThemeMode,
 };
 use iced::widget::{
-    Column, Space, column, container, mouse_area, rich_text, row, scrollable, span, tooltip,
+    Column, Space, button, column, container, mouse_area, rich_text, row, scrollable, span,
+    text_input, tooltip,
 };
 use iced::{Alignment, Border, Color, Element, Length, Padding, Shadow, mouse};
 
 use super::{BlockHead, HomeDeskEvent, block, truncate_card_label};
 use crate::features::home::layout::HomeBlock;
 use crate::features::home::view::HomeViewProps;
-use crate::features::projects::{DragTarget, ProjectsMessage};
+use crate::features::projects::{DRAFT_FIELD, DragTarget, ProjectsMessage};
 use crate::shared::hover::{Summary, hover_card, lift};
 
 /// Cartões visíveis em cada coluna; o restante fica em Projetos.
@@ -62,7 +63,6 @@ pub(in crate::features::home) fn view_kanban<'a>(
             title: "Tarefas".to_string(),
         },
         columns,
-        props.prefs.editing,
         height,
         theme,
     )
@@ -110,9 +110,11 @@ fn view_column<'a>(
             .into()
     };
 
-    let header = column_header(title, status, tasks.len(), theme);
-
-    let area = container(column![header, body].spacing(SPACE_3))
+    let mut content = column![column_header(title, status, tasks.len(), theme)].spacing(SPACE_2);
+    if status != TaskStatus::Done {
+        content = content.push(view_add(props, status, theme));
+    }
+    let area = container(content.push(body))
         .padding(SPACE_2)
         .width(Length::Fill)
         .height(height)
@@ -156,6 +158,50 @@ fn view_column<'a>(
             None,
         )))
         .on_release(HomeDeskEvent::Projects(ProjectsMessage::DropTask))
+        .into()
+}
+
+/// `Adicionar` vira um campo ali mesmo; Enter grava e já espera a próxima.
+fn view_add<'a>(
+    props: &HomeViewProps<'a>,
+    status: TaskStatus,
+    theme: EstudyTheme,
+) -> Element<'a, HomeDeskEvent> {
+    let send = HomeDeskEvent::Projects;
+    let draft = props.projects.inline_kanban_draft.as_ref();
+    if let Some((_, text)) = draft.filter(|(column, _)| *column == status) {
+        let field = text_input("O que fazer?", text)
+            .id(DRAFT_FIELD)
+            .on_input(move |text| send(ProjectsMessage::InlineKanbanDraftChanged(text)))
+            .on_submit(send(ProjectsMessage::SubmitInlineKanbanDraft))
+            .padding([SPACE_2, SPACE_3])
+            .size(theme.fs(FONT_SIZE_SM))
+            .style(move |_, status| theme.soft_input_style(status));
+        let close = button(icon_svg(Icon::X, 14.0, theme.text_muted))
+            .on_press(send(ProjectsMessage::CloseInlineKanbanDraft))
+            .padding(SPACE_1)
+            .style(move |_, status| theme.subtle_button_style(status));
+        return row![field, close]
+            .spacing(SPACE_1)
+            .align_y(Alignment::Center)
+            .into();
+    }
+    let label = row![
+        icon_svg(Icon::Plus, 14.0, theme.text_muted),
+        shaped_text(
+            "Adicionar",
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS,
+            theme.text_muted
+        ),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
+    button(label)
+        .on_press(send(ProjectsMessage::OpenInlineKanbanDraft(status)))
+        .padding([SPACE_1, SPACE_2])
+        .width(Length::Fill)
+        .style(move |_, status| theme.subtle_button_style(status))
         .into()
 }
 

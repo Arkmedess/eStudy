@@ -11,8 +11,8 @@ use crate::features::calendar::CalendarMessage;
 use crate::shared::hover::name_tip;
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_LG, FONT_SIZE_SM,
-    FONT_SIZE_XS, Icon, RADIUS_CONTROL, SPACE_2, SPACE_3, SPACE_4, view_garnish,
+    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_LG, FONT_SIZE_SM, Icon,
+    RADIUS_CONTROL, SPACE_2, SPACE_3, SPACE_4, view_garnish,
 };
 use iced::widget::{button, column, container, row, tooltip};
 use iced::{Alignment, Border, Element, Length};
@@ -33,7 +33,7 @@ use crate::features::studies::StudiesMessage;
 /// Eventos locais emitidos pelos cartões da Home, mapeados uma vez no shell via `.map(...)`.
 #[derive(Debug, Clone)]
 pub enum HomeDeskEvent {
-    /// Ação do modo "Personalizar".
+    /// Preferência da Início.
     Layout(LayoutMessage),
     /// Ação interna da própria Home.
     Home(HomeMessage),
@@ -61,6 +61,10 @@ pub enum HomeDeskEvent {
     PokePet,
     /// Aceita (`true`) ou dispensa o convite da faixa.
     AnswerInvite(bool),
+    /// Fecha o dia, mesmo fora da hora do convite.
+    CloseDay,
+    /// Abre a página de hoje.
+    SeeDay,
     /// Mostra ou esconde os valores de Finanças.
     ToggleMoney,
     /// Cria ou edita compromissos sem sair da Início.
@@ -114,11 +118,10 @@ pub(super) struct BlockHead {
     pub(super) title: String,
 }
 
-/// Cartão de um bloco: título, conteúdo e, ao personalizar, o botão de ocultar.
+/// Cartão de um bloco: título e conteúdo.
 pub(super) fn block<'a>(
     head: BlockHead,
     body: impl Into<Element<'a, HomeDeskEvent>>,
-    editing: bool,
     height: Length,
     theme: EstudyTheme,
 ) -> Element<'a, HomeDeskEvent> {
@@ -128,37 +131,19 @@ pub(super) fn block<'a>(
         category,
         title,
     } = head;
-    let head_is_hidden = title.is_empty();
-    let title = if head_is_hidden {
-        kind.label().to_string()
-    } else {
-        title
-    };
-    let mut header = row![
-        container(heading(icon, category, title, theme)).width(Length::Fill),
-        view_garnish(theme),
-    ]
-    .spacing(SPACE_2)
-    .align_y(Alignment::Center);
-    if editing {
-        header = header.push(
-            button(shaped_text(
-                "Ocultar",
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS,
-                theme.danger,
-            ))
-            .on_press(HomeDeskEvent::Layout(LayoutMessage::ToggleBlock(kind)))
-            .padding([SPACE_2, SPACE_3])
-            .style(move |_, status| theme.ghost_button_style(status)),
-        );
-    }
-    if !editing {
-        header = header.push(open_button(kind, category, full_view(kind), theme));
-    }
     let mut content = column![].spacing(SPACE_3);
-    if editing || !head_is_hidden {
-        content = content.push(header);
+    if !title.is_empty() {
+        let mut header = row![
+            container(heading(icon, category, title, theme)).width(Length::Fill),
+            view_garnish(theme),
+        ]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center);
+        if kind == HomeBlock::Day {
+            let close = (Icon::Moon, "Fechar o dia", HomeDeskEvent::CloseDay);
+            header = header.push(head_button(close, category, theme));
+        }
+        content = content.push(header.push(open_button(kind, category, full_view(kind), theme)));
     }
     container(content.push(body.into()))
         .padding(SPACE_4)
@@ -196,30 +181,37 @@ fn open_button<'a>(
         HomeBlock::Garden => "Abrir Jardim",
         HomeBlock::Finance => "Abrir Finanças",
     };
+    head_button((Icon::ArrowUpRight, hint, message), category, theme)
+}
+
+/// Botão do tamanho do ícone do título, com o nome ao pousar o ponteiro.
+fn head_button<'a>(
+    (icon, hint, message): (Icon, &'static str, HomeDeskEvent),
+    category: CategoryColor,
+    theme: EstudyTheme,
+) -> Element<'a, HomeDeskEvent> {
     name_tip(
-        button(
-            container(icon_svg(Icon::ArrowUpRight, 17.0, theme.text_primary)).center(Length::Fill),
-        )
-        .on_press(message)
-        .padding(0)
-        .width(Length::Fixed(TILE))
-        .height(Length::Fixed(TILE))
-        .style(move |_, status| {
-            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            let ground = if hovered {
-                category.chip(theme)
-            } else {
-                theme.surface_soft
-            };
-            button::Style {
-                background: Some(ground.into()),
-                border: Border {
-                    radius: RADIUS_CONTROL.into(),
-                    ..Border::default()
-                },
-                ..button::Style::default()
-            }
-        }),
+        button(container(icon_svg(icon, 17.0, theme.text_primary)).center(Length::Fill))
+            .on_press(message)
+            .padding(0)
+            .width(Length::Fixed(TILE))
+            .height(Length::Fixed(TILE))
+            .style(move |_, status| {
+                let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+                let ground = if hovered {
+                    category.chip(theme)
+                } else {
+                    theme.surface_soft
+                };
+                button::Style {
+                    background: Some(ground.into()),
+                    border: Border {
+                        radius: RADIUS_CONTROL.into(),
+                        ..Border::default()
+                    },
+                    ..button::Style::default()
+                }
+            }),
         hint,
         tooltip::Position::Top,
         theme,

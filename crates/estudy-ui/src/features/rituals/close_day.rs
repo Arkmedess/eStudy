@@ -2,27 +2,32 @@
 
 use chrono::{Datelike, Days, NaiveDate, Weekday};
 use estudy_domain::EntityId;
-use estudy_ui_kit::widgets::{color_dot, hairline_divider, shaped_text};
+use estudy_ui_kit::widgets::{
+    color_dot, hairline_divider, icon_svg, radio_check_circle, shaped_text,
+};
 use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_SEMIBOLD,
-    FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS,
-    INSET_CHIP, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
+    FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS,
+    INSET_CHIP, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
     action_button,
 };
 use iced::border::Radius;
 use iced::widget::{
-    Space, column, container, mouse_area, opaque, row, scrollable, stack, text_input,
+    Space, button, column, container, mouse_area, opaque, row, scrollable, stack, text_input,
 };
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::state::{Closing, Mood, NextStep, RitualMessage};
 use crate::shared::cards::{choice_pill, filled};
+use crate::shared::hover::icon_tile;
 use crate::shared::{hours, month_name_pt, short_clock, weekday_full_pt};
 
 const WIDTH: f32 = 1040.0;
 const TOMORROW: f32 = 300.0;
 /// Altura do que não rola na janela, para a lista de sobras caber em telas baixas.
-const FRAME: f32 = 430.0;
+const FRAME: f32 = 392.0;
+/// Hábitos por marcar, com o título.
+const HABITS: f32 = 72.0;
 const LEFTOVER: f32 = 58.0;
 /// Itens de amanhã à vista.
 const SHOWN: usize = 6;
@@ -39,14 +44,40 @@ pub struct Leftover {
     pub note: String,
 }
 
+/// Um número do dia.
+pub struct DayNumber {
+    /// Ícone do assunto.
+    pub icon: Icon,
+    /// Cor do assunto.
+    pub color: CategoryColor,
+    /// Valor pronto para mostrar.
+    pub value: String,
+    /// O que foi contado.
+    pub name: &'static str,
+}
+
+/// Hábito que estava sem marcar quando a janela abriu.
+pub struct HabitMark<'a> {
+    /// Identificador.
+    pub id: EntityId,
+    /// Nome.
+    pub title: &'a str,
+    /// Cor.
+    pub color: CategoryColor,
+    /// Se já foi marcado.
+    pub done: bool,
+}
+
 /// O que a janela precisa saber dos outros módulos.
 pub struct CloseDayProps<'a> {
     /// Respostas em andamento.
     pub closing: &'a Closing,
     /// Hoje.
     pub today: NaiveDate,
-    /// Números do dia, cada um com o nome.
-    pub numbers: Vec<(String, &'static str)>,
+    /// Números do dia.
+    pub numbers: Vec<DayNumber>,
+    /// Hábitos que faltava marcar.
+    pub habits: Vec<HabitMark<'a>>,
     /// Tarefas que sobraram.
     pub leftovers: Vec<Leftover>,
     /// Compromissos de amanhã: minuto e nome.
@@ -142,41 +173,22 @@ fn view_today<'a>(props: &CloseDayProps<'a>, theme: EstudyTheme) -> Element<'a, 
     ]
     .spacing(SPACE_1);
 
-    let mut numbers = row![].spacing(SPACE_6);
-    for (value, name) in &props.numbers {
-        numbers = numbers.push(column![
-            shaped_text(
-                value.clone(),
-                theme.fs(FONT_SIZE_XL),
-                FONT_SERIF_MEDIUM,
-                theme.text_primary
-            ),
-            small(*name, theme.text_muted, theme),
-        ]);
-    }
-
     let line = text_input("Opcional. Vai para a página do dia", &props.closing.line)
         .on_input(RitualMessage::LineChanged)
         .on_submit(RitualMessage::ConfirmClose)
         .padding(INSET_CHIP)
         .size(theme.fs(FONT_SIZE_BASE))
         .style(move |_, status| theme.soft_input_style(status));
-    let mut moods = row![].spacing(SPACE_1);
-    for mood in Mood::ALL {
+    let mut moods = row![].spacing(SPACE_2);
+    for (mood, icon, color) in [
+        (Mood::Good, Icon::Smile, CategoryColor::Sage),
+        (Mood::Plain, Icon::Meh, CategoryColor::Ochre),
+        (Mood::Heavy, Icon::CloudRain, CategoryColor::Slate),
+    ] {
         let active = props.closing.mood == Some(mood);
-        let message = RitualMessage::SetMood(mood);
-        moods = moods.push(choice_pill(mood.label(), active, message, theme));
+        moods = moods.push(view_mood((mood, icon, color), active, theme));
     }
 
-    let undecided = props
-        .leftovers
-        .iter()
-        .any(|task| props.closing.step(task.id).is_none());
-    let confirm = if undecided {
-        "Fechar assim mesmo"
-    } else {
-        "Fechar o dia"
-    };
     let actions = row![
         action_button(
             "Agora não",
@@ -187,7 +199,7 @@ fn view_today<'a>(props: &CloseDayProps<'a>, theme: EstudyTheme) -> Element<'a, 
         ),
         Space::new().width(Length::Fill),
         action_button(
-            confirm,
+            "Fechar o dia",
             None,
             ActionKind::Primary,
             RitualMessage::ConfirmClose,
@@ -196,19 +208,131 @@ fn view_today<'a>(props: &CloseDayProps<'a>, theme: EstudyTheme) -> Element<'a, 
     ]
     .align_y(Alignment::Center);
 
+    let mut page = column![title, view_numbers(&props.numbers, theme)].spacing(SPACE_4);
+    if !props.habits.is_empty() {
+        page = page.push(view_habits(&props.habits, theme));
+    }
+    page.push(view_leftovers(props, theme))
+        .push(
+            column![
+                strong("Como foi?", theme.text_primary, theme),
+                row![line, moods]
+                    .spacing(SPACE_3)
+                    .align_y(Alignment::Center),
+            ]
+            .spacing(SPACE_2),
+        )
+        .push(actions)
+        .into()
+}
+
+fn view_mood<'a>(
+    (mood, icon, color): (Mood, Icon, CategoryColor),
+    active: bool,
+    theme: EstudyTheme,
+) -> Element<'a, RitualMessage> {
+    let ink = if active {
+        color.solid(theme)
+    } else {
+        theme.text_muted
+    };
+    let name = shaped_text(
+        mood.label(),
+        theme.fs(FONT_SIZE_SM),
+        FONT_SANS_SEMIBOLD,
+        ink,
+    );
+    let face = row![icon_svg(icon, 18.0, ink), name]
+        .spacing(SPACE_2)
+        .align_y(Alignment::Center);
+    button(face)
+        .on_press(RitualMessage::SetMood(mood))
+        .padding(INSET_CHIP)
+        .style(move |_, status| {
+            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            let ground = if active || hovered {
+                color.chip(theme)
+            } else {
+                theme.surface_soft
+            };
+            button::Style {
+                background: Some(ground.into()),
+                text_color: ink,
+                border: Border {
+                    radius: RADIUS_CONTROL.into(),
+                    ..Border::default()
+                },
+                ..button::Style::default()
+            }
+        })
+        .into()
+}
+
+/// O que rendeu, cada número com o ícone do assunto.
+fn view_numbers<'a>(numbers: &[DayNumber], theme: EstudyTheme) -> Element<'a, RitualMessage> {
+    if numbers.is_empty() {
+        let text = "Nada registrado hoje. Descansar também conta.";
+        return small(text, theme.text_muted, theme);
+    }
+    let mut line = row![].spacing(SPACE_5);
+    for number in numbers {
+        let value = shaped_text(
+            number.value.clone(),
+            theme.fs(FONT_SIZE_LG),
+            FONT_SANS_SEMIBOLD,
+            theme.text_primary,
+        );
+        line = line.push(
+            row![
+                icon_tile(number.icon, number.color, 36.0, theme),
+                column![value, small(number.name, theme.text_muted, theme)],
+            ]
+            .spacing(SPACE_2)
+            .align_y(Alignment::Center),
+        );
+    }
+    line.into()
+}
+
+/// Última chance de marcar o que foi feito e esquecido.
+fn view_habits<'a>(habits: &[HabitMark<'a>], theme: EstudyTheme) -> Element<'a, RitualMessage> {
+    let mut line = row![].spacing(SPACE_4);
+    for habit in habits {
+        let message = RitualMessage::ToggleHabit(habit.id);
+        let name = shaped_text(
+            habit.title,
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS,
+            theme.text_primary,
+        );
+        let circle = radio_check_circle(
+            habit.done,
+            habit.color.solid(theme),
+            20.0,
+            message.clone(),
+            theme,
+        );
+        line = line.push(
+            row![
+                circle,
+                button(name)
+                    .on_press(message)
+                    .padding([SPACE_1, 0.0])
+                    .style(move |_, status| theme.subtle_button_style(status)),
+            ]
+            .spacing(SPACE_2)
+            .align_y(Alignment::Center),
+        );
+    }
     column![
-        title,
-        numbers,
-        view_leftovers(props, theme),
-        column![
-            strong("Uma linha sobre hoje", theme.text_primary, theme),
-            line,
-            moods
-        ]
-        .spacing(SPACE_2),
-        actions,
+        strong(
+            "Esqueceu de marcar algum hábito?",
+            theme.text_primary,
+            theme
+        ),
+        line.wrap().vertical_spacing(SPACE_1),
     ]
-    .spacing(SPACE_4)
+    .spacing(SPACE_2)
     .into()
 }
 
@@ -226,7 +350,8 @@ fn view_leftovers<'a>(props: &CloseDayProps<'a>, theme: EstudyTheme) -> Element<
         }
         rows = rows.push(view_leftover(props, task, theme));
     }
-    let room = (props.window.1 - FRAME).max(LEFTOVER * 2.0);
+    let habits = if props.habits.is_empty() { 0.0 } else { HABITS };
+    let room = (props.window.1 - FRAME - habits).max(LEFTOVER * 2.0);
     let fits = f32::from(u16::try_from(count).unwrap_or(u16::MAX)) * LEFTOVER <= room;
     let list: Element<'a, RitualMessage> = if fits {
         rows.into()
@@ -239,9 +364,25 @@ fn view_leftovers<'a>(props: &CloseDayProps<'a>, theme: EstudyTheme) -> Element<
             .height(Length::Fixed(room))
             .into()
     };
-    column![strong(title, theme.text_primary, theme), list]
-        .spacing(SPACE_3)
-        .into()
+    let undecided: Vec<_> = props
+        .leftovers
+        .iter()
+        .map(|task| task.id)
+        .filter(|id| props.closing.step(*id).is_none())
+        .collect();
+    let mut head = row![container(strong(title, theme.text_primary, theme)).width(Length::Fill)]
+        .align_y(Alignment::Center);
+    if undecided.len() > 1 {
+        let tomorrow = NextStep::Day(props.today + Days::new(1));
+        head = head.push(action_button(
+            "Tudo para amanhã",
+            Some(Icon::ChevronRight),
+            ActionKind::Quiet,
+            RitualMessage::DecideAll(undecided, tomorrow),
+            theme,
+        ));
+    }
+    column![head, list].spacing(SPACE_2).into()
 }
 
 fn view_leftover<'a>(

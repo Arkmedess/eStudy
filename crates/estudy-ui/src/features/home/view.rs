@@ -4,8 +4,8 @@
 use chrono::{DateTime, Utc};
 use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_LG, FONT_SIZE_MD, Icon, SPACE_2, SPACE_3, SPACE_4, action_button,
+    EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_LG,
+    FONT_SIZE_MD, Icon, SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{Column, Row, button, column, container, mouse_area, row, scrollable};
 use iced::{Alignment, Element, Length};
@@ -13,7 +13,7 @@ use iced::{Alignment, Element, Length};
 pub use super::cards::HomeDeskEvent;
 use super::cards::strip::{HomeStrip, STRIP, view_strip};
 use super::cards::{banner, day, kanban, reading, side};
-use super::layout::{HomeBlock, HomeColumn, HomePrefs, LayoutMessage, Wallpaper};
+use super::layout::{HomeBlock, HomeColumn, HomePrefs};
 use super::pet_perch::with_pet;
 use super::state::{HomeDashboardData, HomeLoadState, HomeMessage};
 use super::weather::WeatherSnapshot;
@@ -58,8 +58,6 @@ pub struct HomeViewProps<'a> {
     pub content_height: f32,
     /// Preferências de personalização.
     pub prefs: &'a HomePrefs,
-    /// Fundos disponíveis no painel de personalização.
-    pub wallpapers: Vec<Wallpaper>,
     /// Vento na paisagem do topo ao passar o mouse.
     pub breeze: bool,
     /// Último clima buscado; `None` enquanto não há resposta.
@@ -265,22 +263,6 @@ fn column_blocks<'a>(
     blocks
 }
 
-/// Setas para mudar a coluna de lugar.
-fn view_arrows<'a>(column: HomeColumn, theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
-    let arrow = |label: &'static str, step: i8| {
-        action_button(
-            label,
-            None,
-            ActionKind::Quiet,
-            HomeDeskEvent::Layout(LayoutMessage::MoveColumn(column, step)),
-            theme,
-        )
-    };
-    container(row![arrow("← Mover", -1), arrow("Mover →", 1)].spacing(SPACE_2))
-        .center_x(Length::Fill)
-        .into()
-}
-
 fn view_grid<'a>(
     props: &HomeViewProps<'a>,
     width: f32,
@@ -304,13 +286,9 @@ fn view_grid<'a>(
         .spacing(SPACE_4)
         .height(Length::Fixed(grid_height(props.content_height - taken)));
     for (kind, blocks) in columns {
-        let mut stack = Column::new().spacing(SPACE_4);
-        if props.prefs.editing {
-            stack = stack.push(view_arrows(kind, theme));
-        }
         grid = grid.push(
-            stack
-                .extend(blocks)
+            Column::with_children(blocks)
+                .spacing(SPACE_4)
                 .width(Length::FillPortion(column_portion(kind))),
         );
     }
@@ -331,9 +309,6 @@ fn view_desk_home<'a>(
     )]
     .spacing(SPACE_4)
     .width(Length::Fixed(width));
-    if props.prefs.editing {
-        page = page.push(banner::view_customize(props, theme));
-    }
     if let Some(strip) = &props.strip {
         page = page.push(view_strip(strip, theme));
     }

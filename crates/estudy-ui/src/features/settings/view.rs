@@ -107,6 +107,8 @@ pub struct SettingsViewProps<'a> {
     pub neckwear: Vec<Neckwear>,
     /// Blocos da Início: nome e se aparece.
     pub blocks: Vec<(&'static str, bool)>,
+    /// Colunas da Início, da esquerda para a direita.
+    pub columns: [&'static str; 3],
     /// Mostrador escolhido; `None` acompanha o tema.
     pub clock: Option<ClockFace>,
     /// Se moedas e Loja estão escondidas.

@@ -15,10 +15,10 @@ use estudy_ui::{
     AchievementsTab, AgentApp, AgentEntry, AppMessage, AppRoute, BookshelfMessage, BrainEditorTab,
     CalendarMessage, CopyEntry, EstudyApp, FinanceMessage, FinanceState, FinanceTab, GardenMessage,
     GardenTab, HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
-    Invite, LayoutMessage, LibraryView, LockMessage, LockPrompt, ModeChoice, NextStep, OwnMessage,
-    PaletteMessage, ProjectsMessage, ReadingTab, Repeat, RitualMessage, RoutineMessage,
-    SecondBrainMessage, SettingsMessage, SettingsTab, ShopMessage, ShopTab, SliceChange,
-    StudiesTab, TasksViewMode, UpdateStage, WalletView,
+    Invite, LibraryView, LockMessage, LockPrompt, ModeChoice, NextStep, OwnMessage, PaletteMessage,
+    ProjectsMessage, ReadingTab, Repeat, RitualMessage, RoutineMessage, SecondBrainMessage,
+    SettingsMessage, SettingsTab, ShopMessage, ShopTab, SliceChange, StudiesTab, TasksViewMode,
+    UpdateStage, WalletView,
 };
 use estudy_ui_kit::{GardenSpan, GardenTouch};
 
@@ -157,12 +157,7 @@ pub fn apply_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         "month-event" => {
             app.update(AppMessage::Projects(ProjectsMessage::NewAppointment(today)));
         }
-        "ritual-close" => seed_close_day(app),
-        "ritual-review" => seed_review(app),
-        "ritual-home" => {
-            app.rituals.close_at = 0;
-            choose_priorities(app, today - chrono::Duration::days(7));
-        }
+        name if name.starts_with("ritual-") => apply_ritual_subview(app, name),
         name if name.starts_with("awards-") => seed_awards(app, name),
         name if name.starts_with("garden-") => seed_garden(app, name),
         name if name.starts_with("tasks-") => seed_deadlines(app, name.ends_with("modal")),
@@ -309,6 +304,26 @@ fn seed_deadlines(app: &mut EstudyApp, open_modal: bool) {
     }
 }
 
+/// Convites, fechamento do dia e revisão (`--subview ritual-*`).
+fn apply_ritual_subview(app: &mut EstudyApp, subview: &str) {
+    let today = SystemClock.now().date_naive();
+    match subview {
+        "ritual-close" => seed_close_day(app),
+        "ritual-review" => seed_review(app),
+        "ritual-invite" => app.rituals.close_at = 0,
+        "ritual-closed" => {
+            app.rituals.close_at = 0;
+            app.update(AppMessage::Ritual(RitualMessage::Accept(Invite::CloseDay)));
+            app.update(AppMessage::Ritual(RitualMessage::ConfirmClose));
+        }
+        "ritual-home" => {
+            app.rituals.close_at = 0;
+            choose_priorities(app, today - chrono::Duration::days(7));
+        }
+        _ => {}
+    }
+}
+
 /// Tarefas com dia e prazo, a rotina e a janela de fechar o dia aberta.
 fn seed_close_day(app: &mut EstudyApp) {
     seed_deadlines(app, false);
@@ -326,6 +341,20 @@ fn seed_close_day(app: &mut EstudyApp) {
             *id,
             Some(today),
         )));
+    }
+    let habits: Vec<_> = app
+        .habits_state
+        .habits
+        .iter()
+        .take(2)
+        .map(|h| h.id)
+        .collect();
+    for habit_id in habits {
+        let message = HabitsMessage::ToggleHabitDate {
+            habit_id,
+            date: today,
+        };
+        app.update(AppMessage::Habits(message));
     }
     app.update(AppMessage::Navigate(AppRoute::Home));
     app.update(AppMessage::Ritual(RitualMessage::Accept(Invite::CloseDay)));
@@ -638,8 +667,14 @@ fn apply_habits_subview(app: &mut EstudyApp, subview: &str) {
 
 fn apply_home_subview(app: &mut EstudyApp, subview: &str) {
     match subview {
-        "home-edit" => {
-            app.update(AppMessage::HomeLayout(LayoutMessage::ToggleEditing));
+        "home-add" => {
+            let send = |app: &mut EstudyApp, message| app.update(AppMessage::Projects(message));
+            send(
+                app,
+                ProjectsMessage::OpenInlineKanbanDraft(estudy_domain::TaskStatus::Todo),
+            );
+            let text = "Resumo do capítulo 3".to_string();
+            send(app, ProjectsMessage::InlineKanbanDraftChanged(text));
         }
         "home-demo" => {
             seed_garden(app, "garden-demo");

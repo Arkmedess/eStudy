@@ -136,7 +136,7 @@ Faixa superior e três colunas, até `1800px` de largura:
    - `Tarefas`: kanban `A fazer`, `Fazendo` e `Feito`, com cartões que se arrastam (mão aberta/fechada, cartão erguido e espaço `Solte aqui`). Abaixo, `Leitura` e `Finanças` lado a lado.
    - `Seu dia`: `Ficou para trás` (tarefas vencidas e compromissos de ontem por confirmar) e a agenda de hoje.
    - `Pomodoro` com a planta no centro e `Jardim` com os seis últimos blocos do dia.
-3. **Personalizar:** fundo, blocos visíveis, ordem das colunas e cidade do clima. Gravado em `home_prefs.txt`, ao lado do banco.
+3. **Preferências:** a Início não tem botão de personalizar. Fundo, blocos visíveis e ordem das colunas ficam em Ajustes › Aparência; a cidade do clima, em Ajustes › Seu dia. Gravado em `home_prefs.txt`, ao lado do banco. `A fazer` e `Fazendo` têm `Adicionar`, que vira um campo ali mesmo.
 
 Com menos de `1040px` tudo vira uma coluna, sem papel de parede. Em telas baixas a página rola.
 
@@ -164,7 +164,7 @@ Grade de segunda a domingo ocupando a altura toda, com compromissos (menos a rot
 
 **Rotina.** Grade de sete colunas das 7h às 23h (`routine_grid.rs`, em `Canvas`), de meia em meia hora. Bloco cheio ocupa o tempo; bloco só com contorno (`Posso estudar`) deixa o tempo livre. O escolhido ganha contorno de acento em todos os dias, e a edição à direita vale na hora, sem botão de salvar.
 
-**Revisão e Fechar o dia.** A revisão usa três colunas (passado, decidir, próxima semana), duas abaixo de `1180px`. `Fechar o dia` é uma janela em duas partes: hoje à esquerda, amanhã em ardósia à direita, que já mostra as tarefas mandadas para lá. Nada muda antes do botão final, e nenhuma resposta é obrigatória. Na Início, convite e prioridades dividem uma faixa de `48px` sob a paisagem, que só existe quando há o que mostrar.
+**Revisão e Fechar o dia.** A revisão usa três colunas (passado, decidir, próxima semana), duas abaixo de `1180px`. `Fechar o dia` é uma janela em duas partes: hoje à esquerda, amanhã em ardósia à direita, que já mostra as tarefas mandadas para lá. Nada muda antes do botão final, e nenhuma resposta é obrigatória. Na Início, convite e prioridades dividem uma faixa de `48px` sob a paisagem, que só existe quando há o que mostrar. A lua no título de `Seu dia` abre o fechamento a qualquer hora, e até as 4h ele ainda fala do dia anterior. A janela só lista os hábitos que estavam sem marcar; tarefa sem destino continua onde está. Dia fechado vira um resumo na mesma faixa.
 
 O play de uma tarefa só abre a escolha da duração (15, 25 ou 50 min); nada começa antes. O foco começa sem sair da tela.
 
@@ -338,7 +338,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 ## 4.11 Loja
 
 - Três abas: `Vitrine`, `Inventário` e `Extrato e check-in`. Saldo e check-in ficam no cabeçalho.
-- `Vitrine`: prateleiras por tipo, cartões com o desenho real da peça e, ao lado, a Início em miniatura com o item vestido.
+- `Vitrine`: em `Tudo`, o catálogo inteiro numa rolagem, por tipo e com o que está à venda na frente. Ao lado, a prévia do item clicado: tema e conjunto na janela inteira, as demais peças grandes e o pet vivo na paisagem da pessoa.
 - Gastar sempre pede confirmação e mostra quanto sobra. Quando falta, diz quanto falta e em quantos dias chega no ritmo atual, sem contagem regressiva nem oferta por tempo.
 - `Provar no app` veste a tela inteira e não grava nada. Uma faixa embaixo diz o que está sendo provado e traz o caminho de volta. Fechar o app ou mexer na aparência encerra a prova.
 - As seções são abas de texto com um traço embaixo da atual, sem cápsulas: os cartões já trazem cor.

@@ -1,12 +1,14 @@
 //! Aba `Aparência`: tema, letra, a Início e a amostra ao lado.
 
-use estudy_ui_kit::widgets::{card, progress_track, segmented_switch, shaped_text, soft_pill_chip};
+use estudy_ui_kit::widgets::{
+    card, icon_svg, progress_track, segmented_switch, shaped_text, soft_pill_chip,
+};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
     FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, FontScale, INSET_BLOCK, INSET_CARD,
     INSET_CHIP, Icon, RADIUS_CARD, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_5, ThemeMode,
 };
-use iced::widget::{column, container, row};
+use iced::widget::{button, column, container, row};
 use iced::{Alignment, Border, Element, Length};
 
 use super::parts::{block, muted, option, rows, setting, switch};
@@ -200,10 +202,57 @@ fn home_card<'a>(
     block(
         (Icon::Home, CategoryColor::Sage, "Início"),
         None,
-        column![scenes, chips.wrap().vertical_spacing(SPACE_1)].spacing(SPACE_3),
+        column![
+            scenes,
+            muted("O que aparece", theme),
+            chips.wrap().vertical_spacing(SPACE_1),
+            muted("Ordem das colunas", theme),
+            column_order(props.columns, theme),
+        ]
+        .spacing(SPACE_2),
         theme,
     )
     .into()
+}
+
+/// As colunas da Início lado a lado, cada uma com as setas que a mudam de lugar.
+fn column_order<'a>(
+    columns: [&'static str; 3],
+    theme: EstudyTheme,
+) -> Element<'a, SettingsMessage> {
+    let mut line = row![].spacing(SPACE_2);
+    for (index, label) in columns.into_iter().enumerate() {
+        let arrow = |icon, step, open: bool| {
+            let ink = if open {
+                theme.text_primary
+            } else {
+                theme.surface_soft
+            };
+            button(icon_svg(icon, 14.0, ink))
+                .on_press_maybe(open.then_some(SettingsMessage::MoveHomeColumn(index, step)))
+                .padding(SPACE_1)
+                .style(move |_, status| theme.subtle_button_style(status))
+        };
+        let name = shaped_text(
+            label,
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS_MEDIUM,
+            theme.text_primary,
+        );
+        let cell = row![
+            arrow(Icon::ChevronLeft, -1, index > 0),
+            container(name).center_x(Length::Fill),
+            arrow(Icon::ChevronRight, 1, index + 1 < columns.len()),
+        ]
+        .align_y(Alignment::Center);
+        line = line.push(
+            container(cell)
+                .padding(SPACE_1)
+                .width(Length::Fill)
+                .style(move |_| filled(theme.surface_soft, RADIUS_PANEL)),
+        );
+    }
+    line.into()
 }
 
 /// Desenho com o nome embaixo.

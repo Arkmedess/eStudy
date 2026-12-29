@@ -9,6 +9,8 @@ use estudy_domain::{EntityId, monday_of};
 pub(super) const PRIORITIES: usize = 3;
 /// Os horários andam de meia em meia hora.
 const STEP: u16 = 30;
+/// Quem vai dormir tarde ainda fecha o dia de ontem.
+const NIGHT_ENDS: u32 = 4;
 const LAST_SLOT: u16 = 24 * 60 - STEP;
 
 /// Convite que a Início mostra na hora marcada.
@@ -78,6 +80,10 @@ pub enum RitualMessage {
     CancelClose,
     /// Escolhe o destino de uma tarefa que sobrou; repetir desfaz.
     Decide(EntityId, NextStep),
+    /// Dá o mesmo destino às tarefas que ainda não têm um.
+    DecideAll(Vec<EntityId>, NextStep),
+    /// Marca ou desmarca um hábito do dia que está sendo fechado.
+    ToggleHabit(EntityId),
     /// Linha sobre o dia.
     LineChanged(String),
     /// Como foi o dia; repetir desfaz.
@@ -103,9 +109,20 @@ pub struct Closing {
     pub(super) steps: BTreeMap<EntityId, NextStep>,
     pub(super) line: String,
     pub(super) mood: Option<Mood>,
+    /// Hábitos que estavam sem marcar quando a janela abriu.
+    pub(crate) missed: Vec<EntityId>,
 }
 
 impl Closing {
+    /// Rascunho novo, com os hábitos ainda por marcar.
+    #[must_use]
+    pub fn new(missed: Vec<EntityId>) -> Self {
+        Self {
+            missed,
+            ..Self::default()
+        }
+    }
+
     /// Destino escolhido para a tarefa.
     #[must_use]
     pub fn step(&self, task: EntityId) -> Option<NextStep> {
@@ -188,7 +205,10 @@ impl Rituals {
         if review {
             return Some(Invite::ReviewWeek);
         }
-        let close = self.close_on && minute >= self.close_at && self.close_answered != Some(today);
+        let day = day_to_close(now);
+        let close = self.close_on
+            && (minute >= self.close_at || day < today)
+            && self.close_answered != Some(day);
         close.then_some(Invite::CloseDay)
     }
 
@@ -259,6 +279,13 @@ impl Rituals {
                     && closing.steps.insert(*task, *step) == Some(*step)
                 {
                     closing.steps.remove(task);
+                }
+            }
+            RitualMessage::DecideAll(tasks, step) => {
+                if let Some(closing) = &mut self.closing {
+                    for task in tasks {
+                        closing.steps.entry(*task).or_insert(*step);
+                    }
                 }
             }
             RitualMessage::LineChanged(line) => {
@@ -337,6 +364,17 @@ impl Rituals {
     }
 }
 
+/// Dia que está terminando: até as 4h ainda é a noite do dia anterior.
+#[must_use]
+pub fn day_to_close(now: DateTime<Utc>) -> NaiveDate {
+    let today = now.date_naive();
+    if now.hour() < NIGHT_ENDS {
+        today.pred_opt().unwrap_or(today)
+    } else {
+        today
+    }
+}
+
 fn shift(minute: &mut u16, step: i8) {
     let step = i16::from(step) * STEP.cast_signed();
     *minute = minute.saturating_add_signed(step).min(LAST_SLOT);
@@ -368,6 +406,36 @@ mod tests {
         assert_eq!(rituals.invite(sunday), Some(Invite::CloseDay));
         rituals.close_on = false;
         assert_eq!(rituals.invite(sunday), None);
+    }
+
+    #[test]
+    fn after_midnight_the_day_to_close_is_still_yesterday() {
+        let mut rituals = Rituals::default();
+        let late = at("2026-12-24T01:30");
+        assert_eq!(day_to_close(late).to_string(), "2026-12-23");
+        assert_eq!(rituals.invite(late), Some(Invite::CloseDay));
+        rituals.answer(Invite::CloseDay, day_to_close(late));
+        assert_eq!(rituals.invite(late), None);
+        assert_eq!(rituals.invite(at("2026-12-24T09:00")), None);
+        assert_eq!(
+            rituals.invite(at("2026-12-24T22:00")),
+            Some(Invite::CloseDay)
+        );
+    }
+
+    #[test]
+    fn deciding_all_keeps_what_was_already_chosen() {
+        let (first, second) = (EntityId::new_v7(), EntityId::new_v7());
+        let mut rituals = Rituals {
+            closing: Some(Closing::default()),
+            ..Rituals::default()
+        };
+        rituals.update(&RitualMessage::Decide(first, NextStep::Done));
+        let tomorrow = NextStep::Day("2026-12-24".parse().unwrap());
+        rituals.update(&RitualMessage::DecideAll(vec![first, second], tomorrow));
+        let closing = rituals.closing.unwrap();
+        assert_eq!(closing.step(first), Some(NextStep::Done));
+        assert_eq!(closing.step(second), Some(tomorrow));
     }
 
     #[test]
