@@ -12,10 +12,10 @@ use iced::widget::{button, column, container, row, space};
 use iced::{Alignment, Border, Element, Length, Size};
 
 use super::history::{goals_height, view_calendar, view_day, view_goals, view_weekdays};
-use super::ideas::{IDEAS, Idea, icon_for};
-use super::sheet::{sheet_height, view_sheet};
+use super::ideas::{IDEAS, Idea, icon_for, missing};
+use super::sheet::{least_height, sheet_height, view_sheet};
 use super::state::{HabitsMessage, HabitsState, HabitsTab};
-use super::week::{Fit, view_today, view_week};
+use super::week::{Fit, HEAD, heading, view_day_list};
 use crate::shared::cards::filled;
 use crate::shared::hover::{icon_tile, lift};
 use crate::shared::page::{
@@ -25,7 +25,7 @@ use crate::shared::page::{
 pub(super) type View<'a> = Element<'a, HabitsMessage>;
 
 const TABS: [(HabitsTab, &str); 2] = [
-    (HabitsTab::Week, "Semana"),
+    (HabitsTab::Week, "Marcar"),
     (HabitsTab::History, "Histórico"),
 ];
 /// A partir daqui a coluna lateral fica ao lado.
@@ -145,21 +145,21 @@ fn entry_hint(state: &HabitsState, theme: EstudyTheme) -> View<'_> {
 fn week_tab(state: &HabitsState, room: Room, theme: EstudyTheme) -> View<'_> {
     let side = room.side();
     let main = side.map_or(room.width, |side| room.width - side - SPACE_3);
-    let fit = Fit::new(state, main, room.height, theme);
-    let mut left = column![
-        view_today(state, room.today, main, theme),
-        view_week(state, room.today, (main, fit), theme),
-    ]
-    .spacing(SPACE_3);
+    let fit = Fit::new(state, room.height, theme);
+    let list = view_day_list(state, room.today, (main, fit), theme);
+    let mut left = column![list].spacing(SPACE_3);
     if fit.with_goals {
         left = left.push(view_goals(state, room.today, theme));
+    }
+    if side.is_some() && fit.spare >= ideas_height(1, theme) {
+        left = left.push(more_ideas(state, fit.spare, theme));
     }
     let Some(side) = side else {
         let sheet = view_sheet(state, room.today, (room.width, 0.0), theme);
         return thin_scroll(column![left, sheet].spacing(SPACE_3), theme);
     };
     let needed = sheet_height(side, theme);
-    if !fit.fills || room.height < needed {
+    if !fit.fills || room.height < least_height(side, theme) {
         let sheet = view_sheet(state, room.today, (side, 0.0), theme);
         let pair = row![left.width(Length::Fill), sheet.width(Length::Fixed(side))];
         return thin_scroll(pair.spacing(SPACE_3), theme);
@@ -310,6 +310,40 @@ fn idea_tile<'a>(index: usize, idea: &Idea, height: f32, theme: EstudyTheme) -> 
     container(lift(choice, RADIUS_PANEL, theme))
         .width(Length::FillPortion(1))
         .into()
+}
+
+/// Altura de uma sugestão quando sobra espaço na tela.
+const IDEA: f32 = 76.0;
+
+/// Altura do cartão de sugestões, com o espaço acima dele.
+pub(super) fn ideas_height(lines: u8, theme: EstudyTheme) -> f32 {
+    SPACE_5 * 2.0 + theme.fs(HEAD) + f32::from(lines) * (theme.fs(IDEA) + SPACE_3)
+}
+
+/// O que ainda dá para acompanhar, em duas colunas.
+fn more_ideas<'a>(state: &HabitsState, spare: f32, theme: EstudyTheme) -> Option<View<'a>> {
+    let lines = (1..=3).rev().find(|n| ideas_height(*n, theme) <= spare)?;
+    let ideas: Vec<_> = missing(state).take(usize::from(lines) * 2).collect();
+    if ideas.is_empty() {
+        return None;
+    }
+    let head = heading(
+        Icon::Plus,
+        CategoryColor::Sage,
+        "Para acrescentar",
+        space().into(),
+        theme,
+    );
+    let mut grid = column![].spacing(SPACE_3);
+    for pair in ideas.chunks(2) {
+        let mut line = row![].spacing(SPACE_3);
+        for (index, idea) in pair {
+            line = line.push(idea_tile(*index, idea, theme.fs(IDEA), theme));
+        }
+        grid = grid.push(line);
+    }
+    let body = column![head, grid].spacing(SPACE_3);
+    Some(card(body, theme).width(Length::Fill).into())
 }
 
 /// Altura que a visão da semana pede para mostrar também a meta do mês.

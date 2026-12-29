@@ -21,6 +21,8 @@ use crate::shared::month_name_pt;
 
 /// Altura da ficha com todos os campos, no tamanho de texto padrão.
 const HEIGHT: f32 = 628.0;
+/// Barras dos dias da semana com o nome: saem quando a janela é baixa.
+const WEEKDAY_FIELD: f32 = 92.0;
 /// O que a cor em outra linha acrescenta.
 const COLOR_LINE: f32 = 66.0;
 /// Semanas no mapa de dias.
@@ -45,7 +47,12 @@ pub(super) fn sheet_height(width: f32, theme: EstudyTheme) -> f32 {
     theme.fs(HEIGHT + second)
 }
 
-/// `spare` é a altura que sobra além de [`sheet_height`].
+/// O mínimo para a ficha aparecer sem rolar, já sem as barras dos dias da semana.
+pub(super) fn least_height(width: f32, theme: EstudyTheme) -> f32 {
+    sheet_height(width, theme) - theme.fs(WEEKDAY_FIELD)
+}
+
+/// `spare` é a altura que sobra além de [`sheet_height`]; negativa, a ficha encolhe.
 pub(super) fn view_sheet(
     state: &HabitsState,
     today: NaiveDate,
@@ -65,13 +72,15 @@ pub(super) fn view_sheet(
         name_line(habit, state.nameless, theme),
         numbers(habit, today, theme),
         day_map(habit, today, cell, theme),
-        field(
-            "Em que dias você mais faz",
-            weekday_bars(habit.weekday_counts(), category, bars, theme),
-            theme
-        ),
     ]
     .spacing(SPACE_3);
+    if spare >= 0.0 {
+        sheet = sheet.push(field(
+            "Em que dias você mais faz",
+            weekday_bars(habit.weekday_counts(), category, bars, theme),
+            theme,
+        ));
+    }
     if past {
         let label = "Meta nas últimas 8 semanas";
         sheet = sheet.push(field(label, past_weeks(habit, today, theme), theme));
@@ -96,6 +105,10 @@ pub(super) fn view_sheet(
     };
     if let Some(said) = follows_note(habit) {
         sheet = sheet.push(follows(said, theme));
+    }
+    // Na janela inteira a ficha vai até o pé; excluir fica longe do resto.
+    if spare != 0.0 {
+        sheet = sheet.push(space().height(Length::Fill));
     }
     card(sheet.push(delete(habit, theme)), theme).width(Length::Fill)
 }

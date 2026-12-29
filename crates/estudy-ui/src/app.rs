@@ -556,6 +556,7 @@ impl EstudyApp {
         if self.lock.is_locked() && !lock_desk::passes_locked(&message) {
             return AppEffects::default();
         }
+        self.habits_state.turn_day(self.clock.now().date_naive());
         let mut effects = Self::effects_for(&message);
         let focus_before = self.focus_unsaved();
         let tasks_before = self.projects_state.tasks.len();
@@ -669,6 +670,9 @@ impl EstudyApp {
         }
         if route == AppRoute::Focus {
             self.suggest_focus_target();
+        }
+        if route == AppRoute::Habits {
+            self.habits_state.go_to(self.clock.now().date_naive());
         }
         self.focus_state.fullscreen_active = false;
         self.route = route;

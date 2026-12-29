@@ -15,7 +15,7 @@ mod samples;
 /// Visões da tela de Hábitos.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HabitsTab {
-    /// Hoje, a semana e a ficha do hábito escolhido.
+    /// O dia escolhido, com hoje já aberto, e a ficha de um hábito.
     #[default]
     Week,
     /// Calendário do mês, com o dia aberto para corrigir.
@@ -32,7 +32,7 @@ pub enum HabitsMessage {
         /// Data alvo (`YYYY-MM-DD`).
         date: NaiveDate,
     },
-    /// Avança ou recua a semana exibida na grade (`-1` ou `+1`).
+    /// Avança ou recua a semana da faixa de dias (`-1` ou `+1`), no mesmo dia da semana.
     ShiftWeek(i32),
     /// Avança ou recua o mês exibido no calendário de constância (`-1` ou `+1`).
     ShiftMonth(i32),
@@ -52,7 +52,7 @@ pub enum HabitsMessage {
     Describe(String),
     /// Uma vez a mais ou a menos por semana.
     StepGoal(i8),
-    /// Escolhe o dia aberto no histórico.
+    /// Escolhe o dia que está sendo marcado.
     OpenDay(NaiveDate),
     /// Mostra no calendário um hábito só, ou todos.
     ShowOnly(Option<EntityId>),
@@ -69,7 +69,7 @@ pub enum HabitsMessage {
 pub struct HabitsState {
     /// Lista de hábitos acompanhados.
     pub habits: Vec<Habit>,
-    /// Segunda-feira da semana atualmente exibida na grade semanal.
+    /// Segunda-feira da semana mostrada na faixa de dias.
     pub week_start: NaiveDate,
     /// Ano exibido no painel mensal.
     pub view_year: i32,
@@ -81,12 +81,14 @@ pub struct HabitsState {
     pub new_title: String,
     /// Hábito aberto na ficha; sem escolha, o primeiro.
     pub open: Option<EntityId>,
-    /// Dia aberto no histórico.
+    /// Dia que está sendo marcado, nas duas visões.
     pub day: NaiveDate,
     /// Único hábito mostrado no calendário, se houver.
     pub only: Option<EntityId>,
     /// O campo do nome está vazio; o hábito guarda o nome anterior até alguém escrever outro.
     pub(super) nameless: bool,
+    /// Último dia em que a tela foi usada.
+    seen: NaiveDate,
     dirty_habit_ids: BTreeSet<EntityId>,
     deleted_habit_ids: BTreeSet<EntityId>,
 }
@@ -106,6 +108,7 @@ impl HabitsState {
             day: today,
             only: None,
             nameless: false,
+            seen: today,
             dirty_habit_ids: BTreeSet::new(),
             deleted_habit_ids: BTreeSet::new(),
         }
@@ -118,6 +121,22 @@ impl HabitsState {
         self.dirty_habit_ids.clear();
         self.deleted_habit_ids.clear();
         (dirty, deleted)
+    }
+
+    /// Passa a marcar um dia, com a semana dele na faixa.
+    pub(crate) fn go_to(&mut self, day: NaiveDate) {
+        self.day = day;
+        self.week_start = monday_of_week(day);
+    }
+
+    /// Depois da meia-noite, quem estava em hoje continua em hoje.
+    pub(crate) fn turn_day(&mut self, today: NaiveDate) {
+        if self.seen != today {
+            if self.day == self.seen {
+                self.go_to(today);
+            }
+            self.seen = today;
+        }
     }
 
     /// Quantos hábitos foram concluídos hoje e o total acompanhado.
@@ -153,7 +172,7 @@ impl HabitsState {
                 }
             }
             HabitsMessage::ShiftWeek(delta_weeks) => {
-                self.week_start += Duration::days(i64::from(delta_weeks) * 7);
+                self.go_to(self.day + Duration::days(i64::from(delta_weeks) * 7));
             }
             HabitsMessage::ShiftMonth(delta_months) => {
                 let total =
@@ -163,8 +182,8 @@ impl HabitsState {
                 // O dia aberto acompanha o mês exibido.
                 let last = days_in_month(self.view_year, self.view_month);
                 let day = self.day.day().min(last);
-                self.day = NaiveDate::from_ymd_opt(self.view_year, self.view_month, day)
-                    .unwrap_or(self.day);
+                let day = NaiveDate::from_ymd_opt(self.view_year, self.view_month, day);
+                self.go_to(day.unwrap_or(self.day));
             }
             HabitsMessage::SetTab(tab) => self.tab = tab,
             HabitsMessage::NewTitleChanged(val) => self.new_title = val,
@@ -196,7 +215,7 @@ impl HabitsState {
             HabitsMessage::NewColorSelected(color) => {
                 self.change_open(|habit| habit.color_index = color);
             }
-            HabitsMessage::OpenDay(day) => self.day = day,
+            HabitsMessage::OpenDay(day) => self.go_to(day),
             HabitsMessage::ShowOnly(only) => self.only = only,
             HabitsMessage::CreateHabit => self.submit_entry(),
             HabitsMessage::RemoveHabit(id) => {
@@ -321,4 +340,21 @@ impl HabitsState {
 fn monday_of_week(date: NaiveDate) -> NaiveDate {
     let offset = i64::from(date.weekday().num_days_from_monday());
     date - Duration::days(offset)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HabitsState, NaiveDate};
+
+    #[test]
+    fn midnight_moves_whoever_was_on_today() {
+        let day = |day| NaiveDate::from_ymd_opt(2026, 12, day).unwrap_or_default();
+        let mut state = HabitsState::empty(day(27));
+        state.turn_day(day(28));
+        assert_eq!((state.day, state.week_start), (day(28), day(28)));
+
+        state.go_to(day(24));
+        state.turn_day(day(29));
+        assert_eq!((state.day, state.week_start), (day(24), day(21)));
+    }
 }

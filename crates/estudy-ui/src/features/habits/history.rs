@@ -296,7 +296,7 @@ pub(super) fn view_weekdays(
         + theme.fs(HEAD)
         + theme.fs(GOAL_ROW) * f32::from(u8::try_from(habits).unwrap_or(u8::MAX));
     let around = SPACE_5 * 2.0 + theme.fs(HEAD) + SPACE_3 * 2.0 + theme.fs(20.0);
-    let spare = height - day - goals_height(habits, theme) - around;
+    let spare = height - day - goals_height(habits, theme) - around - SPACE_5;
     if spare < BARS[0] {
         return None;
     }
