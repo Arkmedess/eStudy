@@ -2,7 +2,7 @@
 
 use estudy_ui_kit::widgets::{card, progress_track, segmented_switch, shaped_text, soft_pill_chip};
 use estudy_ui_kit::{
-    CategoryColor, ClockFace, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
+    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
     FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, FontScale, INSET_BLOCK, INSET_CARD,
     INSET_CHIP, Icon, RADIUS_CARD, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_5, ThemeMode,
 };
@@ -230,7 +230,8 @@ fn clock_card<'a>(
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
     let mut faces = vec![(None, theme.preset.clock(), "Do tema")];
-    faces.extend(ClockFace::ALL.map(|face| (Some(face), face, face.label())));
+    let options = props.clocks.iter();
+    faces.extend(options.map(|face| (Some(*face), *face, face.label())));
     let mut grid = column![].spacing(SPACE_2);
     for line in faces.chunks(CLOCKS_PER_ROW) {
         let mut cells = row![].spacing(SPACE_2);

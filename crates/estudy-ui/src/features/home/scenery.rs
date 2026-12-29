@@ -24,13 +24,20 @@ const fn with_alpha(color: Color, alpha: f32) -> Color {
 /// Sol com halo de dia; lua crescente à noite.
 pub(super) fn draw_orb(frame: &mut Frame, center: Point, radius: f32, theme: EstudyTheme) {
     let glow = theme.sun_color();
-    if theme.mode == ThemeMode::Dark {
-        frame.fill(&Path::circle(center, radius * 1.6), with_alpha(glow, 0.08));
+    let night = theme.mode == ThemeMode::Dark;
+    let strength = if night { 0.016 } else { 0.042 };
+    // Muitos discos fracos somados: o halo some aos poucos, sem anel marcado.
+    for ring in (1..=9_u8).rev() {
+        let reach = f32::from(ring).mul_add(0.14, 1.0);
+        frame.fill(
+            &Path::circle(center, radius * reach),
+            with_alpha(glow, strength),
+        );
+    }
+    if night {
         frame.fill(&crescent(center, radius), glow);
         return;
     }
-    frame.fill(&Path::circle(center, radius * 1.9), with_alpha(glow, 0.14));
-    frame.fill(&Path::circle(center, radius * 1.4), with_alpha(glow, 0.24));
     frame.fill(&Path::circle(center, radius), glow);
 }
 

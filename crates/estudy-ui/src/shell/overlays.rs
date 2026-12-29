@@ -20,7 +20,10 @@ use crate::features::habits::{HabitsPopupEvent, HabitsState, view_habits_popup};
 use crate::features::projects::ProjectsState;
 use crate::features::second_brain::{SecondBrainState, view_note_editor_modal};
 
-/// O pet comemorando no canto direito; não segura cliques e some sozinho.
+/// Altura reservada ao aviso com `Desfazer`, para o pet não ficar por cima.
+const TOAST_ROOM: f32 = 64.0;
+
+/// O pet comemorando no canto esquerdo, longe dos controles do foco; não segura cliques e some sozinho.
 pub(crate) fn view_cheer(line: &str, look: PetLook, theme: EstudyTheme) -> Element<'_, AppMessage> {
     let note = container(shaped_text(
         line,
@@ -35,9 +38,14 @@ pub(crate) fn view_cheer(line: &str, look: PetLook, theme: EstudyTheme) -> Eleme
             .spacing(SPACE_2)
             .align_x(Alignment::Center),
     )
-    .align_right(Length::Fill)
+    .align_left(Length::Fill)
     .align_bottom(Length::Fill)
-    .padding(SPACE_5)
+    .padding(iced::Padding {
+        top: 0.0,
+        right: SPACE_5,
+        bottom: TOAST_ROOM,
+        left: SIDEBAR_COMPACT_WIDTH + SPACE_5,
+    })
     .into()
 }
 

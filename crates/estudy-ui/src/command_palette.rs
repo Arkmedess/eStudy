@@ -94,8 +94,8 @@ pub enum PaletteAction {
     RandomTbrBook,
     /// Registra avanço rápido de leitura em páginas.
     QuickReadingProgress(u16),
-    /// Dispara exportação de snapshot limpo para a nuvem.
-    ExportCloudSnapshot,
+    /// Grava um arquivo único com todos os dados em Documentos.
+    ExportData,
     /// Alterna entre os 5 presets de tema.
     CycleThemePreset,
     /// Alterna entre modo claro e escuro.
@@ -519,12 +519,12 @@ fn action_commands() -> Vec<PaletteCommand> {
             PaletteAction::QuickReadingProgress(10),
         ),
         cmd(
-            "cloud-backup",
-            "> backup nuvem",
-            "Exportar snapshot SQLite limpo para pasta de nuvem",
+            "export-data",
+            "> exportar dados",
+            "Backup em um arquivo só, na pasta Documentos",
             None,
-            Icon::Cloud,
-            PaletteAction::ExportCloudSnapshot,
+            Icon::Archive,
+            PaletteAction::ExportData,
         ),
         cmd(
             "theme-preset",
@@ -663,7 +663,7 @@ fn navigation_commands() -> Vec<PaletteCommand> {
         cmd(
             "nav-settings",
             "Ir para Configurações",
-            "Backup na nuvem, permissões MCP e preferências",
+            "Aparência, seu dia, cópias de segurança e agentes",
             None,
             Icon::Settings,
             PaletteAction::Navigate(AppRoute::Settings),

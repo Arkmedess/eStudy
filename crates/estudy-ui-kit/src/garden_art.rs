@@ -107,7 +107,7 @@ impl GardenLight {
             DayPart::Morning => (0.22, 0.5),
             DayPart::Afternoon => (0.8, 0.25),
             DayPart::Dusk => (0.9, 0.68),
-            DayPart::Night => (0.82, 0.24),
+            DayPart::Night => (0.76, 0.5),
         }
     }
 
@@ -122,6 +122,10 @@ impl GardenLight {
 
     /// Uma cor sob esta luz.
     fn tint(self, color: &str) -> String {
+        // No tema escuro a grama escurece antes da luz; a sombra acompanha, senão clareia o chão.
+        if self.dark && color == SHADE {
+            return self.tint(&mix(SHADE, "#0b1712", 0.66));
+        }
         self.ambient()
             .map_or_else(|| color.to_string(), |(tone, k)| mix(color, tone, k))
     }
@@ -442,7 +446,14 @@ fn gradients(light: GardenLight) -> String {
     let [top, bottom] = light.sky().map(|color| light.tint(&color));
     let [far, near] = light.grass().map(|color| light.tint(&color));
     let mut out = String::from("<defs>");
-    for (id, from, to, end) in [("sky", top, bottom, 0.42), ("grass", far, near, 1.0)] {
+    // Os morros clareiam na base, como se houvesse névoa entre eles.
+    let low = &light.sky()[1];
+    let [ridge, valley] = [0.58, 0.2].map(|k| light.tint(&mix(low, "#8fa9a0", k)));
+    for (id, from, to, end) in [
+        ("sky", top, bottom, 0.42),
+        ("grass", far, near, 1.0),
+        ("hills", ridge, valley, 0.85),
+    ] {
         let _ = write!(
             out,
             "<linearGradient id=\"{id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{from}\"/><stop offset=\"{end}\" stop-color=\"{to}\"/></linearGradient>"
@@ -476,8 +487,13 @@ fn sky(light: GardenLight, width: f32, horizon: f32) -> String {
     }
     let y = (horizon * y + 8.0).max(34.0);
     let r = (horizon * 0.2).min(30.0);
-    pen.dot(x, y, r * 1.7, &mix("#f7d9a4", &top, 0.55));
-    pen.dot(x, y, r * 1.28, &mix("#f5ce90", &top, 0.25));
+    for ring in (1..=8_u8).rev() {
+        let _ = write!(
+            pen.0,
+            "<circle cx=\"{x:.0}\" cy=\"{y:.0}\" r=\"{:.1}\" fill=\"#f7cf8e\" opacity=\".08\"/>",
+            r * f32::from(ring).mul_add(0.13, 1.0),
+        );
+    }
     pen.dot(x, y, r, &light.tint("#f2c27d"));
     pen.0
 }
@@ -485,7 +501,7 @@ fn sky(light: GardenLight, width: f32, horizon: f32) -> String {
 /// Céu, morros, cerca e gramado.
 fn meadow(light: GardenLight, (w, h): (f32, f32), horizon: f32) -> String {
     let hz = horizon;
-    let ([_, low], [far, near]) = (light.sky(), light.grass());
+    let [far, near] = light.grass();
     let mut pen = Pen::default();
     let hills = format!(
         "M0 {}C{:.0} {} {:.0} {} {:.0} {}C{:.0} {} {:.0} {} {:.0} {}C{:.0} {} {:.0} {} {w} {}V{}H0Z",
@@ -509,7 +525,7 @@ fn meadow(light: GardenLight, (w, h): (f32, f32), horizon: f32) -> String {
         hz - 30.0,
         hz + 20.0
     );
-    pen.fill(&hills, &mix(&low, "#8fa9a0", 0.5));
+    pen.fill(&hills, "url(#hills)");
     let slope = format!(
         "M0 {}C{:.0} {} {:.0} {hz} {:.0} {}C{:.0} {} {:.0} {} {w} {}V{}H0Z",
         hz - 8.0,
@@ -530,6 +546,7 @@ fn meadow(light: GardenLight, (w, h): (f32, f32), horizon: f32) -> String {
         &mix(&far, "#dfe9d4", if light.dark { 0.08 } else { 0.42 }),
     );
     let pines = mix(&near, "#3f6b50", 0.45);
+    let sunny = mix(&pines, &near, 0.3);
     for (x, scale) in [
         (0.03, 0.9),
         (0.055, 1.1),
@@ -543,6 +560,7 @@ fn meadow(light: GardenLight, (w, h): (f32, f32), horizon: f32) -> String {
     ] {
         pen.group((w * x, hz + 2.0), scale, |pen| {
             pen.fill("M0 -40L13 -14H6L17 4H-17L-6 -14H-13Z", &pines);
+            pen.fill("M0 -40V4H-17L-6 -14H-13Z", &sunny);
         });
     }
     let _ = write!(
@@ -551,6 +569,9 @@ fn meadow(light: GardenLight, (w, h): (f32, f32), horizon: f32) -> String {
         h - hz
     );
     fence(&mut pen, w, hz + 20.0);
+    for (x, wide) in [(0.146, 36.0), (0.84, 24.0)] {
+        pen.oval((w * x, hz + 25.0), (wide, 5.0), "#8aa878");
+    }
     bush(&mut pen, (w * 0.135, hz + 22.0), 1.0, "#6f9c5e");
     bush(&mut pen, (w * 0.16, hz + 24.0), 0.7, "#80ad6c");
     bush(&mut pen, (w * 0.84, hz + 22.0), 0.9, "#6f9c5e");
@@ -609,6 +630,7 @@ fn props(pen: &mut Pen, (w, h): (f32, f32), hz: f32, k: f32, seedlings: &[Specie
             nursery.0 + 20.0 + i * 26.0 * k,
             h * 0.55 + i * 17.0 * k + 14.0,
         );
+        pen.oval((step.0, step.1 + 2.5 * k), (14.0 * k, 6.0 * k), SHADE);
         pen.oval(step, (14.0 * k, 6.0 * k), "#d9d2ba");
     }
     watering_can(pen, (nursery.0 + 60.0 * k, h * 0.66), k * 0.9);
@@ -661,8 +683,8 @@ pub(crate) fn airborne(light: GardenLight, (w, h): (f32, f32), k: f32) -> Vec<Ac
     });
     let mut actors = Vec::new();
     for (at, scale) in [
-        ((w * 0.36, hz * 0.34), 1.0),
-        ((w * 0.62, hz * 0.2), 0.65),
+        ((w * 0.41, hz * 0.6), 0.9),
+        ((w * 0.66, hz * 0.24), 0.65),
         ((w * 0.9, hz * 0.55), 0.8),
     ] {
         let mut pen = Pen::default();

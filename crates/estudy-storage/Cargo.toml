@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Persistência local-first do eStudy em SQLite WAL: migrações v1, backup pré-migração, snapshot para nuvem e FTS5."
+description = "Persistência local-first do eStudy em SQLite WAL: migrações v1, backup pré-migração, exportação em arquivo único e FTS5."
 
 [dependencies]
 chrono.workspace = true

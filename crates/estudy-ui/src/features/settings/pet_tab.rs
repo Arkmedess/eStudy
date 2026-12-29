@@ -5,8 +5,7 @@ use estudy_ui_kit::widgets::{hairline_divider, progress_track, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
     FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, INSET_CHIP, Icon,
-    Neckwear, PetLook, PetPlace, PetPose, SPACE_1, SPACE_2, SPACE_3, SPACE_5, view_coin, view_pet,
-    view_room,
+    PetLook, PetPlace, PetPose, SPACE_1, SPACE_2, SPACE_3, SPACE_5, view_coin, view_pet, view_room,
 };
 use iced::widget::{Space, column, container, row, stack, text_input};
 use iced::{Alignment, Element, Length};
@@ -32,7 +31,7 @@ pub(super) fn view<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> Vie
     };
     let choices = column![
         coats_card(props, theme),
-        accessories_card(props.pet, theme),
+        accessories_card(props, theme),
         places_card(props.pet, theme),
     ]
     .spacing(SPACE_3)
@@ -208,10 +207,10 @@ fn coats_card<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> View<'a>
     .into()
 }
 
-fn accessories_card<'a>(pet: &PetPrefs, theme: EstudyTheme) -> View<'a> {
-    let look = chosen(pet, theme);
+fn accessories_card<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> View<'a> {
+    let look = chosen(props.pet, theme);
     let mut line = row![].spacing(SPACE_2);
-    for neck in Neckwear::ALL {
+    for &neck in &props.neckwear {
         line = line.push(sample(
             PetLook { neck, ..look },
             (neck.label(), None),

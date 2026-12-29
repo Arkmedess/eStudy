@@ -27,6 +27,7 @@ pub(super) const fn passes_locked(message: &AppMessage) -> bool {
             | AppMessage::AnimationTick
             | AppMessage::MinuteTick
             | AppMessage::CheerOver
+            | AppMessage::NoticeOver(_)
             | AppMessage::WeatherLoaded(_)
             | AppMessage::Focus(FocusMessage::TickSeconds(_))
             | AppMessage::Home(HomeMessage::SpotifyTrackSynced(_))

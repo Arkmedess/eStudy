@@ -19,7 +19,7 @@ use crate::features::home::popup::{HomePopup, clock, span_label};
 use crate::features::home::state::{FixedScheduleSlot, HomeMessage, home_fixed_schedule_slots};
 use crate::features::home::view::HomeViewProps;
 use crate::features::projects::{ProjectsMessage, project_color_index};
-use crate::shared::hover::{Summary, hover_card, lift};
+use crate::shared::hover::{Summary, hover_card, lift_in};
 
 /// Pendências listadas de cada tipo.
 const PENDING: usize = 3;
@@ -186,14 +186,14 @@ fn view_free<'a>(
     let past = end <= now;
     let height = height_of(end - start);
     let hint = if past || height < HOUR / 2.0 {
-        ""
+        String::new()
     } else {
-        "+ adicionar"
+        format!("+  marcar às {}", clock(start.max(now)))
     };
     let slot = button(text(hint).size(theme.fs(FONT_SIZE_XS)))
         .width(Length::Fill)
         .height(Length::Fill)
-        .padding([SPACE_1, SPACE_2])
+        .padding([SPACE_1, SPACE_3])
         .style(move |_, status| free_style(theme, status));
     let slot = if past {
         slot
@@ -252,19 +252,31 @@ fn view_free<'a>(
         .into()
 }
 
-/// Invisível em repouso; sob o ponteiro, um convite tingido.
+/// Invisível em repouso; sob o ponteiro, um convite leve com contorno, para não parecer compromisso.
 fn free_style(theme: EstudyTheme, status: button::Status) -> button::Style {
     let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+    let (ink, chip) = (
+        CategoryColor::Sage.solid(theme),
+        CategoryColor::Sage.chip(theme),
+    );
+    let strength = if status == button::Status::Pressed {
+        0.8
+    } else {
+        0.4
+    };
     button::Style {
-        background: hovered.then(|| CategoryColor::Sage.chip(theme).into()),
-        text_color: if hovered {
-            CategoryColor::Sage.solid(theme)
-        } else {
-            Color::TRANSPARENT
-        },
+        background: hovered.then(|| {
+            Color {
+                a: strength,
+                ..chip
+            }
+            .into()
+        }),
+        text_color: if hovered { ink } else { Color::TRANSPARENT },
         border: Border {
+            color: if hovered { chip } else { Color::TRANSPARENT },
+            width: 1.0,
             radius: RADIUS_CONTROL.into(),
-            ..Border::default()
         },
         ..button::Style::default()
     }
@@ -292,16 +304,17 @@ fn view_slot<'a>(
     theme: EstudyTheme,
 ) -> Element<'a, HomeDeskEvent> {
     let running = slot.start_minute <= now && now < slot.end_minute;
-    let tint = if running {
-        CategoryColor::Terracotta.solid(theme)
+    let category = if running {
+        CategoryColor::Terracotta
     } else {
-        event_tint(props, &slot.title, theme)
+        event_category(props, &slot.title)
     };
+    let tint = category.solid(theme);
     let when = format!(
-        "{} – {}{}",
+        "{} – {} · {}",
         clock(slot.start_minute),
         clock(slot.end_minute),
-        if running { " · agora" } else { "" }
+        span_label(slot.start_minute, slot.end_minute)
     );
     let height = height_of(slot.end_minute.saturating_sub(slot.start_minute)).max(HOUR);
     let event = props
@@ -319,7 +332,7 @@ fn view_slot<'a>(
         start: slot.start_minute,
         end: slot.end_minute,
     };
-    let block = lift(event_block(face, tint, theme), RADIUS_CONTROL, theme);
+    let block = lift_in(event_block(face, category, theme), RADIUS_CONTROL, tint);
     let target = row![
         hour_label(clock(slot.start_minute), theme.text_muted, theme),
         clickable(block, open),
@@ -328,17 +341,31 @@ fn view_slot<'a>(
     .height(Length::Fixed(height));
     let summary = Summary {
         icon: Icon::Calendar,
-        category: CategoryColor::Slate,
+        category,
         title: slot.title.clone(),
         rows: vec![
             (Icon::Clock, when),
-            (Icon::Timer, span_label(slot.start_minute, slot.end_minute)),
+            (
+                Icon::Timer,
+                distance((slot.start_minute, slot.end_minute), now),
+            ),
             (Icon::Info, description),
         ],
         progress: elapsed,
         hint: "Clique para ver os detalhes",
     };
     hover_card(target, summary, tooltip::Position::Left, theme)
+}
+
+/// Quanto falta para começar ou terminar; vazio no que já passou.
+fn distance((start, end): (u16, u16), now: u16) -> String {
+    if now < start {
+        format!("Começa em {}", span_label(now, start))
+    } else if now < end {
+        format!("Termina em {}", span_label(now, end))
+    } else {
+        String::new()
+    }
 }
 
 /// Título, horário e, no que está acontecendo, o quanto já passou.
@@ -423,15 +450,16 @@ fn now_pill<'a>(tint: Color, theme: EstudyTheme) -> Element<'a, HomeDeskEvent> {
 /// Bloco tingido com a barra da cor à esquerda.
 fn event_block<'a>(
     content: impl Into<Element<'a, HomeDeskEvent>>,
-    tint: Color,
+    category: CategoryColor,
     theme: EstudyTheme,
 ) -> Element<'a, HomeDeskEvent> {
+    let (tint, wash) = (category.solid(theme), category.chip(theme));
     // A barra é o fundo aparecendo à esquerda do miolo: o Iced não tem borda por lado.
     let fill = container(content)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |_| container::Style {
-            background: Some(Color { a: 0.14, ..tint }.into()),
+            background: Some(Color { a: 0.5, ..wash }.into()),
             border: Border {
                 radius: RADIUS_CONTROL.into(),
                 ..Border::default()
@@ -472,7 +500,7 @@ fn clickable<'a>(
 }
 
 /// Cor do compromisso na Agenda; ardósia quando não há evento correspondente.
-fn event_tint(props: &HomeViewProps<'_>, title: &str, theme: EstudyTheme) -> Color {
+fn event_category(props: &HomeViewProps<'_>, title: &str) -> CategoryColor {
     props
         .calendar
         .events
@@ -481,7 +509,6 @@ fn event_tint(props: &HomeViewProps<'_>, title: &str, theme: EstudyTheme) -> Col
         .map_or(CategoryColor::Slate, |event| {
             CategoryColor::from_index(project_color_index(&event.color_token, 2))
         })
-        .solid(theme)
 }
 
 /// Caixa com fundo e contorno nas cores informadas.
@@ -629,4 +656,16 @@ fn view_pending<'a>(
         },
         Color::TRANSPARENT,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::distance;
+
+    #[test]
+    fn a_commitment_says_how_far_it_is_until_it_ends() {
+        assert_eq!(distance((600, 660), 570), "Começa em 30 min");
+        assert_eq!(distance((600, 660), 645), "Termina em 15 min");
+        assert_eq!(distance((600, 660), 660), "");
+    }
 }

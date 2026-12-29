@@ -1,4 +1,4 @@
-//! O gato e as suas cinco pelagens.
+//! O gato e as suas seis pelagens.
 
 use super::parts::{
     Build, EyeSpot, Fur, Gait, Head, INK, Part, Pattern, Stance, TailAt, blush, limb, line, mouth,
@@ -13,7 +13,7 @@ pub(super) const CALICO: Fur = Fur {
     belly: "#fffdf8",
     paw: "#fffdf8",
     ear: "#f4b6ac",
-    contour: INK,
+    contour: "#6a4c3e",
     iris: None,
     pattern: Pattern::Patches,
 };
@@ -24,7 +24,7 @@ pub(super) const GINGER: Fur = Fur {
     belly: "#fde7c8",
     paw: "#fde7c8",
     ear: "#f7b9a6",
-    contour: INK,
+    contour: "#8a4f2a",
     iris: None,
     pattern: Pattern::Stripes,
 };
@@ -35,7 +35,7 @@ pub(super) const TUXEDO: Fur = Fur {
     belly: "#fbf6ee",
     paw: "#fbf6ee",
     ear: "#e59aa6",
-    contour: INK,
+    contour: "#2b2630",
     iris: Some("#f2cf63"),
     pattern: Pattern::Muzzle,
 };
@@ -46,7 +46,7 @@ pub(super) const GRAY: Fur = Fur {
     belly: "#eeecef",
     paw: "#eeecef",
     ear: "#f2b4b4",
-    contour: INK,
+    contour: "#625d6b",
     iris: None,
     pattern: Pattern::Stripes,
 };
@@ -61,6 +61,19 @@ pub(super) const BLACK: Fur = Fur {
     contour: "#665b75",
     iris: Some("#b7dc78"),
     pattern: Pattern::Plain,
+};
+
+/// Creme de pontas escuras: máscara, orelhas, patas e rabo.
+pub(super) const SIAMESE: Fur = Fur {
+    base: "#f4e8d6",
+    left: "#6f5247",
+    right: "#6f5247",
+    belly: "#fdf6ea",
+    paw: "#8a6a5c",
+    ear: "#c99a90",
+    contour: "#5b4036",
+    iris: Some("#8fc6ee"),
+    pattern: Pattern::Mask,
 };
 
 pub(super) const BUILD: Build = Build {
@@ -151,7 +164,7 @@ fn marks(fur: &Fur, part: Part) -> String {
         ),
         (Pattern::Stripes, Part::Face) => format!(
             "<path d=\"M52 19q1 7 2 12M60 18v14M68 19q-1 7-2 12M26 46q7 0 11 2M26 55q7-1 10 0M94 46q-7 0-11 2M94 55q-7-1-10 0\" fill=\"none\" {}/>",
-            line(4.0, fur.left),
+            line(3.2, fur.left),
         ),
         (Pattern::Patches, Part::Body) => format!(
             "<ellipse cx=\"34\" cy=\"96\" rx=\"14\" ry=\"17\" fill=\"{}\"/><ellipse cx=\"88\" cy=\"84\" rx=\"13\" ry=\"15\" fill=\"{}\"/>",
@@ -181,7 +194,11 @@ fn marks(fur: &Fur, part: Part) -> String {
             "<path d=\"M60 49C53 54 45 60 45 67C45 75 75 75 75 67C75 60 67 54 60 49Z\" fill=\"{}\"/>",
             fur.belly,
         ),
-        (Pattern::Plain | Pattern::Muzzle, _) => String::new(),
+        (Pattern::Mask, Part::Face) => format!(
+            "<ellipse cx=\"60\" cy=\"54\" rx=\"27\" ry=\"20\" fill=\"{0}\" opacity=\".45\"/><ellipse cx=\"60\" cy=\"55\" rx=\"23.5\" ry=\"17\" fill=\"{0}\"/>",
+            fur.left,
+        ),
+        (Pattern::Plain | Pattern::Muzzle | Pattern::Mask, _) => String::new(),
     }
 }
 

@@ -2,8 +2,8 @@
 
 use super::cat;
 use super::parts::{
-    Build, EyeSpot, Fur, Gait, Head, INK, Mouth, Pattern, Stance, TailAt, blush, line, mirrored,
-    mouth, outline, shape,
+    Build, EyeSpot, Eyes, Fur, Gait, Head, INK, Mouth, Pattern, Stance, TailAt, blush, line,
+    mirrored, mouth, outline, shape,
 };
 use crate::pet_motion::Moment;
 
@@ -14,7 +14,7 @@ pub(super) const FUR: Fur = Fur {
     belly: "#fffaf2",
     paw: "#fffaf2",
     ear: "#f3b3ae",
-    contour: INK,
+    contour: "#8a6a56",
     iris: None,
     pattern: Pattern::Plain,
 };
@@ -68,7 +68,7 @@ fn skull(fur: &Fur, head: &Head) -> String {
 }
 
 fn snout(fur: &Fur, head: &Head) -> String {
-    let teeth = if head.mouth == Mouth::Smile {
+    let teeth = if head.mouth == Mouth::Smile && head.eyes != Eyes::Closed {
         format!(
             "<path d=\"M56.6 64h6.8v5q-3.4 1.6-6.8 0ZM60 64.5v5\" fill=\"#fff\" {}/>",
             line(1.4, INK)

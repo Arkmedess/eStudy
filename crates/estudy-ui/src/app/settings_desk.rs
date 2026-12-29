@@ -66,7 +66,7 @@ impl EstudyApp {
             SettingsMessage::SetShopHidden(hidden) => self.set_shop_hidden(hidden),
             SettingsMessage::SetStartIn(start) => self.settings_state.start_in = start,
             SettingsMessage::PickWallpaper(index) => {
-                if let Some(wallpaper) = Wallpaper::ALL.get(index) {
+                if let Some(wallpaper) = self.usable_wallpapers().get(index) {
                     self.apply_home_layout(LayoutMessage::SetWallpaper(*wallpaper));
                 }
             }
@@ -157,13 +157,17 @@ impl EstudyApp {
             name: &self.display_name_draft,
             city: &prefs.city_draft,
             themes: self.usable_themes(),
-            wallpapers: Wallpaper::ALL
+            wallpapers: self
+                .usable_wallpapers()
+                .into_iter()
                 .map(|item| WallOption {
                     label: item.label(),
                     active: item == prefs.wallpaper,
                     art: wall_art(item, theme.preset),
                 })
-                .to_vec(),
+                .collect(),
+            clocks: self.usable_clocks(),
+            neckwear: self.usable_neckwear(),
             blocks: HomeBlock::ALL
                 .map(|item| (item.label(), prefs.shows(item)))
                 .to_vec(),

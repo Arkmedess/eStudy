@@ -15,6 +15,7 @@ use crate::pet_motion::Moment;
 mod capybara;
 mod cat;
 mod dog;
+mod fox;
 mod hats;
 mod parts;
 mod poses;
@@ -43,6 +44,10 @@ pub enum PetCoat {
     Rabbit,
     /// Capivara.
     Capybara,
+    /// Gato siamês, de máscara escura e olhos azuis.
+    Siamese,
+    /// Raposa.
+    Fox,
 }
 
 /// O que ele usa no pescoço.
@@ -57,6 +62,10 @@ pub enum Neckwear {
     Bow,
     /// Cachecol.
     Scarf,
+    /// Lenço de pontas.
+    Bandana,
+    /// Colar de flores.
+    Flowers,
 }
 
 /// Aparência completa do pet.
@@ -225,15 +234,17 @@ impl PetPlace {
 
 impl PetCoat {
     /// Todos os bichos, na ordem das opções.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Calico,
         Self::Ginger,
         Self::Tuxedo,
         Self::Gray,
         Self::Black,
+        Self::Siamese,
         Self::Dog,
         Self::Rabbit,
         Self::Capybara,
+        Self::Fox,
     ];
 
     /// Identificador estável, gravado nas preferências.
@@ -248,6 +259,8 @@ impl PetCoat {
             Self::Dog => "cachorro",
             Self::Rabbit => "coelho",
             Self::Capybara => "capivara",
+            Self::Siamese => "siames",
+            Self::Fox => "raposa",
         }
     }
 
@@ -263,6 +276,8 @@ impl PetCoat {
             Self::Dog => "Cachorro",
             Self::Rabbit => "Coelho",
             Self::Capybara => "Capivara",
+            Self::Siamese => "Siamês",
+            Self::Fox => "Raposa",
         }
     }
 
@@ -277,13 +292,22 @@ impl PetCoat {
             Self::Dog => (dog::FUR, &dog::BUILD),
             Self::Rabbit => (rabbit::FUR, &rabbit::BUILD),
             Self::Capybara => (capybara::FUR, &capybara::BUILD),
+            Self::Siamese => (cat::SIAMESE, &cat::BUILD),
+            Self::Fox => (fox::FUR, &fox::BUILD),
         }
     }
 }
 
 impl Neckwear {
     /// Todas as opções.
-    pub const ALL: [Self; 4] = [Self::Bare, Self::Collar, Self::Bow, Self::Scarf];
+    pub const ALL: [Self; 6] = [
+        Self::Bare,
+        Self::Collar,
+        Self::Bow,
+        Self::Scarf,
+        Self::Bandana,
+        Self::Flowers,
+    ];
 
     /// Chave gravada nas preferências.
     #[must_use]
@@ -293,6 +317,8 @@ impl Neckwear {
             Self::Collar => "collar",
             Self::Bow => "bow",
             Self::Scarf => "scarf",
+            Self::Bandana => "bandana",
+            Self::Flowers => "flores",
         }
     }
 
@@ -304,6 +330,8 @@ impl Neckwear {
             Self::Collar => "Coleira",
             Self::Bow => "Laço",
             Self::Scarf => "Cachecol",
+            Self::Bandana => "Bandana",
+            Self::Flowers => "Flores",
         }
     }
 }

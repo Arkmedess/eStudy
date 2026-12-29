@@ -2,10 +2,10 @@
 
 use chrono::NaiveDate;
 use estudy_domain::{Habit, parse_habit_entry};
-use estudy_ui_kit::widgets::{card, segmented_switch, shaped_text};
+use estudy_ui_kit::widgets::{card, icon_svg, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_PILL, SPACE_2, SPACE_3, SPACE_4,
+    FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{Space, button, column, container, row, space};
 use iced::{Alignment, Border, Element, Length, Size};
@@ -153,6 +153,10 @@ fn entry_hint<'a, Message: Clone + 'a>(
                     }),
             );
         }
+        line = line.push(delete_button(
+            map_msg(HabitsMessage::RemoveHabit(habit.id)),
+            theme,
+        ));
         line = line.push(
             button(shaped_text(
                 "Cancelar",
@@ -169,6 +173,30 @@ fn entry_hint<'a, Message: Clone + 'a>(
         .padding([SPACE_2, SPACE_3])
         .width(Length::Fill)
         .into()
+}
+
+/// Excluir por extenso; o aviso que aparece depois tem `Desfazer`.
+fn delete_button<'a, Message: Clone + 'a>(
+    on_press: Message,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    button(
+        row![
+            icon_svg(Icon::Trash2, 13.0, theme.danger),
+            shaped_text(
+                "Excluir hábito",
+                theme.fs(FONT_SIZE_XS),
+                FONT_SANS_SEMIBOLD,
+                theme.danger,
+            ),
+        ]
+        .spacing(SPACE_1)
+        .align_y(Alignment::Center),
+    )
+    .on_press(on_press)
+    .padding([SPACE_2, SPACE_3])
+    .style(move |_, status| theme.ghost_button_style(status))
+    .into()
 }
 
 /// Sem hábitos, a tela pergunta o primeiro.

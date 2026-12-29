@@ -5,8 +5,9 @@
 use chrono::{DateTime, TimeZone};
 use estudy_domain::FixedClock;
 use estudy_ui::{
-    AppMessage, AppRoute, CommandPaletteState, EstudyApp, FocusPinItem, HomeDashboardData,
-    HomeLoadState, HomeMessage, MAX_FOCUS_PINS, MoodLevel, MoodViewMode, PaletteMessage,
+    AppMessage, AppRoute, CommandPaletteState, DataRequest, EstudyApp, FocusPinItem,
+    HomeDashboardData, HomeLoadState, HomeMessage, MAX_FOCUS_PINS, MoodLevel, MoodViewMode,
+    PaletteMessage,
 };
 use estudy_ui_kit::{BoardFrameStyle, ThemeMode, ThemePreset};
 use std::sync::Arc;
@@ -62,6 +63,27 @@ fn should_filter_and_execute_command_palette_actions() {
     )));
     app.update(AppMessage::Palette(PaletteMessage::ExecuteSelected));
     assert_eq!(app.route, AppRoute::Studies);
+}
+
+#[test]
+fn the_palette_exports_the_data_instead_of_only_opening_settings() {
+    let mut app = make_app(10, HomeLoadState::Loading);
+    let route = app.route;
+
+    app.update(AppMessage::Palette(PaletteMessage::Toggle));
+    app.update(AppMessage::Palette(PaletteMessage::QueryChanged(
+        "exportar dados".to_string(),
+    )));
+    assert_eq!(app.palette.filtered_commands().len(), 1);
+    app.update(AppMessage::Palette(PaletteMessage::ExecuteSelected));
+
+    assert!(matches!(app.pending_data, Some(DataRequest::Export)));
+    assert_eq!(app.route, route);
+
+    app.update(AppMessage::Palette(PaletteMessage::QueryChanged(
+        "nuvem".to_string(),
+    )));
+    assert_eq!(app.palette.filtered_commands().len(), 0);
 }
 
 #[test]

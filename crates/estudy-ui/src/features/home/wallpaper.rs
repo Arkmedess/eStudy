@@ -32,7 +32,7 @@ pub(crate) fn clamped_corner_radius(width: f32, height: f32, radius: f32) -> f32
 /// Calcula o centro do sol no papel de parede de colinas.
 #[must_use]
 pub(crate) fn sun_center(width: f32, height: f32) -> Point {
-    Point::new(width * 0.66, height * 0.23)
+    Point::new(width * 0.56, height * 0.23)
 }
 
 /// Calcula o raio do sol proporcional à altura da faixa.
@@ -242,10 +242,10 @@ mod tests {
     }
 
     #[test]
-    fn sun_geometry_stays_inside_upper_right() {
+    fn sun_stays_clear_of_the_weather_card() {
         let center = sun_center(600.0, 160.0);
         let radius = sun_radius(160.0);
-        assert!((center.x - 396.0).abs() < EPS);
+        assert!((center.x - 336.0).abs() < EPS);
         assert!((center.y - 36.8).abs() < EPS);
         assert!((radius - 19.2).abs() < EPS);
         assert_eq!(sun_radius(40.0), 14.0);

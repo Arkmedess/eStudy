@@ -5,12 +5,12 @@ use estudy_domain::{
     CATALOG, CHECKIN_COINS, CheckinStatus, CosmeticSlot, SETS, ShopItem, checkin_days,
     checkin_status, checkins_in_month, find_item, find_set,
 };
-use estudy_ui_kit::widgets::{card, icon_svg, shaped_text, soft_pill_chip};
+use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_MD, FONT_SIZE_XS, INSET_BLOCK,
-    INSET_CHIP, Icon, PetPlace, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3,
+    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_MD, FONT_SIZE_SM,
+    INSET_BLOCK, Icon, PetPlace, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
 };
-use iced::widget::{column, container, row};
+use iced::widget::{Space, button, column, container, row};
 use iced::{Alignment, Border, Length};
 
 use super::parts::{
@@ -19,7 +19,7 @@ use super::parts::{
 };
 use super::state::{Aisle, ShopMessage, Standing};
 use super::view::{ShopProps, can_take_off};
-use crate::shared::cards::{badge, filled};
+use crate::shared::cards::filled;
 use crate::shared::month_name_pt;
 use crate::shared::page::{fitted_scroll, thin_scroll};
 
@@ -34,13 +34,14 @@ const AISLES: [(Aisle, &str); 8] = [
     (Aisle::Slot(CosmeticSlot::Shelf), "Tábuas"),
 ];
 /// O que `Tudo` mostra, na ordem: primeiro o que se troca por moedas.
-const OVERVIEW: [Aisle; 6] = [
+const OVERVIEW: [Aisle; 7] = [
     Aisle::Sets,
     Aisle::Slot(CosmeticSlot::Theme),
     Aisle::Slot(CosmeticSlot::Pet),
     Aisle::Slot(CosmeticSlot::Shelf),
     Aisle::Slot(CosmeticSlot::Clock),
     Aisle::Slot(CosmeticSlot::Banner),
+    Aisle::Slot(CosmeticSlot::Accessory),
 ];
 /// Nome, preço, título da prateleira e respiros de uma linha de cartões.
 const AROUND_ART: f32 = 98.0;
@@ -75,16 +76,9 @@ pub(super) fn view<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> View<'a> {
 }
 
 fn shelves<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> container::Container<'a, ShopMessage> {
-    let mut chips = row![].spacing(SPACE_1);
+    let mut chips = row![].spacing(SPACE_4);
     for (aisle, label) in AISLES {
-        chips = chips.push(soft_pill_chip(
-            label,
-            props.state.aisle == aisle,
-            theme.fs(FONT_SIZE_XS),
-            [SPACE_1, INSET_CHIP[0]],
-            ShopMessage::OpenAisle(aisle),
-            theme,
-        ));
+        chips = chips.push(aisle_tab(label, aisle, props.state.aisle == aisle, theme));
     }
     let art = if props.roomy() { 116.0 } else { 76.0 };
     let mut rows = column![].spacing(SPACE_3);
@@ -159,6 +153,30 @@ fn shelf<'a>(
     .into()
 }
 
+/// Nome da prateleira; só a aberta leva cor e um traço embaixo.
+fn aisle_tab<'a>(label: &'static str, aisle: Aisle, active: bool, theme: EstudyTheme) -> View<'a> {
+    let (ink, font) = if active {
+        (theme.text_primary, FONT_SANS_SEMIBOLD)
+    } else {
+        (theme.text_muted, FONT_SANS_MEDIUM)
+    };
+    let mark = container(Space::new().width(Length::Fill).height(Length::Fixed(2.0)))
+        .style(move |_| filled(if active { theme.accent } else { theme.card }, 1.0));
+    let name = shaped_text(label, theme.fs(FONT_SIZE_SM), font, ink);
+    button(column![name, mark].spacing(SPACE_1).width(Length::Shrink))
+        .padding([SPACE_1, 0.0])
+        .on_press(ShopMessage::OpenAisle(aisle))
+        .style(move |_, status| button::Style {
+            text_color: if matches!(status, button::Status::Hovered) {
+                theme.text_primary
+            } else {
+                ink
+            },
+            ..button::Style::default()
+        })
+        .into()
+}
+
 fn keys_of(aisle: Aisle) -> Vec<&'static str> {
     match aisle {
         Aisle::Slot(slot) => CATALOG
@@ -188,18 +206,6 @@ fn detail_card<'a>(props: &ShopProps<'a>, width: f32, theme: EstudyTheme) -> Vie
     ]
     .spacing(SPACE_3)
     .width(Length::Fill);
-    if let Some(set) = set {
-        let mut tags = row![].spacing(SPACE_1);
-        for item in set.items {
-            tags = tags.push(badge(
-                name_of(item).to_string(),
-                theme.text_primary,
-                theme.surface_soft,
-                theme,
-            ));
-        }
-        body = body.push(tags.wrap().vertical_spacing(SPACE_1));
-    }
     body = body.push(actions(props, key, standing, theme));
     if let Standing::ForSale(price) = standing
         && let Some(line) = price_note(props, key, price)

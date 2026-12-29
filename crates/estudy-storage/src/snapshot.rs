@@ -1,4 +1,4 @@
-//! Backups automáticos pré-migração e exportação de snapshot limpo para nuvem.
+//! Backups automáticos pré-migração e exportação dos dados em um arquivo só.
 
 use chrono::{DateTime, Utc};
 use rusqlite::{
@@ -35,7 +35,7 @@ pub fn create_pre_migration_backup(
     Ok(dest_path)
 }
 
-/// Exporta um arquivo `.db` único e consolidado (sem `-wal`/`-shm`) para pasta de nuvem.
+/// Exporta um arquivo `.db` único e consolidado (sem `-wal`/`-shm`) no caminho pedido.
 pub fn export_clean_snapshot(
     conn: &Connection,
     destination_file: &Path,

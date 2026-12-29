@@ -65,16 +65,22 @@ pub enum ClockFace {
     Kitchen,
     /// Doze pétalas.
     Flower,
+    /// Coroa de folhas.
+    Leaves,
+    /// Cristal de neve de seis pontas.
+    Snowflake,
 }
 
 impl ClockFace {
     /// Todos os mostradores.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Marks,
         Self::Ring,
         Self::Orbit,
         Self::Kitchen,
         Self::Flower,
+        Self::Leaves,
+        Self::Snowflake,
     ];
 
     /// Nome exibido.
@@ -86,6 +92,8 @@ impl ClockFace {
             Self::Orbit => "Órbita",
             Self::Kitchen => "Cozinha",
             Self::Flower => "Flor",
+            Self::Leaves => "Folhas",
+            Self::Snowflake => "Cristal de neve",
         }
     }
 }
@@ -218,6 +226,10 @@ pub enum ShelfWood {
     Indigo,
     /// Nogueira escura.
     Walnut,
+    /// Pintada de verde-musgo.
+    Moss,
+    /// Ébano, quase preta.
+    Ebony,
 }
 
 /// Estilos de moldura disponíveis para o Quadro Personalizável da Home.
@@ -1538,6 +1550,10 @@ impl EstudyTheme {
             (ShelfWood::Indigo, false) => 0x004E_628A,
             (ShelfWood::Walnut, true) => 0x006D_4830,
             (ShelfWood::Walnut, false) => 0x0074_5038,
+            (ShelfWood::Moss, true) => 0x0077_8A5C,
+            (ShelfWood::Moss, false) => 0x0061_7249,
+            (ShelfWood::Ebony, true) => 0x0048_3F3A,
+            (ShelfWood::Ebony, false) => 0x0056_4C46,
         })
     }
 

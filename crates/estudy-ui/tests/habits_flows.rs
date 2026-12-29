@@ -99,3 +99,20 @@ fn should_mark_the_study_habit_when_a_study_session_is_saved() {
 
     assert!(app.habits_state.habits[0].is_done_on(today));
 }
+
+#[test]
+fn a_notice_leaves_on_its_own_but_never_takes_a_newer_one_along() {
+    let mut app = make_app();
+    submit(&mut app, "Correr 3x");
+    let id = app.habits_state.habits[0].id;
+    app.update(AppMessage::Habits(HabitsMessage::RemoveHabit(id)));
+    let said = app.status_banner.clone().expect("aviso da exclusão");
+
+    app.update(AppMessage::NoticeOver("outro aviso".to_string()));
+    assert_eq!(app.status_banner.as_ref(), Some(&said));
+
+    app.update(AppMessage::NoticeOver(said));
+    assert_eq!(app.status_banner, None);
+    app.update(AppMessage::UndoLastAction);
+    assert_eq!(app.habits_state.habits.len(), 0);
+}

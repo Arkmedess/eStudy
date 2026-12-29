@@ -193,6 +193,8 @@ pub enum AppMessage {
     DismissBanner,
     /// O pet terminou de comemorar.
     CheerOver,
+    /// Um aviso com este texto já ficou na tela tempo suficiente.
+    NoticeOver(String),
     /// Abre um popup de visualização rápida sobre a tela atual.
     OpenQuickPopup(QuickPopup),
     /// Fecha o popup de visualização rápida.
@@ -271,6 +273,12 @@ pub enum ActiveOverlay {
     QuickPopup(QuickPopup),
 }
 
+/// Quanto um aviso fica na tela; com `Desfazer`, dá mais tempo de decidir.
+const NOTICE_TIME: std::time::Duration = std::time::Duration::from_secs(5);
+const UNDO_TIME: std::time::Duration = std::time::Duration::from_secs(10);
+/// A versão nova continua em Ajustes depois que o aviso do topo sai.
+const VERSION_TIME: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// Quanto dura a comemoração do pet.
 const CHEER_TIME: std::time::Duration = std::time::Duration::from_secs(4);
 /// Avanço por quadro de 16ms: cerca de sete quadros por animação.
@@ -340,6 +348,8 @@ pub struct EstudyApp {
     pub pet: PetPrefs,
     /// O que o pet está comemorando; some sozinho.
     pub cheer: Option<String>,
+    /// Aviso de versão que já foi mostrado no topo.
+    seen_version: Option<String>,
     /// Maior número de tarefas concluídas já premiado, para reabrir e concluir não render de novo.
     pub(crate) tasks_rewarded: usize,
     /// Pedido de Ajustes que mexe em arquivos, à espera do shell desktop.
@@ -416,6 +426,7 @@ impl EstudyApp {
                 ..PetPrefs::default()
             },
             cheer: None,
+            seen_version: None,
             tasks_rewarded: 0,
             pending_data: None,
             finance_state: FinanceState::default(),
@@ -580,6 +591,7 @@ impl EstudyApp {
             AppMessage::Lock(message) => self.handle_lock_message(message),
             AppMessage::MinuteTick => self.apply_mode(),
             AppMessage::CheerOver => self.cheer = None,
+            AppMessage::NoticeOver(text) => self.retire_notice(text),
             AppMessage::QuickFocusShortcut => {
                 self.active_overlay = ActiveOverlay::None;
                 self.focus_state.fullscreen_active = true;
@@ -853,6 +865,7 @@ impl EstudyApp {
             | AppMessage::WindowMaximized(_)
             | AppMessage::MinuteTick
             | AppMessage::CheerOver
+            | AppMessage::NoticeOver(_)
             | AppMessage::QuickFocusShortcut
             | AppMessage::ToggleNotifications
             | AppMessage::ToggleModulesMenu
@@ -987,6 +1000,42 @@ impl EstudyApp {
                 self.undo_action = None;
             }
             _ => {}
+        }
+    }
+
+    /// Avisos na tela agora e quanto cada um dura.
+    fn passing_notices(&self) -> impl Iterator<Item = (String, std::time::Duration)> {
+        let banner_time = if self.undo_action.is_some() {
+            UNDO_TIME
+        } else {
+            NOTICE_TIME
+        };
+        [
+            (self.status_banner.clone(), banner_time),
+            (self.focus_state.notice.clone(), NOTICE_TIME),
+            (self.version_notice(), VERSION_TIME),
+        ]
+        .into_iter()
+        .filter_map(|(text, time)| Some((text?, time)))
+    }
+
+    /// Versão nova na barra do topo, até o aviso cumprir o tempo dele.
+    fn version_notice(&self) -> Option<String> {
+        let notice = self.settings_state.version.notice();
+        notice.filter(|text| self.seen_version.as_ref() != Some(text))
+    }
+
+    /// Tira o aviso com este texto; um que chegou depois continua.
+    fn retire_notice(&mut self, text: String) {
+        if self.status_banner.as_ref() == Some(&text) {
+            self.status_banner = None;
+            self.undo_action = None;
+        }
+        if self.focus_state.notice.as_ref() == Some(&text) {
+            self.focus_state.notice = None;
+        }
+        if self.version_notice().as_ref() == Some(&text) {
+            self.seen_version = Some(text);
         }
     }
 
@@ -1739,6 +1788,14 @@ impl EstudyApp {
                     .map(|_| AppMessage::AnimationTick),
             );
         }
+        for (text, time) in self.passing_notices() {
+            // O texto entra na identidade: aviso novo, contagem nova.
+            subs.push(
+                iced::time::every(time)
+                    .with(text)
+                    .map(|(text, _)| AppMessage::NoticeOver(text)),
+            );
+        }
         if self.cheer.is_some() {
             subs.push(iced::time::every(CHEER_TIME).map(|_| AppMessage::CheerOver));
         }
@@ -2144,9 +2201,7 @@ impl EstudyApp {
             PaletteAction::QuickReadingProgress(pages) => {
                 self.execute_quick_reading_progress(pages);
             }
-            PaletteAction::ExportCloudSnapshot => {
-                self.route = AppRoute::Settings;
-            }
+            PaletteAction::ExportData => self.pending_data = Some(crate::DataRequest::Export),
         }
     }
 
@@ -2610,7 +2665,7 @@ impl EstudyApp {
             &self.focus_state,
             Some(self.next_commitment()),
             self.wallet_glance(),
-            self.settings_state.version.notice(),
+            self.version_notice(),
             theme,
         );
         column![top_bar, route_body]
@@ -2636,6 +2691,7 @@ impl EstudyApp {
             content_width,
             content_height: self.window_size.1 - top_bar::BAR_HEIGHT,
             prefs: self.shown_home_prefs(),
+            wallpapers: self.usable_wallpapers(),
             breeze: self.settings_state.animations,
             weather: self.weather.as_ref(),
             strip: self.home_strip(),

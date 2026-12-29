@@ -297,6 +297,10 @@ impl EstudyApp {
         let owned = |piece| key_of(piece).is_none_or(|key| self.shop_state.may_use(key));
         let keeps_shelf = owned(Piece::Shelf(own.shelf));
         let keeps_coat = owned(Piece::Pet(own.coat));
+        let keeps_neck = owned(Piece::Neck(own.neck));
+        let keeps_clock = own.clock.is_none_or(|clock| owned(Piece::Clock(clock)));
+        let keeps_wall = own.wallpaper == Wallpaper::Theme
+            || owned(Piece::Wall(Some(wall_art(own.wallpaper, own.preset))));
         if !owned(Piece::Theme(own.preset)) {
             self.loadout.theme_preset = ThemePreset::OlivaOrganico;
         }
@@ -306,17 +310,54 @@ impl EstudyApp {
         if !keeps_coat {
             self.pet.choice.look.coat = PetCoat::default();
         }
+        if !keeps_neck {
+            self.pet.choice.look.neck = Neckwear::default();
+        }
+        if !keeps_clock {
+            self.loadout.clock = None;
+        }
+        if !keeps_wall {
+            self.apply_home_layout(LayoutMessage::SetWallpaper(Wallpaper::Theme));
+        }
     }
 
     /// Temas que aparecem em Ajustes: os do app e os comprados.
     pub(super) fn usable_themes(&self) -> Vec<ThemePreset> {
-        let owned = |preset: &ThemePreset| {
-            *preset == self.loadout.theme_preset
-                || key_of(Piece::Theme(*preset))
-                    .is_some_and(|key| self.shop_state.owned().contains(key))
+        let every = ThemePreset::ALL.into_iter().chain(ThemePreset::PAID);
+        let own = self.loadout.theme_preset;
+        every
+            .filter(|preset| *preset == own || self.is_mine(Piece::Theme(*preset)))
+            .collect()
+    }
+
+    /// Se a peça veio com o app ou foi comprada.
+    fn is_mine(&self, piece: Piece) -> bool {
+        key_of(piece).is_none_or(|key| can_use(key, self.shop_state.owned()))
+    }
+
+    /// Fundos que dá para escolher fora da Loja.
+    pub(super) fn usable_wallpapers(&self) -> Vec<Wallpaper> {
+        let mine = |wall: &Wallpaper| {
+            let art =
+                (*wall != Wallpaper::Theme).then(|| wall_art(*wall, self.loadout.theme_preset));
+            *wall == self.home_prefs.wallpaper || self.is_mine(Piece::Wall(art))
         };
-        let paid = ThemePreset::PAID.into_iter().filter(owned);
-        ThemePreset::ALL.into_iter().chain(paid).collect()
+        Wallpaper::ALL.into_iter().filter(mine).collect()
+    }
+
+    /// Mostradores que dá para escolher fora da Loja.
+    pub(super) fn usable_clocks(&self) -> Vec<ClockFace> {
+        let mine = |face: &ClockFace| {
+            self.loadout.clock == Some(*face) || self.is_mine(Piece::Clock(*face))
+        };
+        ClockFace::ALL.into_iter().filter(mine).collect()
+    }
+
+    /// O que o pet pode usar no pescoço sem passar pela Loja.
+    pub(super) fn usable_neckwear(&self) -> Vec<Neckwear> {
+        let own = self.pet.choice.look.neck;
+        let mine = |neck: &Neckwear| *neck == own || self.is_mine(Piece::Neck(*neck));
+        Neckwear::ALL.into_iter().filter(mine).collect()
     }
 
     /// Pets em Ajustes, com o preço dos que ainda estão na Loja. Com ela escondida, só os da

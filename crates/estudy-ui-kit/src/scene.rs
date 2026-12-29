@@ -15,6 +15,9 @@ use iced::{Color, Element, Length, Rectangle, Renderer, Theme, mouse};
 use crate::motion::{Actor, Breeze, Motion, Sprite};
 use crate::theme::{EstudyTheme, RADIUS_CARD, ThemeMode};
 
+/// Onde fica o sol ou a lua, em fração da largura: à esquerda do cartão do clima.
+const ORB_X: f32 = 0.56;
+
 /// Altura das cenas nas medidas em que foram desenhadas.
 const H: f32 = 200.0;
 /// Cenas guardadas; redimensionar a janela gera uma por largura.
@@ -31,6 +34,10 @@ pub enum Scene {
     Cafe,
     /// Cerejeira em flor.
     Cherry,
+    /// Pinheiros na neblina; à noite, vaga-lumes.
+    Forest,
+    /// Cabana na neve.
+    Snow,
 }
 
 /// Valor entre `0` e `1` que parece aleatório e não muda entre quadros.
@@ -104,7 +111,7 @@ impl Brush {
     fn stars(&mut self, count: u16) {
         for i in 0..count {
             let (x, y) = (noise(i) * self.width, noise(i + 50) * 105.0);
-            let away = (x - self.width * 0.66).abs() > 60.0 && y < 60.0;
+            let away = (x - self.width * ORB_X).abs() > 60.0 && y < 60.0;
             if i % 6 == 0 && away {
                 let pace = 1.0 + noise(i + 7) * 1.5;
                 self.actor(
@@ -140,7 +147,7 @@ impl Brush {
 
     /// Sol ou lua com halo.
     fn orb(&mut self, light: &'static str, dark: &'static str) {
-        let (x, y) = (self.width * 0.66, 46.0);
+        let (x, y) = (self.width * ORB_X, 46.0);
         let color = self.tone(light, dark);
         for (r, opacity) in [(44.0, 0.16), (33.0, 0.28), (24.0, 1.0)] {
             let _ = write!(
@@ -524,6 +531,216 @@ fn draw_sea(b: &mut Brush) {
     }
 }
 
+/// Uma fileira de pinheiros.
+struct Pines<'a> {
+    seed: u16,
+    /// Distância média entre os troncos.
+    gap: f32,
+    /// Altura mínima e a extra máxima.
+    rise: (f32, f32),
+    base: f32,
+    fill: &'a str,
+    /// Neve nos galhos de cima.
+    cap: Option<&'a str>,
+}
+
+/// Contorno de um pinheiro de três andares, com o pé em `(x, base)`.
+fn pine((x, base): (f32, f32), h: f32) -> String {
+    format!(
+        "M{x:.1} {:.1}l{a:.1} {t:.1}h-{s:.1}l{c:.1} {t:.1}h-{s:.1}l{c:.1} {d:.1}H{:.1}l{c:.1} -{d:.1}h-{s:.1}l{c:.1} -{t:.1}h-{s:.1}Z",
+        base - h,
+        x - h * 0.31,
+        a = h * 0.17,
+        t = h * 0.36,
+        s = h * 0.07,
+        c = h * 0.14,
+        d = h * 0.28,
+    )
+}
+
+/// Neve na ponta do mesmo pinheiro.
+fn pine_cap((x, base): (f32, f32), h: f32) -> String {
+    format!(
+        "M{x:.1} {:.1}l{a:.1} {t:.1}q-{u:.1} -{v:.1} -{u:.1} 0q-{u:.1} -{v:.1} -{u:.1} 0q-{u:.1} -{v:.1} -{u:.1} 0Z",
+        base - h,
+        a = h * 0.12,
+        t = h * 0.255,
+        u = h * 0.08,
+        v = h * 0.06,
+    )
+}
+
+fn plant(b: &mut Brush, trees: &[((f32, f32), f32)], fill: &str, cap: Option<&str>) {
+    let art: String = trees.iter().map(|(at, h)| pine(*at, *h)).collect();
+    let _ = write!(b.art, "<path d=\"{art}\" fill=\"{fill}\"/>");
+    if let Some(cap) = cap {
+        let art: String = trees.iter().map(|(at, h)| pine_cap(*at, *h)).collect();
+        let _ = write!(b.art, "<path d=\"{art}\" fill=\"{cap}\"/>");
+    }
+}
+
+fn pines(b: &mut Brush, row: &Pines<'_>) {
+    let mut trees = Vec::new();
+    let mut x = noise(row.seed) * -row.gap;
+    let mut index = 0_u16;
+    while x < b.width + row.gap {
+        let rise = row.rise.0 + noise(row.seed + index) * row.rise.1;
+        trees.push(((x, row.base + noise(row.seed + index + 40) * 7.0), rise));
+        x += row.gap * (0.55 + noise(row.seed + index + 9) * 0.9);
+        index += 1;
+    }
+    plant(b, &trees, row.fill, row.cap);
+}
+
+fn draw_forest(b: &mut Brush) {
+    b.sky(("#cfe5dc", "#f6efd8"), ("#0c191d", "#1f3a36"));
+    if b.dark {
+        b.stars(45);
+    }
+    b.orb("#f8dc9c", "#e6e6cf");
+    b.land(
+        "M0 122C220 92 420 116 640 100S1020 84 1240 104S1600 92 1800 108V200H0Z",
+        b.tone("#b6d3c2", "#1b3634"),
+    );
+    let layers = [
+        (300, 30.0, (34.0, 26.0), 142.0, ("#93bba4", "#1c3d38")),
+        (520, 38.0, (42.0, 34.0), 168.0, ("#6b9c82", "#17332f")),
+        (760, 58.0, (50.0, 44.0), 184.0, ("#47765e", "#0f2523")),
+    ];
+    for (seed, gap, rise, base, (light, dark)) in layers {
+        let fill = b.tone(light, dark);
+        pines(
+            b,
+            &Pines {
+                seed,
+                gap,
+                rise,
+                base,
+                fill,
+                cap: None,
+            },
+        );
+        let _ = write!(
+            b.art,
+            "<rect y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{fill}\"/>",
+            base - 1.0,
+            b.bleed(),
+            H - base + 1.0
+        );
+        // Neblina deitada no pé de cada fileira, menos da última.
+        if base < 180.0 {
+            let fog = b.tone("#f4f3e4", "#48706a");
+            for (i, share) in (0_u16..).zip([0.1, 0.38, 0.66, 0.92]) {
+                let reach = 120.0 + noise(seed + i) * 90.0;
+                b.actor(
+                    format!(
+                        "<ellipse rx=\"{reach}\" ry=\"8\" fill=\"{fog}\" opacity=\"{}\"/>",
+                        b.tone(".26", ".18")
+                    ),
+                    (b.width * share + noise(seed + i + 3) * 60.0, base - 4.0),
+                    [-reach, -8.0, reach * 2.0, 16.0],
+                    (fog, Motion::Wander(50.0)),
+                );
+            }
+        }
+    }
+    if b.dark {
+        for i in 0..22_u16 {
+            let at = (noise(i + 13) * b.width, 112.0 + noise(i + 41) * 74.0);
+            b.actor(
+                "<circle r=\"6\" fill=\"#e9ef9a\" opacity=\".22\"/><circle r=\"2\" fill=\"#e9ef9a\"/>"
+                    .into(),
+                at,
+                [-6.0, -6.0, 12.0, 12.0],
+                ("#e9ef9a", Motion::Twinkle(0.7 + noise(i) * 1.2)),
+            );
+        }
+        return;
+    }
+    for (share, y) in [(0.36, 40.0), (0.38, 30.0), (0.68, 34.0)] {
+        b.actor(
+            "<path d=\"M0 0q5-7 9 0q4-7 9 0\" fill=\"none\" stroke=\"#5f8472\" stroke-width=\"1.8\"/>"
+                .into(),
+            (b.width * share, y),
+            [-2.0, -7.0, 22.0, 10.0],
+            ("#5f8472", Motion::Fly(46.0)),
+        );
+    }
+}
+
+fn draw_snow(b: &mut Brush) {
+    b.sky(("#bcd0e8", "#f3e6ea"), ("#121a35", "#33426a"));
+    if b.dark {
+        b.stars(55);
+    }
+    b.orb("#fbe3c0", "#eceaf2");
+    b.land(
+        "M0 126L180 92L330 116L560 78L760 112L980 84L1200 114L1420 82L1620 112L1800 90V200H0Z",
+        b.tone("#cfdcee", "#27345a"),
+    );
+    let (green, cap) = (b.tone("#7c9bb0", "#1d2a48"), b.tone("#f6f9fd", "#8f9fc6"));
+    pines(
+        b,
+        &Pines {
+            seed: 610,
+            gap: 46.0,
+            rise: (32.0, 28.0),
+            base: 146.0,
+            fill: green,
+            cap: Some(cap),
+        },
+    );
+    b.land(
+        "M0 146C260 128 520 150 820 140S1360 128 1800 146V200H0Z",
+        b.tone("#e4ecf6", "#56658f"),
+    );
+    let cabin = b.width * 0.80;
+    let _ = write!(
+        b.art,
+        "<g transform=\"translate({cabin} 104)\"><path d=\"M42-12h9v16h-9Z\" fill=\"{brick}\"/><path d=\"M4 14h56v36H4Z\" fill=\"{wall}\"/><path d=\"M4 24h56M4 34h56M4 43h56\" stroke=\"#000\" stroke-opacity=\".12\" stroke-width=\"1.5\"/><rect x=\"12\" y=\"24\" width=\"13\" height=\"12\" rx=\"1.5\" fill=\"{lamp}\"/><path d=\"M18.5 24v12M12 30h13\" stroke=\"{wall}\" stroke-width=\"1.5\"/><path d=\"M38 50V27h13v23Z\" fill=\"{brick}\"/><path d=\"M-5 17L32-8L69 17q-4 4-8 1q-4 4-9 0q-5 4-10 0q-5 4-10 0q-5 4-10 0q-5 4-9 0q-4 4-9 0q-5 3-9-1Z\" fill=\"{cap}\"/></g>",
+        brick = b.tone("#8f5a4a", "#4a3440"),
+        wall = b.tone("#b37d58", "#5d4650"),
+        lamp = b.tone("#fbe3a2", "#f8cf78"),
+    );
+    let smoke = b.tone("#ffffff", "#9aa6c8");
+    b.actor(
+        format!(
+            "<path d=\"M0 0q-9-10 0-20t0-18\" fill=\"none\" stroke=\"{smoke}\" stroke-width=\"5\" stroke-linecap=\"round\"/>"
+        ),
+        (cabin + 46.5, 88.0),
+        [-12.0, -42.0, 24.0, 44.0],
+        (smoke, Motion::Rise),
+    );
+    let near = b.tone("#5d8198", "#131d36");
+    b.land(
+        "M0 166C320 146 620 172 940 160S1500 152 1800 168V200H0Z",
+        b.tone("#f3f7fc", "#7382ac"),
+    );
+    let grove = [
+        (0.02, 62.0),
+        (0.055, 50.0),
+        (0.1, 66.0),
+        (0.875, 54.0),
+        (0.92, 70.0),
+        (0.98, 58.0),
+    ]
+    .map(|(share, h)| ((b.width * share, 190.0), h));
+    plant(b, &grove, near, Some(cap));
+    b.land(
+        "M0 186C340 174 700 192 1100 182S1600 180 1800 188V200H0Z",
+        b.tone("#ffffff", "#8e9cc4"),
+    );
+    for i in 0..34_u16 {
+        let r = 1.4 + noise(i + 17) * 1.8;
+        b.actor(
+            format!("<circle r=\"{r:.1}\" fill=\"#ffffff\" opacity=\".9\"/>"),
+            (noise(i + 2) * b.width, noise(i + 23) * 190.0),
+            [-4.0, -4.0, 8.0, 8.0],
+            ("#ffffff", Motion::Fall(H)),
+        );
+    }
+}
+
 /// Desenha a cena para a proporção dada; devolve também a escala entre a tela e o desenho.
 fn paint((scene, mode): (Scene, ThemeMode), (width, height): (f32, f32)) -> (Brush, f32) {
     let scale = H / height.max(1.0);
@@ -538,6 +755,8 @@ fn paint((scene, mode): (Scene, ThemeMode), (width, height): (f32, f32)) -> (Bru
         Scene::City => draw_city(&mut brush),
         Scene::Cafe => draw_cafe(&mut brush),
         Scene::Cherry => draw_cherry(&mut brush),
+        Scene::Forest => draw_forest(&mut brush),
+        Scene::Snow => draw_snow(&mut brush),
     }
     (brush, scale)
 }
@@ -706,9 +925,18 @@ pub fn view_scene<'a, Message: 'a>(
 mod tests {
     use super::*;
 
+    const SCENES: [Scene; 6] = [
+        Scene::Sea,
+        Scene::City,
+        Scene::Cafe,
+        Scene::Cherry,
+        Scene::Forest,
+        Scene::Snow,
+    ];
+
     #[test]
     fn scenes_fill_the_width_and_close_every_group() {
-        for scene in [Scene::Sea, Scene::City, Scene::Cafe, Scene::Cherry] {
+        for scene in SCENES {
             for mode in ThemeMode::ALL {
                 for width in [480.0, 1260.0, 1800.0] {
                     let art = scene_svg((scene, mode), (width, 192.0), 16.0, Color::WHITE);
@@ -722,7 +950,7 @@ mod tests {
 
     #[test]
     fn every_scene_has_moving_pieces_inside_their_frames() {
-        for scene in [Scene::Sea, Scene::City, Scene::Cafe, Scene::Cherry] {
+        for scene in SCENES {
             for mode in ThemeMode::ALL {
                 let (brush, _) = paint((scene, mode), (1260.0, 192.0));
                 let count = brush.actors.len();

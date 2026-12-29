@@ -12,7 +12,7 @@ pub(super) const FUR: Fur = Fur {
     belly: "#d5ae84",
     paw: "#80583a",
     ear: "#7a5237",
-    contour: INK,
+    contour: "#573a27",
     iris: None,
     pattern: Pattern::Plain,
 };
@@ -30,7 +30,7 @@ pub(super) const BUILD: Build = Build {
         gait: Gait::Step,
     },
     eyes: EyeSpot {
-        apart: 19.0,
+        apart: 17.5,
         y: 39.0,
         size: 0.92,
     },
@@ -82,9 +82,9 @@ fn skull(fur: &Fur, head: &Head) -> String {
 fn snout(fur: &Fur, head: &Head) -> String {
     format!(
         "{}<path d=\"M38 58C38 49 46 46.5 60 46.5S82 49 82 58V66C82 74 74 77 60 77S38 74 38 66Z\" fill=\"{}\" {}/><path d=\"M51 52.5v3M69 52.5v3\" fill=\"none\" {}/>{}",
-        blush(27.5, 52.0),
+        blush(23.5, 52.0),
         fur.left,
-        line(2.0, INK),
+        line(1.4, fur.right),
         line(4.2, INK),
         mouth(head, 65.5, fur.ink()),
     )

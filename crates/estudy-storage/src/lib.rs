@@ -1,7 +1,7 @@
 //! Camada de persistência local-first do **eStudy** baseada em `SQLite` WAL.
 //!
 //! Fornece resolução XDG de diretórios, abertura configurada do `SQLite`,
-//! migrações versionadas com backup prévio, snapshot limpo para nuvem e
+//! migrações versionadas com backup prévio, exportação em um arquivo só e
 //! repositório auditável da carteira HMAC.
 
 pub mod agent_log_repo;

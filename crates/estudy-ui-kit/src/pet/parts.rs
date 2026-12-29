@@ -1,11 +1,15 @@
 //! Peças que todo bicho usa: traço, olhos, boca, óculos, acessórios e o molde de cada espécie.
 
+use std::fmt::Write as _;
+
 use super::{Neckwear, PetLook, hats};
 use crate::pet_motion::{Lids, Moment};
 
-pub(super) const INK: &str = "#3b2c25";
+pub(super) const INK: &str = "#4a372e";
 const LIGHT_INK: &str = "#f6efe6";
 const NAP_INK: &str = "#8a7d96";
+/// Grossura do contorno; as cenas em volta não têm traço, então o do pet é fino.
+pub(super) const EDGE: f32 = 1.9;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pattern {
@@ -13,6 +17,7 @@ pub(super) enum Pattern {
     Patches,
     Stripes,
     Muzzle,
+    Mask,
 }
 
 /// Cores de um bicho.
@@ -23,7 +28,7 @@ pub(super) struct Fur {
     pub(super) belly: &'static str,
     pub(super) paw: &'static str,
     pub(super) ear: &'static str,
-    /// Contorno do corpo.
+    /// Contorno do corpo: a própria pelagem, mais escura.
     pub(super) contour: &'static str,
     /// Íris clara, em quem tem a cara escura.
     pub(super) iris: Option<&'static str>,
@@ -204,14 +209,14 @@ pub(super) fn line(width: f32, color: &str) -> String {
 }
 
 pub(super) fn outline(color: &str) -> String {
-    line(2.4, color)
+    line(EDGE, color)
 }
 
 /// Membro ou rabo: um traço grosso por baixo faz o contorno.
 pub(super) fn limb(path: &str, fill: &str, width: f32, contour: &str) -> String {
     format!(
         "<path d=\"{path}\" fill=\"none\" {}/><path d=\"{path}\" fill=\"none\" {}/>",
-        line(width + 4.6, contour),
+        line(width + EDGE * 2.0, contour),
         line(width, fill),
     )
 }
@@ -220,7 +225,7 @@ pub(super) fn paw(x: f32, y: f32, fur: &Fur, (rx, ry): (f32, f32)) -> String {
     format!(
         "<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"{rx}\" ry=\"{ry}\" fill=\"{}\" {}/><path d=\"M{} {toes}v3.4M{} {toes}v3.4\" fill=\"none\" {} opacity=\".55\"/>",
         fur.paw,
-        line(2.2, fur.contour),
+        line(1.8, fur.contour),
         x - 2.6,
         x + 2.6,
         line(1.3, fur.contour),
@@ -228,11 +233,12 @@ pub(super) fn paw(x: f32, y: f32, fur: &Fur, (rx, ry): (f32, f32)) -> String {
     )
 }
 
-/// Forma chapada com manchas recortadas por dentro e contorno por fora.
+/// Forma com manchas recortadas por dentro, sombra do lado oposto à luz e contorno por fora.
 pub(super) fn shape(id: &str, path: &str, fur: &Fur, marks: &str) -> String {
     format!(
-        "<clipPath id=\"{id}\"><path d=\"{path}\"/></clipPath><path d=\"{path}\" fill=\"{}\"/><g clip-path=\"url(#{id})\">{marks}</g><path d=\"{path}\" fill=\"none\" {}/>",
+        "<clipPath id=\"{id}\"><path d=\"{path}\"/></clipPath><path d=\"{path}\" fill=\"{}\"/><g clip-path=\"url(#{id})\">{marks}<path d=\"{path}\" transform=\"translate(-3 -3)\" fill=\"none\" {} opacity=\".13\"/></g><path d=\"{path}\" fill=\"none\" {}/>",
         fur.base,
+        line(11.0, fur.contour),
         outline(fur.contour),
     )
 }
@@ -326,7 +332,7 @@ pub(super) fn blush(apart: f32, y: f32) -> String {
 
 fn glasses(fur: &Fur, spot: &EyeSpot) -> String {
     const LENS: f32 = 9.5;
-    let rim = if fur.contour == INK {
+    let rim = if fur.iris.is_none() {
         "#6a4630"
     } else {
         "#c9925c"
@@ -361,7 +367,41 @@ fn neckwear(wear: Neckwear) -> String {
             line(2.0, "#f3e3cf"),
             o = outline(INK),
         ),
+        Neckwear::Bandana => format!(
+            "<path d=\"M37 68q23 12 46 0l-3 8q-7 12-20 19q-13-7-20-19Z\" fill=\"#c8624c\" {}/><g fill=\"#fbe9d2\"><circle cx=\"49\" cy=\"78\" r=\"1.7\"/><circle cx=\"60\" cy=\"81\" r=\"1.7\"/><circle cx=\"71\" cy=\"78\" r=\"1.7\"/><circle cx=\"54.5\" cy=\"86\" r=\"1.7\"/><circle cx=\"65.5\" cy=\"86\" r=\"1.7\"/></g>",
+            outline(INK),
+        ),
+        Neckwear::Flowers => garland(),
     }
+}
+
+/// Ramo fechado com cinco flores.
+fn garland() -> String {
+    let mut art = format!(
+        "<path d=\"M38 69q22 14 44 0\" fill=\"none\" {}/>",
+        line(3.6, "#5f7f54")
+    );
+    for (x, y, petals) in [
+        (39.5, 71.0, "#f3cf72"),
+        (49.0, 75.5, "#f0a3b8"),
+        (60.0, 77.5, "#fdf6ea"),
+        (71.0, 75.5, "#b9a3d8"),
+        (80.5, 71.0, "#f3cf72"),
+    ] {
+        for turn in [0, 72, 144, 216, 288] {
+            let _ = write!(
+                art,
+                "<ellipse cx=\"{x}\" cy=\"{}\" rx=\"2.5\" ry=\"3\" fill=\"{petals}\" {} transform=\"rotate({turn} {x} {y})\"/>",
+                y - 3.2,
+                line(0.9, INK),
+            );
+        }
+        let _ = write!(
+            art,
+            "<circle cx=\"{x}\" cy=\"{y}\" r=\"2.2\" fill=\"#d99a45\"/>"
+        );
+    }
+    art
 }
 
 pub(super) fn snore((x, y): (f32, f32), size: f32) -> String {
@@ -426,8 +466,8 @@ impl Pet {
         let fur = &self.fur;
         let marks = (self.build.marks)(fur, Part::Body)
             + &format!(
-                "<ellipse cx=\"60\" cy=\"98\" rx=\"17\" ry=\"24\" fill=\"{}\"/>",
-                fur.belly
+                "<ellipse cx=\"60\" cy=\"98\" rx=\"17\" ry=\"24\" fill=\"{}\"/><ellipse cx=\"60\" cy=\"67\" rx=\"29\" ry=\"13\" fill=\"{}\" opacity=\".16\"/>",
+                fur.belly, fur.contour,
             );
         shape("body", self.build.body, fur, &marks)
     }

@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use super::PetPose;
 use super::parts::{
-    Eyes, Gait, Head, INK, Mouth, Part, Pet, TailAt, limb, line, outline, shape, snore, spark,
+    EDGE, Eyes, Gait, Head, INK, Mouth, Part, Pet, TailAt, limb, line, outline, shape, snore, spark,
 };
 use crate::pet_motion::Moment;
 
@@ -164,7 +164,7 @@ impl Leg {
             self.foot.1,
             self.sole,
             pet.fur.paw,
-            line(2.2, pet.fur.contour),
+            line(1.8, pet.fur.contour),
         )
     }
 }
@@ -181,8 +181,8 @@ fn standing(pet: &Pet, legs: &[Leg]) -> String {
     };
     format!(
         "{}<path d=\"{torso}\" fill=\"none\" {}/><clipPath id=\"flank\"><path d=\"{torso}\"/></clipPath><path d=\"{torso}\" fill=\"{}\"/><g clip-path=\"url(#flank)\">{}</g>{}{}",
-        shins(stance.thick + 4.6, fur.contour),
-        line(4.8, fur.contour),
+        shins(stance.thick + EDGE * 2.0, fur.contour),
+        line(EDGE * 2.0, fur.contour),
         fur.base,
         (pet.build.marks)(fur, Part::Flank),
         shins(stance.thick, fur.base),
@@ -272,7 +272,7 @@ fn hopping(pet: &Pet, m: Moment) -> String {
         hind + 12.0,
         hind + 18.0,
         hind + 9.0,
-        line(2.0, pet.fur.contour),
+        line(1.7, pet.fur.contour),
     );
     format!(
         "<g transform=\"translate(0 -{lift}) rotate({tilt} 66 92)\">{}{}{}{thigh}{}</g>",

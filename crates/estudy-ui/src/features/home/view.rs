@@ -13,7 +13,7 @@ use iced::{Alignment, Element, Length};
 pub use super::cards::HomeDeskEvent;
 use super::cards::strip::{HomeStrip, STRIP, view_strip};
 use super::cards::{banner, day, kanban, reading, side};
-use super::layout::{HomeBlock, HomeColumn, HomePrefs, LayoutMessage};
+use super::layout::{HomeBlock, HomeColumn, HomePrefs, LayoutMessage, Wallpaper};
 use super::pet_perch::with_pet;
 use super::state::{HomeDashboardData, HomeLoadState, HomeMessage};
 use super::weather::WeatherSnapshot;
@@ -58,6 +58,8 @@ pub struct HomeViewProps<'a> {
     pub content_height: f32,
     /// Preferências de personalização.
     pub prefs: &'a HomePrefs,
+    /// Fundos disponíveis no painel de personalização.
+    pub wallpapers: Vec<Wallpaper>,
     /// Vento na paisagem do topo ao passar o mouse.
     pub breeze: bool,
     /// Último clima buscado; `None` enquanto não há resposta.

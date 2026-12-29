@@ -10,6 +10,8 @@ use iced::{Color, Point, Radians, Size};
 
 const MINUTES: u16 = 60;
 const PETALS: u16 = 12;
+const LEAVES: u16 = 24;
+const ARMS: u16 = 6;
 
 /// Um mostrador num instante. Os raios internos são frações de `half`.
 pub(crate) struct Dial {
@@ -49,6 +51,8 @@ impl Dial {
             ClockFace::Orbit => self.orbit(frame, theme),
             ClockFace::Kitchen => self.kitchen(frame, theme),
             ClockFace::Flower => self.flower(frame, theme),
+            ClockFace::Leaves => self.leaves(frame, theme),
+            ClockFace::Snowflake => self.snowflake(frame, theme),
         }
     }
 
@@ -231,5 +235,57 @@ impl Dial {
         }
         frame.fill(&self.disc(0.63), theme.card);
         frame.stroke(&self.disc(0.63), self.pen(pale, 0.02));
+    }
+
+    /// Folhas de um lado e do outro do ramo, que ganham cor uma a uma.
+    fn leaves(&self, frame: &mut Frame, theme: EstudyTheme) {
+        let pale = mix(theme.card, self.color, 0.24);
+        frame.fill(&self.disc(0.7), theme.card);
+        frame.stroke(&self.disc(0.8), self.pen(pale, 0.025));
+        for leaf in 0..LEAVES {
+            let share = f32::from(leaf);
+            let turn = share / f32::from(LEAVES);
+            let filled = (self.progress * f32::from(LEAVES) - share).clamp(0.0, 1.0);
+            // Para fora e para dentro do ramo, sempre apontando adiante.
+            let (tip, spine) = if leaf % 2 == 0 {
+                (0.97, 0.82)
+            } else {
+                (0.66, 0.79)
+            };
+            let outline = Path::new(|path| {
+                path.move_to(self.at(turn, 0.8));
+                path.quadratic_curve_to(self.at(turn + 0.005, tip), self.at(turn + 0.058, tip));
+                path.quadratic_curve_to(self.at(turn + 0.05, spine), self.at(turn, 0.8));
+                path.close();
+            });
+            frame.fill(&outline, mix(pale, self.color, filled));
+        }
+    }
+
+    /// Anel fino com seis braços de gelo; cada um acende quando o andamento passa por ele.
+    fn snowflake(&self, frame: &mut Frame, theme: EstudyTheme) {
+        frame.fill(&self.disc(0.62), theme.card);
+        self.band(frame, 0.62, 0.06, theme);
+        for arm in 0..ARMS {
+            let turn = f32::from(arm) / f32::from(ARMS);
+            let ink = if turn < self.progress {
+                self.color
+            } else {
+                mix(theme.card, self.color, 0.3)
+            };
+            let branches = [
+                (0.0, 0.7, 0.0, 0.97),
+                (0.0, 0.76, 0.035, 0.86),
+                (0.0, 0.76, -0.035, 0.86),
+                (0.0, 0.85, 0.028, 0.94),
+                (0.0, 0.85, -0.028, 0.94),
+            ];
+            for (from, near, to, far) in branches {
+                let line = Path::line(self.at(turn + from, near), self.at(turn + to, far));
+                frame.stroke(&line, self.pen(ink, 0.034));
+            }
+            let between = self.at(turn + 0.5 / f32::from(ARMS), 0.8);
+            frame.fill(&Path::circle(between, self.half * 0.03), ink);
+        }
     }
 }

@@ -241,17 +241,61 @@ fn draw_ranges(frame: &mut Frame, size: Size, radius: f32, theme: EstudyTheme) {
     let haze = horizon(theme);
     let slate = blend(colors.sky, CategoryColor::Slate.solid(theme), 0.55);
     let back = blend(haze, slate, 0.82);
+    // De noite a ardósia é mais clara que a serra: a sombra vem do céu.
+    let shadow = if theme.mode == ThemeMode::Dark {
+        colors.sky
+    } else {
+        slate
+    };
     frame.fill(
         &range_path(&BACK_RANGE, size, radius),
         vertical(h * 0.34, h * 0.70, back, haze),
     );
-    draw_snow(frame, size, &BACK_RANGE, blend(back, theme.card, 0.92));
+    let (snow, lit) = moonlit(theme);
+    draw_snow(frame, size, &BACK_RANGE, blend(back, snow, lit));
+    draw_shaded_slopes(frame, size, &BACK_RANGE, shadow);
     let front = blend(slate, colors.leaf, 0.22);
     frame.fill(
         &range_path(&FRONT_RANGE, size, radius),
         vertical(h * 0.48, h * 0.76, front, blend(front, haze, 0.65)),
     );
-    draw_snow(frame, size, &FRONT_RANGE, blend(front, theme.card, 0.80));
+    draw_snow(frame, size, &FRONT_RANGE, blend(front, snow, lit * 0.87));
+    draw_shaded_slopes(frame, size, &FRONT_RANGE, shadow);
+}
+
+/// Branco da neve e do brilho na água, e quanto dele aparece: no tema escuro o cartão é quase
+/// preto, então a luz vem da cor do texto.
+fn moonlit(theme: EstudyTheme) -> (Color, f32) {
+    if theme.mode == ThemeMode::Dark {
+        (theme.text_primary, 0.42)
+    } else {
+        (theme.card, 0.92)
+    }
+}
+
+/// Encosta direita de cada pico na sombra, que se desfaz na névoa do vale.
+fn draw_shaded_slopes(frame: &mut Frame, size: Size, points: &[(f32, f32)], ink: Color) {
+    let (w, h) = (size.width, size.height);
+    for slopes in points.windows(3) {
+        let [left, peak, right] = [slopes[0], slopes[1], slopes[2]];
+        if peak.1 >= left.1 || peak.1 >= right.1 {
+            continue;
+        }
+        let (top, foot) = (h * peak.1, h * right.1);
+        let run = w * (right.0 - peak.0);
+        let slope = Path::new(|path| {
+            path.move_to(Point::new(w * peak.0, top));
+            path.line_to(Point::new(w * right.0, foot));
+            path.line_to(Point::new(run.mul_add(0.22, w * peak.0), foot));
+            path.line_to(Point::new(
+                run.mul_add(0.05, w * peak.0),
+                f32::midpoint(top, foot),
+            ));
+            path.close();
+        });
+        let shade = |a: f32| Color { a, ..ink };
+        frame.fill(&slope, vertical(top, foot, shade(0.30), shade(0.0)));
+    }
 }
 
 /// Capa de neve e face iluminada em cada pico interno.
@@ -341,7 +385,8 @@ fn draw_lake(frame: &mut Frame, size: Size, theme: EstudyTheme) {
             Stroke::default().with_color(glint).with_width(1.6),
         );
     }
-    let ripple = blend(water, theme.card, 0.70);
+    let (shine, lit) = moonlit(theme);
+    let ripple = blend(water, shine, lit * 0.76);
     for (x, row, len) in [
         (0.385, 0.87, 34.0),
         (0.450, 0.83, 22.0),

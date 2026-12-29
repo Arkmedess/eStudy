@@ -203,6 +203,8 @@ mod tests {
             ("cachorro", PetCoat::Dog),
             ("coelho", PetCoat::Rabbit),
             ("capivara", PetCoat::Capybara),
+            ("siames", PetCoat::Siamese),
+            ("raposa", PetCoat::Fox),
         ] {
             let pet = PetPrefs::from_text(&format!("coat={key}\n"));
             assert_eq!(pet.choice.look.coat, coat);

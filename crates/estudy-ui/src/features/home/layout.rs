@@ -20,6 +20,10 @@ pub enum Wallpaper {
     Cafe,
     /// Cerejeiras em flor.
     Cherry,
+    /// Pinheiros na neblina.
+    Forest,
+    /// Cabana na neve.
+    Snow,
     /// Papel pautado.
     Paper,
     /// Sem fundo.
@@ -56,13 +60,15 @@ pub enum HomeColumn {
 
 impl Wallpaper {
     /// Opções na ordem do painel.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Theme,
         Self::Hills,
         Self::Sea,
         Self::City,
         Self::Cafe,
         Self::Cherry,
+        Self::Forest,
+        Self::Snow,
         Self::Paper,
         Self::Plain,
     ];
@@ -78,6 +84,8 @@ impl Wallpaper {
             Self::City => "city",
             Self::Cafe => "cafe",
             Self::Cherry => "cherry",
+            Self::Forest => "forest",
+            Self::Snow => "snow",
             Self::Paper => "paper",
             Self::Plain => "plain",
         }
@@ -93,6 +101,8 @@ impl Wallpaper {
             Self::City => "Cidade",
             Self::Cafe => "Café",
             Self::Cherry => "Cerejeiras",
+            Self::Forest => "Floresta",
+            Self::Snow => "Neve",
             Self::Paper => "Papel",
             Self::Plain => "Sem fundo",
         }
@@ -107,6 +117,8 @@ impl Wallpaper {
             Self::City => Some(Scene::City),
             Self::Cafe => Some(Scene::Cafe),
             Self::Cherry => Some(Scene::Cherry),
+            Self::Forest => Some(Scene::Forest),
+            Self::Snow => Some(Scene::Snow),
             Self::Hills | Self::Paper | Self::Plain => None,
         }
     }

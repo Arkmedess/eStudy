@@ -1,7 +1,7 @@
 # `estudy-storage`
 
 ## Propósito
-Responsável pela persistência local-first do **eStudy** em SQLite (modo WAL), resolução padrão de diretórios do sistema operacional, migrações seguras, backups pré-migração, snapshots limpos para nuvem e gravação transacional do razão `wallet_ledger`.
+Responsável pela persistência local-first do **eStudy** em SQLite (modo WAL), resolução padrão de diretórios do sistema operacional, migrações seguras, backups pré-migração, exportação em um arquivo só e gravação transacional do razão `wallet_ledger`.
 
 ## Contrato Público
 - `AppPaths::resolve(cli_data_dir)` e `AppPaths::from_sandbox_root(root)`: resolve diretórios `data`, `config` e `cache` seguindo XDG/SO, aceitando override via `--data-dir` ou `ESTUDY_DATA_DIR`.

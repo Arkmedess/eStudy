@@ -1,4 +1,4 @@
-//! Catálogo único de 89 ícones vetoriais SVG (estilo Lucide, zero emojis).
+//! Catálogo único de ícones vetoriais SVG (estilo Lucide, zero emojis).
 
 use crate::theme::ThemeMode;
 use iced::Color;
@@ -12,7 +12,7 @@ static CACHED_SVG_HANDLES: LazyLock<Vec<svg::Handle>> = LazyLock::new(|| {
         .collect()
 });
 
-/// Catálogo completo dos 89 ícones usados no eStudy.
+/// Catálogo completo dos ícones usados no eStudy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Icon {
     /// Home.
@@ -209,6 +209,30 @@ pub enum Icon {
     Code2,
     /// Repetir / Recorrência.
     Repeat,
+    /// Entrada de dinheiro.
+    ArrowDown,
+    /// Saída de dinheiro.
+    ArrowUp,
+    /// Trabalho / Salário.
+    Briefcase,
+    /// Cofrinho.
+    PiggyBank,
+    /// Carrinho de mercado.
+    ShoppingCart,
+    /// Cinema.
+    Film,
+    /// Remédio.
+    Pill,
+    /// Lanche.
+    Pizza,
+    /// Internet.
+    Wifi,
+    /// Celular.
+    Smartphone,
+    /// Computador.
+    Laptop,
+    /// Outros.
+    Ellipsis,
     /// Ajuda.
     HelpCircle,
     /// Check limpo sem caixa.
@@ -710,6 +734,66 @@ const ICON_SPECS: &[IconSpec] = &[
         geometry: r#"<path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>"#,
     },
     IconSpec {
+        icon: Icon::ArrowDown,
+        name: "arrow-down",
+        geometry: r#"<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>"#,
+    },
+    IconSpec {
+        icon: Icon::ArrowUp,
+        name: "arrow-up",
+        geometry: r#"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Briefcase,
+        name: "briefcase",
+        geometry: r#"<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/>"#,
+    },
+    IconSpec {
+        icon: Icon::PiggyBank,
+        name: "piggy-bank",
+        geometry: r#"<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><path d="M16 11h.01"/>"#,
+    },
+    IconSpec {
+        icon: Icon::ShoppingCart,
+        name: "shopping-cart",
+        geometry: r#"<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Film,
+        name: "film",
+        geometry: r#"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Pill,
+        name: "pill",
+        geometry: r#"<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Pizza,
+        name: "pizza",
+        geometry: r#"<path d="M15 11h.01"/><path d="M11 15h.01"/><path d="M16 16h.01"/><path d="m2 16 20 6-6-20A20 20 0 0 0 2 16"/><path d="M5.71 17.11a17.04 17.04 0 0 1 11.4-11.4"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Wifi,
+        name: "wifi",
+        geometry: r#"<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Smartphone,
+        name: "smartphone",
+        geometry: r#"<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Laptop,
+        name: "laptop",
+        geometry: r#"<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>"#,
+    },
+    IconSpec {
+        icon: Icon::Ellipsis,
+        name: "ellipsis",
+        geometry: r#"<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>"#,
+    },
+    IconSpec {
         icon: Icon::HelpCircle,
         name: "help-circle",
         geometry: r#"<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>"#,
@@ -727,8 +811,8 @@ const ICON_SPECS: &[IconSpec] = &[
 ];
 
 impl Icon {
-    /// Lista completa dos 100 ícones suportados pelo eStudy.
-    pub const ALL: [Self; 100] = [
+    /// Lista completa dos ícones suportados pelo eStudy.
+    pub const ALL: [Self; 112] = [
         Self::Home,
         Self::Search,
         Self::Command,
@@ -822,6 +906,18 @@ impl Icon {
         Self::CreditCard,
         Self::Code2,
         Self::Repeat,
+        Self::ArrowDown,
+        Self::ArrowUp,
+        Self::Briefcase,
+        Self::PiggyBank,
+        Self::ShoppingCart,
+        Self::Film,
+        Self::Pill,
+        Self::Pizza,
+        Self::Wifi,
+        Self::Smartphone,
+        Self::Laptop,
+        Self::Ellipsis,
         Self::HelpCircle,
         Self::Check,
         Self::Circle,

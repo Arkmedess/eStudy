@@ -4,7 +4,7 @@ use estudy_domain::DspTrack;
 use estudy_ui_kit::widgets::{modal_surface, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, ClockFace, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_XL, FontScale, Icon, PetCoat, SPACE_2, SPACE_3, SPACE_4, ThemePreset,
+    FONT_SIZE_XL, FontScale, Icon, Neckwear, PetCoat, SPACE_2, SPACE_3, SPACE_4, ThemePreset,
 };
 use iced::widget::{column, row, space, stack};
 use iced::{Element, Length, Padding, Size};
@@ -101,6 +101,10 @@ pub struct SettingsViewProps<'a> {
     pub themes: Vec<ThemePreset>,
     /// Fundos da Início.
     pub wallpapers: Vec<WallOption>,
+    /// Mostradores disponíveis.
+    pub clocks: Vec<ClockFace>,
+    /// Enfeites de pescoço disponíveis.
+    pub neckwear: Vec<Neckwear>,
     /// Blocos da Início: nome e se aparece.
     pub blocks: Vec<(&'static str, bool)>,
     /// Mostrador escolhido; `None` acompanha o tema.

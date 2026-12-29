@@ -12,7 +12,7 @@ use iced::{Alignment, Border, Color, Element, Length};
 
 use super::HomeDeskEvent;
 use crate::features::habits::HabitsMessage;
-use crate::features::home::layout::{HomeBlock, LayoutMessage, Wallpaper};
+use crate::features::home::layout::{HomeBlock, LayoutMessage};
 use crate::features::home::state::{HomeDashboardData, HomeMessage, QuickCaptureKind};
 use crate::features::home::view::{HomeViewProps, home_width};
 use crate::features::home::wallpaper::view_wallpaper;
@@ -301,7 +301,7 @@ pub(in crate::features::home) fn view_customize<'a>(
     let mut walls = row![label("Fundo do topo")]
         .spacing(SPACE_2)
         .align_y(Alignment::Center);
-    for wallpaper in Wallpaper::ALL {
+    for &wallpaper in &props.wallpapers {
         walls = walls.push(choice(
             wallpaper.label().to_string(),
             props.prefs.wallpaper == wallpaper,
