@@ -1,5 +1,6 @@
 //! A capivara: corpo de barril, focinho alto e quadrado, orelhas pequenas e nenhum rabo à vista.
 
+use super::legs::Seat;
 use super::parts::{
     Build, EyeSpot, Fur, Gait, Head, INK, Part, Pattern, Stance, blush, line, mirrored, mouth,
     outline, shape,
@@ -29,6 +30,7 @@ pub(super) const BUILD: Build = Build {
         thick: 13.0,
         gait: Gait::Step,
     },
+    seat: Seat::Upright,
     eyes: EyeSpot {
         apart: 17.5,
         y: 39.0,
@@ -40,6 +42,8 @@ pub(super) const BUILD: Build = Build {
     skull,
     snout,
     tail: |_, _, _| String::new(),
+    sleeve: None,
+    aura: None,
 };
 
 const FACE: &str = "M60 19C78 19 89 25 90 39C91 48 94 54 94 63C94 76 83 80 60 80S26 76 26 63C26 54 29 48 30 39C31 25 42 19 60 19Z";

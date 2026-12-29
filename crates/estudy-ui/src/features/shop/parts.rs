@@ -1,6 +1,6 @@
 //! Peças repetidas nas abas da Loja.
 
-use estudy_domain::{CosmeticSlot, ShopItem, ShopSet, find_item, find_set};
+use estudy_domain::{CosmeticSlot, Rarity, ShopItem, ShopSet, find_item, find_set};
 use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, ClockFace, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
@@ -8,8 +8,9 @@ use estudy_ui_kit::{
     RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, view_coin,
     view_pet,
 };
+use iced::gradient::Linear;
 use iced::widget::{Column, Space, button, column, container, row, stack};
-use iced::{Alignment, Border, Color, Element, Length, Padding, Shadow};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Radians, Shadow};
 
 use super::piece::{Piece, piece_of};
 use super::state::{ShopMessage, Standing};
@@ -126,8 +127,41 @@ pub(super) fn wide_button<'a>(
         .into()
 }
 
-/// Moldura de item: contorno no acento quando está escolhido ou em uso.
-pub(super) fn item_frame(active: bool, hovered: bool, theme: EstudyTheme) -> button::Style {
+/// Raridade do item; conjunto e item antigo contam como comuns.
+pub(super) fn rarity_of(key: &str) -> Rarity {
+    find_item(key).map_or(Rarity::Common, |item| item.rarity)
+}
+
+/// Cor da raridade; os comuns não têm.
+pub(super) const fn rarity_ink(rarity: Rarity, theme: EstudyTheme) -> Option<Color> {
+    match rarity {
+        Rarity::Common => None,
+        Rarity::Rare => Some(CategoryColor::Slate.solid(theme)),
+        Rarity::Legendary => Some(CategoryColor::Ochre.solid(theme)),
+    }
+}
+
+/// `Rara` ou `Lendária`, na cor dela.
+pub(super) fn rarity_label<'a>(key: &str, theme: EstudyTheme) -> Option<View<'a>> {
+    let rarity = rarity_of(key);
+    let ink = rarity_ink(rarity, theme)?;
+    let name = shaped_text(
+        rarity.label(),
+        theme.fs(FONT_SIZE_XS),
+        FONT_SANS_SEMIBOLD,
+        ink,
+    );
+    Some(name.into())
+}
+
+/// Moldura de item: contorno no acento quando está escolhido ou em uso, e na cor da raridade em
+/// repouso.
+pub(super) fn item_frame(
+    rarity: Rarity,
+    active: bool,
+    hovered: bool,
+    theme: EstudyTheme,
+) -> button::Style {
     button::Style {
         background: Some(
             if active {
@@ -142,7 +176,7 @@ pub(super) fn item_frame(active: bool, hovered: bool, theme: EstudyTheme) -> but
             color: if active || hovered {
                 theme.accent
             } else {
-                Color::TRANSPARENT
+                rarity_ink(rarity, theme).map_or(Color::TRANSPARENT, |ink| Color { a: 0.45, ..ink })
             },
             width: if active { 2.0 } else { 1.0 },
             radius: RADIUS_PANEL.into(),
@@ -161,9 +195,14 @@ pub(super) fn item_card<'a>(
     look: &Preview,
 ) -> View<'a> {
     let theme = look.theme;
+    let mut foot = row![container(standing_label(standing, theme)).width(Length::Fill)]
+        .align_y(Alignment::Center);
+    if let Some(label) = rarity_label(key, theme) {
+        foot = foot.push(label);
+    }
     let body = column![
         portrait(key, height, look),
-        column![strong(name_of(key), theme), standing_label(standing, theme)]
+        column![strong(name_of(key), theme), foot]
             .spacing(2.0)
             .padding([0.0, SPACE_1]),
     ]
@@ -174,7 +213,7 @@ pub(super) fn item_card<'a>(
         .width(Length::Fill)
         .style(move |_, status| {
             let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            item_frame(selected, hovered, theme)
+            item_frame(rarity_of(key), selected, hovered, theme)
         })
         .into()
 }
@@ -211,9 +250,10 @@ pub(super) fn portrait<'a>(key: &str, height: f32, look: &Preview) -> View<'a> {
     if let Some(set) = find_set(key) {
         return set_portrait(set, height, theme);
     }
+    let rarity = rarity_of(key);
     let Some(piece) = piece_of(key) else {
         let unknown = icon_svg(Icon::PawPrint, height * 0.5, theme.text_muted);
-        return on_paper(unknown, height, theme);
+        return on_paper(unknown, rarity, height, theme);
     };
     match piece {
         Piece::Theme(preset) => thumb(
@@ -227,16 +267,27 @@ pub(super) fn portrait<'a>(key: &str, height: f32, look: &Preview) -> View<'a> {
         }
         Piece::Clock(face) => on_paper(
             thumb(Drawing::Clock(face), height * 0.76, theme),
+            rarity,
             height,
             theme,
         ),
-        Piece::Shelf(wood) => on_paper(thumb(Drawing::Shelf(wood), height, theme), height, theme),
+        Piece::Shelf(wood) => on_paper(
+            thumb(Drawing::Shelf(wood), height, theme),
+            rarity,
+            height,
+            theme,
+        ),
         Piece::Pet(coat) => {
             let look = PetLook {
                 coat,
                 ..still(theme)
             };
-            on_paper(view_pet(look, PetPose::Sit, height * 0.9), height, theme)
+            on_paper(
+                view_pet(look, PetPose::Sit, height * 0.9),
+                rarity,
+                height,
+                theme,
+            )
         }
         Piece::Neck(neck) => {
             let look = PetLook {
@@ -244,15 +295,26 @@ pub(super) fn portrait<'a>(key: &str, height: f32, look: &Preview) -> View<'a> {
                 glasses: false,
                 ..still(theme)
             };
-            on_paper(view_pet(look, PetPose::Sit, height * 0.9), height, theme)
+            on_paper(
+                view_pet(look, PetPose::Sit, height * 0.9),
+                rarity,
+                height,
+                theme,
+            )
         }
-        Piece::Glasses => {
+        Piece::Glasses | Piece::Wreath => {
             let look = PetLook {
                 neck: Neckwear::Bare,
-                glasses: true,
+                glasses: piece == Piece::Glasses,
+                wreath: piece == Piece::Wreath,
                 ..still(theme)
             };
-            on_paper(view_pet(look, PetPose::Sit, height * 0.9), height, theme)
+            on_paper(
+                view_pet(look, PetPose::Sit, height * 0.9),
+                rarity,
+                height,
+                theme,
+            )
         }
     }
 }
@@ -265,12 +327,27 @@ const fn still(theme: EstudyTheme) -> PetLook {
     }
 }
 
-fn on_paper(art: View<'_>, height: f32, theme: EstudyTheme) -> View<'_> {
+/// Fundo do desenho: liso nos comuns, tingido nos raros e com luz de fim de tarde nos lendários.
+fn paper(rarity: Rarity, theme: EstudyTheme) -> Background {
+    match rarity {
+        Rarity::Common => theme.card.into(),
+        Rarity::Rare => CategoryColor::Slate.chip(theme).into(),
+        Rarity::Legendary => Linear::new(Radians(2.6))
+            .add_stop(0.0, CategoryColor::Ochre.chip(theme))
+            .add_stop(1.0, CategoryColor::Lavender.chip(theme))
+            .into(),
+    }
+}
+
+fn on_paper(art: View<'_>, rarity: Rarity, height: f32, theme: EstudyTheme) -> View<'_> {
     container(art)
         .center_x(Length::Fill)
         .center_y(Length::Fixed(height))
         .clip(true)
-        .style(move |_| filled(theme.card, RADIUS_CONTROL))
+        .style(move |_| container::Style {
+            background: Some(paper(rarity, theme)),
+            ..filled(theme.card, RADIUS_CONTROL)
+        })
         .into()
 }
 
@@ -338,7 +415,7 @@ pub(super) fn stage<'a>(key: &str, look: &Preview, width: f32) -> View<'a> {
         Some(Piece::Wall(_)) => thumb(Drawing::Wall(look.wall), height, theme),
         Some(Piece::Clock(face)) => framed(thumb(Drawing::Clock(face), height * 0.84, theme)),
         Some(Piece::Shelf(wood)) => framed(thumb(Drawing::Shelf(wood), height * 0.8, theme)),
-        Some(Piece::Pet(_) | Piece::Neck(_) | Piece::Glasses) => {
+        Some(Piece::Pet(_) | Piece::Neck(_) | Piece::Glasses | Piece::Wreath) => {
             let pet = view_pet(theme.companion.look, PetPose::Sit, height * 0.8);
             let floor = container(pet)
                 .center_x(Length::Fixed(width))

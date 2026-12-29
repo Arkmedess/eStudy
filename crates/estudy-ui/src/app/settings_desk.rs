@@ -173,6 +173,7 @@ impl EstudyApp {
                 .collect(),
             clocks: self.usable_clocks(),
             neckwear: self.usable_neckwear(),
+            wreath: self.has_wreath(),
             blocks: HomeBlock::ALL
                 .map(|item| (item.label(), prefs.shows(item)))
                 .to_vec(),

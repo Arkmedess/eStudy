@@ -279,7 +279,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 
 - Seis abas: `Aparência`, `Pet`, `Seu dia`, `Agentes`, `Seus dados` e `Atalhos`. Toda mudança vale na hora, sem botão de salvar.
 - `Aparência`: temas em miniatura, claro, escuro ou automático pelo horário, tamanho do texto, animações e textura, com prévia ao lado.
-- `Pet`: nome, bicho (gato em cinco pelagens, cachorro, coelho ou capivara; o que ainda não é da pessoa mostra o preço e abre a Loja), acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
+- `Pet`: nome, bicho (17 opções, dos gatos aos lendários; o que ainda não é da pessoa mostra o preço e abre a Loja), acessório, lugares em que aparece e o laço, que só cresce (`1` por tarefa, `3` por bloco de foco).
 - `Seus dados`: cópias locais, exportação e restauração. Restaurar sempre pede confirmação. `Privacidade` cria, troca e tira a senha; `Versão` mostra a atual, a nova e o botão de atualizar.
 - `Agentes`: os agentes encontrados no computador, cada um com `Conectar` ou `Desconectar`, a configuração para os outros, a chave que libera gravações (desligada de fábrica) e os três últimos pedidos.
 - Senha: fechar uma proteção é sempre livre; abrir pede a senha. Bloqueado, o app mostra só o cartão da senha e os botões da janela.
@@ -305,7 +305,8 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - Cada bloco de foco vira uma planta; os minutos definem o tamanho (`Broto` até 14, `Jovem` até 24, `Formada` até 49, `Plena` de 50 em diante).
 - Bloco interrompido com 5 minutos ou mais fica no viveiro. O próximo bloco concluído leva a muda para o canteiro. Nada murcha nem se perde.
 - `Jardim`: cena por dia, semana, mês e ano, a planta escolhida à direita e, embaixo, hoje, últimos 7 dias, próxima semente e a conquista mais perto.
-- `Herbário`: 13 espécies, cada uma conquistada por uma regra de estudo. Semente não se compra.
+- `Herbário`: 21 espécies em duas prateleiras, `Comuns` e `Raras e lendárias`, cada uma conquistada por uma regra de estudo. Semente não se compra.
+- **Raras e lendárias (`flora.rs`):** retrato próprio, com um fundo parado e camadas que se mexem por cima (`assets/flora`). No canteiro, a versão pequena vem de `rare_plants.rs`. A Árvore-constelação tem duas formas, pelo estágio (`Species::form`); clicar em uma na ficha troca o retrato. O cartão mostra tudo aceso e a ficha, a contagem real.
 - `Ritmo`: melhores horários, tempo por assunto, o ano dia a dia, as mais plantadas e a maior.
 - Abaixo de `1060px` as colunas empilham com rolagem. Nome que não cabe termina em reticências (`garden/parts.rs::one_line`).
 
@@ -325,7 +326,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 ## 4.10 Movimento do pet e das paisagens
 
 - **Pet (`estudy-ui-kit/src/pet_motion.rs`):** uma linha do tempo por pose, igual para qualquer bicho. O tempo vira um `Moment` (passo, pálpebras, rabo, olhar, orelhas, lado) e o pet só sabe se desenhar nele; um pet novo ganha todos os movimentos de graça. Entre dois momentos nada é redesenhado.
-- **Bichos (`estudy-ui-kit/src/pet/`):** cada um é um molde (`parts::Build`): corpo, crânio, focinho, rabo e onde assentam óculos e acessório. As poses (`poses.rs`) são uma só para todos. Quem quase não tem rabo abana as orelhas; o coelho é desenhado menor para as orelhas caberem no quadro, com folga para o pulo. De quatro patas (`parts::Stance`), o corpo e as patas de cá são um contorno só, as de lá ficam na sombra e a cara vira para a frente do caminho; o coelho pula em vez de andar.
+- **Bichos (`estudy-ui-kit/src/pet/`):** cada um é um molde (`parts::Build`): corpo, crânio, focinho, rabo e onde assentam óculos e acessório. As poses (`poses.rs`) são uma só para todos. Quem quase não tem rabo abana as orelhas; o coelho é desenhado menor para as orelhas caberem no quadro, com folga para o pulo. De quatro patas (`parts::Stance`), o corpo e as patas de cá são um contorno só, as de lá ficam na sombra e a cara vira para a frente do caminho; o coelho pula em vez de andar, e as aves e a Nébula andam em pé. As patas ficam em `pet/legs.rs`, por jeito de sentar (`Seat`): reto, de pelúcia, de pé comprido ou com membrana.
 - **Sozinho:** pisca, respira dormindo, boceja, lê de um lado para o outro, comemora com as patas e anda até a planta escolhida no Jardim.
 - **Com o ponteiro:** abana o rabo, levanta as orelhas, dá um pulinho, vira a folha do livro, espia de olho entreaberto se estava dormindo e olha para o ponteiro quando ele passa perto.
 - **Paisagens (`estudy-ui-kit/src/motion.rs`):** a brisa sopra por `5s` ao abrir a tela e volta com o ponteiro em cima, a 30 quadros por segundo; parada, não pede quadros. Nuvens, pássaros, ondas, barco, estrelas, janelas, luminárias, fumaça, pétalas e borboletas são peças (`Actor`) sobre um fundo fixo.
@@ -343,6 +344,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - `Provar no app` veste a tela inteira e não grava nada. Uma faixa embaixo diz o que está sendo provado e traz o caminho de volta. Fechar o app ou mexer na aparência encerra a prova.
 - As seções são abas de texto com um traço embaixo da atual, sem cápsulas: os cartões já trazem cor.
 - Conjunto custa 25% menos no que falta comprar.
+- **Raridade:** comum, rara e lendária (`estudy_domain::Rarity`). Só a raridade muda a moldura e o rótulo do cartão; rara e lendária têm movimento próprio.
 - Cada conjunto traz tema, fundo, relógio, tábua e um pet; o cartão mostra o fundo, o relógio e o pet.
 - Carteira que não confere: nada é apagado, os itens continuam em uso, compras e check-in param e a tela explica o que fazer.
 - Saldo fora da Loja: moeda e número na barra do topo, com um ponto quando o check-in está disponível. Some no Foco em tela cheia.

@@ -1,6 +1,7 @@
 //! O coelho: orelhas compridas, dentinhos e rabo de pompom.
 
 use super::cat;
+use super::legs::Seat;
 use super::parts::{
     Build, EyeSpot, Eyes, Fur, Gait, Head, INK, Mouth, Pattern, Stance, TailAt, blush, line,
     mirrored, mouth, outline, shape,
@@ -31,6 +32,7 @@ pub(super) const BUILD: Build = Build {
         thick: 10.0,
         gait: Gait::Hop,
     },
+    seat: Seat::LongFeet,
     eyes: EyeSpot {
         apart: 16.0,
         y: 50.0,
@@ -42,6 +44,8 @@ pub(super) const BUILD: Build = Build {
     skull,
     snout,
     tail,
+    sleeve: None,
+    aura: None,
 };
 
 const FACE: &str = "M60 25C76 25 87 35 90 50C93 67 80 77 60 77S27 67 30 50C33 35 44 25 60 25Z";

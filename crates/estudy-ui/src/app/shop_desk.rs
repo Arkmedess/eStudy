@@ -27,6 +27,7 @@ pub(super) struct Look {
     coat: PetCoat,
     neck: Neckwear,
     glasses: bool,
+    wreath: bool,
 }
 
 impl Look {
@@ -39,6 +40,7 @@ impl Look {
             Piece::Pet(coat) => self.coat = coat,
             Piece::Neck(neck) => self.neck = neck,
             Piece::Glasses => self.glasses = true,
+            Piece::Wreath => self.wreath = true,
             Piece::Shelf(wood) => self.shelf = wood,
         }
         self
@@ -57,6 +59,7 @@ impl Look {
         match piece {
             Piece::Neck(_) => self.neck = Neckwear::Bare,
             Piece::Glasses => self.glasses = false,
+            Piece::Wreath => self.wreath = false,
             _ => {}
         }
         self
@@ -76,6 +79,7 @@ impl Look {
             Some(Piece::Pet(self.coat)),
             Some(Piece::Neck(self.neck)),
             self.glasses.then_some(Piece::Glasses),
+            self.wreath.then_some(Piece::Wreath),
             Some(Piece::Shelf(self.shelf)),
         ];
         pieces.into_iter().flatten().filter_map(key_of).collect()
@@ -89,6 +93,7 @@ impl Look {
         theme.companion.look.coat = self.coat;
         theme.companion.look.neck = self.neck;
         theme.companion.look.glasses = self.glasses;
+        theme.companion.look.wreath = self.wreath;
     }
 }
 
@@ -123,6 +128,7 @@ impl EstudyApp {
             coat: pet.coat,
             neck: pet.neck,
             glasses: pet.glasses,
+            wreath: pet.wreath,
         }
     }
 
@@ -134,6 +140,7 @@ impl EstudyApp {
         pet.coat = look.coat;
         pet.neck = look.neck;
         pet.glasses = look.glasses;
+        pet.wreath = look.wreath;
         self.apply_home_layout(LayoutMessage::SetWallpaper(look.wallpaper));
     }
 
@@ -312,6 +319,9 @@ impl EstudyApp {
         if !keeps_neck {
             self.pet.choice.look.neck = Neckwear::default();
         }
+        if !owned(Piece::Wreath) {
+            self.pet.choice.look.wreath = false;
+        }
         if !keeps_clock {
             self.loadout.clock = None;
         }
@@ -357,6 +367,11 @@ impl EstudyApp {
         let own = self.pet.choice.look.neck;
         let mine = |neck: &Neckwear| *neck == own || self.is_mine(Piece::Neck(*neck));
         Neckwear::ALL.into_iter().filter(mine).collect()
+    }
+
+    /// Se a coroa de vaga-lumes já é da pessoa.
+    pub(super) fn has_wreath(&self) -> bool {
+        self.pet.choice.look.wreath || self.is_mine(Piece::Wreath)
     }
 
     /// Pets em Ajustes, com o preço dos que ainda estão na Loja. Com ela escondida, só os da

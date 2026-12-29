@@ -1,5 +1,6 @@
 //! O gato e as suas seis pelagens.
 
+use super::legs::Seat;
 use super::parts::{
     Build, EyeSpot, Fur, Gait, Head, INK, Part, Pattern, Stance, TailAt, blush, limb, line, mouth,
     outline, shape, swing,
@@ -88,6 +89,7 @@ pub(super) const BUILD: Build = Build {
         thick: 11.0,
         gait: Gait::Step,
     },
+    seat: Seat::Upright,
     eyes: EyeSpot {
         apart: 13.5,
         y: 47.0,
@@ -99,6 +101,8 @@ pub(super) const BUILD: Build = Build {
     skull,
     snout,
     tail,
+    sleeve: None,
+    aura: None,
 };
 
 const FACE: &str = "M60 19C81 19 93 31 93 47C93 63 80 73 60 73S27 63 27 47C27 31 39 19 60 19Z";

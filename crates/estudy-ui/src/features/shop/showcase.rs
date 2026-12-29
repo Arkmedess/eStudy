@@ -1,5 +1,7 @@
 //! Aba `Vitrine`: prateleiras à esquerda, o item escolhido e o check-in à direita.
 
+use std::cmp::Reverse;
+
 use chrono::{Datelike, Days, NaiveDate};
 use estudy_domain::{
     CATALOG, CHECKIN_COINS, CheckinStatus, CosmeticSlot, SETS, ShopItem, checkin_days,
@@ -14,7 +16,8 @@ use iced::widget::{Space, button, column, container, row};
 use iced::{Alignment, Border, Length};
 
 use super::parts::{
-    View, block, grid, item_card, muted, name_of, slot_label, stage, standing_label, wide_button,
+    View, block, grid, item_card, muted, name_of, rarity_label, rarity_of, slot_label, stage,
+    standing_label, wide_button,
 };
 use super::state::{Aisle, ShopMessage, Standing};
 use super::view::{ShopProps, can_take_off};
@@ -108,9 +111,10 @@ fn shelf<'a>(props: &ShopProps<'a>, aisle: Aisle, art: f32, theme: EstudyTheme) 
     };
     let mut keys = keys_of(aisle);
     let standing = |key: &str| props.state.standing(key, &props.worn);
-    keys.sort_by_key(|key| match standing(key) {
-        Standing::ForSale(_) => 0,
-        _ => 1,
+    // O que falta conquistar vem antes, e o mais raro abre a prateleira.
+    keys.sort_by_key(|key| {
+        let owned = !matches!(standing(key), Standing::ForSale(_));
+        (owned, Reverse(rarity_of(key)))
     });
     let cards = keys
         .into_iter()
@@ -181,7 +185,10 @@ fn detail_card<'a>(props: &ShopProps<'a>, width: f32, theme: EstudyTheme) -> Vie
         _ if hides_pet(props, key) => {
             "Seu pet está escondido na Início. Mostre em Ajustes › Pet.".to_string()
         }
-        (_, Some(item)) => format!("{}.", purpose(item.slot)),
+        (_, Some(item)) => match charm(key) {
+            Some(charm) => format!("{charm} {}.", purpose(item.slot)),
+            None => format!("{}.", purpose(item.slot)),
+        },
         _ => String::new(),
     };
     let mut body = column![
@@ -197,7 +204,27 @@ fn detail_card<'a>(props: &ShopProps<'a>, width: f32, theme: EstudyTheme) -> Vie
         body = body.push(muted(line, theme));
     }
     let emblem = (Icon::Star, CategoryColor::Coral, name_of(key));
-    block(emblem, Some(standing_label(standing, theme)), body, theme).into()
+    let mut aside = row![].spacing(SPACE_3).align_y(Alignment::Center);
+    if let Some(label) = rarity_label(key, theme) {
+        aside = aside.push(label);
+    }
+    let aside = aside.push(standing_label(standing, theme));
+    block(emblem, Some(aside.into()), body, theme).into()
+}
+
+/// O que só aquela peça faz.
+fn charm(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "pinguim" => "Bate as asas e anda gingando.",
+        "panda" => "Mastiga um broto de bambu.",
+        "calopsita" => "Levanta o topete e canta.",
+        "leao" => "Sacode a juba.",
+        "axolote" => "As guelras acendem e soltam bolhas.",
+        "cometa" => "Uma estrela cadente dá a volta nele.",
+        "nebula" => "Tem um planeta que gira à sua volta.",
+        "acessorio_coroa" => "Os vaga-lumes acendem um depois do outro.",
+        _ => return None,
+    })
 }
 
 /// Onde a peça aparece no app.

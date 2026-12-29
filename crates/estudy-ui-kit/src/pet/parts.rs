@@ -2,7 +2,8 @@
 
 use std::fmt::Write as _;
 
-use super::{Neckwear, PetLook, hats};
+use super::legs::Seat;
+use super::{Neckwear, PetLook, PetPose, hats};
 use crate::pet_motion::{Lids, Moment};
 
 pub(super) const INK: &str = "#4a372e";
@@ -39,6 +40,11 @@ impl Fur {
     /// Traço que aparece sobre a cara.
     pub(super) const fn ink(&self) -> &'static str {
         if self.iris.is_some() { LIGHT_INK } else { INK }
+    }
+
+    /// Almofada da sola: a cor da orelha por dentro.
+    pub(super) const fn pad(&self) -> &'static str {
+        self.ear
     }
 }
 
@@ -84,6 +90,14 @@ pub(super) struct Stance {
     pub(super) gait: Gait,
 }
 
+impl Stance {
+    /// As patas no tronco encurtado de quem anda.
+    pub(super) fn stride(&self) -> (f32, f32) {
+        let inward = |x: f32| x.mul_add(0.86, 15.3);
+        (inward(self.legs.0) + 1.0, inward(self.legs.1) + 1.0)
+    }
+}
+
 /// Jeito de andar.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Gait {
@@ -91,6 +105,8 @@ pub(super) enum Gait {
     Step,
     /// Aos pulos, com as patas de trás juntas.
     Hop,
+    /// De pé, em duas patas, gingando.
+    Waddle,
 }
 
 /// O molde de uma espécie; as poses só conhecem isto.
@@ -100,6 +116,7 @@ pub(super) struct Build {
     pub(super) body: &'static str,
     pub(super) loaf: &'static str,
     pub(super) stance: Stance,
+    pub(super) seat: Seat,
     pub(super) eyes: EyeSpot,
     /// Quanto o acessório desce e alarga para assentar no pescoço.
     pub(super) neck: Option<(f32, f32)>,
@@ -112,6 +129,17 @@ pub(super) struct Build {
     pub(super) snout: fn(&Fur, &Head) -> String,
     /// Rabo; vazio em quem não tem, e aí as orelhas abanam.
     pub(super) tail: fn(&Fur, TailAt, Moment) -> String,
+    /// Cor dos braços e das pernas, em quem os tem diferentes do corpo.
+    pub(super) sleeve: Option<&'static str>,
+    /// O que anda em volta dele, nos raros e nos lendários.
+    pub(super) aura: Option<fn(PetPose, Moment) -> Aura>,
+}
+
+/// Desenhos em volta do bicho, no quadro inteiro da pose.
+#[derive(Default)]
+pub(super) struct Aura {
+    pub(super) behind: String,
+    pub(super) front: String,
 }
 
 /// Um bicho pronto para ser desenhado.
@@ -153,6 +181,8 @@ pub(super) struct Head {
     pub(super) sway: f32,
     /// Quanto a cara está virada para o lado.
     pub(super) turn: f32,
+    /// Passo do movimento próprio do bicho.
+    pub(super) flair: u8,
 }
 
 impl Head {
@@ -166,6 +196,7 @@ impl Head {
         laid: false,
         sway: 0.0,
         turn: 0.0,
+        flair: 0,
     };
     pub(super) const CURIOUS: Self = Self {
         transform: "rotate(11 60 68)",
@@ -192,6 +223,7 @@ impl Head {
         Self {
             eyes,
             sway: f32::from(m.tail),
+            flair: m.flair,
             gaze: (
                 self.gaze.0 + f32::from(m.gaze.0) * 1.8,
                 self.gaze.1 + f32::from(m.gaze.1) * 1.5,
@@ -423,6 +455,11 @@ pub(super) fn spark((x, y): (f32, f32), r: f32, color: &str) -> String {
 }
 
 impl Pet {
+    /// Cor dos membros.
+    pub(super) fn sleeve(&self) -> &'static str {
+        self.build.sleeve.unwrap_or(self.fur.base)
+    }
+
     pub(super) fn of(look: PetLook) -> Self {
         let (fur, build) = look.coat.animal();
         Self { look, fur, build }
@@ -436,8 +473,12 @@ impl Pet {
         if self.look.glasses {
             face += &glasses(fur, spot);
         }
-        let hat = self.look.head.map_or_else(String::new, |wear| {
-            let art = hats::draw(wear);
+        let worn = if self.look.wreath {
+            Some(hats::wreath(head.flair))
+        } else {
+            self.look.head.map(hats::draw)
+        };
+        let hat = worn.map_or_else(String::new, |art| {
             format!(
                 "<g transform=\"translate({} {})\">{art}</g>",
                 head.turn, self.build.crown
@@ -478,6 +519,18 @@ impl Pet {
 
     pub(super) fn paw(&self, x: f32, y: f32, size: (f32, f32)) -> String {
         paw(x, y, &self.fur, size)
+    }
+
+    /// Mão que segura ou acena; a ave usa a ponta da asa, e não o pé.
+    pub(super) fn hand(&self, x: f32, y: f32, (rx, ry): (f32, f32)) -> String {
+        if self.build.seat != Seat::Webbed {
+            return self.paw(x, y, (rx, ry));
+        }
+        format!(
+            "<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"{rx}\" ry=\"{ry}\" fill=\"{}\" {}/>",
+            self.fur.right,
+            line(1.8, self.fur.contour),
+        )
     }
 
     /// Encolhe o desenho em volta de `anchor`, o ponto em que ele toca o chão.

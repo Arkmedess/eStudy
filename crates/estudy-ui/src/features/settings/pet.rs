@@ -25,6 +25,8 @@ pub enum PetMessage {
     SetNeck(Neckwear),
     /// Põe ou tira os óculos.
     SetGlasses(bool),
+    /// Põe ou tira a coroa de vaga-lumes.
+    SetWreath(bool),
     /// Mostra ou esconde o pet no app inteiro.
     SetShown(bool),
     /// Mostra ou esconde o pet num lugar.
@@ -106,6 +108,7 @@ impl PetPrefs {
             PetMessage::SetCoat(coat) => self.choice.look.coat = coat,
             PetMessage::SetNeck(neck) => self.choice.look.neck = neck,
             PetMessage::SetGlasses(on) => self.choice.look.glasses = on,
+            PetMessage::SetWreath(on) => self.choice.look.wreath = on,
             PetMessage::SetShown(on) => self.shown = on,
             PetMessage::SetPlace(place, on) => self.choice = self.choice.with(place, on),
         }
@@ -121,11 +124,12 @@ impl PetPrefs {
             .map(PetPlace::key)
             .collect();
         format!(
-            "name={}\ncoat={}\nneck={}\nglasses={}\nshown={}\nplaces={}\ngarden={}\nbond={}\nsince={}\n",
+            "name={}\ncoat={}\nneck={}\nglasses={}\nwreath={}\nshown={}\nplaces={}\ngarden={}\nbond={}\nsince={}\n",
             self.display_name(),
             look.coat.key(),
             look.neck.key(),
             look.glasses,
+            look.wreath,
             self.shown,
             places.join(","),
             self.choice.at(PetPlace::Garden).is_some(),
@@ -152,6 +156,7 @@ impl PetPrefs {
                     }
                 }
                 "glasses" => pet.choice.look.glasses = value == "true",
+                "wreath" => pet.choice.look.wreath = value == "true",
                 "shown" => pet.shown = value != "false",
                 "places" => {
                     // Lista gravada antes do Jardim não fala dele: vale o padrão.
@@ -205,6 +210,10 @@ mod tests {
             ("capivara", PetCoat::Capybara),
             ("siames", PetCoat::Siamese),
             ("raposa", PetCoat::Fox),
+            ("pinguim", PetCoat::Penguin),
+            ("calopsita", PetCoat::Cockatiel),
+            ("cometa", PetCoat::Comet),
+            ("axolote", PetCoat::Axolotl),
         ] {
             let pet = PetPrefs::from_text(&format!("coat={key}\n"));
             assert_eq!(pet.choice.look.coat, coat);

@@ -105,6 +105,8 @@ pub struct SettingsViewProps<'a> {
     pub clocks: Vec<ClockFace>,
     /// Enfeites de pescoço disponíveis.
     pub neckwear: Vec<Neckwear>,
+    /// Se a pessoa tem a coroa de vaga-lumes.
+    pub wreath: bool,
     /// Blocos da Início: nome e se aparece.
     pub blocks: Vec<(&'static str, bool)>,
     /// Colunas da Início, da esquerda para a direita.

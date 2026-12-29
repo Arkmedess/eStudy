@@ -1,6 +1,7 @@
 //! O cachorro: orelhas caídas por cima da cara e focinho claro com nariz grande.
 
 use super::cat;
+use super::legs::Seat;
 use super::parts::{
     Build, EyeSpot, Eyes, Fur, Gait, Head, INK, Mouth, Pattern, Stance, TailAt, blush, limb, line,
     mirrored, mouth, outline, shape, swing,
@@ -31,6 +32,7 @@ pub(super) const BUILD: Build = Build {
         thick: 12.0,
         gait: Gait::Step,
     },
+    seat: Seat::Upright,
     eyes: EyeSpot {
         apart: 14.0,
         y: 44.0,
@@ -42,6 +44,8 @@ pub(super) const BUILD: Build = Build {
     skull,
     snout,
     tail,
+    sleeve: None,
+    aura: None,
 };
 
 const FACE: &str = "M60 17C80 17 91 28 91 44C91 52 87 56 84 63C80 73 72 77 60 77S40 73 36 63C33 56 29 52 29 44C29 28 40 17 60 17Z";

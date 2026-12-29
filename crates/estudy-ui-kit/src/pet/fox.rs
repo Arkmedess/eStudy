@@ -1,6 +1,7 @@
 //! A raposa: orelhas grandes de ponta escura, bochechas claras e rabo farto.
 
 use super::cat;
+use super::legs::Seat;
 use super::parts::{
     Build, EyeSpot, Fur, Gait, Head, INK, Pattern, Stance, TailAt, blush, limb, line, mirrored,
     mouth, outline, shape, swing,
@@ -31,6 +32,7 @@ pub(super) const BUILD: Build = Build {
         thick: 10.5,
         gait: Gait::Step,
     },
+    seat: Seat::Upright,
     eyes: EyeSpot {
         apart: 14.0,
         y: 47.0,
@@ -42,6 +44,8 @@ pub(super) const BUILD: Build = Build {
     skull,
     snout,
     tail,
+    sleeve: None,
+    aura: None,
 };
 
 const FACE: &str = "M60 21C80 20 94 31 95 46C95 56 82 62 74 68C68 74 65 76 60 76S52 74 46 68C38 62 25 56 25 46C26 31 40 20 60 21Z";

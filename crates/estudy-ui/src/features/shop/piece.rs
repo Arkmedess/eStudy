@@ -19,6 +19,8 @@ pub enum Piece {
     Neck(Neckwear),
     /// Óculos.
     Glasses,
+    /// Coroa de vaga-lumes.
+    Wreath,
     /// Madeira das estantes.
     Shelf(ShelfWood),
 }
@@ -67,12 +69,20 @@ const PIECES: &[(&str, Piece)] = &[
     ("coelho", Piece::Pet(PetCoat::Rabbit)),
     ("capivara", Piece::Pet(PetCoat::Capybara)),
     ("raposa", Piece::Pet(PetCoat::Fox)),
+    ("pinguim", Piece::Pet(PetCoat::Penguin)),
+    ("panda", Piece::Pet(PetCoat::Panda)),
+    ("calopsita", Piece::Pet(PetCoat::Cockatiel)),
+    ("leao", Piece::Pet(PetCoat::Lion)),
+    ("axolote", Piece::Pet(PetCoat::Axolotl)),
+    ("cometa", Piece::Pet(PetCoat::Comet)),
+    ("nebula", Piece::Pet(PetCoat::Nebula)),
     ("acessorio_coleira", Piece::Neck(Neckwear::Collar)),
     ("acessorio_laco", Piece::Neck(Neckwear::Bow)),
     ("acessorio_cachecol", Piece::Neck(Neckwear::Scarf)),
     ("acessorio_bandana", Piece::Neck(Neckwear::Bandana)),
     ("acessorio_flores", Piece::Neck(Neckwear::Flowers)),
     ("acessorio_oculos", Piece::Glasses),
+    ("acessorio_coroa", Piece::Wreath),
     ("tabua_madeira", Piece::Shelf(ShelfWood::Theme)),
     ("tabua_areia", Piece::Shelf(ShelfWood::Sand)),
     ("tabua_rosada", Piece::Shelf(ShelfWood::Rose)),
@@ -103,7 +113,11 @@ mod tests {
     #[test]
     fn everything_for_sale_can_be_delivered() {
         for item in CATALOG {
-            assert!(piece_of(item.key).is_some(), "{}", item.key);
+            let piece = piece_of(item.key);
+            assert!(piece.is_some(), "{}", item.key);
+            if let Some(Piece::Pet(coat)) = piece {
+                assert_eq!(coat.rarity(), item.rarity, "{}", item.key);
+            }
         }
         for (key, piece) in PIECES {
             assert!(find_item(key).is_some(), "{key}");

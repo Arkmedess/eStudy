@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use crate::error::DomainError;
 use crate::ids::EntityId;
+use crate::rarity::Rarity;
 use crate::wallet::{LedgerEntryType, SignedWalletEntry};
 
 /// Parte do app que o item muda.
@@ -65,6 +66,8 @@ pub struct ShopItem {
     pub price: Price,
     /// Se está à venda.
     pub availability: Availability,
+    /// O quanto o desenho é elaborado.
+    pub rarity: Rarity,
 }
 
 /// Peças que combinam, compradas de uma vez.
@@ -90,6 +93,14 @@ const fn item(key: &'static str, name: &'static str, slot: CosmeticSlot, price: 
         slot,
         price,
         availability: Availability::Ready,
+        rarity: Rarity::Common,
+    }
+}
+
+impl ShopItem {
+    const fn of(mut self, rarity: Rarity) -> Self {
+        self.rarity = rarity;
+        self
     }
 }
 
@@ -97,6 +108,7 @@ const fn item(key: &'static str, name: &'static str, slot: CosmeticSlot, price: 
 pub const CATALOG: &[ShopItem] = {
     use CosmeticSlot::{Accessory, Banner, Clock, Pet, Shelf, Theme};
     use Price::{Coins, Free};
+    use Rarity::{Legendary, Rare};
     &[
         item("tema_oliva", "Jardim de oliva", Theme, Free),
         item("tema_menta", "Beira-mar", Theme, Free),
@@ -132,12 +144,26 @@ pub const CATALOG: &[ShopItem] = {
         item("cachorro", "Cachorro", Pet, Coins(300)),
         item("coelho", "Coelho", Pet, Coins(300)),
         item("capivara", "Capivara", Pet, Coins(300)),
+        item("pinguim", "Pinguim", Pet, Coins(400)).of(Rare),
+        item("panda", "Panda", Pet, Coins(400)).of(Rare),
+        item("calopsita", "Calopsita", Pet, Coins(400)).of(Rare),
+        item("leao", "Leão", Pet, Coins(440)).of(Rare),
+        item("axolote", "Axolote", Pet, Coins(1000)).of(Legendary),
+        item("cometa", "Cometa", Pet, Coins(1100)).of(Legendary),
+        item("nebula", "Nébula", Pet, Coins(1200)).of(Legendary),
         item("acessorio_coleira", "Coleira", Accessory, Free),
         item("acessorio_laco", "Laço", Accessory, Free),
         item("acessorio_cachecol", "Cachecol", Accessory, Free),
         item("acessorio_oculos", "Óculos", Accessory, Free),
         item("acessorio_bandana", "Bandana", Accessory, Coins(40)),
         item("acessorio_flores", "Colar de flores", Accessory, Coins(60)),
+        item(
+            "acessorio_coroa",
+            "Coroa de vaga-lumes",
+            Accessory,
+            Coins(360),
+        )
+        .of(Rare),
         item("tabua_madeira", "Madeira do tema", Shelf, Free),
         item("tabua_areia", "Areia", Shelf, Coins(80)),
         item("tabua_rosada", "Cerejeira clara", Shelf, Coins(80)),

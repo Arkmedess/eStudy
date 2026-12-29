@@ -31,6 +31,72 @@ pub(super) fn draw(wear: Headwear) -> String {
     }
 }
 
+/// Coroa trançada de galhos, com folhas, florzinhas e vaga-lumes que acendem em sequência.
+pub(super) fn wreath(flair: u8) -> String {
+    /// Altura da coroa naquele ponto da testa.
+    fn band(x: f32) -> f32 {
+        let across = (x - 60.0) / 31.0;
+        4.0f32.mul_add(across * across, 23.0)
+    }
+    let vine = "M29 27Q60 19 91 27";
+    let mut art = format!(
+        "<path d=\"{vine}\" fill=\"none\" {}/><path d=\"{vine}\" fill=\"none\" {}/><path d=\"M29 25.5Q38 27.5 46 21.5T62 23T78 21.5T91 25.5\" fill=\"none\" {}/>",
+        line(6.4, "#3a2618"),
+        line(3.8, "#8a6340"),
+        line(1.8, "#c79a68"),
+    );
+    for (slot, x) in (0_u8..).zip([31.0, 38.0, 45.0, 52.0, 60.0, 68.0, 75.0, 82.0, 89.0]) {
+        let y = band(x);
+        let lean = (x - 60.0) * 1.3;
+        let up = slot % 2 == 0;
+        let (turn, fill) = if up {
+            (lean - 16.0, "#7fb45c")
+        } else {
+            (lean + 150.0, "#578f4c")
+        };
+        let _ = write!(
+            art,
+            "<path d=\"M0 0C-5 -4 -4 -10 0 -13C4 -10 5 -4 0 0Z\" fill=\"{fill}\" {} transform=\"translate({x} {y}) rotate({turn})\"/>",
+            line(1.2, "#2f5a30"),
+        );
+    }
+    for (x, fill) in [(41.0, "#f7c6dd"), (60.0, "#ffffff"), (79.0, "#f7c6dd")] {
+        let _ = write!(art, "<g transform=\"translate({x} {})\">", band(x) + 1.0);
+        for turn in [0, 72, 144, 216, 288] {
+            let _ = write!(
+                art,
+                "<ellipse cy=\"-3\" rx=\"2.1\" ry=\"3\" fill=\"{fill}\" {} transform=\"rotate({turn})\"/>",
+                line(0.7, "#8a5f78"),
+            );
+        }
+        art += "<circle r=\"1.7\" fill=\"#f2b338\"/></g>";
+    }
+    for (slot, (x, y)) in (0_u8..).zip([
+        (24.0, 13.0),
+        (42.0, 5.0),
+        (60.0, 9.0),
+        (78.0, 4.0),
+        (96.0, 13.0),
+    ]) {
+        // A luz corre de um lado para o outro; em repouso, todos brilham um pouco.
+        let near = (flair % 8)
+            .abs_diff(slot * 2)
+            .min(8 - (flair % 8).abs_diff(slot * 2));
+        let (halo, lamp) = if flair == 0 {
+            (6.5, 0.34)
+        } else {
+            [(9.0, 0.6), (7.0, 0.42), (5.0, 0.2)][usize::from(near.min(2))]
+        };
+        let _ = write!(
+            art,
+            "<circle cx=\"{x}\" cy=\"{}\" r=\"{halo}\" fill=\"#ffe26a\" opacity=\"{lamp}\"/><g transform=\"translate({x} {y})\"><ellipse cx=\"-2.4\" cy=\"-1.6\" rx=\"2.9\" ry=\"1.4\" fill=\"#eef6ff\" transform=\"rotate(35 -2.4 -1.6)\"/><ellipse cx=\"2.4\" cy=\"-1.6\" rx=\"2.9\" ry=\"1.4\" fill=\"#eef6ff\" transform=\"rotate(-35 2.4 -1.6)\"/><ellipse cy=\"2.6\" rx=\"1.9\" ry=\"2.6\" fill=\"#fff3a0\" {}/><circle r=\"1.7\" fill=\"#33261c\"/></g>",
+            y + 2.0,
+            line(0.6, "#b98a1e"),
+        );
+    }
+    art
+}
+
 fn flower() -> String {
     let mut art = "<g transform=\"translate(36 26)\">".to_string();
     for turn in [0, 72, 144, 216, 288] {

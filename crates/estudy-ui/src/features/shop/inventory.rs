@@ -10,7 +10,7 @@ use iced::widget::{button, column, container, row};
 use iced::{Alignment, Length};
 
 use super::parts::{
-    View, block, grid, item_frame, muted, portrait, slot_label, standing_label, strong,
+    View, block, grid, item_frame, muted, portrait, rarity_of, slot_label, standing_label, strong,
     wide_button, window_preview,
 };
 use super::state::{Aisle, ShopMessage, Standing};
@@ -119,7 +119,7 @@ fn owned_card<'a>(
         .width(Length::Fill)
         .style(move |_, status| {
             let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            item_frame(worn, hovered, theme)
+            item_frame(rarity_of(key), worn, hovered, theme)
         })
         .into()
 }

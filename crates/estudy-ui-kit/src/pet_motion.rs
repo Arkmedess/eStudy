@@ -3,6 +3,7 @@
 //! O tempo vira um [`Moment`] de poucos valores, e cada pet só precisa saber se desenhar nele.
 //! Entre dois momentos nada é redesenhado.
 
+use estudy_domain::Rarity;
 use iced::time::{Duration, Instant};
 use iced::widget::canvas::{self, Event, Frame, Geometry};
 use iced::{Element, Length, Point, Rectangle, Renderer, Theme, mouse, window};
@@ -39,6 +40,8 @@ pub struct Moment {
     pub perk: bool,
     /// Virado para a esquerda.
     pub flip: bool,
+    /// Passo do movimento próprio dos raros e lendários, de `0` (parado) a `7`.
+    pub flair: u8,
 }
 
 const BLINK_EVERY: f32 = 4.6;
@@ -121,6 +124,36 @@ fn petted(pose: PetPose, time: f32, base: Moment) -> (Moment, f32) {
     (moment, wait)
 }
 
+/// Movimento que só os raros e os lendários têm: em surtos, para a tela descansar entre eles.
+///
+/// Com o ponteiro em cima, não para.
+fn flair(rarity: Rarity, time: f32, touched: bool) -> (u8, f32) {
+    /// Segundos de cada passo, passos por surto e segundos de um surto ao outro.
+    const fn rhythm(rarity: Rarity) -> Option<(f32, u8, f32)> {
+        match rarity {
+            Rarity::Common => None,
+            Rarity::Rare => Some((0.15, 8, 5.2)),
+            Rarity::Legendary => Some((0.13, 24, 7.4)),
+        }
+    }
+    let Some((each, steps, every)) = rhythm(rarity) else {
+        return (0, f32::MAX);
+    };
+    let length = each * f32::from(steps);
+    // O primeiro surto espera um pouco, para o pet aparecer parado.
+    let into = if touched {
+        time.rem_euclid(length)
+    } else {
+        time.rem_euclid(every) - (every - length)
+    };
+    if into < 0.0 {
+        return (0, -into + PAST);
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let step = (into / each) as u8;
+    (step % 8, each - into.rem_euclid(each) + PAST)
+}
+
 /// Quanto ele sai do chão, em larguras.
 fn lift(pose: PetPose, time: f32, hover: Option<f32>) -> f32 {
     match (pose, hover) {
@@ -148,7 +181,7 @@ impl PetClock {
     pub(crate) fn update(
         &mut self,
         event: &Event,
-        (pose, area): (PetPose, Rectangle),
+        (rarity, pose, area): (Rarity, PetPose, Rectangle),
         cursor: mouse::Cursor,
     ) -> Option<window::RedrawRequest> {
         match event {
@@ -169,7 +202,7 @@ impl PetClock {
             Event::Window(window::Event::RedrawRequested(now)) if !self.away => {
                 let start = *self.start.get_or_insert(*now);
                 self.time = now.duration_since(start).as_secs_f32();
-                let wait = self.wait(pose).max(FRAME / 2.0);
+                let wait = self.wait(rarity, pose).max(FRAME / 2.0);
                 Some(window::RedrawRequest::At(
                     *now + Duration::from_secs_f32(wait),
                 ))
@@ -193,8 +226,9 @@ impl PetClock {
         self.touched.map(|since| self.time - since)
     }
 
-    fn wait(&self, pose: PetPose) -> f32 {
+    fn wait(&self, rarity: Rarity, pose: PetPose) -> f32 {
         let (base, mut wait) = alone(pose, self.time);
+        wait = wait.min(flair(rarity, self.time, self.touched.is_some()).1);
         if let Some(since) = self.hover() {
             wait = wait.min(petted(pose, since, base).1);
             if since < HOP {
@@ -205,11 +239,12 @@ impl PetClock {
     }
 
     /// O desenho de agora e quanto ele sai do chão, em larguras.
-    pub(crate) fn now(&self, pose: PetPose) -> (Moment, f32) {
+    pub(crate) fn now(&self, rarity: Rarity, pose: PetPose) -> (Moment, f32) {
         let (mut moment, _) = alone(pose, self.time);
         if let Some(since) = self.hover() {
             moment = petted(pose, since, moment).0;
         }
+        moment.flair = flair(rarity, self.time, self.touched.is_some()).0;
         if !matches!(pose, PetPose::Read | PetPose::Walk) && self.gaze != (0, 0) {
             moment.gaze = self.gaze;
         }
@@ -249,7 +284,9 @@ impl<Message> canvas::Program<Message> for Alive {
         if self.look.still {
             return None;
         }
-        clock.update(event, (self.pose, bounds), cursor).map(redraw)
+        clock
+            .update(event, (self.look.rarity(), self.pose, bounds), cursor)
+            .map(redraw)
     }
 
     fn draw(
@@ -263,7 +300,7 @@ impl<Message> canvas::Program<Message> for Alive {
         let (moment, lift) = if self.look.still {
             (Moment::default(), 0.0)
         } else {
-            clock.now(self.pose)
+            clock.now(self.look.rarity(), self.pose)
         };
         let mut frame = Frame::new(renderer, bounds.size());
         let area = Rectangle::new(Point::new(0.0, -lift * bounds.width), bounds.size());
@@ -319,21 +356,24 @@ mod tests {
                 start + Duration::from_secs_f32(at),
             ))
         };
-        let spot = (PetPose::Sit, AREA);
+        let spot = (Rarity::Common, PetPose::Sit, AREA);
         clock.update(&frame(0.0), spot, near);
         assert!(clock.update(&moved, spot, near).is_some());
         clock.update(&frame(0.2), spot, near);
-        let (moment, lift) = clock.now(PetPose::Sit);
+        let (moment, lift) = clock.now(Rarity::Common, PetPose::Sit);
         assert!(moment.perk && moment.tail == 1 && lift > 0.0);
 
         clock.update(&moved, spot, mouse::Cursor::Unavailable);
-        assert_eq!(clock.now(PetPose::Sit), (Moment::default(), 0.0));
+        assert_eq!(
+            clock.now(Rarity::Common, PetPose::Sit),
+            (Moment::default(), 0.0)
+        );
     }
 
     #[test]
     fn a_window_in_the_background_stops_the_clock() {
         let mut clock = PetClock::default();
-        let spot = (PetPose::Sleep, AREA);
+        let spot = (Rarity::Common, PetPose::Sleep, AREA);
         let away = mouse::Cursor::Unavailable;
         clock.update(&Event::Window(window::Event::Unfocused), spot, away);
         let frame = Event::Window(window::Event::RedrawRequested(Instant::now()));
@@ -343,6 +383,21 @@ mod tests {
                 .update(&Event::Window(window::Event::Focused), spot, away)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn only_the_special_ones_have_a_move_of_their_own() {
+        let steps = |rarity, touched| {
+            (0..200_u16)
+                .filter(|tick| flair(rarity, f32::from(*tick) * 0.05, touched).0 > 0)
+                .count()
+        };
+        assert_eq!(steps(Rarity::Common, true), 0);
+        assert_eq!(flair(Rarity::Legendary, 0.0, false).0, 0);
+        assert!(steps(Rarity::Rare, false) < steps(Rarity::Legendary, false));
+        // Fora do carinho, passa mais tempo parado do que se mexendo.
+        assert!(steps(Rarity::Legendary, false) < 100);
+        assert!(steps(Rarity::Legendary, true) > 150);
     }
 
     #[test]

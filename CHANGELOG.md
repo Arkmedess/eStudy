@@ -23,6 +23,9 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Hábitos: ficha ao lado com sequência, recorde, 17 semanas dia a dia e os dias em que você mais faz. Nome, detalhe, meta e cor mudam ali mesmo, e `Excluir` tem `Desfazer`.
 - Hábitos › Histórico: o mês com o desenho de cada hábito. Clique em um dia passado para marcar o que esqueceu, ou veja um hábito só.
 - Hábitos: sugestões prontas para criar com um clique, na tela vazia e no pé da semana.
+- Jardim: plantas raras e lendárias, com retrato e movimento próprios. As raras são glicínia, bordo-japonês e flor-da-lua; as lendárias, Árvore de Natal, Guardiã da mata, Flor-coroa, Árvore-constelação e Árvore cósmica. Todas se conquistam estudando.
+- Jardim: a Árvore-constelação tem duas formas. Um bloco de 25 minutos dá o chorão e um de 50, a árvore florida. As estrelas acendem com os dias seguidos.
+- Loja: raridades. Pinguim, panda, calopsita e leão são raros; axolote, Cometa e Nébula são lendários, cada um com um movimento só dele. A Coroa de vaga-lumes é um acessório raro.
 - Instalador: ícone também em PNG, em vários tamanhos, para menus que não leem SVG.
 
 ### Corrigido
@@ -35,6 +38,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Alterado
 
+- Pets: patas redesenhadas em todos. Sentados, eles têm perna, coxa e pé; de quatro, o corpo ficou mais curto e as pernas aparecem. O panda senta de sola à mostra, o coelho tem pés compridos e as aves, pés com membrana.
 - Hábitos: a semana virou uma lista do dia. Escolha o dia no topo e marque só nele; as letras da semana mostram o que já foi feito.
 - Finanças: verde é só o que entra e vermelho só o que sai. Os temas usam outras cores, e Saúde deixou de ser verde.
 - Finanças: a meta tem ficha própria: quanto falta, quanto guardar por mês e quando chega lá, sem digitar nada com vírgula.

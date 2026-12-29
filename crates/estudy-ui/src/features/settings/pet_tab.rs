@@ -20,7 +20,7 @@ type View<'a> = Element<'a, SettingsMessage>;
 
 const ROOM_PET: f32 = 168.0;
 const SAMPLE: f32 = 72.0;
-const COATS_PER_LINE: usize = 4;
+const COATS_PER_LINE: usize = 6;
 
 pub(super) fn view<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> View<'a> {
     let body = props.area.width - 44.0;
@@ -216,6 +216,18 @@ fn accessories_card<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> Vi
             (neck.label(), None),
             look.neck == neck,
             SettingsMessage::Pet(PetMessage::SetNeck(neck)),
+            theme,
+        ));
+    }
+    if props.wreath {
+        line = line.push(sample(
+            PetLook {
+                wreath: true,
+                ..look
+            },
+            ("Coroa", None),
+            look.wreath,
+            SettingsMessage::Pet(PetMessage::SetWreath(!look.wreath)),
             theme,
         ));
     }

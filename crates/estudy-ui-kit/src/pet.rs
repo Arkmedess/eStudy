@@ -5,19 +5,27 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
-use estudy_domain::Headwear;
+use estudy_domain::{Headwear, Rarity};
 use iced::widget::svg;
 use iced::{Element, Length};
 
 use self::parts::{Build, Fur, Pet};
 use crate::pet_motion::Moment;
 
+mod axolotl;
 mod capybara;
 mod cat;
+mod cockatiel;
+mod comet;
 mod dog;
 mod fox;
 mod hats;
+mod legs;
+mod lion;
+mod nebula;
+mod panda;
 mod parts;
+mod penguin;
 mod poses;
 mod rabbit;
 
@@ -48,6 +56,20 @@ pub enum PetCoat {
     Siamese,
     /// Raposa.
     Fox,
+    /// Pinguim de cachecol.
+    Penguin,
+    /// Urso-panda.
+    Panda,
+    /// Calopsita.
+    Cockatiel,
+    /// Leão.
+    Lion,
+    /// Cometa, o cão de rastro dourado.
+    Comet,
+    /// Nébula, a criatura de nuvem.
+    Nebula,
+    /// Axolote.
+    Axolotl,
 }
 
 /// O que ele usa no pescoço.
@@ -77,6 +99,8 @@ pub struct PetLook {
     pub neck: Neckwear,
     /// Óculos de leitura.
     pub glasses: bool,
+    /// Coroa de galhos com vaga-lumes; esconde o chapéu.
+    pub wreath: bool,
     /// Item ganho em Conquistas.
     pub head: Option<Headwear>,
     /// Fica parado: animações desligadas.
@@ -148,6 +172,7 @@ impl Companion {
             coat: PetCoat::Calico,
             neck: Neckwear::Collar,
             glasses: false,
+            wreath: false,
             head: None,
             still: false,
         },
@@ -232,9 +257,19 @@ impl PetPlace {
     }
 }
 
+impl PetLook {
+    /// Do que ele se movimenta de especial: do bicho ou da coroa, o que for mais raro.
+    pub(crate) const fn rarity(self) -> Rarity {
+        match self.coat.rarity() {
+            Rarity::Common if self.wreath => Rarity::Rare,
+            rarity => rarity,
+        }
+    }
+}
+
 impl PetCoat {
     /// Todos os bichos, na ordem das opções.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 17] = [
         Self::Calico,
         Self::Ginger,
         Self::Tuxedo,
@@ -245,6 +280,13 @@ impl PetCoat {
         Self::Rabbit,
         Self::Capybara,
         Self::Fox,
+        Self::Penguin,
+        Self::Panda,
+        Self::Cockatiel,
+        Self::Lion,
+        Self::Comet,
+        Self::Nebula,
+        Self::Axolotl,
     ];
 
     /// Identificador estável, gravado nas preferências.
@@ -261,6 +303,13 @@ impl PetCoat {
             Self::Capybara => "capivara",
             Self::Siamese => "siames",
             Self::Fox => "raposa",
+            Self::Penguin => "pinguim",
+            Self::Panda => "panda",
+            Self::Cockatiel => "calopsita",
+            Self::Lion => "leao",
+            Self::Comet => "cometa",
+            Self::Nebula => "nebula",
+            Self::Axolotl => "axolote",
         }
     }
 
@@ -278,6 +327,23 @@ impl PetCoat {
             Self::Capybara => "Capivara",
             Self::Siamese => "Siamês",
             Self::Fox => "Raposa",
+            Self::Penguin => "Pinguim",
+            Self::Panda => "Panda",
+            Self::Cockatiel => "Calopsita",
+            Self::Lion => "Leão",
+            Self::Comet => "Cometa",
+            Self::Nebula => "Nébula",
+            Self::Axolotl => "Axolote",
+        }
+    }
+
+    /// Raridade, que decide o movimento próprio.
+    #[must_use]
+    pub const fn rarity(self) -> Rarity {
+        match self {
+            Self::Penguin | Self::Panda | Self::Cockatiel | Self::Lion => Rarity::Rare,
+            Self::Comet | Self::Nebula | Self::Axolotl => Rarity::Legendary,
+            _ => Rarity::Common,
         }
     }
 
@@ -294,6 +360,13 @@ impl PetCoat {
             Self::Capybara => (capybara::FUR, &capybara::BUILD),
             Self::Siamese => (cat::SIAMESE, &cat::BUILD),
             Self::Fox => (fox::FUR, &fox::BUILD),
+            Self::Penguin => (penguin::FUR, &penguin::BUILD),
+            Self::Panda => (panda::FUR, &panda::BUILD),
+            Self::Cockatiel => (cockatiel::FUR, &cockatiel::BUILD),
+            Self::Lion => (lion::FUR, &lion::BUILD),
+            Self::Comet => (comet::FUR, &comet::BUILD),
+            Self::Nebula => (nebula::FUR, &nebula::BUILD),
+            Self::Axolotl => (axolotl::FUR, &axolotl::BUILD),
         }
     }
 }
@@ -437,6 +510,7 @@ mod tests {
                     coat,
                     neck,
                     glasses: true,
+                    wreath: false,
                     head: Some(Headwear::StrawHat),
                     still: false,
                 };
@@ -448,6 +522,7 @@ mod tests {
                     gaze: (1, -1),
                     perk: true,
                     flip: true,
+                    flair: 5,
                 };
                 let frames = PetPose::ALL
                     .into_iter()
@@ -464,6 +539,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_firefly_wreath_hides_the_hat_and_lights_up_in_turn() {
+        let look = PetLook {
+            wreath: true,
+            head: Some(Headwear::StrawHat),
+            ..PetLook::default()
+        };
+        assert_eq!(look.rarity(), Rarity::Rare);
+        let lit = |flair| {
+            let moment = Moment {
+                flair,
+                ..Moment::default()
+            };
+            pet_svg(look, PetPose::Sit, moment)
+        };
+        assert!(lit(0).contains("#ffe26a"));
+        assert!(!lit(0).contains("#ecc878"), "o chapéu de palha apareceu");
+        assert_ne!(lit(1), lit(4));
     }
 
     #[test]
