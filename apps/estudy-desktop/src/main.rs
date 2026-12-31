@@ -48,6 +48,18 @@ const COVERS_DEMO: &str = "reading-covers";
 /// A mesma demonstração com a troca de capa aberta.
 const COVER_PICKER_DEMO: &str = "reading-covers-pick";
 
+/// Resposta de `--help`. Sem ela, a opção abriria o app com os dados da pessoa.
+const HELP: &str = "eStudy: estudos, tarefas, hábitos e finanças no computador.
+
+Uso: estudy-desktop [opções]
+
+  --data-dir <pasta>  usa os dados desta pasta
+  --remover-senha     tira a senha do app
+  -V, --version       mostra a versão
+  -h, --help          mostra esta ajuda
+
+Sem opções, abre o app.";
+
 #[derive(Debug, Clone)]
 enum ShellMessage {
     App(AppMessage),
@@ -1232,6 +1244,14 @@ fn main() -> iced::Result {
         .any(|arg| arg == "--version" || arg == "-V")
     {
         println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
+    if std::env::args_os()
+        .skip(1)
+        .any(|arg| arg == "--help" || arg == "-h")
+    {
+        println!("{HELP}");
         return Ok(());
     }
 

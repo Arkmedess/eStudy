@@ -161,6 +161,11 @@ if [[ "$CLI_VER_OUT" != "estudy-desktop ${EXPECTED_VER}" ]]; then
   echo "ERRO: --version retornou '${CLI_VER_OUT}', esperado 'estudy-desktop ${EXPECTED_VER}'."
   exit 1
 fi
+# Sem resposta própria, `--help` abriria o app com os dados de quem está validando.
+if [[ "$(timeout 5 ./target/release/estudy-desktop --help --data-dir "$(mktemp -d)")" != *"Uso: estudy-desktop"* ]]; then
+  echo "ERRO: --help não mostrou a ajuda."
+  exit 1
+fi
 DESKTOP_BYTES="$(stat -c %s target/release/estudy-desktop)"
 PREVIEW_BYTES="$(stat -c %s target/release/estudy-preview)"
 DESKTOP_MIB="$(awk -v b="$DESKTOP_BYTES" 'BEGIN {printf "%.2f", b / (1024 * 1024)}')"
