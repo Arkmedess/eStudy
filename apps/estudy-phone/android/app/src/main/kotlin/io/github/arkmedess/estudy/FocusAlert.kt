@@ -21,7 +21,38 @@ import android.os.Build
 object FocusAlert {
     private const val RUNNING = "foco-andamento"
     private const val DONE = "foco-fim"
-    private const val NOTICE = 1
+    const val NOTICE = 1
+
+    /** O aviso de fim está na barra e deve continuar lá quando o som parar. */
+    @Volatile
+    private var ended = false
+
+    /** Há contagem ou fim de bloco a mostrar mesmo sem som. */
+    fun keepsNotice(context: Context) = ended || kept(context).getLong("end", 0) != 0L
+
+    /** O aviso do serviço de som: o mesmo da contagem, se houver uma. */
+    fun notice(context: Context): Notification {
+        // Este aviso toma o lugar do de fim, se ele ainda estava na barra.
+        ended = false
+        val kept = kept(context)
+        val end = kept.getLong("end", 0)
+        if (end != 0L) return running(context, end, kept.getString("title", "").orEmpty())
+        return builder(context, RUNNING)
+            .setContentTitle("Som de foco")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+    }
+
+    private fun running(context: Context, end: Long, title: String) = builder(context, RUNNING)
+        .setContentTitle(title)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setWhen(end)
+        .setShowWhen(true)
+        .setUsesChronometer(true)
+        .setChronometerCountDown(true)
+        .build()
 
     /** Com o app na frente, ele mesmo vibra e mostra o fim. */
     @Volatile
@@ -59,15 +90,8 @@ object FocusAlert {
         context.getSharedPreferences("countdown", Context.MODE_PRIVATE)
 
     fun start(context: Context, end: Long, title: String, doneTitle: String, doneText: String) {
-        val notice = builder(context, RUNNING)
-            .setContentTitle(title)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setWhen(end)
-            .setShowWhen(true)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
-        manager(context).notify(NOTICE, notice.build())
+        ended = false
+        manager(context).notify(NOTICE, running(context, end, title))
         val ring = ring(context, doneTitle, doneText)
         val alarms = context.getSystemService(AlarmManager::class.java)
         // Sem o alarme exato, o Android pode atrasar alguns minutos com a tela apagada.
@@ -87,8 +111,14 @@ object FocusAlert {
 
     fun stop(context: Context) {
         context.getSystemService(AlarmManager::class.java).cancel(ring(context, "", ""))
-        manager(context).cancel(NOTICE)
         kept(context).edit().clear().apply()
+        ended = false
+        // O Android ignora `cancel` no aviso de um serviço em primeiro plano: com som, troca o texto.
+        if (FocusSound.playing) {
+            manager(context).notify(NOTICE, notice(context))
+        } else {
+            manager(context).cancel(NOTICE)
+        }
     }
 
     fun finish(context: Context, title: String, text: String) {
@@ -96,6 +126,8 @@ object FocusAlert {
         if (appVisible) return
         val notice = builder(context, DONE).setContentTitle(title).setContentText(text)
         manager(context).notify(NOTICE, notice.setAutoCancel(true).build())
+        ended = true
+        FocusSound.stop()
     }
 
     private fun ring(context: Context, title: String, text: String) = PendingIntent.getBroadcast(

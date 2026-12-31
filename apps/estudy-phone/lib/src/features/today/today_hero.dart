@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/api/garden.dart';
 import '../../shared/art.dart';
+import '../../shared/coins.dart';
 import '../../shared/dates.dart';
 import '../../shared/pet_view.dart';
 import '../../shared/study.dart';
-import '../../theme/icons.dart';
 import '../../theme/tokens.dart';
 
 /// A paisagem do tema, com a saudação, as moedas e o pet.
@@ -20,7 +20,9 @@ class TodayHero extends StatelessWidget {
   });
 
   final Study study;
-  final String scene;
+
+  /// Desenho do fundo; nulo para quem escolheu o fundo liso.
+  final String? scene;
   final Size size;
   final String subtitle;
   final int? coins;
@@ -34,11 +36,14 @@ class TodayHero extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.s3),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: BorderRadius.circular(c.cardRadius),
         child: Stack(
           children: [
             Positioned.fill(child: ColoredBox(color: c.panel)),
-            Art(scene, size: size, fit: BoxFit.cover),
+            if (scene case final scene?)
+              Art(scene, size: size, fit: BoxFit.cover)
+            else
+              SizedBox.fromSize(size: size),
             // Cada tema tem um céu; o véu garante a leitura em todos.
             Positioned.fill(
               child: DecoratedBox(
@@ -80,7 +85,7 @@ class TodayHero extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (coins case final coins?) _Coins(coins),
+                  if (coins case final coins?) Coins(coins),
                 ],
               ),
             ),
@@ -96,34 +101,3 @@ String _greeting(int hour) => switch (hour) {
   < 12 => 'Bom dia',
   _ => 'Boa tarde',
 };
-
-class _Coins extends StatelessWidget {
-  const _Coins(this.amount);
-
-  final int amount;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = StudyColors.of(context);
-    return Semantics(
-      container: true,
-      label: '$amount moedas',
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(Radii.control),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 5,
-          children: [
-            StudyIcon(Glyph.coin, size: 16, color: c.category(3).solid),
-            Text('$amount', style: Theme.of(context).textTheme.titleSmall),
-          ],
-        ),
-      ),
-    );
-  }
-}

@@ -3,6 +3,7 @@
 
 use estudy_bridge::api::cloud::CloudFile;
 use estudy_bridge::api::garden::PetMood;
+use estudy_bridge::api::shop::Offering;
 use estudy_bridge::api::studies::Recall;
 use estudy_bridge::api::{Core, FailureKind};
 
@@ -157,6 +158,7 @@ fn a_block_grows_a_plant_that_shows_in_the_garden() {
     assert!(
         core.landscape(360.0, 180.0, true)
             .unwrap()
+            .unwrap()
             .contains("</svg>")
     );
 }
@@ -247,4 +249,121 @@ fn a_copy_brings_the_old_state_back() {
     assert_eq!(core.open_tasks(NOW).unwrap().len(), 0);
     let copies = core.copies();
     assert!(copies.iter().any(|copy| copy.automatic) && copies.len() >= 2);
+}
+
+#[test]
+fn what_was_deleted_by_mistake_comes_back_once() {
+    let (_root, core) = core();
+    core.add_event("Dentista amanhã 15h".into(), NOW).unwrap();
+    core.add_money("mercado 35,50".into(), NOW).unwrap();
+    let event = core.agenda(30, NOW).unwrap()[0].events[0].clone();
+    core.delete_event(event.id.clone(), NOW).unwrap();
+    assert_eq!(core.agenda(30, NOW).unwrap(), []);
+    assert!(core.undo_delete(NOW).unwrap());
+    assert_eq!(core.agenda(30, NOW).unwrap()[0].events[0], event);
+
+    let spent = core.money(NOW).unwrap().recent[0].clone();
+    core.delete_money(spent.id.clone(), NOW).unwrap();
+    assert_eq!(core.money(NOW).unwrap().recent, []);
+    assert!(core.undo_delete(NOW).unwrap());
+    assert_eq!(core.money(NOW).unwrap().recent, [spent]);
+    assert!(!core.undo_delete(NOW).unwrap());
+}
+
+#[test]
+fn the_shop_pays_the_check_in_refuses_what_is_too_dear_and_dresses_the_app() {
+    let (_root, core) = core();
+    let page = core.shop(NOW).unwrap();
+    assert!(page.can_check_in && page.balance == 0);
+    assert_eq!(core.check_in(NOW).unwrap(), 5);
+    let page = core.shop(NOW).unwrap();
+    assert!(!page.can_check_in);
+    assert_eq!((page.balance, page.check_ins), (5, 1));
+    assert!(
+        page.offers
+            .iter()
+            .all(|offer| !offer.key.starts_with("tabua_"))
+    );
+
+    let refusal = core.buy("cometa".into(), NOW).unwrap_err();
+    assert_eq!(refusal.kind, FailureKind::Invalid);
+    assert_eq!(refusal.message, "faltam 1095 moedas");
+
+    core.equip("tema_sakura".into(), NOW).unwrap();
+    core.equip("relogio_orbita".into(), NOW).unwrap();
+    let look = core.look().unwrap();
+    assert_eq!(
+        (look.theme.as_str(), look.clock.as_str()),
+        ("sakura", "orbit")
+    );
+    assert!(!look.shop_hidden);
+    let page = core.shop(NOW).unwrap();
+    let theme = page.offers.iter().find(|offer| offer.key == "tema_sakura");
+    assert_eq!(theme.unwrap().offering, Offering::Worn);
+    let set = page
+        .offers
+        .iter()
+        .find(|offer| offer.key == "conjunto_cerejeira");
+    let set = set.unwrap();
+    assert_eq!(set.elsewhere, ["Cerejeira clara"]);
+    assert_eq!(set.preview.clock.as_deref(), Some("flower"));
+    let pet = core
+        .pet_wearing(set.preview.pet.clone(), PetMood::Sit, 0.0, None)
+        .unwrap();
+    assert!(pet.svg.contains("</svg>"));
+    let scene = set.preview.backdrop.clone().unwrap();
+    assert!(core.backdrop(scene, 320.0, 140.0, false).unwrap().is_some());
+}
+
+#[test]
+fn the_first_block_earns_a_medal_and_fills_the_day() {
+    let (_root, core) = core();
+    assert_eq!(core.new_medals(NOW).unwrap(), Vec::<String>::new());
+    core.start_focus(25, None, None, NOW).unwrap();
+    core.finish_focus(NOW + 1500).unwrap();
+    assert_ne!(core.new_medals(NOW + 1500).unwrap(), Vec::<String>::new());
+    assert_eq!(core.new_medals(NOW + 1500).unwrap(), Vec::<String>::new());
+    let page = core.medals(NOW + 1500).unwrap();
+    assert_eq!((page.days.len(), page.days[34], page.streak), (35, 1, 1));
+    assert!(page.medals.iter().any(|medal| medal.days_ago == Some(0)));
+    let locked = page.prizes.iter().find(|prize| !prize.owned).unwrap();
+    assert!(core.toggle_prize(locked.key.clone(), NOW).is_err());
+    for prize in &page.prizes {
+        assert!(
+            core.prize_art(prize.key.clone())
+                .unwrap()
+                .contains("</svg>")
+        );
+    }
+}
+
+#[test]
+fn the_chosen_sound_is_written_once_and_silence_has_no_file() {
+    let (_root, core) = core();
+    assert_eq!(core.sound_file().unwrap(), None);
+    let sounds = core.sound().unwrap();
+    assert_eq!((sounds.chosen.as_str(), sounds.volume), ("silence", 60));
+    let rain = sounds.sounds[1].key.clone();
+    core.choose_sound(rain.clone(), 30, NOW).unwrap();
+    let file = core.sound_file().unwrap().unwrap();
+    let written = std::fs::metadata(&file).unwrap();
+    assert!(written.len() > 500_000 && written.len() < 900_000);
+    core.sound_file().unwrap();
+    let again = std::fs::metadata(&file).unwrap();
+    assert_eq!(written.modified().unwrap(), again.modified().unwrap());
+    assert_eq!(
+        (core.sound().unwrap().chosen, core.sound().unwrap().volume),
+        (rain, 30)
+    );
+    assert!(core.choose_sound("nenhum".into(), 30, NOW).is_err());
+}
+
+#[test]
+fn the_journal_never_carries_what_the_person_wrote() {
+    let (_root, core) = core();
+    core.add_task("segredo".into(), None, NOW).unwrap();
+    core.note_screen("tarefas".into());
+    core.note_failure("StateError".into(), "today_screen.dart:12".into());
+    let file = core.journal_file().unwrap();
+    assert!(!std::fs::read_to_string(file).unwrap().contains("segredo"));
 }

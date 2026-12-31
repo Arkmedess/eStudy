@@ -25,8 +25,10 @@ O eStudy terá um app de celular, primeiro no Android e rodando também em apare
 * A ponte é o crate `estudy-bridge`. Só ele pode ter `unsafe`, liberado apenas no arquivo que o `flutter_rust_bridge` gera; `check_project_rules.py` reprova qualquer outro. Ela só converte tipos: regra que falta entra no `estudy-app`, com teste.
 * O Dart informa a hora em todo pedido, do jeito que o relógio do aparelho mostra. O núcleo não depende do fuso que o Android entrega ao código nativo.
 * O bloco de foco em andamento fica no banco (`FocusTimer`). O Android fecha apps em segundo plano, e uma contagem na memória se perderia.
-* A cópia automática do Android fica desligada, porque mandaria o banco aberto para a nuvem do Google. As permissões são só as da lista em `check_project_rules.py`: a nuvem (internet e tipo de rede) e o aviso de foco (notificação, alarme exato e voltar a marcá-lo quando o aparelho reinicia).
+* A cópia automática do Android fica desligada, porque mandaria o banco aberto para a nuvem do Google. As permissões são só as da lista em `check_project_rules.py`: a nuvem (internet e tipo de rede), o aviso de foco (notificação, alarme exato e voltar a marcá-lo quando o aparelho reinicia) e o som de foco (serviço em primeiro plano de mídia).
 * Os desenhos vêm prontos em SVG do `estudy-art`. O Dart os converte com `vector_graphics` (só Dart, sem outra biblioteca nativa) e transforma cenas paradas em imagem uma vez; o pet pede um quadro por vez e diz quando quer o próximo, então não há trabalho entre piscadas.
+* Os sons de foco são os do computador. O núcleo grava uma vez um trecho de 12 s sem emenda, e um serviço do Android o repete de um buffer fixo: nem o Rust nem o Dart trabalham enquanto ele toca. O som e o fundo de Hoje são escolhas do aparelho e não sincronizam; tema, relógio, pet e compras, sim.
+* Os temas são gerados dos do computador e conferidos por teste. As madeiras da estante só aparecem no computador, e a Loja diz isso nos conjuntos.
 * Nada de pacote de estado, ícones ou pastas: `ChangeNotifier`, traços desenhados e um canal de poucas linhas no `MainActivity` bastam.
 
 ## Perfil de compilação
@@ -55,7 +57,7 @@ As bibliotecas vão sem compressão, o padrão do Android desde a API 23: o arqu
   * Em emulador (2026-12-31): o APK de 32 bits abriu no Android 11 e o de 64 bits, no 14. No Android 7.0, uma variante x86_64 abriu em 0,7 s com 38 MB. O tradutor de ARM do Android 11 não entende uma instrução do APK de 64 bits e fecha o app; isso é do emulador e não se repetiu no 14.
 * **Sincronizar computador e celular.** Resolvido no [ADR-0008](0008-sync-through-drive.md), ainda sem teste com uma conta Google de verdade.
 * **Fuso.** O app grava a hora do relógio da pessoa como se fosse UTC. Em dois aparelhos com fusos diferentes, isso troca a ordem dos registros. Mudar o relógio durante um bloco de foco também muda o tempo contado.
-* **Sons de foco.** O `estudy-audio` já gera os sons, mas tocar com a tela apagada pede um serviço em primeiro plano no Android.
+* **Som em aparelho de verdade.** Em emulador (Android 14, 2026-12-31) ele seguiu com a tela apagada e parou no fim do bloco com o app fechado. Alguns fabricantes encerram serviços por conta própria, e isso só aparece em aparelho.
 
 ## Consequências
 

@@ -58,7 +58,7 @@ class _HabitButton extends StatelessWidget {
       child: Semantics(
         checked: habit.doneToday,
         child: InkWell(
-          borderRadius: BorderRadius.circular(Radii.control),
+          borderRadius: BorderRadius.circular(c.controlRadius),
           onTap: () {
             HapticFeedback.selectionClick().ignore();
             onTap();

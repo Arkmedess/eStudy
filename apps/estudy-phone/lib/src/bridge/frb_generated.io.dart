@@ -7,6 +7,9 @@ import 'api.dart';
 import 'api/cloud.dart';
 import 'api/garden.dart';
 import 'api/library.dart';
+import 'api/medals.dart';
+import 'api/shop.dart';
+import 'api/sound.dart';
 import 'api/studies.dart';
 
 import 'dart:async';
@@ -54,10 +57,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AgendaDay dco_decode_agenda_day(dynamic raw);
 
   @protected
+  Aisle dco_decode_aisle(dynamic raw);
+
+  @protected
+  Bonus dco_decode_bonus(dynamic raw);
+
+  @protected
   BookItem dco_decode_book_item(dynamic raw);
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  Bonus dco_decode_box_autoadd_bonus(dynamic raw);
 
   @protected
   CloudFile dco_decode_box_autoadd_cloud_file(dynamic raw);
@@ -150,6 +162,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<HabitItem> dco_decode_list_habit_item(dynamic raw);
 
   @protected
+  List<MedalItem> dco_decode_list_medal_item(dynamic raw);
+
+  @protected
   List<MoneyItem> dco_decode_list_money_item(dynamic raw);
 
   @protected
@@ -165,10 +180,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<PrizeItem> dco_decode_list_prize_item(dynamic raw);
+
+  @protected
   List<RecallItem> dco_decode_list_recall_item(dynamic raw);
 
   @protected
   List<SeedItem> dco_decode_list_seed_item(dynamic raw);
+
+  @protected
+  List<ShopOffer> dco_decode_list_shop_offer(dynamic raw);
+
+  @protected
+  List<SoundItem> dco_decode_list_sound_item(dynamic raw);
 
   @protected
   List<SpendingItem> dco_decode_list_spending_item(dynamic raw);
@@ -180,6 +204,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TaskItem> dco_decode_list_task_item(dynamic raw);
 
   @protected
+  LookView dco_decode_look_view(dynamic raw);
+
+  @protected
+  MedalItem dco_decode_medal_item(dynamic raw);
+
+  @protected
+  MedalsPage dco_decode_medals_page(dynamic raw);
+
+  @protected
   MoneyItem dco_decode_money_item(dynamic raw);
 
   @protected
@@ -189,10 +222,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NoteItem dco_decode_note_item(dynamic raw);
 
   @protected
+  Offering dco_decode_offering(dynamic raw);
+
+  @protected
   int? dco_decode_opt_CastedPrimitive_i_64(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  Bonus? dco_decode_opt_box_autoadd_bonus(dynamic raw);
 
   @protected
   CloudPackage? dco_decode_opt_box_autoadd_cloud_package(dynamic raw);
@@ -228,6 +267,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PetMood dco_decode_pet_mood(dynamic raw);
 
   @protected
+  Preview dco_decode_preview(dynamic raw);
+
+  @protected
+  PrizeItem dco_decode_prize_item(dynamic raw);
+
+  @protected
   Recall dco_decode_recall(dynamic raw);
 
   @protected
@@ -238,6 +283,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfView dco_decode_shelf_view(dynamic raw);
+
+  @protected
+  ShopOffer dco_decode_shop_offer(dynamic raw);
+
+  @protected
+  ShopPage dco_decode_shop_page(dynamic raw);
+
+  @protected
+  SoundItem dco_decode_sound_item(dynamic raw);
+
+  @protected
+  SoundView dco_decode_sound_view(dynamic raw);
 
   @protected
   SpendingItem dco_decode_spending_item(dynamic raw);
@@ -300,10 +357,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AgendaDay sse_decode_agenda_day(SseDeserializer deserializer);
 
   @protected
+  Aisle sse_decode_aisle(SseDeserializer deserializer);
+
+  @protected
+  Bonus sse_decode_bonus(SseDeserializer deserializer);
+
+  @protected
   BookItem sse_decode_book_item(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  Bonus sse_decode_box_autoadd_bonus(SseDeserializer deserializer);
 
   @protected
   CloudFile sse_decode_box_autoadd_cloud_file(SseDeserializer deserializer);
@@ -396,6 +462,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<HabitItem> sse_decode_list_habit_item(SseDeserializer deserializer);
 
   @protected
+  List<MedalItem> sse_decode_list_medal_item(SseDeserializer deserializer);
+
+  @protected
   List<MoneyItem> sse_decode_list_money_item(SseDeserializer deserializer);
 
   @protected
@@ -411,10 +480,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<PrizeItem> sse_decode_list_prize_item(SseDeserializer deserializer);
+
+  @protected
   List<RecallItem> sse_decode_list_recall_item(SseDeserializer deserializer);
 
   @protected
   List<SeedItem> sse_decode_list_seed_item(SseDeserializer deserializer);
+
+  @protected
+  List<ShopOffer> sse_decode_list_shop_offer(SseDeserializer deserializer);
+
+  @protected
+  List<SoundItem> sse_decode_list_sound_item(SseDeserializer deserializer);
 
   @protected
   List<SpendingItem> sse_decode_list_spending_item(SseDeserializer deserializer);
@@ -426,6 +504,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TaskItem> sse_decode_list_task_item(SseDeserializer deserializer);
 
   @protected
+  LookView sse_decode_look_view(SseDeserializer deserializer);
+
+  @protected
+  MedalItem sse_decode_medal_item(SseDeserializer deserializer);
+
+  @protected
+  MedalsPage sse_decode_medals_page(SseDeserializer deserializer);
+
+  @protected
   MoneyItem sse_decode_money_item(SseDeserializer deserializer);
 
   @protected
@@ -435,10 +522,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NoteItem sse_decode_note_item(SseDeserializer deserializer);
 
   @protected
+  Offering sse_decode_offering(SseDeserializer deserializer);
+
+  @protected
   int? sse_decode_opt_CastedPrimitive_i_64(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  Bonus? sse_decode_opt_box_autoadd_bonus(SseDeserializer deserializer);
 
   @protected
   CloudPackage? sse_decode_opt_box_autoadd_cloud_package(SseDeserializer deserializer);
@@ -474,6 +567,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PetMood sse_decode_pet_mood(SseDeserializer deserializer);
 
   @protected
+  Preview sse_decode_preview(SseDeserializer deserializer);
+
+  @protected
+  PrizeItem sse_decode_prize_item(SseDeserializer deserializer);
+
+  @protected
   Recall sse_decode_recall(SseDeserializer deserializer);
 
   @protected
@@ -484,6 +583,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfView sse_decode_shelf_view(SseDeserializer deserializer);
+
+  @protected
+  ShopOffer sse_decode_shop_offer(SseDeserializer deserializer);
+
+  @protected
+  ShopPage sse_decode_shop_page(SseDeserializer deserializer);
+
+  @protected
+  SoundItem sse_decode_sound_item(SseDeserializer deserializer);
+
+  @protected
+  SoundView sse_decode_sound_view(SseDeserializer deserializer);
 
   @protected
   SpendingItem sse_decode_spending_item(SseDeserializer deserializer);
@@ -549,10 +660,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_agenda_day(AgendaDay self, SseSerializer serializer);
 
   @protected
+  void sse_encode_aisle(Aisle self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bonus(Bonus self, SseSerializer serializer);
+
+  @protected
   void sse_encode_book_item(BookItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_bonus(Bonus self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_cloud_file(CloudFile self, SseSerializer serializer);
@@ -645,6 +765,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_habit_item(List<HabitItem> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_medal_item(List<MedalItem> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_money_item(List<MoneyItem> self, SseSerializer serializer);
 
   @protected
@@ -660,10 +783,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_prim_u_8_strict(Uint8List self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_prize_item(List<PrizeItem> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_recall_item(List<RecallItem> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_seed_item(List<SeedItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_shop_offer(List<ShopOffer> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_sound_item(List<SoundItem> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_spending_item(List<SpendingItem> self, SseSerializer serializer);
@@ -675,6 +807,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_task_item(List<TaskItem> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_look_view(LookView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_medal_item(MedalItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_medals_page(MedalsPage self, SseSerializer serializer);
+
+  @protected
   void sse_encode_money_item(MoneyItem self, SseSerializer serializer);
 
   @protected
@@ -684,10 +825,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_note_item(NoteItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_offering(Offering self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_CastedPrimitive_i_64(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_bonus(Bonus? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_cloud_package(CloudPackage? self, SseSerializer serializer);
@@ -723,6 +870,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_pet_mood(PetMood self, SseSerializer serializer);
 
   @protected
+  void sse_encode_preview(Preview self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_prize_item(PrizeItem self, SseSerializer serializer);
+
+  @protected
   void sse_encode_recall(Recall self, SseSerializer serializer);
 
   @protected
@@ -733,6 +886,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_shelf_view(ShelfView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_shop_offer(ShopOffer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_shop_page(ShopPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sound_item(SoundItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sound_view(SoundView self, SseSerializer serializer);
 
   @protected
   void sse_encode_spending_item(SpendingItem self, SseSerializer serializer);

@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../bridge/api.dart';
+import '../../bridge/api/sound.dart';
 import '../../shared/focus_target.dart';
+import '../../shared/journal.dart';
 import '../../shared/study.dart';
 
 /// Duração do bloco e da pausa que vem depois, em minutos.
@@ -56,6 +58,15 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
   /// `false` até a primeira leitura terminar.
   bool ready = false;
 
+  /// Sons e a escolha deste celular; nulo até a primeira leitura.
+  SoundView? sound;
+
+  /// Som e volume pedidos ao Android; nulo é silêncio.
+  (String, int)? _playing;
+
+  /// Com a folha de sons aberta, o escolhido toca mesmo sem bloco.
+  bool _trying = false;
+
   Timer? _ticker;
   late DateTime _readAt;
   bool _busy = false;
@@ -64,6 +75,65 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
   bool get busy => _busy;
 
   bool get resting => _restEnds != null;
+
+  static const _silence = 'silence';
+
+  /// Há um som escolhido.
+  bool get hasSound => (sound?.chosen ?? _silence) != _silence;
+
+  String get soundName {
+    final view = sound;
+    if (view == null || !hasSound) return 'Sem som';
+    return view.sounds.firstWhere((item) => item.key == view.chosen).name;
+  }
+
+  /// Guarda a escolha e já a faz tocar.
+  Future<void> chooseSound({String? key, int? volume}) async {
+    final view = sound;
+    if (view == null) return;
+    try {
+      await study.core.chooseSound(
+        key: key ?? view.chosen,
+        volume: volume ?? view.volume,
+        now: study.now,
+      );
+      sound = await study.core.sound();
+    } on Object catch (error, stack) {
+      return Journal.failure(error, stack);
+    }
+    if (_disposed) return;
+    _trying = true;
+    notifyListeners();
+    await _play();
+  }
+
+  /// A folha de sons fechou.
+  void settleSound() {
+    _trying = false;
+    unawaited(_play());
+  }
+
+  /// Faz o Android tocar o som escolhido enquanto o bloco corre, ou calar.
+  Future<void> _play() async {
+    try {
+      final view = sound ??= await study.core.sound();
+      final block = this.block;
+      final on = _trying || (block != null && !block.paused && error == null);
+      final wanted = on && hasSound ? (view.chosen, view.volume) : null;
+      if (wanted == _playing || _disposed) return;
+      _playing = wanted;
+      if (wanted == null) return await study.device.stopSound();
+      final path = await study.core.soundFile();
+      // O arquivo leva um instante para ser feito, e a pessoa pode ter pausado nesse meio.
+      if (path != null && _playing == wanted) {
+        await study.device.playSound(path: path, volume: wanted.$2);
+      }
+    } on Object catch (error, stack) {
+      // O som é um extra: o bloco segue sem ele.
+      _playing = null;
+      Journal.failure(error, stack);
+    }
+  }
 
   void choose({FocusPlan? plan}) {
     this.plan = plan ?? this.plan;
@@ -80,12 +150,12 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
   /// Lê o bloco do núcleo e grava o que terminou com o app fechado.
   Future<void> sync() => _run((core) async {});
 
-  /// O app pode ter sido fechado no meio da pausa.
+  /// O app pode ter sido fechado no meio do bloco ou da pausa.
   Future<void> _recall() async {
     try {
+      plan = FocusPlan.values[await study.device.number(_planKey) % FocusPlan.values.length];
       final end = DateTime.fromMillisecondsSinceEpoch(await study.device.number(_restKey));
       if (!end.isAfter(study.clock())) return;
-      plan = FocusPlan.values[await study.device.number(_planKey) % FocusPlan.values.length];
       _restEnds = end;
       remaining.value = end.difference(study.clock()).inSeconds;
     } on Exception {
@@ -150,10 +220,11 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
       if (block?.remainingSeconds == 0) {
         await _finish(study.core);
         await _read();
-        await HapticFeedback.vibrate();
+        HapticFeedback.vibrate().ignore();
       }
       error = null;
-    } on Object catch (caught) {
+    } on Object catch (caught, stack) {
+      Journal.failure(caught, stack);
       error = caught;
     }
     _busy = false;
@@ -180,7 +251,7 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
     _ticker = running || resting
         ? Timer.periodic(const Duration(seconds: 1), (_) => _tick())
         : null;
-    unawaited(_countDown(running ? block : null));
+    unawaited(_countDown(running ? block : null).then((_) => _play()));
   }
 
   /// O aviso é um extra: sem permissão ou em um aparelho que o recuse, o bloco segue igual.
@@ -235,6 +306,7 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(sync());
     } else if (state == AppLifecycleState.paused) {
       _ticker?.cancel();
+      settleSound();
     }
   }
 

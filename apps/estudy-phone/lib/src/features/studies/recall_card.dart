@@ -109,11 +109,12 @@ class RecallButtons extends StatelessWidget {
   );
 
   Widget _button(BuildContext context, Recall recall, String label, int color) {
-    final tone = StudyColors.of(context).category(color);
+    final c = StudyColors.of(context);
+    final tone = c.category(color);
     final text = Theme.of(context).textTheme;
     return Material(
       color: tone.chip,
-      borderRadius: BorderRadius.circular(Radii.control),
+      borderRadius: BorderRadius.circular(c.controlRadius),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
         button: true,

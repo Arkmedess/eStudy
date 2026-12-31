@@ -30,9 +30,12 @@ class TodayScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width - Space.s4 * 2;
+    final screen = MediaQuery.sizeOf(context);
+    // Em tela curta a paisagem cede lugar às tarefas.
+    final least = screen.height < 700 ? 116.0 : 148.0;
     // Com letra grande a saudação precisa de mais altura que o desenho.
-    final size = Size(width, MediaQuery.textScalerOf(context).scale(148).clamp(148, 250));
+    final height = MediaQuery.textScalerOf(context).scale(least).clamp(least, 250.0);
+    final size = Size(screen.width - Space.s4 * 2, height);
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Loaded(
       study: study,

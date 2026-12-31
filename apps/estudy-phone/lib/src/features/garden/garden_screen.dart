@@ -32,7 +32,7 @@ class GardenScreen extends StatelessWidget {
         subtitle: _summary(page),
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(Radii.card),
+            borderRadius: BorderRadius.circular(StudyColors.of(context).cardRadius),
             child: Semantics(
               label: 'Jardim com ${page.weekPlants} plantas desta semana',
               child: Art(page.scene, size: size),

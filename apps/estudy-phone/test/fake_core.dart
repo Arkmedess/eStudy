@@ -5,6 +5,9 @@ import 'package:estudy_phone/src/bridge/api.dart';
 import 'package:estudy_phone/src/bridge/api/cloud.dart';
 import 'package:estudy_phone/src/bridge/api/garden.dart';
 import 'package:estudy_phone/src/bridge/api/library.dart';
+import 'package:estudy_phone/src/bridge/api/medals.dart';
+import 'package:estudy_phone/src/bridge/api/shop.dart';
+import 'package:estudy_phone/src/bridge/api/sound.dart';
 import 'package:estudy_phone/src/bridge/api/studies.dart';
 import 'package:estudy_phone/src/shared/device.dart';
 
@@ -193,7 +196,7 @@ class FakeCore implements Core {
   Future<String> petName() async => 'Mochi';
 
   @override
-  Future<String> landscape({
+  Future<String?> landscape({
     required double width,
     required double height,
     required bool dark,
@@ -291,6 +294,109 @@ class FakeCore implements Core {
 
   @override
   Future<void> cloudSent({required String digest}) async => _answer('cloudSent $digest', () {});
+
+  LookView appearance = const LookView(theme: 'oliva', clock: 'marks', shopHidden: false);
+  ShopPage store = const ShopPage(
+    balance: 0,
+    locked: false,
+    canCheckIn: true,
+    checkIns: 0,
+    offers: [],
+  );
+  MedalsPage trophies = MedalsPage(
+    medals: const [],
+    prizes: const [],
+    streak: 0,
+    best: 0,
+    shields: 0,
+    days: Uint8List(35),
+  );
+  List<String> fresh = [];
+  SoundView noises = const SoundView(
+    sounds: [
+      SoundItem(key: 'silence', name: 'Silêncio'),
+      SoundItem(key: 'rain', name: 'Chuva'),
+    ],
+    chosen: 'silence',
+    volume: 60,
+  );
+
+  /// O que foi para o registro.
+  final journal = <String>[];
+
+  @override
+  Future<LookView> look() async => appearance;
+
+  @override
+  Future<ShopPage> shop({required int now}) async => _answer('shop', () => store);
+
+  @override
+  Future<int> checkIn({required int now}) async => _answer('checkIn', () => 5);
+
+  @override
+  Future<int> buy({required String key, required int now}) async => _answer('buy $key', () => 0);
+
+  @override
+  Future<void> equip({required String key, required int now}) async => _answer('equip $key', () {});
+
+  @override
+  Future<PetFrame> petWearing({
+    required List<String> items,
+    required PetMood mood,
+    required double seconds,
+    double? touched,
+  }) async => PetFrame(svg: _art('pet'), waitMs: 60000);
+
+  @override
+  Future<String?> backdrop({
+    required String item,
+    required double width,
+    required double height,
+    required bool dark,
+  }) async => _art(dark ? 'landscape-dark' : 'landscape-light');
+
+  @override
+  Future<MedalsPage> medals({required int now}) async => _answer('medals', () => trophies);
+
+  @override
+  Future<List<String>> newMedals({required int now}) async {
+    final names = fresh;
+    fresh = [];
+    return names;
+  }
+
+  @override
+  Future<void> togglePrize({required String key, required int now}) async =>
+      _answer('togglePrize $key', () {});
+
+  @override
+  Future<String> prizeArt({required String key}) async => _art('pet');
+
+  @override
+  Future<SoundView> sound() async => noises;
+
+  @override
+  Future<void> chooseSound({required String key, required int volume, required int now}) async =>
+      _answer(
+        'chooseSound $key $volume',
+        () => noises = SoundView(sounds: noises.sounds, chosen: key, volume: volume),
+      );
+
+  @override
+  Future<String?> soundFile() async => '/${noises.chosen}.pcm';
+
+  @override
+  Future<bool> undoDelete({required int now}) async => _answer('undoDelete', () => true);
+
+  @override
+  Future<String> journalFile() async => _answer('journalFile', () => '/registro.txt');
+
+  @override
+  Future<void> noteScreen({required String screen}) async => journal.add('tela $screen');
+
+  @override
+  Future<void> noteFailure({required String kind, required String place}) async =>
+      journal.add('falha $kind');
 
   @override
   void dispose() {}
@@ -503,11 +609,184 @@ FakeCore sampleCore({bool dark = false}) {
         ),
       ],
     )
+    ..store = ShopPage(
+      balance: 320,
+      locked: false,
+      canCheckIn: true,
+      checkIns: 2,
+      nextBonus: const Bonus(missing: 3, coins: 20),
+      offers: _offers,
+    )
+    ..trophies = MedalsPage(
+      medals: const [
+        MedalItem(
+          key: 'a',
+          name: 'Primeiro broto',
+          ask: 'Conclua um bloco de foco.',
+          done: 1,
+          needed: 1,
+          daysAgo: 12,
+          area: 0,
+          prize: 'Lanterna',
+        ),
+        MedalItem(
+          key: 'b',
+          name: 'Cem horas',
+          ask: 'Junte 100 horas de foco.',
+          done: 34,
+          needed: 100,
+          area: 0,
+        ),
+        MedalItem(
+          key: 'c',
+          name: 'Memória viva',
+          ask: 'Responda 200 cartões.',
+          done: 120,
+          needed: 200,
+          area: 1,
+        ),
+        MedalItem(
+          key: 'd',
+          name: 'Leitor',
+          ask: 'Termine 5 livros.',
+          done: 5,
+          needed: 5,
+          daysAgo: 0,
+          area: 2,
+        ),
+        MedalItem(
+          key: 'e',
+          name: 'Mesa limpa',
+          ask: 'Conclua 50 tarefas.',
+          done: 9,
+          needed: 50,
+          area: 3,
+        ),
+        MedalItem(
+          key: 'f',
+          name: 'Constância',
+          ask: 'Marque um hábito por 30 dias.',
+          done: 0,
+          needed: 30,
+          area: 4,
+        ),
+      ],
+      prizes: const [
+        PrizeItem(
+          key: 'lanterna',
+          name: 'Lanterna',
+          onPet: false,
+          owned: true,
+          used: false,
+          medal: 'Primeiro broto',
+        ),
+        PrizeItem(
+          key: 'capelo',
+          name: 'Capelo',
+          onPet: true,
+          owned: false,
+          used: false,
+          medal: 'Memória viva',
+        ),
+      ],
+      streak: 4,
+      best: 11,
+      shields: 1,
+      days: Uint8List.fromList([
+        for (var day = 0; day < 35; day++) day == 30 ? 2 : (day % 6 == 0 ? 0 : 1),
+      ]),
+    )
     ..kept = const [
       CopyItem(path: '/copia-de-hoje.db', takenAt: 1798621800, automatic: true, bytes: 812000),
       CopyItem(path: '/copia-minha.db', takenAt: 1798556400, automatic: false, bytes: 2400000),
     ];
 }
+
+ShopOffer _offer(
+  String key,
+  String name,
+  Aisle aisle,
+  Offering offering, {
+  int price = 0,
+  int rarity = 0,
+  String note = '',
+  Preview preview = const Preview(pet: []),
+  List<String> elsewhere = const [],
+}) => ShopOffer(
+  key: key,
+  name: name,
+  note: note,
+  aisle: aisle,
+  rarity: rarity,
+  offering: offering,
+  price: price,
+  preview: preview,
+  elsewhere: elsewhere,
+);
+
+final _offers = [
+  _offer(
+    'conjunto_boreal',
+    'Noite boreal',
+    Aisle.sets,
+    Offering.forSale,
+    price: 2380,
+    rarity: 2,
+    note: 'Aurora sobre o lago, eclipse e o Cometa.',
+    preview: const Preview(
+      theme: 'lavanda',
+      clock: 'eclipse',
+      backdrop: 'fundo_aurora',
+      pet: ['cometa'],
+    ),
+    elsewhere: const ['Ébano'],
+  ),
+  for (final (key, name, offering, price) in [
+    ('lavanda', 'Lavanda', Offering.forSale, 200),
+    ('oliva', 'Jardim de oliva', Offering.worn, 0),
+    ('sakura', 'Cerejeira', Offering.owned, 0),
+  ])
+    _offer(
+      'tema_$key',
+      name,
+      Aisle.themes,
+      offering,
+      price: price,
+      preview: Preview(theme: key, backdrop: 'tema_$key', pet: const []),
+    ),
+  _offer(
+    'raposa',
+    'Raposa',
+    Aisle.pets,
+    Offering.forSale,
+    price: 300,
+    preview: const Preview(pet: ['raposa']),
+  ),
+  for (final (key, name) in [('koi', 'Carpas'), ('moons', 'Fases da lua'), ('marks', 'Marcas')])
+    _offer(
+      'relogio_$key',
+      name,
+      Aisle.clocks,
+      Offering.forSale,
+      price: 120,
+      preview: Preview(clock: key, pet: const []),
+    ),
+  _offer(
+    'fundo_mar',
+    'Mar calmo',
+    Aisle.backdrops,
+    Offering.forSale,
+    price: 80,
+    preview: const Preview(backdrop: 'fundo_mar', pet: []),
+  ),
+  _offer(
+    'acessorio_laco',
+    'Laço',
+    Aisle.accessories,
+    Offering.worn,
+    preview: const Preview(pet: ['acessorio_laco']),
+  ),
+];
 
 const _lecture = EventItem(
   id: 'aula',
@@ -569,6 +848,13 @@ class FakeDevice implements Device {
 
   @override
   Future<void> stopCountDown() async => calls.add('stopCountDown');
+
+  @override
+  Future<void> playSound({required String path, required int volume}) async =>
+      calls.add('playSound $path $volume');
+
+  @override
+  Future<void> stopSound() async => calls.add('stopSound');
 
   @override
   Future<bool> saveOutside({required String path, required String name}) async {

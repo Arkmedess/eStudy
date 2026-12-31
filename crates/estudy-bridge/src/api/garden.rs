@@ -1,10 +1,10 @@
 //! Jardim, pet e os desenhos, prontos em SVG.
 
 use chrono::{DateTime, Datelike, NaiveDate, Timelike, Utc};
-use estudy_app::{GardenService, Look};
+use estudy_app::{AchievementsService, GardenService, Look, ShopService};
 use estudy_art::{
-    GardenLight, Moment, PetPlace, PetPose, PetPrefs, Scene, ThemeMode, alone, flair, lone_plant,
-    patio, pet_svg, petted, scene_svg,
+    GardenLight, Moment, PetLook, PetPlace, PetPose, PetPrefs, Scene, ThemeMode, alone, flair,
+    lone_plant, patio, pet_svg, petted, scene_svg,
 };
 use estudy_domain::{GardenBlock, GardenStats, Species, Stage};
 
@@ -101,7 +101,7 @@ impl Core {
         let shown = &grown[grown.len().saturating_sub(BEDS)..];
         let scene = patio(
             light(now, dark),
-            (shown, None),
+            (shown, AchievementsService::log(conn)?.placed),
             (width, height),
             (0.0, "#000000"),
         );
@@ -158,21 +158,29 @@ impl Core {
         seconds: f32,
         touched: Option<f32>,
     ) -> Result<Option<PetFrame>, Failure> {
-        let prefs = PetPrefs::from_text(&Look::load(&self.lock().0)?.pet);
-        let Some(look) = prefs.companion().at(PetPlace::Home) else {
+        let conn = &self.lock().0;
+        let prefs = PetPrefs::from_text(&Look::load(conn)?.pet);
+        let Some(mut look) = prefs.companion().at(PetPlace::Home) else {
             return Ok(None);
         };
-        let pose = match mood {
-            PetMood::Sit => PetPose::Sit,
-            PetMood::Sleep => PetPose::Sleep,
-            PetMood::Read => PetPose::Read,
-            PetMood::Cheer => PetPose::Cheer,
-        };
-        let (moment, wait) = frame(look.rarity(), pose, seconds, touched);
-        Ok(Some(PetFrame {
-            svg: pet_svg(look, pose, moment),
-            wait_ms: millis(wait),
-        }))
+        look.head = AchievementsService::log(conn)?.worn;
+        Ok(Some(drawn(look, mood, seconds, touched)))
+    }
+
+    /// O pet com itens da Loja, sem gravar nada.
+    pub fn pet_wearing(
+        &self,
+        items: Vec<String>,
+        mood: PetMood,
+        seconds: f32,
+        touched: Option<f32>,
+    ) -> Result<PetFrame, Failure> {
+        let conn = &self.lock().0;
+        let mut look = ShopService::pet_wearing(&Look::load(conn)?.pet, &items)
+            .choice
+            .look;
+        look.head = AchievementsService::log(conn)?.worn;
+        Ok(drawn(look, mood, seconds, touched))
     }
 
     /// Nome que a pessoa deu ao pet.
@@ -181,9 +189,48 @@ impl Core {
         Ok(prefs.display_name().to_string())
     }
 
-    /// Paisagem do tema escolhido, no tamanho pedido.
-    pub fn landscape(&self, width: f32, height: f32, dark: bool) -> Result<String, Failure> {
-        let scene = match Look::load(&self.lock().0)?.theme.as_str() {
+    /// Paisagem de Hoje, no tamanho pedido; vazia quando a pessoa prefere sem fundo.
+    pub fn landscape(
+        &self,
+        width: f32,
+        height: f32,
+        dark: bool,
+    ) -> Result<Option<String>, Failure> {
+        let look = Look::load(&self.lock().0)?;
+        let scene = scene_of(look.banner(), look.theme());
+        Ok(scene.map(|scene| scene_svg((scene, mode(dark)), (width, height), 0.0, "#000000")))
+    }
+
+    /// O fundo de um item da Loja; vazio para o que não é paisagem.
+    pub fn backdrop(
+        &self,
+        item: String,
+        width: f32,
+        height: f32,
+        dark: bool,
+    ) -> Result<Option<String>, Failure> {
+        let look = Look::load(&self.lock().0)?;
+        let theme = item.strip_prefix("tema_").unwrap_or(look.theme());
+        let scene = scene_of(&item, theme);
+        Ok(scene.map(|scene| scene_svg((scene, mode(dark)), (width, height), 0.0, "#000000")))
+    }
+}
+
+/// A cena de um fundo da Loja; o do tema acompanha as cores escolhidas.
+fn scene_of(banner: &str, theme: &str) -> Option<Scene> {
+    Some(match banner {
+        "fundo_liso" => return None,
+        "fundo_mar" => Scene::Sea,
+        "fundo_cidade" => Scene::City,
+        "fundo_cafe" => Scene::Cafe,
+        "fundo_cerejeiras" => Scene::Cherry,
+        "fundo_floresta" => Scene::Forest,
+        "fundo_neve" => Scene::Snow,
+        "fundo_recife" => Scene::Reef,
+        "fundo_carta" => Scene::Chart,
+        "fundo_fliperama" => Scene::Arcade,
+        "fundo_aurora" => Scene::Aurora,
+        _ => match theme {
             "menta" => Scene::Sea,
             "cyber" => Scene::City,
             "amber" => Scene::Cafe,
@@ -192,14 +239,27 @@ impl Core {
             "navegacao" => Scene::Chart,
             "fliperama" => Scene::Arcade,
             _ => Scene::Forest,
-        };
-        Ok(scene_svg(
-            (scene, mode(dark)),
-            (width, height),
-            0.0,
-            "#000000",
-        ))
+        },
+    })
+}
+
+fn drawn(look: PetLook, mood: PetMood, seconds: f32, touched: Option<f32>) -> PetFrame {
+    let pose = match mood {
+        PetMood::Sit => PetPose::Sit,
+        PetMood::Sleep => PetPose::Sleep,
+        PetMood::Read => PetPose::Read,
+        PetMood::Cheer => PetPose::Cheer,
+    };
+    let (moment, wait) = frame(look.rarity(), pose, seconds, touched);
+    PetFrame {
+        svg: pet_svg(look, pose, moment),
+        wait_ms: millis(wait),
     }
+}
+
+/// O pet parado, para miniaturas.
+pub(super) fn still_pet(look: PetLook) -> String {
+    drawn(look, PetMood::Sit, 0.0, None).svg
 }
 
 fn frame(

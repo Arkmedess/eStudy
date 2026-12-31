@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/api.dart';
 import '../../bridge/api/garden.dart';
+import '../../shared/clock_face.dart';
 import '../../shared/loaded.dart';
 import '../../shared/panel.dart';
 import '../../shared/pet_view.dart';
@@ -10,7 +11,9 @@ import '../../theme/icons.dart';
 import '../../theme/tokens.dart';
 import 'focus_controller.dart';
 import 'focus_dial.dart';
+import 'focus_done.dart';
 import 'focus_plant.dart';
+import 'sound_sheet.dart';
 import 'target_sheet.dart';
 
 /// Relógio de foco, com a planta que cresce, o pet do lado e a pausa entre blocos.
@@ -27,9 +30,14 @@ class FocusScreen extends StatelessWidget {
     if (choice != null) _focus.aim(choice.target);
   }
 
+  Future<void> _chooseSound(BuildContext context) async {
+    await showSheet<void>(context, (context) => SoundSheet(controller: _focus));
+    _focus.settleSound();
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _focus,
+    listenable: Listenable.merge([_focus, study.look]),
     builder: (context, _) {
       if (!_focus.ready) return const LoadingMessage();
       if (_focus.error case final error?) {
@@ -46,15 +54,19 @@ class FocusScreen extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (_focus.block == null && !_focus.resting)
-                  Segments<FocusPlan>(
-                    options: {for (final p in FocusPlan.values) p: '${p.minutes} / ${p.rest}'},
-                    selected: _focus.plan,
-                    onSelected: (plan) => _focus.choose(plan: plan),
-                  ),
-                _dialAndPet(box),
-                const SizedBox(height: Space.s4),
-                ..._below(context),
+                if (_focus.lastResult case final result?)
+                  FocusDone(study: study, controller: _focus, result: result)
+                else ...[
+                  if (_focus.block == null && !_focus.resting)
+                    Segments<FocusPlan>(
+                      options: {for (final p in FocusPlan.values) p: '${p.minutes} / ${p.rest}'},
+                      selected: _focus.plan,
+                      onSelected: (plan) => _focus.choose(plan: plan),
+                    ),
+                  _dialAndPet(box),
+                  const SizedBox(height: Space.s4),
+                  ..._below(context),
+                ],
                 if (_focus.silenced && (_focus.block != null || _focus.resting))
                   _hint(context, 'Os avisos do eStudy estão desligados: o fim não vai tocar.'),
               ],
@@ -66,7 +78,7 @@ class FocusScreen extends StatelessWidget {
   );
 
   Widget _dialAndPet(BoxConstraints box) {
-    final side = (box.maxHeight * 0.48).clamp(210.0, box.maxWidth - Space.s8 * 2);
+    final side = (box.maxHeight * 0.48).clamp(210.0, box.maxWidth - Space.s6 * 2);
     final block = _focus.block;
     final pet = side * 0.34;
     return Stack(
@@ -83,9 +95,7 @@ class FocusScreen extends StatelessWidget {
           child: PetView(
             study: study,
             size: pet,
-            mood: block != null && !block.paused
-                ? PetMood.read
-                : (_focus.lastResult != null ? PetMood.cheer : PetMood.sit),
+            mood: block != null && !block.paused ? PetMood.read : PetMood.sit,
           ),
         ),
       ],
@@ -99,6 +109,8 @@ class FocusScreen extends StatelessWidget {
     return ValueListenableBuilder(
       valueListenable: _focus.remaining,
       builder: (context, left, _) => FocusDial(
+        face: ClockFace.fromKey(study.look.value.clock) ?? ClockFace.marks,
+        theme: study.look.value.theme,
         totalSeconds: planned * 60,
         leftSeconds: idle ? planned * 60 : left,
         paused: block?.paused ?? false,
@@ -110,10 +122,8 @@ class FocusScreen extends StatelessWidget {
         plant: FocusPlant(
           study: study,
           size: side * 0.3,
-          ghost: idle && _focus.lastResult == null,
-          minutes: block == null
-              ? (_focus.lastResult?.minutes ?? _focus.plan.minutes)
-              : planned - (left / 60).ceil(),
+          ghost: idle,
+          minutes: block == null ? _focus.plan.minutes : planned - (left / 60).ceil(),
         ),
       ),
     );
@@ -142,14 +152,6 @@ class FocusScreen extends StatelessWidget {
 
   List<Widget> _idle(BuildContext context) => [
     if (_focus.tooShort) _hint(context, 'Menos de 1 minuto: nada foi registrado.'),
-    if (_focus.lastResult case final result?) ...[
-      Semantics(
-        liveRegion: true,
-        child: Text(_summary(result), style: Theme.of(context).textTheme.titleSmall),
-      ),
-      const SizedBox(height: Space.s2),
-      TextButton(onPressed: _focus.rest, child: Text('Pausa de ${_focus.plan.rest} min')),
-    ],
     TextButton(
       onPressed: () => _chooseTarget(context),
       child: Text(
@@ -159,9 +161,16 @@ class FocusScreen extends StatelessWidget {
         textAlign: TextAlign.center,
       ),
     ),
+    _soundButton(context),
     const SizedBox(height: Space.s2),
     _mainButton('Começar', Glyph.play, _focus.start),
   ];
+
+  Widget _soundButton(BuildContext context) => TextButton.icon(
+    onPressed: _focus.sound == null ? null : () => _chooseSound(context),
+    icon: const StudyIcon(Glyph.sound, size: 18),
+    label: Text(_focus.soundName),
+  );
 
   List<Widget> _active(BuildContext context, FocusView block) => [
     Text(
@@ -179,8 +188,11 @@ class FocusScreen extends StatelessWidget {
         onPressed: _focus.busy ? null : _focus.finish,
         child: const Text('Encerrar e guardar os minutos'),
       ),
-    ] else
+    ] else ...[
       _mainButton('Pausar', Glyph.pause, _focus.pause),
+      const SizedBox(height: Space.s1),
+      _soundButton(context),
+    ],
   ];
 
   Widget _mainButton(String label, Glyph glyph, VoidCallback onPressed) => FilledButton.icon(
@@ -188,13 +200,4 @@ class FocusScreen extends StatelessWidget {
     icon: StudyIcon(glyph, size: 18),
     label: Text(label),
   );
-}
-
-String _summary(FocusResult result) {
-  final coins = switch (result.coins) {
-    0 => '',
-    1 => ' · 1 moeda',
-    final n => ' · $n moedas',
-  };
-  return '${result.minutes} min registrados$coins';
 }

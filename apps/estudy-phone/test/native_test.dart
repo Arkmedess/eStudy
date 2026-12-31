@@ -48,7 +48,10 @@ void main() {
       bed.scene,
       pet!.svg,
       await again.plant(minutes: 25, dark: true, now: now),
-      await again.landscape(width: 328, height: 148, dark: true),
+      await again.landscape(width: 328, height: 148, dark: true) ?? '',
+      (await again.petWearing(items: ['cometa'], mood: PetMood.sit, seconds: 0)).svg,
+      await again.backdrop(item: 'fundo_aurora', width: 328, height: 104, dark: true) ?? '',
+      await again.prizeArt(key: 'lanterna'),
     ]) {
       final info = await drawing(svg);
       expect(info.size.isEmpty, isFalse);

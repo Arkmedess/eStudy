@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:estudy_phone/src/app.dart';
 import 'package:estudy_phone/src/bridge/api.dart';
+import 'package:estudy_phone/src/bridge/api/shop.dart';
 import 'package:estudy_phone/src/shared/dates.dart';
+import 'package:estudy_phone/src/shared/journal.dart';
 import 'package:estudy_phone/src/shared/study.dart';
+import 'package:estudy_phone/src/theme/palettes.dart';
+import 'package:estudy_phone/src/theme/tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -295,6 +299,12 @@ void main() {
       expect(core.calls.lastIndexOf('today'), greaterThan(core.calls.indexOf('finishFocus')));
     });
 
+    testWidgets('o bloco que terminou com o app fechado oferece a pausa dele', (tester) async {
+      final core = FakeCore()..running = block(0, planned: 15);
+      await _open(tester, core, tab: 'Foco', numbers: {'rest_plan': 2});
+      expect(find.text('Pausa de 3 min'), findsOneWidget);
+    });
+
     testWidgets('chegar a zero grava uma vez só', (tester) async {
       final core = FakeCore();
       await _open(tester, core, tab: 'Foco');
@@ -304,6 +314,8 @@ void main() {
       await _pass(tester, const Duration(minutes: 25));
       await _pass(tester, const Duration(seconds: 5));
       expect(core.calls.where((call) => call == 'finishFocus'), hasLength(1));
+      expect(find.text('Bloco concluído'), findsOneWidget);
+      await _tap(tester, find.text('Fechar'));
       expect(find.text('Começar'), findsOneWidget);
     });
 
@@ -360,6 +372,33 @@ void main() {
     });
   });
 
+  group('Som do foco', () {
+    testWidgets('toca com o bloco, cala na pausa e volta com ele', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Foco');
+      expect(_device.calls.where((call) => call.contains('Sound')), isEmpty);
+      await _tap(tester, find.text('Sem som'));
+      await _tap(tester, find.text('Chuva'));
+      expect(core.calls, contains('chooseSound rain 60'));
+      expect(_device.calls.last, 'playSound /rain.pcm 60');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      // Sem bloco correndo, o som era só para ouvir.
+      expect(_device.calls.last, 'stopSound');
+
+      _device.calls.clear();
+      await tester.tap(find.text('Começar'));
+      await tester.pump();
+      await tester.pump();
+      expect(_device.calls, contains('playSound /rain.pcm 60'));
+      await tester.tap(find.text('Pausar'));
+      await tester.pump();
+      await tester.pump();
+      expect(_device.calls.last, 'stopSound');
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   group('Mais', () {
     testWidgets('jardim troca a semente do próximo bloco', (tester) async {
       final core = sampleCore();
@@ -371,18 +410,88 @@ void main() {
       expect(core.calls, contains('chooseSeed margarida'));
     });
 
-    testWidgets('agenda cria por frase e só apaga depois de confirmar', (tester) async {
+    testWidgets('agenda cria por frase, apaga na hora e desfaz', (tester) async {
       final core = sampleCore();
       await _open(tester, core, tab: 'Agenda');
       expect(find.text('Sexta, 1 de janeiro'), findsOneWidget);
       await _write(tester, 'Dentista sexta 15h');
       expect(core.calls, contains('addEvent Dentista sexta 15h'));
       await _tap(tester, find.byTooltip('Apagar Aula de Cálculo'));
-      await _tap(tester, find.text('Cancelar'));
-      expect(core.calls, isNot(contains('deleteEvent aula')));
-      await _tap(tester, find.byTooltip('Apagar Aula de Cálculo'));
-      await _tap(tester, find.text('Apagar'));
       expect(core.calls, contains('deleteEvent aula'));
+      expect(find.text('Aula de Cálculo foi apagado.'), findsOneWidget);
+      await _tap(tester, find.text('Desfazer'));
+      expect(core.calls, contains('undoDelete'));
+    });
+
+    testWidgets('um lançamento apagado por engano também volta', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Finanças');
+      await _tap(tester, find.byTooltip('Apagar Padaria'));
+      expect(core.calls, contains('deleteMoney padaria'));
+      await _tap(tester, find.text('Desfazer'));
+      expect(core.calls, contains('undoDelete'));
+    });
+
+    testWidgets('a loja faz o check-in, compra o que cabe e recusa o que não cabe', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Loja');
+      await _tap(tester, find.text('Fazer'));
+      expect(core.calls, contains('checkIn'));
+      expect(find.text('Entraram 5 moedas.'), findsOneWidget);
+      await _tap(tester, find.text('Noite boreal'));
+      expect(find.text('Só aparece no computador: Ébano.'), findsOneWidget);
+      final button = tester.widget<FilledButton>(
+        find.ancestor(of: find.text('Faltam 2060 moedas'), matching: find.byType(FilledButton)),
+      );
+      expect(button.onPressed, isNull);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Lavanda'));
+      await _tap(tester, find.text('Comprar por 200 moedas'));
+      expect(core.calls, contains('buy tema_lavanda'));
+      expect(find.text('Comprar por 200 moedas'), findsNothing);
+    });
+
+    testWidgets('quem escondeu a loja no computador não a vê aqui', (tester) async {
+      final core = sampleCore()
+        ..appearance = const LookView(theme: 'sakura', clock: 'koi', shopHidden: true);
+      await _open(tester, core, tab: 'Mais');
+      expect(find.text('Conquistas'), findsOneWidget);
+      expect(find.text('Loja'), findsNothing);
+      final colors = StudyColors.of(tester.element(find.text('Conquistas')));
+      expect(colors.accent, palettes['sakura']!.$1.accent);
+    });
+
+    testWidgets('conquistas conta o que falta e usa um item ganho', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Conquistas');
+      expect(find.text('2 de 6 medalhas'), findsOneWidget);
+      await _tap(tester, find.text('Cem horas'));
+      expect(find.text('34 de 100'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Usar'));
+      expect(core.calls, contains('togglePrize lanterna'));
+    });
+
+    testWidgets('uma medalha nova é avisada em qualquer tela', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Tarefas');
+      core.fresh = ['Primeira tarefa'];
+      await _write(tester, 'Lista 4');
+      expect(find.text('Medalha nova: Primeira tarefa'), findsOneWidget);
+      await _tap(tester, find.text('Ver'));
+      expect(find.text('Itens que elas rendem'), findsOneWidget);
+    });
+
+    testWidgets('o registro sai com o nome das telas e sem o texto de ninguém', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Nuvem e cópias');
+      await _tap(tester, find.text('Registro do app'));
+      expect(_device.calls, contains('saveOutside /registro.txt estudy-registro.txt'));
+      expect(core.journal, ['tela Mais', 'tela Nuvem e cópias']);
+      Journal.failure(StateError('segredo'), StackTrace.current);
+      expect(core.journal.last, 'falha StateError');
     });
 
     testWidgets('leitura guarda a página', (tester) async {

@@ -21,7 +21,7 @@ class NotesScreen extends StatelessWidget {
       title: 'Anotações',
       action: IconButton(
         tooltip: 'Nova anotação',
-        onPressed: () => openPage(context, NoteEditor(study: study)),
+        onPressed: () => openPage(context, 'Nota', NoteEditor(study: study)),
         icon: const StudyIcon(Glyph.plus),
       ),
       children: [
@@ -41,6 +41,6 @@ class NotesScreen extends StatelessWidget {
       ...note.tags.map((tag) => '#$tag'),
       if (note.tags.isEmpty) note.body.split('\n').first,
     ].join(' '),
-    onTap: () => openPage(context, NoteEditor(study: study, note: note)),
+    onTap: () => openPage(context, 'Nota', NoteEditor(study: study, note: note)),
   );
 }

@@ -13,6 +13,7 @@ void main() {
     ('tarefas', 'Tarefas', null),
     ('foco', 'Foco', null),
     ('foco-em-pausa', 'Foco', null),
+    ('foco-terminado', 'Foco', null),
     ('estudos', 'Estudos', null),
     ('mais', 'Mais', null),
     ('jardim', 'Mais', 'Jardim'),
@@ -21,6 +22,8 @@ void main() {
     ('financas', 'Mais', 'Finanças'),
     ('anotacoes', 'Mais', 'Anotações'),
     ('habitos', 'Mais', 'Hábitos'),
+    ('conquistas', 'Mais', 'Conquistas'),
+    ('loja', 'Mais', 'Loja'),
     ('nuvem', 'Mais', 'Nuvem e cópias'),
   ];
 
@@ -39,6 +42,7 @@ void main() {
           if (name == 'foco-em-pausa') {
             core.running = block(980, paused: true, title: 'Lista 3 de derivadas');
           }
+          if (name == 'foco-terminado') core.running = block(0);
           await tester.pumpWidget(
             StudyApp(
               open: (_) async => core,

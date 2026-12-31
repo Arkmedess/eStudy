@@ -48,7 +48,7 @@ class MoreScreen extends StatelessWidget {
               detail: entry.detail,
               leading: IconBadge(entry.glyph, tone: StudyColors.of(context).category(entry.color)),
               trailing: StudyIcon(Glyph.next, size: 18, color: StudyColors.of(context).muted),
-              onTap: () => openPage(context, Builder(builder: entry.open)),
+              onTap: () => openPage(context, entry.title, Builder(builder: entry.open)),
             ),
         ],
       ),
@@ -70,10 +70,10 @@ class _Tile extends StatelessWidget {
         button: true,
         child: Material(
           color: c.card,
-          borderRadius: BorderRadius.circular(Radii.card),
+          borderRadius: BorderRadius.circular(c.cardRadius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => openPage(context, Builder(builder: entry.open)),
+            onTap: () => openPage(context, entry.title, Builder(builder: entry.open)),
             child: Padding(
               padding: const EdgeInsets.all(Space.s3),
               child: Column(

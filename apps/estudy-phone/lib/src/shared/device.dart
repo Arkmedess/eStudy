@@ -29,6 +29,14 @@ class Device {
   /// Tira a contagem e o aviso.
   Future<void> stopCountDown() => _channel.invokeMethod('stopCountDown');
 
+  /// Toca em laço, mesmo com a tela apagada, o trecho em `path` (i16 mono 32 kHz).
+  ///
+  /// Chamar de novo troca o som ou o volume (0 a 100). Exige o app visível para começar.
+  Future<void> playSound({required String path, required int volume}) =>
+      _channel.invokeMethod('playSound', {'path': path, 'volume': volume});
+
+  Future<void> stopSound() => _channel.invokeMethod('stopSound');
+
   /// Copia um arquivo do app para onde a pessoa escolher, até no Drive. `false` se ela desistiu.
   Future<bool> saveOutside({required String path, required String name}) async =>
       await _channel.invokeMethod<bool>('saveOutside', {'path': path, 'name': name}) ?? false;

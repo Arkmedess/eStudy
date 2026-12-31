@@ -1,4 +1,4 @@
-import 'package:estudy_phone/src/theme/tokens.dart';
+import 'package:estudy_phone/src/theme/palettes.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,7 +10,13 @@ double _contrast(Color front, Color back) {
 
 /// Contas com as próprias cores: a diretriz do Flutter fotografa em 1x e erra em letra fina.
 void main() {
-  for (final (name, c) in [('claro', StudyColors.light), ('escuro', StudyColors.dark)]) {
+  final all = [
+    for (final MapEntry(:key, value: (light, dark)) in palettes.entries) ...[
+      ('$key claro', light),
+      ('$key escuro', dark),
+    ],
+  ];
+  for (final (name, c) in all) {
     test('texto do tema $name tem contraste de 4,5', () {
       final pairs = [
         for (final back in [c.bg, c.card, c.panel])

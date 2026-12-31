@@ -105,25 +105,16 @@ class MoneyScreen extends StatelessWidget {
           if (canDelete)
             IconButton(
               tooltip: 'Apagar ${item.title}',
-              onPressed: () => _delete(context, item),
+              onPressed: () => deleteWithUndo(
+                context,
+                study,
+                said: '${item.title} foi apagado.',
+                delete: (core, now) => core.deleteMoney(id: item.id, now: now),
+              ),
               icon: StudyIcon(Glyph.trash, size: 18, color: c.muted),
             ),
         ],
       ),
-    );
-  }
-
-  Future<void> _delete(BuildContext context, MoneyItem item) async {
-    final sure = await confirm(
-      context,
-      title: 'Apagar este lançamento?',
-      hint: '${item.title}, ${reais(item.cents)}',
-      action: 'Apagar',
-    );
-    if (!sure || !context.mounted) return;
-    await attempt(
-      context,
-      () => study.change((core, now) => core.deleteMoney(id: item.id, now: now)),
     );
   }
 }

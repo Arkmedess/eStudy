@@ -12,6 +12,11 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Celular: Estudos com cartões, revisões e matérias; Jardim com a semente do próximo bloco; Agenda, Leitura, Finanças e Anotações. Compromissos, tarefas e lançamentos entendem frases como no computador.
 - Celular: no Foco a planta cresce com o bloco, dá para escolher uma matéria e contar a pausa. A contagem aparece na barra de avisos, e o fim avisa com o app fechado.
 - Celular: uma cópia por dia no aparelho, e botões para levar ou trazer uma cópia pelo Drive, por outro app ou pelo computador.
+- Celular: Loja com check-in, temas, fundos, relógios, pets, acessórios e conjuntos. Cada oferta mostra como fica antes da compra, e o app inteiro muda de cor, cantos e letra com o tema.
+- Celular: Conquistas, com medalhas, sequência das últimas cinco semanas e os itens que elas rendem. Uma medalha nova é avisada na hora.
+- Celular: os 17 relógios do computador no Foco e seis sons que continuam com a tela apagada. O fone retirado ou uma ligação param o som.
+- Celular: ao fim do bloco, um cartão mostra a planta que cresceu e oferece a pausa.
+- Celular: o registro do app sai em um arquivo por Mais › Nuvem e cópias, para investigar defeitos. Não leva nada do que você escreveu.
 - Computador e celular: sincronização pelo Google Drive, com os dados trancados por uma chave sua. Os dois continuam funcionando sem internet. O botão só aparece quando o projeto do Google estiver criado.
 - Registro do app: guarda por onde você passou, o que falhou e o motivo de uma parada inesperada, sem nada do que você escreveu. Ficam os últimos 14 dias.
 - Desenvolvimento: robô que usa o app de verdade, sem abrir janela, e 14 roteiros prontos (`scripts/run_flows.py`). O MCP `estudy-ui` ganhou `run_ui_flow` e `read_app_logs`.
@@ -33,6 +38,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Alterado
 
+- Celular: apagar um compromisso ou lançamento é imediato e tem `Desfazer`, no lugar da pergunta antes.
+- Celular: em tela curta, a paisagem de Hoje ocupa menos espaço.
 - O registro deixou de guardar mensagens repetidas das bibliotecas de desenho, que eram quase todo o arquivo.
 - As etiquetas de Finanças e Ajustes têm o mesmo desenho, e o fundo escurecido das janelas segue o tema.
 

@@ -6,12 +6,16 @@
 import 'api/cloud.dart';
 import 'api/garden.dart';
 import 'api/library.dart';
+import 'api/medals.dart';
+import 'api/shop.dart';
+import 'api/sound.dart';
 import 'api/studies.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `days_from`, `event_item`, `focus_view`, `habit_item`, `lock`, `task_item`, `wall`
+// These functions are ignored because they are not marked as `pub`: `days_from`, `deleted`, `event_item`, `focus_view`, `habit_item`, `lock`, `task_item`, `wall`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Deleted`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>>
@@ -58,8 +62,25 @@ abstract class Core implements RustOpaqueInterface {
   /// Dias com compromisso, de hoje até `days` dias adiante.
   Future<List<AgendaDay>> agenda({required int days, required int now});
 
+  /// O fundo de um item da Loja; vazio para o que não é paisagem.
+  Future<String?> backdrop({
+    required String item,
+    required double width,
+    required double height,
+    required bool dark,
+  });
+
+  /// Compra e já passa a usar; devolve as moedas gastas.
+  Future<int> buy({required String key, required int now});
+
+  /// Faz o check-in do dia e devolve as moedas que entraram.
+  Future<int> checkIn({required int now});
+
   /// Escolhe a semente do próximo bloco.
   Future<void> chooseSeed({required String key, required int now});
+
+  /// Escolhe o som e o volume.
+  Future<void> chooseSound({required String key, required int volume, required int now});
 
   /// Chave de recuperação; vazia antes de vincular.
   Future<String?> cloudCode();
@@ -109,6 +130,9 @@ abstract class Core implements RustOpaqueInterface {
   /// Apaga uma anotação.
   Future<void> deleteNote({required String id, required int now});
 
+  /// Passa a usar o que já é da pessoa; no acessório em uso, tira.
+  Future<void> equip({required String key, required int now});
+
   /// Encerra e grava o bloco; vazio quando não chegou a um minuto.
   Future<FocusResult?> finishFocus({required int now});
 
@@ -126,14 +150,33 @@ abstract class Core implements RustOpaqueInterface {
   /// Hábitos com a semana corrente.
   Future<List<HabitItem>> habits({required int now});
 
-  /// Paisagem do tema escolhido, no tamanho pedido.
-  Future<String> landscape({required double width, required double height, required bool dark});
+  /// Junta o registro dos últimos dias em um arquivo e diz onde ele ficou.
+  Future<String> journalFile();
+
+  /// Paisagem de Hoje, no tamanho pedido; vazia quando a pessoa prefere sem fundo.
+  Future<String?> landscape({required double width, required double height, required bool dark});
+
+  /// Tema, relógio e se a Loja aparece.
+  Future<LookView> look();
 
   /// Marca ou desmarca o hábito hoje.
   Future<void> markHabit({required String id, required bool done, required int now});
 
+  /// Medalhas, sequência e itens; entrega o que já foi alcançado.
+  Future<MedalsPage> medals({required int now});
+
   /// O mês em dinheiro.
   Future<MoneyView> money({required int now});
+
+  /// Entrega as medalhas recém-alcançadas e devolve o nome delas.
+  Future<List<String>> newMedals({required int now});
+
+  /// Anota uma falha da parte em Dart: o tipo do erro e onde foi, nunca a mensagem, que pode
+  /// trazer o texto da pessoa.
+  Future<void> noteFailure({required String kind, required String place});
+
+  /// Anota a tela aberta.
+  Future<void> noteScreen({required String screen});
 
   /// Anotações, com as presas na frente e depois as mais novas.
   Future<List<NoteItem>> notes();
@@ -154,6 +197,14 @@ abstract class Core implements RustOpaqueInterface {
   /// Nome que a pessoa deu ao pet.
   Future<String> petName();
 
+  /// O pet com itens da Loja, sem gravar nada.
+  Future<PetFrame> petWearing({
+    required List<String> items,
+    required PetMood mood,
+    required double seconds,
+    double? touched,
+  });
+
   /// Desenho de uma planta depois de `minutes` de foco; sem `key`, da semente escolhida.
   ///
   /// Com `ghost`, só a silhueta nessa cor.
@@ -164,6 +215,9 @@ abstract class Core implements RustOpaqueInterface {
     required bool dark,
     required int now,
   });
+
+  /// Desenho do item: o enfeite, ou o pet com o chapéu.
+  Future<String> prizeArt({required String key});
 
   /// Reagenda um cartão.
   Future<void> rateCard({required String id, required Recall recall, required int now});
@@ -192,6 +246,15 @@ abstract class Core implements RustOpaqueInterface {
   /// Livros em leitura e na fila.
   Future<ShelfView> shelf({required int now});
 
+  /// Saldo, check-in e ofertas.
+  Future<ShopPage> shop({required int now});
+
+  /// Sons e a escolha de agora.
+  Future<SoundView> sound();
+
+  /// Arquivo do som escolhido, feito na primeira vez; vazio no silêncio.
+  Future<String?> soundFile();
+
   /// Começa um bloco, livre, de uma tarefa ou de uma matéria.
   Future<FocusView> startFocus({
     required int minutes,
@@ -208,6 +271,12 @@ abstract class Core implements RustOpaqueInterface {
 
   /// Agenda, tarefas, hábitos e foco do dia.
   Future<TodayView> today({required int now});
+
+  /// Usa um item ganho ou o guarda.
+  Future<void> togglePrize({required String key, required int now});
+
+  /// Traz de volta o último item apagado; `false` quando não há o que desfazer.
+  Future<bool> undoDelete({required int now});
 }
 
 /// Compromisso do dia.

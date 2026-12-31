@@ -57,5 +57,7 @@ mkdir -p dist
 for abi in armeabi-v7a arm64-v8a; do
     install -m 644 "$PHONE/build/app/outputs/flutter-apk/app-$abi-release.apk" "dist/estudy-android-$abi.apk"
 done
+# Traduzem os endereços do registro do celular; ficam com quem compilou, não vão para a Release.
+tar -czf dist/estudy-android-symbols.tar.gz -C "$PHONE/build" symbols
 python3 scripts/third_party_licenses.py aarch64-linux-android >dist/LICENCAS-DE-TERCEIROS-android.txt
 python3 scripts/check_android_apk.py dist/estudy-android-*.apk

@@ -38,9 +38,42 @@ class CloudScreen extends StatelessWidget {
           if (controller.linked) _Options(controller: controller),
         ],
         CopiesPanel(study: study),
+        _JournalPanel(study: study),
       ],
     ),
   );
+}
+
+/// O registro do app, para quem for ajudar com um defeito.
+class _JournalPanel extends StatelessWidget {
+  const _JournalPanel({required this.study});
+
+  final Study study;
+
+  Future<void> _takeOut(BuildContext context) async {
+    var kept = false;
+    final done = await attempt(context, () async {
+      final path = await study.core.journalFile();
+      kept = await study.device.saveOutside(path: path, name: 'estudy-registro.txt');
+    });
+    if (done && kept && context.mounted) tell(context, 'Registro guardado.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudyColors.of(context);
+    return Panel(
+      children: [
+        ItemRow(
+          title: 'Registro do app',
+          detail: 'para investigar um defeito; não leva nada do que você escreveu',
+          leading: IconBadge(Glyph.journal, tone: c.category(5)),
+          trailing: StudyIcon(Glyph.next, size: 18, color: c.muted),
+          onTap: () => _takeOut(context),
+        ),
+      ],
+    );
+  }
 }
 
 class _Status extends StatelessWidget {

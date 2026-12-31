@@ -54,6 +54,14 @@ class MainActivity : FlutterActivity() {
                 FocusAlert.stop(this)
                 result.success(null)
             }
+            "playSound" -> {
+                FocusSound.play(this, call.argument("path")!!, call.argument<Int>("volume")!!)
+                result.success(null)
+            }
+            "stopSound" -> {
+                FocusSound.stop()
+                result.success(null)
+            }
             "saveOutside" -> files.save(call.argument("path")!!, call.argument("name")!!, result)
             "pickFile" -> files.pick(result)
             "driveToken" -> drive.token(call.argument<Boolean>("ask") == true, result)

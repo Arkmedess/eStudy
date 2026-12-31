@@ -9,7 +9,11 @@
 
 pub mod cloud;
 pub mod garden;
+pub mod journal;
 pub mod library;
+pub mod medals;
+pub mod shop;
+pub mod sound;
 pub mod studies;
 
 use std::path::Path;
@@ -17,11 +21,14 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use estudy_app::{
-    AppError, AppPaths, Connection, CopiesService, FocusOn, FocusTimer, HabitWeek, HabitsService,
-    NewHabit, NewTask, Profile, RunningBlock, StorageError, TaskChange, TasksService, TodayService,
-    WalletService,
+    AchievementsService, AgendaService, AppError, AppPaths, Connection, CopiesService,
+    FinanceService, FocusOn, FocusTimer, HabitWeek, HabitsService, NewHabit, NewTask, Profile,
+    RunningBlock, ShopService, StorageError, TaskChange, TasksService, TodayService, WalletService,
 };
-use estudy_domain::{CalendarOccurrence, Task, TaskPriority, TaskStatus, parse_quick_entry};
+use estudy_domain::{
+    CalendarEvent, CalendarOccurrence, EntityId, MoneyChange, MoneyEntry, Task, TaskPriority,
+    TaskStatus, parse_quick_entry,
+};
 
 /// Por que um pedido não foi atendido.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +52,9 @@ pub struct Failure {
 
 impl From<AppError> for Failure {
     fn from(err: AppError) -> Self {
+        if let AppError::Storage(cause) = &err {
+            tracing::warn!(target: "estudy.phone", error = %cause, "o banco recusou um pedido");
+        }
         let kind = match err {
             AppError::Invalid(_) => FailureKind::Invalid,
             AppError::NotFound(_) => FailureKind::NotFound,
@@ -159,6 +169,14 @@ pub struct Core {
     paths: AppPaths,
     /// A cópia automática de hoje não pôde ser feita.
     daily_copy_failed: bool,
+    /// O último item apagado, para o `Desfazer`. Some ao fechar o app.
+    deleted: Mutex<Option<Deleted>>,
+}
+
+/// O que dá para trazer de volta.
+enum Deleted {
+    Event(CalendarEvent),
+    Money(MoneyEntry),
 }
 
 impl Core {
@@ -166,14 +184,21 @@ impl Core {
     pub fn open(root: String, now: i64) -> Result<Core, Failure> {
         let paths = AppPaths::from_sandbox_root(Path::new(&root));
         paths.ensure_dirs()?;
+        crate::journal::start(&paths.logs_dir());
         let now = wall(now)?;
         let open = estudy_app::open(&paths, now)?;
         // Sem espaço para a cópia do dia, o app abre do mesmo jeito.
-        let daily_copy_failed = CopiesService::daily(&open.0, &paths, now).is_err();
+        let daily_copy_failed = CopiesService::daily(&open.0, &paths, now)
+            .inspect_err(|err| {
+                tracing::warn!(target: "estudy.phone", error = %err, "sem a cópia de hoje");
+            })
+            .is_err();
+        tracing::info!(target: "estudy.phone", version = env!("CARGO_PKG_VERSION"), "app aberto");
         Ok(Self {
             open: Mutex::new(open),
             paths,
             daily_copy_failed,
+            deleted: Mutex::new(None),
         })
     }
 
@@ -189,7 +214,8 @@ impl Core {
         let (conn, profile) = &*self.lock();
         let today = TodayService::load(conn, day)?;
         let wallet = WalletService::book(conn, &profile.id)?;
-        let coins = (!wallet.locked).then_some(wallet.balance);
+        let shown = !wallet.locked && !ShopService::hidden(conn)?;
+        let coins = shown.then_some(wallet.balance);
         let task = |task: &Task| task_item(task, day);
         Ok(TodayView {
             overdue: today.late.iter().map(task).collect(),
@@ -247,7 +273,12 @@ impl Core {
             status: Some(status),
             ..TaskChange::default()
         };
-        TasksService::update(&mut self.lock().0, &id, &change, wall(now)?)?;
+        let now = wall(now)?;
+        let conn = &mut self.lock().0;
+        let task = TasksService::update(conn, &id, &change, now)?;
+        if done && let Ok(task) = EntityId::parse(&task.id) {
+            AchievementsService::note_task_done(conn, task, now)?;
+        }
         Ok(())
     }
 
@@ -327,6 +358,25 @@ impl Core {
             minutes: block.minutes,
             coins: block.coins,
         }))
+    }
+
+    /// Traz de volta o último item apagado; `false` quando não há o que desfazer.
+    pub fn undo_delete(&self, now: i64) -> Result<bool, Failure> {
+        let now = wall(now)?;
+        let last = self.deleted().take();
+        let conn = &mut self.lock().0;
+        match last {
+            None => return Ok(false),
+            Some(Deleted::Event(event)) => AgendaService::restore(conn, event, now)?,
+            Some(Deleted::Money(entry)) => {
+                FinanceService::save(conn, &[MoneyChange::SaveEntry(entry)], now)?;
+            }
+        }
+        Ok(true)
+    }
+
+    fn deleted(&self) -> MutexGuard<'_, Option<Deleted>> {
+        self.deleted.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Um pânico em outro pedido não deixa a conexão pela metade: o `SQLite` desfaz a transação.

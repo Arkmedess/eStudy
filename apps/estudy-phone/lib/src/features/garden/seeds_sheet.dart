@@ -50,7 +50,7 @@ class SeedsSheet extends StatelessWidget {
       selected: chosen,
       child: Material(
         color: chosen ? c.accentSubtle : c.bg,
-        borderRadius: BorderRadius.circular(Radii.control),
+        borderRadius: BorderRadius.circular(c.controlRadius),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: seed.earned ? () => _choose(context, seed) : null,

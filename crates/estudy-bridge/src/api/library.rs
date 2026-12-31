@@ -4,7 +4,7 @@ use chrono::NaiveTime;
 use estudy_app::{AgendaService, BooksService, FinanceService, NewEvent, NewNote, NotesService};
 use estudy_domain::{BookStatus, MoneyChange, NoteKind, parse_quick_entry};
 
-use super::{Core, EventItem, Failure, FailureKind, event_item, wall};
+use super::{Core, Deleted, EventItem, Failure, FailureKind, event_item, wall};
 
 /// Um dia da agenda.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,7 +149,9 @@ impl Core {
 
     /// Apaga um compromisso e as repetições dele.
     pub fn delete_event(&self, id: String, now: i64) -> Result<(), Failure> {
-        Ok(AgendaService::delete(&mut self.lock().0, &id, wall(now)?)?)
+        let event = AgendaService::delete(&mut self.lock().0, &id, wall(now)?)?;
+        *self.deleted() = Some(Deleted::Event(event));
+        Ok(())
     }
 
     /// Livros em leitura e na fila.
@@ -309,6 +311,8 @@ impl Core {
                 message: "lançamento não encontrado".to_string(),
             })?;
         let change = MoneyChange::DeleteEntry(entry.id);
-        Ok(FinanceService::save(conn, &[change], wall(now)?)?)
+        FinanceService::save(conn, &[change], wall(now)?)?;
+        *self.deleted() = Some(Deleted::Money(entry));
+        Ok(())
     }
 }

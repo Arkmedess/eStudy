@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector_graphics/vector_graphics.dart';
 
+import '../bridge/api.dart';
 import '../bridge/api/garden.dart';
 import 'art.dart';
 import 'study.dart';
@@ -12,11 +13,20 @@ import 'study.dart';
 ///
 /// Entre um quadro e outro não há trabalho nenhum; escondido ou sem animações, ele para.
 class PetView extends StatefulWidget {
-  const PetView({required this.study, required this.size, this.mood = PetMood.sit, super.key});
+  const PetView({
+    required this.study,
+    required this.size,
+    this.mood = PetMood.sit,
+    this.wearing = const [],
+    super.key,
+  });
 
   final Study study;
   final PetMood mood;
   final double size;
+
+  /// Itens da Loja que ele experimenta; vazio mostra o pet como está.
+  final List<String> wearing;
 
   @override
   State<PetView> createState() => _PetViewState();
@@ -81,11 +91,7 @@ class _PetViewState extends State<PetView> with WidgetsBindingObserver {
     final turn = ++_turn;
     if (!_visible && _frame != null) return;
     try {
-      final frame = await widget.study.core.pet(
-        mood: widget.mood,
-        seconds: _still ? 0 : _seconds(_alive),
-        touched: _petted == null ? null : _seconds(_petted!),
-      );
+      final frame = await _ask(widget.study.core);
       final info = frame == null ? null : _drawn[frame.svg] ?? await drawing(frame.svg);
       if (!mounted || turn != _turn) {
         if (info != null && !_drawn.containsValue(info)) info.picture.dispose();
@@ -101,6 +107,15 @@ class _PetViewState extends State<PetView> with WidgetsBindingObserver {
       // Enfeite: se falhar, a tela continua sem ele; quem lê dados já mostra o erro.
       if (mounted) setState(() => _frame = null);
     }
+  }
+
+  Future<PetFrame?> _ask(Core core) {
+    final mood = widget.mood;
+    final seconds = _still ? 0.0 : _seconds(_alive);
+    final touched = _petted == null ? null : _seconds(_petted!);
+    return widget.wearing.isEmpty
+        ? core.pet(mood: mood, seconds: seconds, touched: touched)
+        : core.petWearing(items: widget.wearing, mood: mood, seconds: seconds, touched: touched);
   }
 
   void _keep(String svg, PictureInfo info) {

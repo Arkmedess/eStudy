@@ -1,6 +1,6 @@
 # eStudy no celular
 
-App Android (7.0 em diante, 32 e 64 bits) com cinco abas: **Hoje**, **Tarefas**, **Foco**, **Estudos** e **Mais**, que abre Jardim, Agenda, Leitura, Finanças, Anotações, Hábitos e as cópias. As telas são em Flutter; as regras e o banco são os mesmos do computador, em Rust, chamados por [`crates/estudy-bridge`](../../crates/estudy-bridge). O porquê das escolhas está no [ADR-0007](../../docs/adr/0007-phone-app-stack.md).
+App Android (7.0 em diante, 32 e 64 bits) com cinco abas: **Hoje**, **Tarefas**, **Foco**, **Estudos** e **Mais**, que abre Jardim, Agenda, Leitura, Finanças, Anotações, Hábitos, Conquistas, Loja e as cópias. As telas são em Flutter; as regras e o banco são os mesmos do computador, em Rust, chamados por [`crates/estudy-bridge`](../../crates/estudy-bridge). O porquê das escolhas está no [ADR-0007](../../docs/adr/0007-phone-app-stack.md).
 
 Os dados ficam inteiros no aparelho. A troca com o computador passa pelo Drive da pessoa ([ADR-0008](../../docs/adr/0008-sync-through-drive.md)) e só aparece no app depois dos passos de [Ligar o Google Drive](#ligar-o-google-drive).
 
@@ -24,6 +24,10 @@ A assinatura vem de `~/.config/estudy/android-signing.properties`, com `storeFil
 Para publicar: a tag `vX.Y.Z` cria a versão com os pacotes de Linux, ainda sem marcá-la como a atual. Depois rode `bash scripts/publish_android.sh vX.Y.Z`, que anexa os APKs e a torna a atual. A chave de assinatura não sai do seu computador.
 
 Ao mudar a versão em `pubspec.yaml`, o número depois do `+` é `major * 10000 + minor * 100 + patch`.
+
+## Ler o registro de um celular
+
+Em Mais › Nuvem e cópias, `Registro do app` salva `estudy-registro.txt`. Cada linha é um JSON, no formato do computador. Renomeado para `estudy.log.AAAA-MM-DD` em uma pasta, `python3 scripts/app_logs.py --pasta <pasta>` o resume. Uma falha de tela traz o tipo do erro e os endereços de onde ela veio. Para virarem arquivo e linha, use `flutter symbolize` com o `dist/estudy-android-symbols.tar.gz` da mesma compilação; guarde-o junto dos APKs.
 
 ## Ligar o Google Drive
 
@@ -55,6 +59,8 @@ Mudou `crates/estudy-bridge/src/api.rs`? Rode `bash scripts/phone_bridge.sh`, qu
 - `lib/src/features/<tela>/`: uma pasta por tela, sem imports entre elas; `app.dart` as liga.
 - `lib/src/shared/device.dart` e os arquivos Kotlin: tudo o que só o Android faz.
 - `test/art/`: desenhos tirados do núcleo, para as imagens de referência.
-- `lib/src/theme/tokens.dart`: as cores, os espaços e os tamanhos do [DESIGN.md](../../DESIGN.md). É o único arquivo com cor em número.
+- `lib/src/theme/`: espaços e tamanhos do [DESIGN.md](../../DESIGN.md), e as cores. É a única pasta com cor em número.
+- `lib/src/theme/palettes.dart`: gerado dos temas do computador. Mudou `theme.rs`? Rode `UPDATE_PHONE_PALETTES=1 cargo test -p estudy-ui-kit --test phone_palettes`; sem a variável, o teste acusa a diferença.
+- `lib/src/shared/clock_face/`: os relógios de `estudy-ui-kit/src/clock_face.rs` refeitos em Dart. Um relógio novo na Loja precisa ser desenhado nos dois.
 - `lib/src/bridge/`: gerado, não edite.
 - Regra de negócio não entra aqui nem na ponte: vai para `estudy-app`, com teste.

@@ -1,7 +1,7 @@
 //! Matérias, cartões e revisões.
 
 use chrono::NaiveDate;
-use estudy_app::{GardenService, StudiesService};
+use estudy_app::{AchievementsService, GardenService, StudiesService};
 use estudy_domain::{EntityId, RecallRating, StudySubject};
 
 use super::{Core, Failure, wall};
@@ -185,8 +185,10 @@ impl Core {
 
     /// Reagenda um cartão.
     pub fn rate_card(&self, id: String, recall: Recall, now: i64) -> Result<(), Failure> {
-        StudiesService::rate_card(&self.lock().0, &id, recall.into(), wall(now)?)?;
-        Ok(())
+        let now = wall(now)?;
+        let conn = &self.lock().0;
+        StudiesService::rate_card(conn, &id, recall.into(), now)?;
+        Ok(AchievementsService::note_answer(conn, now)?)
     }
 
     /// Põe um assunto na fila de revisão, para rever daqui a `in_days` dias.
@@ -205,8 +207,10 @@ impl Core {
 
     /// Reagenda um assunto.
     pub fn rate_review(&self, id: String, recall: Recall, now: i64) -> Result<(), Failure> {
-        StudiesService::rate_review(&self.lock().0, &id, recall.into(), wall(now)?)?;
-        Ok(())
+        let now = wall(now)?;
+        let conn = &self.lock().0;
+        StudiesService::rate_review(conn, &id, recall.into(), now)?;
+        Ok(AchievementsService::note_answer(conn, now)?)
     }
 }
 

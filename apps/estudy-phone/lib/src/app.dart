@@ -11,15 +11,18 @@ import 'features/focus/focus_controller.dart';
 import 'features/focus/focus_screen.dart';
 import 'features/garden/garden_screen.dart';
 import 'features/habits/habits_screen.dart';
+import 'features/medals/medals_screen.dart';
 import 'features/money/money_screen.dart';
 import 'features/more/more_screen.dart';
 import 'features/notes/notes_screen.dart';
 import 'features/shelf/shelf_screen.dart';
+import 'features/shop/shop_screen.dart';
 import 'features/studies/studies_screen.dart';
 import 'features/tasks/tasks_screen.dart';
 import 'features/today/today_screen.dart';
 import 'shared/device.dart';
 import 'shared/focus_target.dart';
+import 'shared/journal.dart';
 import 'shared/loaded.dart';
 import 'shared/panel.dart';
 import 'shared/pt_localizations.dart';
@@ -56,6 +59,7 @@ class _StudyAppState extends State<StudyApp> {
 
   @override
   void dispose() {
+    Journal.stop();
     _study?.dispose();
     super.dispose();
   }
@@ -64,8 +68,14 @@ class _StudyAppState extends State<StudyApp> {
     try {
       final core = await widget.open(wallSeconds(widget.clock()));
       if (!mounted) return core.dispose();
+      Journal.start(core);
+      final study = Study(core, clock: widget.clock, device: widget.device);
+      // Antes da primeira tela, para ela já nascer com o tema da pessoa.
+      await study.readLook();
+      if (!mounted) return study.dispose();
+      study.look.addListener(() => setState(() {}));
       setState(() {
-        _study = Study(core, clock: widget.clock, device: widget.device);
+        _study = study;
         _error = null;
       });
     } on Object catch (error) {
@@ -73,12 +83,14 @@ class _StudyAppState extends State<StudyApp> {
     }
   }
 
+  String get _theme => _study?.look.value.theme ?? 'oliva';
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'eStudy',
     debugShowCheckedModeBanner: false,
-    theme: studyTheme(Brightness.light),
-    darkTheme: studyTheme(Brightness.dark),
+    theme: studyTheme(Brightness.light, _theme),
+    darkTheme: studyTheme(Brightness.dark, _theme),
     locale: const Locale('pt', 'BR'),
     supportedLocales: const [Locale('pt', 'BR')],
     localizationsDelegates: PtLocalizations.delegates,
@@ -144,6 +156,33 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     _focus = FocusController(_study);
     _cloud = CloudController(_study);
     _waitMidnight();
+    _study.edits.addListener(_findMedals);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _findMedals());
+  }
+
+  /// Entrega a medalha na hora em que ela é ganha, em qualquer tela.
+  Future<void> _findMedals() async {
+    try {
+      final names = await _study.core.newMedals(now: _study.now);
+      if (names.isEmpty || !mounted) return;
+      final said = names.length == 1
+          ? 'Medalha nova: ${names.single}'
+          : '${names.length} medalhas novas';
+      // Entra na fila: não apaga um `Desfazer` que ainda está na tela.
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(said),
+          persist: false,
+          action: SnackBarAction(label: 'Ver', onPressed: _openMedals),
+        ),
+      );
+    } on Object catch (error, stack) {
+      Journal.failure(error, stack);
+    }
+  }
+
+  void _openMedals() {
+    if (mounted) unawaited(openPage(context, 'Conquistas', MedalsScreen(study: _study)));
   }
 
   Timer? _midnight;
@@ -171,15 +210,19 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _midnight?.cancel();
+    _study.edits.removeListener(_findMedals);
     _focus.dispose();
     _cloud.dispose();
     super.dispose();
   }
 
-  void _show(int tab) => setState(() {
-    _tab = tab;
-    _opened.add(tab);
-  });
+  void _show(int tab) {
+    Journal.screen(_tabs[tab].$2);
+    setState(() {
+      _tab = tab;
+      _opened.add(tab);
+    });
+  }
 
   /// Leva um alvo para a aba Foco; com um bloco correndo, só mostra o relógio.
   void _focusOn(FocusTarget? target) {
@@ -191,16 +234,19 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     0 => TodayScreen(
       study: _study,
       onFocus: _focusOn,
-      onHabits: () => openPage(context, HabitsScreen(study: _study)),
-      onAgenda: () => openPage(context, AgendaScreen(study: _study)),
+      onHabits: () => openPage(context, 'Hábitos', HabitsScreen(study: _study)),
+      onAgenda: () => openPage(context, 'Agenda', AgendaScreen(study: _study)),
     ),
     1 => TasksScreen(study: _study),
     _focusTab => FocusScreen(study: _study, controller: _focus),
     3 => StudiesScreen(study: _study, onFocus: _focusOn),
-    _ => _more(),
+    _ => ValueListenableBuilder(
+      valueListenable: _study.look,
+      builder: (context, look, _) => _more(shop: !look.shopHidden),
+    ),
   };
 
-  Widget _more() => MoreScreen(
+  Widget _more({required bool shop}) => MoreScreen(
     tiles: [
       MoreEntry('Jardim', 'cresce com o foco', Glyph.garden, 0, (_) => GardenScreen(study: _study)),
       MoreEntry(
@@ -220,6 +266,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         (_) => NotesScreen(study: _study),
       ),
       MoreEntry('Hábitos', 'a semana inteira', Glyph.habits, 1, (_) => HabitsScreen(study: _study)),
+      MoreEntry('Conquistas', 'suas medalhas', Glyph.medal, 6, (_) => MedalsScreen(study: _study)),
+      if (shop) MoreEntry('Loja', 'temas e pets', Glyph.shop, 3, (_) => ShopScreen(study: _study)),
     ],
     rows: [
       MoreEntry(

@@ -14,12 +14,6 @@ abstract final class Space {
   static const touch = 48.0;
 }
 
-/// Raios do DESIGN.md §2.1.
-abstract final class Radii {
-  static const card = 16.0;
-  static const control = 10.0;
-}
-
 /// Tamanhos de letra do DESIGN.md §2.2.
 abstract final class FontSizes {
   static const xs = 12.5;
@@ -51,9 +45,7 @@ class CategoryTone {
       CategoryTone(Color.lerp(a.solid, b.solid, t)!, Color.lerp(a.chip, b.chip, t)!);
 }
 
-/// Cores do tema Oliva Orgânico (`crates/estudy-ui-kit/src/theme.rs`).
-///
-/// É o único arquivo do app com cor escrita em número.
+/// O que um tema muda; as paletas de `crates/estudy-ui-kit/src/theme.rs` estão em `palettes.dart`.
 @immutable
 class StudyColors extends ThemeExtension<StudyColors> {
   const StudyColors({
@@ -71,6 +63,10 @@ class StudyColors extends ThemeExtension<StudyColors> {
     required this.warning,
     required this.danger,
     required this.categories,
+    required this.cardRadius,
+    required this.controlRadius,
+    required this.titleFont,
+    required this.titleRatio,
   });
 
   final Color bg;
@@ -90,61 +86,19 @@ class StudyColors extends ThemeExtension<StudyColors> {
   /// Sálvia, terracota, ardósia, ocre, lavanda, musgo e coral, na ordem de `CategoryColor::ALL`.
   final List<CategoryTone> categories;
 
-  static const light = StudyColors(
-    bg: Color(0xFFF6F3EC),
-    panel: Color(0xFFE8E3D8),
-    card: Color(0xFFFFFFFF),
-    border: Color(0x161F2620),
-    text: Color(0xFF111612),
-    muted: Color(0xFF475449),
-    accent: Color(0xFF374C3B),
-    onAccent: Color(0xFFFFFFFF),
-    accentSubtle: Color(0x1F374C3B),
-    vivid: Color(0xFF5D8A55),
-    success: Color(0xFF0F612E),
-    warning: Color(0xFF843706),
-    danger: Color(0xFFA61717),
-    categories: [
-      CategoryTone(Color(0xFF345B40), Color(0xFFCFE6C9)),
-      CategoryTone(Color(0xFF913A23), Color(0xFFF7D2C4)),
-      CategoryTone(Color(0xFF375469), Color(0xFFCDE0F1)),
-      CategoryTone(Color(0xFF754B0C), Color(0xFFF8E0AC)),
-      CategoryTone(Color(0xFF5A4970), Color(0xFFE1D5F4)),
-      CategoryTone(Color(0xFF2C4734), Color(0xFFC4E3D2)),
-      CategoryTone(Color(0xFF923528), Color(0xFFFBD0C9)),
-    ],
-  );
+  /// Raio dos cartões e o de botões e campos; cada tema tem os seus.
+  final double cardRadius;
+  final double controlRadius;
 
-  static const dark = StudyColors(
-    bg: Color(0xFF10120F),
-    panel: Color(0xFF161915),
-    card: Color(0xFF222720),
-    border: Color(0x1CFFFFFF),
-    text: Color(0xFFF6F9F4),
-    muted: Color(0xFFC9D3C6),
-    accent: Color(0xFFB2C9A8),
-    onAccent: Color(0xFF10120F),
-    accentSubtle: Color(0x33B2C9A8),
-    vivid: Color(0xFF7CAB72),
-    success: Color(0xFF5BE48F),
-    warning: Color(0xFFFCC738),
-    danger: Color(0xFFFB8585),
-    categories: [
-      CategoryTone(Color(0xFF96CFA5), Color(0xFF2C4A36)),
-      CategoryTone(Color(0xFFF0A28C), Color(0xFF583329)),
-      CategoryTone(Color(0xFF9BC2DE), Color(0xFF284258)),
-      CategoryTone(Color(0xFFF0C67A), Color(0xFF54421C)),
-      CategoryTone(Color(0xFFC5B5DF), Color(0xFF403660)),
-      CategoryTone(Color(0xFF8CC79C), Color(0xFF214839)),
-      CategoryTone(Color(0xFFF2AB9E), Color(0xFF5A302B)),
-    ],
-  );
+  /// Letra dos títulos e quanto ela encolhe: a de máquina é mais larga.
+  final String titleFont;
+  final double titleRatio;
 
   static StudyColors of(BuildContext context) => Theme.of(context).extension<StudyColors>()!;
 
   CategoryTone category(int index) => categories[index % categories.length];
 
-  // O tema é fixo: não há variação a copiar.
+  // Um tema é trocado inteiro: não há variação a copiar.
   @override
   StudyColors copyWith() => this;
 
@@ -170,6 +124,10 @@ class StudyColors extends ThemeExtension<StudyColors> {
         for (var i = 0; i < categories.length; i++)
           CategoryTone.lerp(categories[i], other.categories[i], t),
       ],
+      cardRadius: cardRadius + (other.cardRadius - cardRadius) * t,
+      controlRadius: controlRadius + (other.controlRadius - controlRadius) * t,
+      titleFont: t < 0.5 ? titleFont : other.titleFont,
+      titleRatio: t < 0.5 ? titleRatio : other.titleRatio,
     );
   }
 }

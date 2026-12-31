@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../bridge/api.dart';
+import 'journal.dart';
 import 'panel.dart';
 import 'study.dart';
 
@@ -54,7 +56,8 @@ class _LoadedState<T> extends State<Loaded<T>> {
     Object? error;
     try {
       data = await widget.load();
-    } on Object catch (caught) {
+    } on Object catch (caught, stack) {
+      Journal.failure(caught, stack);
       error = caught;
     }
     // Uma leitura mais nova já saiu: esta resposta ficou velha.
@@ -116,10 +119,45 @@ Future<bool> attempt(BuildContext context, Future<void> Function() action) async
   try {
     await action();
     return true;
-  } on Object catch (error) {
+  } on Object catch (error, stack) {
+    Journal.failure(error, stack);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(explain(error))));
     return false;
+  }
+}
+
+/// Apaga na hora e oferece a volta por alguns segundos, no lugar de perguntar antes.
+Future<void> deleteWithUndo(
+  BuildContext context,
+  Study study, {
+  required String said,
+  required Future<void> Function(Core core, int now) delete,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (!await attempt(context, () => study.change(delete))) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(said),
+        duration: const Duration(seconds: 7),
+        persist: false,
+        action: SnackBarAction(
+          label: 'Desfazer',
+          onPressed: () => unawaited(_undo(messenger, study)),
+        ),
+      ),
+    );
+}
+
+/// A tela onde se apagou pode já ter fechado: o aviso de erro usa o mesmo mensageiro.
+Future<void> _undo(ScaffoldMessengerState messenger, Study study) async {
+  try {
+    await study.change((core, now) => core.undoDelete(now: now));
+  } on Object catch (error, stack) {
+    Journal.failure(error, stack);
+    messenger.showSnackBar(SnackBar(content: Text(explain(error))));
   }
 }

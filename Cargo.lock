@@ -1336,9 +1336,13 @@ dependencies = [
  "chrono",
  "estudy-app",
  "estudy-art",
+ "estudy-audio",
  "estudy-domain",
  "flutter_rust_bridge",
  "tempfile",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
 ]
 
 [[package]]

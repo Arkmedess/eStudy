@@ -107,12 +107,12 @@ def layering(root: Path) -> list[str]:
 
 
 def phone_colors(root: Path) -> list[str]:
-    """No app de celular, cor em número só no arquivo de tokens."""
-    tokens = "apps/estudy-phone/lib/src/theme/tokens.dart"
+    """No app de celular, cor em número só na pasta do tema."""
+    theme = root / "apps/estudy-phone/lib/src/theme"
     return [
         f"{path.relative_to(root).as_posix()}:{number}: cor fixa; use `StudyColors`"
         for path in sorted((root / "apps/estudy-phone/lib").rglob("*.dart"))
-        if path != root / tokens
+        if theme not in path.parents
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
         if DART_COLOR.search(line)
     ]
@@ -125,11 +125,13 @@ PHONE_PERMISSIONS = {
     "USE_EXACT_ALARM",
     "SCHEDULE_EXACT_ALARM",
     "RECEIVE_BOOT_COMPLETED",
+    "FOREGROUND_SERVICE",
+    "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
 }
 
 
 def phone_permissions(root: Path) -> list[str]:
-    """O app de celular só pede o que a nuvem e o aviso de foco usam."""
+    """O app de celular só pede o que a nuvem, o aviso e o som de foco usam."""
     name = "apps/estudy-phone/android/app/src/main/AndroidManifest.xml"
     asked = re.findall(r"<uses-permission[^>]*android:name=\"([^\"]+)\"", _read(root, name))
     return [

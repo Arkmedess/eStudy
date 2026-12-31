@@ -3,18 +3,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/icons.dart';
 import '../theme/tokens.dart';
+import 'journal.dart';
 
 /// Duração de um movimento curto, ou nenhuma para quem desligou animações no Android.
 Duration motion(BuildContext context, [int milliseconds = 180]) =>
     MediaQuery.disableAnimationsOf(context) ? Duration.zero : Duration(milliseconds: milliseconds);
 
 /// Abre uma tela por cima das abas.
-Future<void> openPage(BuildContext context, Widget page) => Navigator.push<void>(
-  context,
-  MaterialPageRoute(
-    builder: (context) => Scaffold(body: SafeArea(bottom: false, child: page)),
-  ),
-);
+///
+/// `name` é o nome dela no registro.
+Future<void> openPage(BuildContext context, String name, Widget page) {
+  Journal.screen(name);
+  return Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (context) => Scaffold(body: SafeArea(bottom: false, child: page)),
+    ),
+  );
+}
 
 /// Página que rola, com o título em serifa; aberta por cima de outra, tem a seta de voltar.
 class StudyPage extends StatelessWidget {
@@ -93,7 +99,7 @@ class Panel extends StatelessWidget {
     // Material, e não só a cor: o toque nas linhas aparece por cima dele.
     child: Material(
       color: StudyColors.of(context).card,
-      borderRadius: BorderRadius.circular(Radii.card),
+      borderRadius: BorderRadius.circular(StudyColors.of(context).cardRadius),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -320,7 +326,7 @@ class _Choice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = StudyColors.of(context);
-    final radius = BorderRadius.circular(Radii.control);
+    final radius = BorderRadius.circular(c.controlRadius);
     return Semantics(
       button: true,
       selected: selected,
@@ -435,7 +441,10 @@ class IconBadge extends StatelessWidget {
     width: size,
     height: size,
     alignment: Alignment.center,
-    decoration: BoxDecoration(color: tone.chip, borderRadius: BorderRadius.circular(Radii.control)),
+    decoration: BoxDecoration(
+      color: tone.chip,
+      borderRadius: BorderRadius.circular(StudyColors.of(context).controlRadius),
+    ),
     child: StudyIcon(glyph, size: size * 0.55, color: tone.solid),
   );
 }
@@ -594,7 +603,7 @@ class Segments<T> extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: Space.s3),
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: c.panel, borderRadius: BorderRadius.circular(Radii.card)),
+      decoration: BoxDecoration(color: c.panel, borderRadius: BorderRadius.circular(c.cardRadius)),
       child: Row(
         children: [
           for (final MapEntry(:key, :value) in options.entries)
@@ -615,7 +624,7 @@ class Segments<T> extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: key == selected ? c.card : c.card.withValues(alpha: 0),
-                      borderRadius: BorderRadius.circular(Radii.card - 3),
+                      borderRadius: BorderRadius.circular(c.cardRadius - 3),
                     ),
                     child: Text(
                       value,

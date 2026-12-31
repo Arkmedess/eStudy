@@ -1,9 +1,14 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:vector_graphics/vector_graphics.dart';
 import 'package:vector_graphics_compiler/vector_graphics_compiler.dart' show encodeSvg;
+
+import '../bridge/api.dart';
+import 'journal.dart';
+import 'study.dart';
 
 /// Acima deste tamanho a conversão sai da linha principal: a cena do jardim travaria a rolagem.
 const _heavy = 60 * 1024;
@@ -94,6 +99,62 @@ class _ArtState extends State<Art> {
     size: widget.size,
     child: _image == null ? null : RawImage(image: _image, fit: BoxFit.fill),
   );
+}
+
+/// Desenho pedido ao núcleo; o lugar fica vazio até ele chegar.
+class ArtFrom extends StatefulWidget {
+  const ArtFrom({
+    required this.study,
+    required this.name,
+    required this.size,
+    required this.load,
+    this.fit = BoxFit.contain,
+    super.key,
+  });
+
+  final Study study;
+
+  /// Muda quando o desenho pedido é outro.
+  final String name;
+  final Size size;
+  final Future<String?> Function(Core core) load;
+  final BoxFit fit;
+
+  @override
+  State<ArtFrom> createState() => _ArtFromState();
+}
+
+class _ArtFromState extends State<ArtFrom> {
+  String? _svg;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  @override
+  void didUpdateWidget(ArtFrom old) {
+    super.didUpdateWidget(old);
+    if (old.name != widget.name || old.size != widget.size) unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    final name = widget.name;
+    try {
+      final svg = await widget.load(widget.study.core);
+      if (mounted && name == widget.name) setState(() => _svg = svg);
+    } on Object catch (error, stack) {
+      // Enfeite: o nome ao lado já basta.
+      Journal.failure(error, stack);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_svg) {
+    null => SizedBox.fromSize(size: widget.size),
+    final svg => Art(svg, size: widget.size, fit: widget.fit),
+  };
 }
 
 /// Pinta o desenho inteiro em `size`, encostado embaixo: plantas e pets têm chão.

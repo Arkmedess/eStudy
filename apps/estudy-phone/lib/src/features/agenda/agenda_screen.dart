@@ -67,23 +67,14 @@ class AgendaScreen extends StatelessWidget {
           ? null
           : IconButton(
               tooltip: 'Apagar ${event.title}',
-              onPressed: () => _delete(context, event),
+              onPressed: () => deleteWithUndo(
+                context,
+                study,
+                said: '${event.title} foi apagado.',
+                delete: (core, now) => core.deleteEvent(id: event.id, now: now),
+              ),
               icon: StudyIcon(Glyph.trash, size: 18, color: c.muted),
             ),
-    );
-  }
-
-  Future<void> _delete(BuildContext context, EventItem event) async {
-    final sure = await confirm(
-      context,
-      title: 'Apagar este compromisso?',
-      hint: '${event.title}. Se ele se repete, as repetições vão junto.',
-      action: 'Apagar',
-    );
-    if (!sure || !context.mounted) return;
-    await attempt(
-      context,
-      () => study.change((core, now) => core.deleteEvent(id: event.id, now: now)),
     );
   }
 }
