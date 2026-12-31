@@ -199,6 +199,39 @@ impl VersionState {
     }
 }
 
+/// Em que pé está o vínculo com a nuvem.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum CloudStage {
+    /// Sem vínculo.
+    #[default]
+    Off,
+    /// A pessoa está escolhendo a conta no navegador.
+    Waiting,
+    /// A conta já tem dados de outro aparelho: falta a chave.
+    NeedsCode,
+    /// Trocando dados.
+    Working,
+    /// Em dia; o texto diz desde quando.
+    On(String),
+    /// Não deu certo; o texto explica.
+    Failed(String),
+}
+
+/// Vínculo com o celular pela nuvem.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CloudState {
+    /// Este programa tem cadastro no Google; sem ele, o cartão não aparece.
+    pub available: bool,
+    /// Já vinculado, mesmo que a última troca tenha falhado.
+    pub linked: bool,
+    /// Andamento.
+    pub stage: CloudStage,
+    /// Chave à mostra.
+    pub code: Option<String>,
+    /// Chave em digitação.
+    pub code_draft: String,
+}
+
 /// O que só o app hospedeiro sabe fazer com os arquivos.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DataRequest {
@@ -231,6 +264,18 @@ pub enum DataRequest {
     OpenVersionPage,
     /// Fechar e abrir na versão instalada.
     Reopen,
+    /// Entrar na conta Google.
+    CloudConnect,
+    /// Abrir os dados da nuvem com a chave digitada.
+    CloudUseCode,
+    /// Trocar dados agora.
+    CloudSync,
+    /// Repetir o que falhou: entrar ou trocar dados.
+    CloudRetry,
+    /// Mostrar ou esconder a chave.
+    CloudShowCode,
+    /// Desfazer o vínculo.
+    CloudLeave,
 }
 
 /// Mensagens da tela de Ajustes.
@@ -262,6 +307,8 @@ pub enum SettingsMessage {
     SetVersionCheck(bool),
     /// Mostra a versão nova em `Seus dados`.
     SeeVersion,
+    /// Chave de recuperação em digitação.
+    CloudCodeTyped(String),
     /// Cadastrar uma senha.
     CreatePassword,
     /// Trocar a senha.
@@ -339,6 +386,8 @@ pub struct SettingsState {
     pub copies: Vec<CopyEntry>,
     /// Agentes de IA.
     pub agents: AgentSettings,
+    /// Celular e nuvem.
+    pub cloud: CloudState,
     /// Versão do app.
     pub version: VersionState,
     /// Cópia à espera de confirmação.
@@ -360,6 +409,7 @@ impl Default for SettingsState {
             folder: String::new(),
             copies: Vec::new(),
             agents: AgentSettings::default(),
+            cloud: CloudState::default(),
             version: VersionState::default(),
             restoring: None,
         }

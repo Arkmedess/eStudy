@@ -13,12 +13,12 @@ use estudy_domain::{
 use estudy_ui::features::focus::{FocusLogEntry, FocusMessage};
 use estudy_ui::{
     AchievementsTab, AgentApp, AgentEntry, AppMessage, AppRoute, BookshelfMessage, BrainEditorTab,
-    CalendarMessage, CopyEntry, EstudyApp, FinanceMessage, FinanceState, FinanceTab, GardenMessage,
-    GardenTab, HabitsMessage, HabitsTab, HomeDashboardData, HomeLoadState, HomeMessage, HomePopup,
-    Invite, LibraryView, LockMessage, LockPrompt, ModeChoice, NextStep, OwnMessage, PaletteMessage,
-    ProjectsMessage, ReadingTab, Repeat, RitualMessage, RoutineMessage, SecondBrainMessage,
-    SettingsMessage, SettingsTab, ShopMessage, ShopTab, SliceChange, StudiesTab, TasksViewMode,
-    UpdateStage, WalletView,
+    CalendarMessage, CloudStage, CloudState, CopyEntry, EstudyApp, FinanceMessage, FinanceState,
+    FinanceTab, GardenMessage, GardenTab, HabitsMessage, HabitsTab, HomeDashboardData,
+    HomeLoadState, HomeMessage, HomePopup, Invite, LibraryView, LockMessage, LockPrompt,
+    ModeChoice, NextStep, OwnMessage, PaletteMessage, ProjectsMessage, ReadingTab, Repeat,
+    RitualMessage, RoutineMessage, SecondBrainMessage, SettingsMessage, SettingsTab, ShopMessage,
+    ShopTab, SliceChange, StudiesTab, TasksViewMode, UpdateStage, WalletView,
 };
 use estudy_ui_kit::{GardenSpan, GardenTouch};
 
@@ -639,6 +639,16 @@ fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
         detail: detail.to_string(),
     })
     .to_vec();
+    state.cloud = CloudState {
+        available: true,
+        linked: subview != "settings-cloud-off" && subview != "settings-cloud-code",
+        stage: match subview {
+            "settings-cloud-off" => CloudStage::Off,
+            "settings-cloud-code" => CloudStage::NeedsCode,
+            _ => CloudStage::On("hoje, 09:12".to_string()),
+        },
+        ..CloudState::default()
+    };
     state.restoring = (subview == "settings-restore").then_some(1);
     state.texture = subview != "settings-plain";
     let prompt = match subview {

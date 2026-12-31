@@ -28,9 +28,13 @@ pub(super) fn view<'a>(
     let places = column![folder_card(props, theme), version_card(props, theme)]
         .spacing(SPACE_3)
         .width(Length::Fill);
-    let copies = column![copies_card(props, theme), privacy_card(props, theme)]
-        .spacing(SPACE_3)
-        .width(Length::Fill);
+    let mut copies = column![].spacing(SPACE_3).width(Length::Fill);
+    if props.state.cloud.available {
+        copies = copies.push(super::cloud::card(&props.state.cloud, theme));
+    }
+    let copies = copies
+        .push(copies_card(props, theme))
+        .push(privacy_card(props, theme));
     let summary = column![seal(props, theme), stored_card(props, theme)].spacing(SPACE_3);
     if !props.wide() {
         return column![summary, copies, places].spacing(SPACE_3).into();
@@ -278,7 +282,11 @@ fn seal<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> Element<'a, Se
         column![
             shaped_text("Seus dados", theme.fs(FONT_SIZE_XS), FONT_SANS, ink),
             shaped_text(
-                "Só neste computador",
+                if props.state.cloud.linked {
+                    "Aqui e na nuvem"
+                } else {
+                    "Só neste computador"
+                },
                 theme.title_size(FONT_SIZE_XL),
                 theme.title_font(),
                 ink,

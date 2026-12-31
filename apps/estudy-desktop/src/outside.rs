@@ -1,11 +1,12 @@
 //! O que outros programas gravam no banco com o app aberto: hoje, os agentes pelo MCP.
 
-use chrono::NaiveDate;
+use chrono::{Datelike as _, NaiveDate};
 use estudy_domain::{ClockPort, SystemClock};
 use estudy_storage::{
-    AgentAction, AgentOutcome, SqliteAgentLogRepository, SqliteCalendarRepository,
-    SqliteHabitsRepository, SqliteProjectRepository, SqliteSecondBrainRepository,
-    SqliteStudiesRepository, StorageError, data_version, open_read_only,
+    AgentAction, AgentOutcome, SqliteAgentLogRepository, SqliteBookshelfRepository,
+    SqliteCalendarRepository, SqliteFocusRepository, SqliteHabitsRepository,
+    SqliteProjectRepository, SqliteSecondBrainRepository, SqliteStudiesRepository, StorageError,
+    data_version, open_read_only,
 };
 use estudy_ui::{AgentEntry, EstudyApp};
 use iced::futures::Stream;
@@ -124,6 +125,36 @@ fn reload_lists(conn: &Connection, app: &mut EstudyApp) -> Result<(), StorageErr
     state.sessions = studies.sessions;
     state.load_topics(studies.topics);
     Ok(())
+}
+
+/// O que os agentes não mudam, mas outro aparelho muda: estante, foco e jardim.
+pub fn reload_rest(conn: &Connection, app: &mut EstudyApp) {
+    let today = SystemClock.now().date_naive();
+    let shelf = SqliteBookshelfRepository::load_all(conn, today.year());
+    let blocks = SqliteFocusRepository::garden_blocks(conn);
+    let minutes = SqliteFocusRepository::today_focus_minutes(conn, today);
+    match (shelf, blocks, minutes) {
+        (Ok(shelf), Ok(blocks), Ok(minutes)) => {
+            let state = &mut app.bookshelf_state;
+            let open = (state.selected_book_id, state.last_read_book_id);
+            state.logs = shelf.logs;
+            state.load_from_parts(
+                shelf.books,
+                shelf.shelves,
+                shelf.annual_goal_books,
+                today.year(),
+            );
+            let has = |id| state.books.iter().any(|book| Some(book.id) == id);
+            if has(open.0) && has(open.1) {
+                (state.selected_book_id, state.last_read_book_id) = open;
+            }
+            app.garden_state.blocks = blocks;
+            app.focus_state.today_focused_minutes = minutes;
+        }
+        (Err(err), ..) | (_, Err(err), _) | (.., Err(err)) => {
+            tracing::warn!(target: "estudy.desktop", error = %err, "mudança externa não carregada");
+        }
+    }
 }
 
 impl DesktopShell {

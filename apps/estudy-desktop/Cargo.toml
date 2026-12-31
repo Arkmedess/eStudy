@@ -8,6 +8,7 @@ authors.workspace = true
 description = "Binário desktop do eStudy conectando domínio, persistência SQLite WAL e interface Iced."
 
 [dependencies]
+base64.workspace = true
 chrono.workspace = true
 directories.workspace = true
 estudy-app = { path = "../../crates/estudy-app" }
@@ -27,6 +28,7 @@ sha2.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
+uuid.workspace = true
 
 [features]
 default = ["samples"]

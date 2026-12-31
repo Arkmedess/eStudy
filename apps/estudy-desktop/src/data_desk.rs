@@ -19,6 +19,7 @@ const SHOWN: usize = 12;
 /// Preenche pasta e cópias.
 pub fn refresh(app: &mut EstudyApp, paths: &AppPaths) {
     let today = Local::now().date_naive();
+    crate::cloud::refresh(app, paths);
     let state = &mut app.settings_state;
     state.folder = paths.data_dir.display().to_string();
     state.copies = list_backups(&paths.backups_dir())
@@ -123,7 +124,7 @@ fn write_sheets(
 }
 
 /// Abre uma pasta ou um endereço no programa padrão do sistema.
-fn open(target: &OsStr) -> std::io::Result<()> {
+pub(crate) fn open(target: &OsStr) -> std::io::Result<()> {
     let program = if cfg!(target_os = "windows") {
         "explorer"
     } else if cfg!(target_os = "macos") {
@@ -160,6 +161,18 @@ impl DesktopShell {
             }
             DataRequest::LinkAgent { id, on } => return agents_desk::link_agent(id, on, &paths),
             DataRequest::CopyAgentConfig => return self.copy_agent_config(&paths),
+            DataRequest::CloudConnect => return self.cloud_connect(),
+            DataRequest::CloudUseCode => return self.cloud_use_code(),
+            DataRequest::CloudSync => return self.cloud_sync(),
+            DataRequest::CloudRetry => return self.cloud_retry(),
+            DataRequest::CloudShowCode => {
+                self.cloud_show_code();
+                return iced::Task::none();
+            }
+            DataRequest::CloudLeave => {
+                self.cloud_leave();
+                return iced::Task::none();
+            }
             DataRequest::CheckVersion => return self.check_version(),
             DataRequest::InstallVersion => return self.install_version(),
             DataRequest::Reopen => {

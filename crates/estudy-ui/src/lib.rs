@@ -48,8 +48,8 @@ pub use features::projects::{
 pub use features::rituals::{Invite, Mood, NextStep, RitualMessage, Rituals};
 pub use features::second_brain::{BrainEditorTab, SecondBrainMessage, SecondBrainState};
 pub use features::settings::{
-    AgentApp, AgentEntry, AutoBackup, CopyEntry, DataRequest, ModeChoice, PetMessage, PetPrefs,
-    SettingsMessage, SettingsState, SettingsTab, StartIn, UpdateStage,
+    AgentApp, AgentEntry, AutoBackup, CloudStage, CloudState, CopyEntry, DataRequest, ModeChoice,
+    PetMessage, PetPrefs, SettingsMessage, SettingsState, SettingsTab, StartIn, UpdateStage,
 };
 pub use features::shop::{ShopMessage, ShopState, ShopTab, WalletRequest, WalletView};
 pub use features::studies::{StudiesDirtyBatch, StudiesMessage, StudiesState, StudiesTab};

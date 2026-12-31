@@ -115,6 +115,7 @@ impl EstudyApp {
                 self.route = AppRoute::Projects;
                 self.handle_routine(RoutineMessage::Open(None));
             }
+            SettingsMessage::CloudCodeTyped(code) => self.settings_state.cloud.code_draft = code,
             SettingsMessage::SetAutoBackup(every) => self.settings_state.auto_backup = every,
             SettingsMessage::AskRestore(index) => self.settings_state.restoring = Some(index),
             SettingsMessage::CancelRestore => self.settings_state.restoring = None,
@@ -138,6 +139,11 @@ impl EstudyApp {
     pub(super) fn toggle_mode(&mut self) {
         self.loadout.theme_mode = self.loadout.theme_mode.toggle();
         self.settings_state.mode = ModeChoice::fixed(self.loadout.theme_mode);
+    }
+
+    /// Nome que veio de outro aparelho.
+    pub fn set_display_name(&mut self, name: String) {
+        self.rename(name);
     }
 
     /// O campo aceita ficar vazio enquanto se digita; o nome gravado, não.

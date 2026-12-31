@@ -2,6 +2,7 @@
 
 mod agents_desk;
 mod app_prefs;
+mod cloud;
 mod covers;
 mod data_desk;
 mod finance_desk;
@@ -80,6 +81,10 @@ enum ShellMessage {
     VersionInstalled(Result<(), String>),
     /// O arquivo do banco mudou, por este app ou por outro programa.
     DatabaseTouched,
+    /// Hora de trocar dados com o celular.
+    CloudTick,
+    /// Resposta da nuvem.
+    Cloud(cloud::Outcome),
 }
 
 struct DesktopShell {
@@ -186,6 +191,7 @@ impl DesktopShell {
                 shell.drain_home_background_tasks(),
                 copy.unwrap_or_else(iced::Task::none),
                 version,
+                shell.cloud_after_opening(),
                 cursor.map_or_else(iced::Task::none, focus_when_open),
             ])
         };
@@ -423,6 +429,11 @@ impl DesktopShell {
             .settings_state
             .version
             .clone_from(&self.app.settings_state.version);
+        fresh
+            .app
+            .settings_state
+            .cloud
+            .clone_from(&self.app.settings_state.cloud);
         *self = fresh;
         Ok(())
     }
@@ -448,6 +459,8 @@ impl DesktopShell {
             ShellMessage::VersionInstalled(result) => {
                 self.version_installed(result);
             }
+            ShellMessage::CloudTick => return self.cloud_sync(),
+            ShellMessage::Cloud(outcome) => self.cloud_answered(outcome),
             ShellMessage::DatabaseTouched => {
                 self.show_outside_changes();
             }
@@ -1180,6 +1193,9 @@ impl DesktopShell {
         }
         if let Some(paths) = self.app_paths.as_ref().filter(|_| self.conn.is_some()) {
             subs.push(outside::watch(paths.db_path()));
+            if self.app.settings_state.cloud.linked {
+                subs.push(iced::time::every(cloud::EVERY).map(|_| ShellMessage::CloudTick));
+            }
         }
         subs.extend(load::LOAD.map(load::Load::subscription));
         iced::Subscription::batch(subs)
