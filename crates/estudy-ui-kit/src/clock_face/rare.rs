@@ -6,7 +6,8 @@ use iced::widget::canvas::{Frame, Path};
 use iced::{Color, Point, Size};
 
 use super::{Dial, faded, mix, scatter};
-use crate::theme::{EstudyTheme, ThemeMode, rgb};
+use crate::theme::{EstudyTheme, rgb};
+use estudy_art::ThemeMode;
 
 const WHITE: Color = rgb(0x00FF_FFFF);
 const NIGHT: Color = rgb(0x0017_1238);

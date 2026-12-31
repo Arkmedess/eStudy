@@ -14,10 +14,16 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 chrono.workspace = true
 estudy-app = { path = "../estudy-app", default-features = false }
+estudy-audio = { path = "../estudy-audio", default-features = false }
+estudy-art = { path = "../estudy-art" }
 estudy-domain = { path = "../estudy-domain" }
 # Igual à versão do pacote Dart e do gerador; as três sobem juntas. Só as features que o código
 # gerado exige: ficam de fora os registros no Android, o `anyhow` e a web.
 flutter_rust_bridge = { version = "=2.13.0", default-features = false, features = ["dart-opaque", "rust-async", "thread-pool"] }
+tracing.workspace = true
+tracing-appender.workspace = true
+# Sem o filtro por texto do computador, que traria um motor de expressões regulares.
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json", "std"] }
 
 [dev-dependencies]
 tempfile.workspace = true

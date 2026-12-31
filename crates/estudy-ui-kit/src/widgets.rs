@@ -16,12 +16,12 @@ use crate::fonts::{
     FONT_SIZE_LG, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS,
 };
 use crate::icons::{Icon, IllustratedIcon};
-use crate::pet::{PetPlace, PetPose};
 use crate::pet_motion::view_pet;
 use crate::theme::{
     CategoryColor, EstudyTheme, RADIUS_CHIP, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2,
     SPACE_3, SPACE_4, SPACE_5,
 };
+use estudy_art::{PetPlace, PetPose};
 
 pub use crate::motif::progress_track;
 
@@ -681,8 +681,8 @@ pub fn drawer_backdrop<'a, Message: Clone + 'a>(
         container(text("").size(1))
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.28).into()),
+            .style(move |_| container::Style {
+                background: Some(theme.scrim(0.28).into()),
                 ..container::Style::default()
             }),
     )
@@ -720,8 +720,8 @@ pub fn modal_surface<'a, Message: Clone + 'a>(
         container(text("").size(1))
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.30).into()),
+            .style(move |_| container::Style {
+                background: Some(theme.scrim(0.30).into()),
                 ..container::Style::default()
             }),
     )
@@ -932,8 +932,8 @@ pub fn floating_drawer<'a, Message: Clone + 'a>(
         container(text("").size(1))
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.24).into()),
+            .style(move |_| container::Style {
+                background: Some(theme.scrim(0.24).into()),
                 ..container::Style::default()
             }),
     )

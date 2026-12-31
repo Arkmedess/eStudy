@@ -119,6 +119,33 @@ impl StudiesService {
             .collect())
     }
 
+    /// Cria uma matéria no fim do ciclo; o mesmo nome não entra duas vezes.
+    pub fn add_subject(
+        conn: &Connection,
+        name: &str,
+        now: DateTime<Utc>,
+    ) -> Result<Saved, AppError> {
+        let name = title(name, "matéria")?;
+        let subjects = SqliteStudiesRepository::load_all(conn)?.subjects;
+        if let Some(known) = subjects.iter().find(|s| same_topic(&s.name, &name)) {
+            return Ok(Saved::new(known.id, &known.name, false));
+        }
+        let subject = StudySubject {
+            id: EntityId::new_v7(),
+            name,
+            color_index: subjects.len() % 7,
+            cycle_position: u32::try_from(subjects.len()).unwrap_or(u32::MAX),
+            target_minutes: 90,
+            completed_minutes: 0,
+            active_in_cycle: true,
+            exam_date: None,
+            book_ids: Vec::new(),
+            task_ids: Vec::new(),
+        };
+        SqliteStudiesRepository::save_subject(conn, &subject, now)?;
+        Ok(Saved::new(subject.id, &subject.name, true))
+    }
+
     /// Põe um assunto na fila de revisão; se já está nela, só antecipa a data.
     pub fn add_review(
         conn: &Connection,
@@ -276,6 +303,16 @@ fn topic_of(topics: &[StudyTopic], review: &SpacedReview) -> StudyTopic {
                 last.unwrap_or(0),
             )
         })
+}
+
+/// Matéria pelo identificador.
+pub(crate) fn subject(conn: &Connection, subject_id: &str) -> Result<StudySubject, AppError> {
+    let wanted = id(subject_id)?;
+    SqliteStudiesRepository::load_all(conn)?
+        .subjects
+        .into_iter()
+        .find(|subject| subject.id == wanted)
+        .ok_or_else(|| missing("matéria não encontrada"))
 }
 
 fn find_subject<'a>(

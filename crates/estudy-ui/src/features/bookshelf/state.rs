@@ -506,6 +506,16 @@ impl BookshelfState {
         }
     }
 
+    /// Devolve à fila o que o banco recusou, para tentar de novo na próxima gravação.
+    pub fn put_back(&mut self, batch: BookshelfDirtyBatch) {
+        self.dirty_shelf_ids.extend(batch.dirty_shelf_ids);
+        self.deleted_shelf_ids.extend(batch.deleted_shelf_ids);
+        self.dirty_book_ids.extend(batch.dirty_book_ids);
+        self.deleted_book_ids.extend(batch.deleted_book_ids);
+        self.pending_logs.extend(batch.pending_logs);
+        self.annual_goal_dirty |= batch.annual_goal_dirty;
+    }
+
     fn clear_dirty_flags(&mut self) {
         self.dirty_shelf_ids.clear();
         self.deleted_shelf_ids.clear();

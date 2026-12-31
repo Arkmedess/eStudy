@@ -1,54 +1,48 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/api.dart';
+import '../../bridge/api/garden.dart';
+import '../../shared/clock_face.dart';
 import '../../shared/loaded.dart';
 import '../../shared/panel.dart';
+import '../../shared/pet_view.dart';
 import '../../shared/study.dart';
 import '../../theme/icons.dart';
 import '../../theme/tokens.dart';
 import 'focus_controller.dart';
 import 'focus_dial.dart';
+import 'focus_done.dart';
+import 'focus_plant.dart';
+import 'sound_sheet.dart';
+import 'target_sheet.dart';
 
-/// Relógio de foco de 25 ou 50 minutos.
-class FocusScreen extends StatefulWidget {
+/// Relógio de foco, com a planta que cresce, o pet do lado e a pausa entre blocos.
+class FocusScreen extends StatelessWidget {
   const FocusScreen({required this.study, required this.controller, super.key});
 
   final Study study;
   final FocusController controller;
 
-  @override
-  State<FocusScreen> createState() => _FocusScreenState();
-}
+  FocusController get _focus => controller;
 
-class _FocusScreenState extends State<FocusScreen> {
-  int _minutes = 25;
-  TaskItem? _task;
-
-  FocusController get _focus => widget.controller;
-
-  Future<void> _chooseTask() async {
-    final choice = await showModalBottomSheet<_TaskChoice>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => _TaskSheet(study: widget.study),
-    );
-    if (choice != null && mounted) setState(() => _task = choice.task);
+  Future<void> _chooseTarget(BuildContext context) async {
+    final choice = await showSheet<TargetChoice>(context, (context) => TargetSheet(study: study));
+    if (choice != null) _focus.aim(choice.target);
   }
 
-  Future<void> _start() async {
-    await _focus.start(_minutes, _task?.id);
-    if (mounted && _focus.error == null) setState(() => _task = null);
+  Future<void> _chooseSound(BuildContext context) async {
+    await showSheet<void>(context, (context) => SoundSheet(controller: _focus));
+    _focus.settleSound();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _focus,
+    listenable: Listenable.merge([_focus, study.look]),
     builder: (context, _) {
       if (!_focus.ready) return const LoadingMessage();
       if (_focus.error case final error?) {
         return ProblemMessage(error: error, onRetry: _focus.sync);
       }
-      final block = _focus.block;
       return LayoutBuilder(
         builder: (context, box) => SingleChildScrollView(
           padding: const EdgeInsets.all(Space.s4),
@@ -60,9 +54,21 @@ class _FocusScreenState extends State<FocusScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _dial(block, box),
-                const SizedBox(height: Space.s5),
-                ...block == null ? _idle(context) : _active(context, block),
+                if (_focus.lastResult case final result?)
+                  FocusDone(study: study, controller: _focus, result: result)
+                else ...[
+                  if (_focus.block == null && !_focus.resting)
+                    Segments<FocusPlan>(
+                      options: {for (final p in FocusPlan.values) p: '${p.minutes} / ${p.rest}'},
+                      selected: _focus.plan,
+                      onSelected: (plan) => _focus.choose(plan: plan),
+                    ),
+                  _dialAndPet(box),
+                  const SizedBox(height: Space.s4),
+                  ..._below(context),
+                ],
+                if (_focus.silenced && (_focus.block != null || _focus.resting))
+                  _hint(context, 'Os avisos do eStudy estão desligados: o fim não vai tocar.'),
               ],
             ),
           ),
@@ -71,48 +77,100 @@ class _FocusScreenState extends State<FocusScreen> {
     },
   );
 
-  Widget _dial(FocusView? block, BoxConstraints box) {
-    final side = (box.maxHeight * 0.46).clamp(200.0, box.maxWidth - Space.s8 * 2);
-    return SizedBox.square(
-      dimension: side,
-      child: RepaintBoundary(
-        child: ValueListenableBuilder(
-          valueListenable: _focus.remaining,
-          builder: (context, left, _) => FocusDial(
-            totalSeconds: (block?.plannedMinutes ?? _minutes) * 60,
-            leftSeconds: block == null ? _minutes * 60 : left,
-            paused: block?.paused ?? false,
+  Widget _dialAndPet(BoxConstraints box) {
+    final side = (box.maxHeight * 0.48).clamp(210.0, box.maxWidth - Space.s6 * 2);
+    final block = _focus.block;
+    final pet = side * 0.34;
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        SizedBox.square(
+          dimension: side,
+          child: RepaintBoundary(child: _dial(side)),
+        ),
+        Positioned(
+          right: -Space.s6,
+          bottom: -Space.s2,
+          child: PetView(
+            study: study,
+            size: pet,
+            mood: block != null && !block.paused ? PetMood.read : PetMood.sit,
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _dial(double side) {
+    final block = _focus.block;
+    final idle = block == null && !_focus.resting;
+    final planned = block?.plannedMinutes ?? (idle ? _focus.plan.minutes : _focus.plan.rest);
+    return ValueListenableBuilder(
+      valueListenable: _focus.remaining,
+      builder: (context, left, _) => FocusDial(
+        face: ClockFace.fromKey(study.look.value.clock) ?? ClockFace.marks,
+        theme: study.look.value.theme,
+        totalSeconds: planned * 60,
+        leftSeconds: idle ? planned * 60 : left,
+        paused: block?.paused ?? false,
+        note: switch ((block?.paused, _focus.resting)) {
+          (true, _) => 'em pausa',
+          (_, true) => 'pausa',
+          _ => null,
+        },
+        plant: FocusPlant(
+          study: study,
+          size: side * 0.3,
+          ghost: idle,
+          minutes: block == null ? _focus.plan.minutes : planned - (left / 60).ceil(),
         ),
       ),
     );
   }
 
-  List<Widget> _idle(BuildContext context) => [
-    if (_focus.lastResult case final result?) ...[
-      Semantics(
-        liveRegion: true,
-        child: Text(_summary(result), style: Theme.of(context).textTheme.titleSmall),
-      ),
-      const SizedBox(height: Space.s2),
-    ],
-    Choices<int>(
-      options: const {25: '25 min', 50: '50 min'},
-      selected: _minutes,
-      onSelected: (minutes) => setState(() => _minutes = minutes),
+  List<Widget> _below(BuildContext context) {
+    if (_focus.block case final block?) return _active(context, block);
+    if (_focus.resting) {
+      return [
+        Text('Levante, beba água', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: Space.s4),
+        _mainButton('Voltar ao foco', Glyph.play, _focus.start),
+        TextButton(onPressed: _focus.endRest, child: const Text('Encerrar a pausa')),
+      ];
+    }
+    return _idle(context);
+  }
+
+  Widget _hint(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.only(top: Space.s3),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(text, style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
     ),
+  );
+
+  List<Widget> _idle(BuildContext context) => [
+    if (_focus.tooShort) _hint(context, 'Menos de 1 minuto: nada foi registrado.'),
     TextButton(
-      onPressed: _chooseTask,
+      onPressed: () => _chooseTarget(context),
       child: Text(
-        _task?.title ?? 'Escolher tarefa',
+        _focus.target?.title ?? 'Escolher tarefa ou matéria',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.center,
       ),
     ),
+    _soundButton(context),
     const SizedBox(height: Space.s2),
-    _mainButton('Começar', Glyph.play, _start),
+    _mainButton('Começar', Glyph.play, _focus.start),
   ];
+
+  Widget _soundButton(BuildContext context) => TextButton.icon(
+    onPressed: _focus.sound == null ? null : () => _chooseSound(context),
+    icon: const StudyIcon(Glyph.sound, size: 18),
+    label: Text(_focus.soundName),
+  );
 
   List<Widget> _active(BuildContext context, FocusView block) => [
     Text(
@@ -130,66 +188,16 @@ class _FocusScreenState extends State<FocusScreen> {
         onPressed: _focus.busy ? null : _focus.finish,
         child: const Text('Encerrar e guardar os minutos'),
       ),
-    ] else
+    ] else ...[
       _mainButton('Pausar', Glyph.pause, _focus.pause),
+      const SizedBox(height: Space.s1),
+      _soundButton(context),
+    ],
   ];
 
   Widget _mainButton(String label, Glyph glyph, VoidCallback onPressed) => FilledButton.icon(
     onPressed: _focus.busy ? null : onPressed,
     icon: StudyIcon(glyph, size: 18),
     label: Text(label),
-  );
-}
-
-String _summary(FocusResult result) {
-  final coins = switch (result.coins) {
-    0 => '',
-    1 => ' · 1 moeda',
-    final n => ' · $n moedas',
-  };
-  return '${result.minutes} min registrados$coins';
-}
-
-/// Resposta da folha: uma tarefa, ou nenhuma para bloco livre.
-class _TaskChoice {
-  const _TaskChoice(this.task);
-
-  final TaskItem? task;
-}
-
-class _TaskSheet extends StatelessWidget {
-  const _TaskSheet({required this.study});
-
-  final Study study;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
-      child: Loaded(
-        study: study,
-        load: () => study.core.openTasks(now: study.now),
-        builder: (context, tasks) => ListView.builder(
-          shrinkWrap: true,
-          padding: const EdgeInsets.symmetric(vertical: Space.s3),
-          itemCount: tasks.length + 1,
-          itemBuilder: (context, index) {
-            final task = index == 0 ? null : tasks[index - 1];
-            return InkWell(
-              onTap: () => Navigator.pop(context, _TaskChoice(task)),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: Space.touch),
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: Space.s5, vertical: Space.s2),
-                child: Text(
-                  task?.title ?? 'Bloco livre',
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    ),
   );
 }

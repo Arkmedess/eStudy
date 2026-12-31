@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'palettes.dart';
 import 'tokens.dart';
 
 /// `ThemeData` do app para o modo claro ou escuro.
-ThemeData studyTheme(Brightness brightness) {
-  final c = brightness == Brightness.light ? StudyColors.light : StudyColors.dark;
-  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.control));
+///
+/// Tema que este app ainda não conhece vira o de oliva.
+ThemeData studyTheme(Brightness brightness, [String name = 'oliva']) {
+  final (light, dark) = palettes[name] ?? palettes['oliva']!;
+  final c = brightness == Brightness.light ? light : dark;
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(c.controlRadius));
   const minTouch = Size(Space.touch, Space.touch);
   final text = _textTheme(c);
   return ThemeData(
@@ -18,6 +22,8 @@ ThemeData studyTheme(Brightness brightness) {
       onPrimary: c.onAccent,
       secondary: c.accent,
       onSecondary: c.onAccent,
+      secondaryContainer: c.accentSubtle,
+      onSecondaryContainer: c.text,
       error: c.danger,
       onError: c.onAccent,
       surface: c.card,
@@ -43,9 +49,9 @@ ThemeData studyTheme(Brightness brightness) {
       fillColor: c.card,
       hintStyle: text.bodyLarge!.copyWith(color: c.muted),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: _outline(c.border),
-      enabledBorder: _outline(c.border),
-      focusedBorder: _outline(c.accent, width: 1.5),
+      border: _outline(c, c.border),
+      enabledBorder: _outline(c, c.border),
+      focusedBorder: _outline(c, c.accent, width: 1.5),
     ),
     navigationBarTheme: NavigationBarThemeData(
       height: 64,
@@ -69,6 +75,11 @@ ThemeData studyTheme(Brightness brightness) {
       actionTextColor: c.bg,
       shape: shape,
     ),
+    sliderTheme: SliderThemeData(
+      activeTrackColor: c.accent,
+      inactiveTrackColor: c.border,
+      thumbColor: c.accent,
+    ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: c.card,
       surfaceTintColor: Colors.transparent,
@@ -76,8 +87,8 @@ ThemeData studyTheme(Brightness brightness) {
   );
 }
 
-OutlineInputBorder _outline(Color color, {double width = 1}) => OutlineInputBorder(
-  borderRadius: BorderRadius.circular(Radii.control),
+OutlineInputBorder _outline(StudyColors c, Color color, {double width = 1}) => OutlineInputBorder(
+  borderRadius: BorderRadius.circular(c.controlRadius),
   borderSide: BorderSide(color: color, width: width),
 );
 
@@ -90,10 +101,10 @@ TextTheme _textTheme(StudyColors c) {
     letterSpacing: 0,
     color: color ?? c.text,
   );
-  TextStyle serif(double size) => TextStyle(
-    fontFamily: Fonts.serif,
-    fontSize: size,
-    fontWeight: FontWeight.w500,
+  TextStyle title(double size) => TextStyle(
+    fontFamily: c.titleFont,
+    fontSize: size * c.titleRatio,
+    fontWeight: c.titleFont == Fonts.sans ? FontWeight.w700 : FontWeight.w500,
     height: 1.2,
     letterSpacing: 0,
     color: c.text,
@@ -107,8 +118,8 @@ TextTheme _textTheme(StudyColors c) {
       letterSpacing: 0,
       color: c.text,
     ),
-    headlineMedium: serif(FontSizes.xl2),
-    titleLarge: serif(FontSizes.xl),
+    headlineMedium: title(FontSizes.xl2),
+    titleLarge: title(FontSizes.xl),
     titleMedium: sans(FontSizes.lg, FontWeight.w600),
     titleSmall: sans(FontSizes.base, FontWeight.w600),
     bodyLarge: sans(FontSizes.md, FontWeight.w400),

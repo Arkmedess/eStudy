@@ -1,0 +1,26 @@
+{
+  "about": "Criar uma tarefa, arrastar para outra etapa e conferir depois de reabrir.",
+  "steps": [
+    {"key": "ctrl+2"},
+    {"click": "+ Ex.: Lista 3 quinta, prazo sexta"},
+    {"type": "Ler capítulo 3 hoje"},
+    {"key": "enter"},
+    {"expect": "Ler capítulo 3"},
+    {"expect": "0 de 1 tarefas feitas"},
+    {"drag": "Ler capítulo 3", "to": "+ adicionar sem dia"},
+    {"expect": "Semana"},
+    {"shot": "semana"},
+    {"click": "Quadro"},
+    {"click": "Ler capítulo 3"},
+    {"shot": "ficha"},
+    {"key": "escape"},
+    {"drag": "Ler capítulo 3", "to": "Em andamento"},
+    {"reopen": true},
+    {"key": "ctrl+2"},
+    {"expect": "0 de 0 tarefas feitas"},
+    {"click": "Quadro"},
+    {"expect": "Ler capítulo 3"},
+    {"drag": "Ler capítulo 3", "to": "Concluído"},
+    {"shot": "concluida"}
+  ]
+}

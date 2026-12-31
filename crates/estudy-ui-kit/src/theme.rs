@@ -6,8 +6,7 @@ use iced::widget::{button, container, pick_list, scrollable, slider, text_input}
 use iced::{Background, Border, Color, Font, Gradient, Radians, Shadow, Vector, border};
 
 use crate::fonts::{FONT_MONO_MEDIUM, FONT_SANS_BOLD, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM};
-use crate::pet::Companion;
-use crate::scene::Scene;
+use estudy_art::{Companion, Scene, ThemeMode};
 
 /// Unidade base de espaçamento (`4px`).
 pub const SPACE_1: f32 = 4.0;
@@ -239,38 +238,6 @@ impl ThemePreset {
             .take(Self::ALL.len())
             .find(|preset| **preset == self);
         presets.next().copied().unwrap_or(Self::OlivaOrganico)
-    }
-}
-
-/// Modo de polaridade visual do tema.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ThemeMode {
-    /// Modo claro.
-    Light,
-    /// Modo escuro.
-    Dark,
-}
-
-impl ThemeMode {
-    /// Todos os modos suportados.
-    pub const ALL: [Self; 2] = [Self::Light, Self::Dark];
-
-    /// Alterna entre claro e escuro.
-    #[must_use]
-    pub const fn toggle(self) -> Self {
-        match self {
-            Self::Light => Self::Dark,
-            Self::Dark => Self::Light,
-        }
-    }
-
-    /// Nome curto do modo.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Light => "Claro",
-            Self::Dark => "Escuro",
-        }
     }
 }
 

@@ -1,0 +1,15 @@
+{
+  "about": "Lançar um gasto e conferir depois de reabrir.",
+  "steps": [
+    {"go": "financas"},
+    {"click": "Mercado 84,90 ontem"},
+    {"type": "Mercado 84,90"},
+    {"key": "enter"},
+    {"expect": "−R$ 84,90"},
+    {"reopen": true},
+    {"go": "financas"},
+    {"click": "Lançamentos"},
+    {"expect": "Mercado"},
+    {"expect": "−R$ 84,90"}
+  ]
+}

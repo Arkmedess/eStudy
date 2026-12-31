@@ -391,6 +391,23 @@ fn uf10_should_undo_deleted_task_and_respect_drag_threshold() {
     assert!(app.projects_state.dragging_task_id.is_none());
     assert!(app.projects_state.pending_drag_task.is_none());
 
+    // Soltar sobre o título sem arrastar abre a ficha; depois de arrastar, não
+    app.update(AppMessage::Projects(ProjectsMessage::PointerDownTask(
+        task_id,
+    )));
+    app.update(AppMessage::Projects(ProjectsMessage::CursorMoved(
+        200.0, 200.0,
+    )));
+    app.update(AppMessage::Projects(ProjectsMessage::ReleaseTitle(task_id)));
+    assert!(app.projects_state.dragging_task_id.is_none());
+    assert!(app.projects_state.task_modal.is_none());
+    app.update(AppMessage::Projects(ProjectsMessage::PointerDownTask(
+        task_id,
+    )));
+    app.update(AppMessage::Projects(ProjectsMessage::ReleaseTitle(task_id)));
+    assert!(app.projects_state.task_modal.is_some());
+    app.update(AppMessage::CloseOverlays);
+
     // Excluir tarefa e restaurar via Desfazer
     app.update(AppMessage::Projects(ProjectsMessage::DeleteTask(task_id)));
     assert_eq!(app.projects_state.tasks.len(), initial_len - 1);

@@ -147,7 +147,7 @@ pub fn parse_screenshot_args(
     has_screenshot.then_some(opts)
 }
 
-fn parse_route(raw: &str) -> Option<AppRoute> {
+pub fn parse_route(raw: &str) -> Option<AppRoute> {
     match raw.to_ascii_lowercase().as_str() {
         "home" | "inicio" => Some(AppRoute::Home),
         "projects" | "tarefas" | "tasks" => Some(AppRoute::Projects),

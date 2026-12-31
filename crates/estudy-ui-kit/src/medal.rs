@@ -3,12 +3,12 @@
 use std::f32::consts::{PI, TAU};
 use std::fmt::Write as _;
 
+use estudy_art::mix;
 use iced::widget::svg;
 use iced::{Element, Length};
 
 use crate::garden_view::drawn;
 use crate::icons::Icon;
-use crate::plants::mix;
 use crate::scene::hex;
 use crate::theme::{CategoryColor, EstudyTheme};
 use crate::widgets::clamp_progress;
@@ -136,7 +136,8 @@ pub fn view_shield<'a, Message: 'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::{ThemeMode, ThemePreset};
+    use crate::theme::ThemePreset;
+    use estudy_art::ThemeMode;
 
     #[test]
     fn the_ring_only_appears_once_there_is_progress() {

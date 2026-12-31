@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../bridge/api.dart';
+import '../bridge/api/shop.dart';
+import 'device.dart';
+import 'journal.dart';
 
 /// Relógio do app, trocado nos testes.
 typedef Clock = DateTime Function();
@@ -19,21 +24,57 @@ int wallSeconds(DateTime time) =>
 
 /// O núcleo aberto; avisa as telas quando algo foi gravado.
 class Study extends ChangeNotifier {
-  Study(this.core, {this.clock = DateTime.now});
+  Study(this.core, {this.clock = DateTime.now, this.device = const Device()});
 
   final Core core;
   final Clock clock;
+  final Device device;
+
+  /// Sobe a cada gravação feita aqui; a sincronização espera por ela.
+  final edits = ValueNotifier<int>(0);
+
+  /// Tema, relógio e se a Loja aparece.
+  final look = ValueNotifier(const LookView(theme: 'oliva', clock: 'marks', shopHidden: false));
+
+  bool _disposed = false;
+
+  /// Lê a aparência; se não der, fica a de antes.
+  Future<void> readLook() async {
+    try {
+      final next = await core.look();
+      if (!_disposed) look.value = next;
+    } on Object catch (error, stack) {
+      Journal.failure(error, stack);
+    }
+  }
 
   int get now => wallSeconds(clock());
 
   /// Grava e manda as telas lerem de novo.
   Future<void> change(Future<void> Function(Core core, int now) action) async {
     await action(core, now);
+    saved();
+  }
+
+  /// Algo foi gravado neste aparelho.
+  void saved() {
+    edits.value++;
     refresh();
   }
 
   /// Relê tudo, por exemplo quando o app volta ao primeiro plano em outro dia.
-  void refresh() => notifyListeners();
+  void refresh() {
+    unawaited(readLook());
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    edits.dispose();
+    look.dispose();
+    super.dispose();
+  }
 }
 
 /// Texto de um erro para a pessoa.

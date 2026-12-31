@@ -543,6 +543,23 @@ impl StudiesState {
         }
     }
 
+    /// Devolve à fila o que o banco recusou, para tentar de novo na próxima gravação.
+    pub fn put_back(&mut self, batch: StudiesDirtyBatch) {
+        self.dirty_subject_ids.extend(batch.dirty_subject_ids);
+        self.deleted_subject_ids.extend(batch.deleted_subject_ids);
+        self.dirty_review_ids.extend(batch.dirty_review_ids);
+        self.deleted_review_ids.extend(batch.deleted_review_ids);
+        self.dirty_flashcard_ids.extend(batch.dirty_flashcard_ids);
+        self.deleted_flashcard_ids
+            .extend(batch.deleted_flashcard_ids);
+        self.dirty_error_ids.extend(batch.dirty_error_ids);
+        self.deleted_error_ids.extend(batch.deleted_error_ids);
+        self.dirty_topic_ids.extend(batch.dirty_topic_ids);
+        self.deleted_topic_ids.extend(batch.deleted_topic_ids);
+        self.deleted_session_ids.extend(batch.deleted_session_ids);
+        self.pending_sessions.extend(batch.pending_sessions);
+    }
+
     fn clear_dirty_flags(&mut self) {
         self.dirty_subject_ids.clear();
         self.deleted_subject_ids.clear();

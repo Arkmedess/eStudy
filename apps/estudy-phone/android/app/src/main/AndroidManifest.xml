@@ -1,6 +1,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Sem permissões. `allowBackup` desligado: a cópia automática do Android mandaria o banco
-         para a nuvem do Google, e os dados do eStudy ficam no aparelho. -->
+    <!-- Sincronizar pelo Drive da pessoa, e só quando ela vincula. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- "Só no Wi-Fi". -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Avisar o fim do bloco de foco na hora certa, com a tela apagada. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Reiniciar o aparelho apaga os alarmes; o do bloco em andamento é marcado de novo. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- O som de foco continua com a tela apagada, num serviço em primeiro plano. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+
+    <!-- `allowBackup` desligado: a cópia automática do Android mandaria o banco aberto para a nuvem
+         do Google. A do eStudy sobe trancada e só se a pessoa pedir. -->
     <application
         android:label="eStudy"
         android:name="${applicationName}"
@@ -23,6 +39,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".FocusSound"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <receiver
+            android:name=".FocusRing"
+            android:exported="false" />
+        <receiver
+            android:name=".FocusBoot"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

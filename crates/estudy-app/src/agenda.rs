@@ -73,20 +73,28 @@ impl AgendaService {
         Ok(Saved::new(event.id, &event.title, true))
     }
 
-    /// Apaga um compromisso e as repetições dele.
+    /// Apaga um compromisso e as repetições dele; devolve o que saiu, para poder voltar atrás.
     pub fn delete(
         conn: &mut Connection,
         event_id: &str,
         now: DateTime<Utc>,
-    ) -> Result<(), AppError> {
+    ) -> Result<CalendarEvent, AppError> {
         let wanted = id(event_id)?;
         let events = SqliteCalendarRepository::list_events(conn)?;
-        if !events.iter().any(|event| event.id == wanted) {
-            return Err(missing("compromisso não encontrado"));
-        }
-        Ok(SqliteCalendarRepository::soft_delete_event(
-            conn, &wanted, now,
-        )?)
+        let found = events.into_iter().find(|event| event.id == wanted);
+        let event = found.ok_or_else(|| missing("compromisso não encontrado"))?;
+        SqliteCalendarRepository::soft_delete_event(conn, &wanted, now)?;
+        Ok(event)
+    }
+
+    /// Traz de volta um compromisso apagado.
+    pub fn restore(
+        conn: &mut Connection,
+        mut event: CalendarEvent,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        event.updated_at = now;
+        Ok(SqliteCalendarRepository::save_event(conn, &event, None)?)
     }
 }
 

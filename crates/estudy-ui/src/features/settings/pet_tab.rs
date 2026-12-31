@@ -11,10 +11,10 @@ use iced::widget::{Space, column, container, row, stack, text_input};
 use iced::{Alignment, Element, Length};
 
 use super::parts::{block, muted, named_on_hover, option, rows, setting, switch};
-use super::pet::{PetMessage, PetPrefs};
 use super::state::SettingsMessage;
 use super::view::SettingsViewProps;
 use crate::shared::month_name_pt;
+use estudy_ui_kit::{PetMessage, PetPrefs};
 
 type View<'a> = Element<'a, SettingsMessage>;
 

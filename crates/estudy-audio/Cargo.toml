@@ -8,9 +8,14 @@ authors.workspace = true
 description = "Motor de áudio procedural DSP lock-free em Rust para o Modo Foco do eStudy."
 
 [dependencies]
-cpal.workspace = true
+cpal = { workspace = true, optional = true }
 estudy-domain = { path = "../estudy-domain" }
-tracing.workspace = true
+tracing = { workspace = true, optional = true }
+
+[features]
+default = ["device"]
+# Saída de som do computador. O celular desliga e usa só a síntese, que é Rust puro.
+device = ["dep:cpal", "dep:tracing"]
 
 [lints]
 workspace = true

@@ -8,6 +8,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+from check_project_rules import PHONE_PERMISSIONS
+
 APP_ID = "io.github.arkmedess.estudy"
 MIN_SDK = "24"
 CORE = "libestudy_bridge.so"
@@ -31,8 +33,9 @@ def problems_in(badging: str, libraries: list[str], abi: str) -> list[str]:
     # Esta o próprio AndroidX declara para uso interno do app; não dá acesso a nada.
     internal = f"{APP_ID}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     asked = set(re.findall(r"^uses-permission: name='([^']+)'", badging, re.MULTILINE)) - {internal}
+    asked -= {f"android.permission.{name}" for name in PHONE_PERMISSIONS}
     if asked:
-        found.append(f"pede permissões: {', '.join(sorted(asked))}")
+        found.append(f"pede permissões fora da lista: {', '.join(sorted(asked))}")
     if {Path(name).parent.name for name in libraries} != {abi}:
         found.append(f"traz bibliotecas de outro processador além de {abi}")
     if f"lib/{abi}/{CORE}" not in libraries:

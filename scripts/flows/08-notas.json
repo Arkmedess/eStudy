@@ -1,0 +1,14 @@
+{
+  "about": "Guardar uma anotação solta e conferir depois de reabrir.",
+  "steps": [
+    {"key": "ctrl+4"},
+    {"click": "Ideia, link ou 40min cálculo"},
+    {"type": "Teorema do valor médio"},
+    {"key": "enter"},
+    {"expect": "Guardado em Soltas."},
+    {"reopen": true},
+    {"key": "ctrl+4"},
+    {"expect": "1 sem assunto"},
+    {"expect": "Teorema do valor médio"}
+  ]
+}

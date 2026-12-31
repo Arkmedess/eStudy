@@ -343,6 +343,12 @@ impl FocusState {
         std::mem::take(&mut self.pending_sessions)
     }
 
+    /// Devolve à fila blocos que o banco recusou. Repetir um já gravado não conta de novo.
+    pub fn put_back(&mut self, blocks: Vec<FocusSessionDraft>, details: Vec<FocusDetails>) {
+        self.pending_sessions.extend(blocks);
+        self.pending_details.extend(details);
+    }
+
     /// Informa se o temporizador exige ticks de 1 segundo no loop de eventos.
     #[must_use]
     pub const fn needs_ticker(&self) -> bool {

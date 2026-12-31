@@ -182,6 +182,12 @@ impl CalendarState {
             .collect()
     }
 
+    /// Devolve à fila o que o banco recusou, para tentar de novo na próxima gravação.
+    pub fn put_back(&mut self, dirty: &[EntityId], deleted: &[EntityId]) {
+        self.dirty_event_ids.extend(dirty);
+        self.deleted_event_ids.extend(deleted);
+    }
+
     /// Intervalo `(início, fim)` visível no modo de calendário atual.
     #[must_use]
     pub fn visible_range(&self) -> (NaiveDate, NaiveDate) {

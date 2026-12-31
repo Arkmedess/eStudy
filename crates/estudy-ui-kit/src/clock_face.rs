@@ -14,8 +14,9 @@ use iced::{Color, Element, Length, Point, Radians, Rectangle, Renderer, Size, Th
 
 use crate::motif::{blend as mix, draw_motif};
 use crate::motion::Breeze;
-use crate::scene::Scene;
-use crate::theme::{ClockFace, EstudyTheme, ThemeMode, ThemePreset, rgb};
+use crate::theme::{ClockFace, EstudyTheme, ThemePreset, rgb};
+use estudy_art::Scene;
+use estudy_art::ThemeMode;
 
 const MINUTES: u16 = 60;
 const PETALS: u16 = 12;

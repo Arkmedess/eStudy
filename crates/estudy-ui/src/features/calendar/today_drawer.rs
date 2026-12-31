@@ -36,7 +36,7 @@ pub fn view_today_drawer<'a, Message: Clone + 'a>(
                 "{}, {:02} de {}",
                 weekday_pt(today.weekday()),
                 today.day(),
-                month_pt(today.month())
+                crate::shared::month_name_pt(today.month())
             ))
             .size(theme.fs(FONT_SIZE_BASE))
             .color(theme.text_muted),
@@ -393,22 +393,5 @@ const fn weekday_pt(weekday: chrono::Weekday) -> &'static str {
         chrono::Weekday::Fri => "Sexta-feira",
         chrono::Weekday::Sat => "Sábado",
         chrono::Weekday::Sun => "Domingo",
-    }
-}
-
-const fn month_pt(month: u32) -> &'static str {
-    match month {
-        1 => "janeiro",
-        2 => "fevereiro",
-        3 => "março",
-        4 => "abril",
-        5 => "maio",
-        6 => "junho",
-        7 => "julho",
-        8 => "agosto",
-        9 => "setembro",
-        10 => "outubro",
-        11 => "novembro",
-        _ => "dezembro",
     }
 }

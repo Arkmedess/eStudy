@@ -1,0 +1,17 @@
+{
+  "about": "Terminar um bloco, sair do Foco pela barra lateral e conferir o tempo guardado.",
+  "steps": [
+    {"go": "foco"},
+    {"click": "Iniciar bloco"},
+    {"advance": 60},
+    {"expect": "Encerrar agora"},
+    {"advance": 1440},
+    {"expect": "Bloco concluído"},
+    {"expect": "25 min registrados (+5 moedas)."},
+    {"click_at": [29, 144]},
+    {"expect_absent": "Sair do foco"},
+    {"reopen": true},
+    {"go": "foco"},
+    {"expect": "1 de 4 blocos · 25 min"}
+  ]
+}

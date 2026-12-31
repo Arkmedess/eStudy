@@ -2,9 +2,10 @@
 
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_2XL, FONT_SIZE_BASE, Icon, SPACE_2,
-    SPACE_3, SPACE_4,
+    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_2XL,
+    FONT_SIZE_BASE, FONT_SIZE_SM, Icon, SPACE_2, SPACE_3, SPACE_4,
 };
+use iced::widget::text::Wrapping;
 use iced::widget::{Row, button, column, container, row, scrollable, text_input};
 use iced::{Alignment, Element, Length, Padding};
 
@@ -13,6 +14,26 @@ use super::hover::icon_tile;
 const TILE: f32 = 34.0;
 /// Abaixo desta largura o campo de captura encolhe.
 const NARROW: f32 = 920.0;
+
+/// Botão em pílula; o forte é a ação principal.
+pub(crate) fn pill<'a, Message: Clone + 'a>(
+    label: &'static str,
+    strong: bool,
+    message: Message,
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let ink = if strong {
+        theme.on_accent
+    } else {
+        theme.text_primary
+    };
+    let size = theme.fs(FONT_SIZE_SM);
+    button(shaped_text(label, size, FONT_SANS_MEDIUM, ink).wrapping(Wrapping::None))
+        .on_press(message)
+        .padding([SPACE_2, SPACE_4])
+        .style(move |_, status| theme.pill_button_style(strong, status))
+        .into()
+}
 
 /// Início do cabeçalho: emblema e nome do módulo. A tela acrescenta abas e ações.
 pub(crate) fn page_title<'a, Message: 'a>(

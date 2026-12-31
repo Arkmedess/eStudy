@@ -9,7 +9,7 @@ use estudy_ui_kit::widgets::{
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
     FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL,
-    FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_5,
+    FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
 };
 use iced::widget::{
     button, column, container, mouse_area, opaque, row, scrollable, stack, text, text_editor,
@@ -929,6 +929,3 @@ pub fn view_drag_ghost<'a, Message: 'a>(
             .into(),
     )
 }
-
-#[allow(dead_code)]
-const _: f32 = RADIUS_PANEL + RADIUS_PILL + SPACE_5;

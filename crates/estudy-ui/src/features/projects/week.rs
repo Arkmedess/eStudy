@@ -865,11 +865,10 @@ where
         };
 
         let mut text = column![
-            button(title)
-                .on_press(self.send(ProjectsMessage::OpenEditTaskModal(task.id)))
-                .padding(0.0)
-                .width(Length::Fill)
-                .style(|_, _| button::Style::default())
+            mouse_area(container(title).width(Length::Fill))
+                .on_press(self.send(ProjectsMessage::PointerDownTask(task.id)))
+                .on_release(self.send(ProjectsMessage::ReleaseTitle(task.id)))
+                .interaction(Interaction::Pointer)
         ]
         .spacing(2.0)
         .width(Length::Fill);

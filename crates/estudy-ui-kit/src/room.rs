@@ -5,8 +5,10 @@ use std::fmt::Write as _;
 use iced::widget::svg;
 use iced::{Color, Element, Length};
 
-use crate::scene::{covered_corners, hex, scene_svg};
-use crate::theme::{EstudyTheme, ThemeMode};
+use crate::scene::hex;
+use crate::theme::EstudyTheme;
+use estudy_art::ThemeMode;
+use estudy_art::{covered_corners, scene_svg};
 
 /// Altura do chão, contada do alto, como fração da cena.
 const FLOOR: f32 = 0.72;
@@ -32,7 +34,7 @@ fn mix(base: Color, over: Color, amount: f32) -> Color {
 /// Vista da janela: a cena do tema ou, no tema das colinas, um campo com sol.
 fn view_outside(theme: EstudyTheme, width: f32, height: f32) -> String {
     if let Some(scene) = theme.preset.scene() {
-        return scene_svg((scene, theme.mode), (width, height), 0.0, theme.card);
+        return scene_svg((scene, theme.mode), (width, height), 0.0, &hex(theme.card));
     }
     let land = theme.landscape();
     format!(
@@ -103,7 +105,7 @@ pub fn room_svg(theme: EstudyTheme, width: f32, height: f32) -> String {
         hex(wood),
         rug(1.0, 0.55),
         rug(0.82, 0.38),
-        covered_corners((width, height), theme.card_radius(), theme.card),
+        covered_corners((width, height), theme.card_radius(), &hex(theme.card)),
     )
 }
 

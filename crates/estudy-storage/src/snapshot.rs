@@ -56,6 +56,7 @@ pub fn export_clean_snapshot(
     }
 
     run_online_backup(conn, &temp_path)?;
+    forget_password(&temp_path)?;
     std::fs::rename(&temp_path, destination_file).map_err(|source| StorageError::Io {
         path: destination_file.to_path_buf(),
         source,
@@ -89,6 +90,23 @@ pub(crate) fn copy_database(
     }
 }
 
+/// O arquivo sai do computador sem trava: levar o resumo da senha só ajudaria a descobri-la.
+fn forget_password(file: &Path) -> Result<(), StorageError> {
+    let copy = Connection::open(file)?;
+    if !copy.table_exists(None, "user_preferences")? {
+        return Ok(());
+    }
+    copy.execute_batch(
+        "PRAGMA journal_mode = DELETE; PRAGMA secure_delete = ON;
+         DELETE FROM user_preferences WHERE key = 'lock.password';",
+    )?;
+    Ok(())
+}
+
+fn moment_in(name: &str) -> &str {
+    name.rsplit('-').next().unwrap_or(name)
+}
+
 fn rotate_old_backups(backups_dir: &Path, max_keep: usize) -> Result<(), StorageError> {
     if max_keep == 0 {
         return Ok(());
@@ -112,7 +130,8 @@ fn rotate_old_backups(backups_dir: &Path, max_keep: usize) -> Result<(), Storage
         return Ok(());
     }
 
-    files.sort_by(|a, b| a.0.cmp(&b.0));
+    // Pela data no fim do nome: em ordem alfabética, `v10` viria antes de `v6`.
+    files.sort_by(|(a, _), (b, _)| moment_in(a).cmp(moment_in(b)));
     let excess = files.len() - max_keep;
     for (_, old_path) in files.into_iter().take(excess) {
         std::fs::remove_file(&old_path).map_err(|source| StorageError::Io {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="copy_kept">Cópia guardada.</string>
+    <string name="copy_failed">Não consegui guardar a cópia. Tente de novo.</string>
+</resources>

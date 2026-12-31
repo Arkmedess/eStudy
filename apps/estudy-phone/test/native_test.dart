@@ -1,16 +1,23 @@
 import 'dart:io';
 
 import 'package:estudy_phone/src/bridge/api.dart';
+import 'package:estudy_phone/src/bridge/api/garden.dart';
 import 'package:estudy_phone/src/bridge/frb_generated.dart';
+import 'package:estudy_phone/src/shared/art.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 
 /// O Dart falando com o núcleo de verdade, compilado para o computador:
 ///   cargo build -p estudy-bridge
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   const now = 1798632000;
   final library = File('../../target/debug/libestudy_bridge.so').absolute;
-  final missing = library.existsSync() ? null : 'compile antes: cargo build -p estudy-bridge';
+  // No CI a falta dela é falha, não teste pulado.
+  final mayMiss = !Platform.environment.containsKey('CI');
+  final missing = library.existsSync() || !mayMiss
+      ? null
+      : 'compile antes: cargo build -p estudy-bridge';
 
   test('grava, relê e devolve erros tipados', () async {
     await RustLib.init(externalLibrary: ExternalLibrary.open(library.path));
@@ -34,6 +41,22 @@ void main() {
       again.addTask(title: ' ', now: now),
       throwsA(isA<Failure>().having((e) => e.kind, 'kind', FailureKind.invalid)),
     );
+    // As cenas do núcleo de verdade precisam caber no que o Flutter sabe desenhar.
+    final bed = await again.garden(width: 328, height: 243, dark: false, now: now + 1500);
+    final pet = await again.pet(mood: PetMood.sit, seconds: 0);
+    for (final svg in [
+      bed.scene,
+      pet!.svg,
+      await again.plant(minutes: 25, dark: true, now: now),
+      await again.landscape(width: 328, height: 148, dark: true) ?? '',
+      (await again.petWearing(items: ['cometa'], mood: PetMood.sit, seconds: 0)).svg,
+      await again.backdrop(item: 'fundo_aurora', width: 328, height: 104, dark: true) ?? '',
+      await again.prizeArt(key: 'lanterna'),
+    ]) {
+      final info = await drawing(svg);
+      expect(info.size.isEmpty, isFalse);
+      info.picture.dispose();
+    }
     again.dispose();
   }, skip: missing);
 }

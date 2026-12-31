@@ -31,7 +31,8 @@ def _read(root: Path, name: str) -> str:
 
 def _scan(root: Path, folder: str, pattern: re.Pattern, message: str) -> list[str]:
     problems = []
-    for path in sorted((root / folder).rglob("*.rs")):
+    base = root / folder
+    for path in [base] if base.is_file() else sorted(base.rglob("*.rs")):
         name = path.relative_to(root).as_posix()
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if pattern.search(line):
@@ -69,9 +70,9 @@ def font_scale(root: Path) -> list[str]:
 
 def fixed_colors(root: Path) -> list[str]:
     message = "cor fixa; use um token do tema"
-    return _scan(root, "crates/estudy-ui/src", FIXED_COLOR, message) + _scan(
-        root, "apps/estudy-desktop/src", FIXED_COLOR, message
-    )
+    # No kit, o tema e os desenhos definem as cores; as peças prontas só as usam.
+    folders = ("crates/estudy-ui/src", "crates/estudy-ui-kit/src/widgets.rs", "apps/estudy-desktop/src")
+    return [problem for folder in folders for problem in _scan(root, folder, FIXED_COLOR, message)]
 
 
 def text_insets(root: Path) -> list[str]:
@@ -93,6 +94,7 @@ def layering(root: Path) -> list[str]:
     forbidden = {
         "crates/estudy-ui": ["estudy-storage", "rusqlite", "estudy-app"],
         "crates/estudy-domain": ["estudy-storage", "rusqlite", "iced"],
+        "crates/estudy-art": ["estudy-storage", "rusqlite", "estudy-ui", "iced"],
         "crates/estudy-app": ["estudy-ui", "iced", "flutter_rust_bridge"],
         "crates/estudy-bridge": ["estudy-storage", "rusqlite", "estudy-ui", "iced"],
     }
@@ -105,21 +107,38 @@ def layering(root: Path) -> list[str]:
 
 
 def phone_colors(root: Path) -> list[str]:
-    """No app de celular, cor em número só no arquivo de tokens."""
-    tokens = "apps/estudy-phone/lib/src/theme/tokens.dart"
+    """No app de celular, cor em número só na pasta do tema."""
+    theme = root / "apps/estudy-phone/lib/src/theme"
     return [
         f"{path.relative_to(root).as_posix()}:{number}: cor fixa; use `StudyColors`"
         for path in sorted((root / "apps/estudy-phone/lib").rglob("*.dart"))
-        if path != root / tokens
+        if theme not in path.parents
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
         if DART_COLOR.search(line)
     ]
 
 
+PHONE_PERMISSIONS = {
+    "INTERNET",
+    "ACCESS_NETWORK_STATE",
+    "POST_NOTIFICATIONS",
+    "USE_EXACT_ALARM",
+    "SCHEDULE_EXACT_ALARM",
+    "RECEIVE_BOOT_COMPLETED",
+    "FOREGROUND_SERVICE",
+    "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+}
+
+
 def phone_permissions(root: Path) -> list[str]:
-    """O app de celular guarda tudo no aparelho e não pede permissão nenhuma."""
+    """O app de celular só pede o que a nuvem, o aviso e o som de foco usam."""
     name = "apps/estudy-phone/android/app/src/main/AndroidManifest.xml"
-    return [f"{name}: o app não pede permissões"] if "<uses-permission" in _read(root, name) else []
+    asked = re.findall(r"<uses-permission[^>]*android:name=\"([^\"]+)\"", _read(root, name))
+    return [
+        f"{name}: permissão `{permission}` fora da lista; explique o motivo antes de incluir"
+        for permission in asked
+        if permission.removeprefix("android.permission.") not in PHONE_PERMISSIONS
+    ]
 
 
 def unsafe_code(root: Path) -> list[str]:

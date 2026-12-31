@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../bridge/api.dart';
+import 'journal.dart';
 import 'panel.dart';
 import 'study.dart';
 
@@ -21,27 +23,41 @@ class _LoadedState<T> extends State<Loaded<T>> {
   T? _data;
   Object? _error;
   int _request = 0;
+  bool _stale = true;
 
   @override
   void initState() {
     super.initState();
-    widget.study.addListener(_read);
-    unawaited(_read());
+    widget.study.addListener(_changed);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Abas escondidas esperam: marcar uma tarefa não relê o app inteiro.
+    if (TickerMode.valuesOf(context).enabled && _stale) unawaited(_read());
+  }
+
+  void _changed() {
+    _stale = true;
+    if (TickerMode.valuesOf(context).enabled) unawaited(_read());
   }
 
   @override
   void dispose() {
-    widget.study.removeListener(_read);
+    widget.study.removeListener(_changed);
     super.dispose();
   }
 
   Future<void> _read() async {
+    _stale = false;
     final request = ++_request;
     T? data;
     Object? error;
     try {
       data = await widget.load();
-    } on Object catch (caught) {
+    } on Object catch (caught, stack) {
+      Journal.failure(caught, stack);
       error = caught;
     }
     // Uma leitura mais nova já saiu: esta resposta ficou velha.
@@ -61,7 +77,7 @@ class _LoadedState<T> extends State<Loaded<T>> {
   }
 }
 
-/// Aviso discreto de leitura em andamento.
+/// Aviso de leitura em andamento; só aparece se ela demorar, para a tela não piscar.
 class LoadingMessage extends StatelessWidget {
   const LoadingMessage({super.key});
 
@@ -69,7 +85,13 @@ class LoadingMessage extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Semantics(
       liveRegion: true,
-      child: Text('Carregando…', style: Theme.of(context).textTheme.bodySmall),
+      child: TweenAnimationBuilder(
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 500),
+        curve: const Interval(0.6, 1),
+        builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
+        child: Text('Carregando…', style: Theme.of(context).textTheme.bodySmall),
+      ),
     ),
   );
 }
@@ -97,10 +119,45 @@ Future<bool> attempt(BuildContext context, Future<void> Function() action) async
   try {
     await action();
     return true;
-  } on Object catch (error) {
+  } on Object catch (error, stack) {
+    Journal.failure(error, stack);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(explain(error))));
     return false;
+  }
+}
+
+/// Apaga na hora e oferece a volta por alguns segundos, no lugar de perguntar antes.
+Future<void> deleteWithUndo(
+  BuildContext context,
+  Study study, {
+  required String said,
+  required Future<void> Function(Core core, int now) delete,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (!await attempt(context, () => study.change(delete))) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(said),
+        duration: const Duration(seconds: 7),
+        persist: false,
+        action: SnackBarAction(
+          label: 'Desfazer',
+          onPressed: () => unawaited(_undo(messenger, study)),
+        ),
+      ),
+    );
+}
+
+/// A tela onde se apagou pode já ter fechado: o aviso de erro usa o mesmo mensageiro.
+Future<void> _undo(ScaffoldMessengerState messenger, Study study) async {
+  try {
+    await study.change((core, now) => core.undoDelete(now: now));
+  } on Object catch (error, stack) {
+    Journal.failure(error, stack);
+    messenger.showSnackBar(SnackBar(content: Text(explain(error))));
   }
 }

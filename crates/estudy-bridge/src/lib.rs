@@ -4,6 +4,7 @@
 //! está em [`api`]; `frb_generated` é escrito por `scripts/phone_bridge.sh` e não se edita.
 
 pub mod api;
+mod journal;
 
 #[allow(
     unsafe_code,

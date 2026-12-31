@@ -65,6 +65,19 @@ impl SqliteFocusRepository {
         draft: FocusSessionDraft,
         event_bus: Option<&dyn EventBusPort>,
     ) -> Result<RecordedFocusOutcome, StorageError> {
+        Self::record_session_with(conn, app_secret, profile_id, draft, event_bus, |_| Ok(()))
+    }
+
+    /// Como [`Self::record_session`], com `also` na mesma transação quando o bloco é novo:
+    /// ou os dois ficam gravados, ou nenhum.
+    pub fn record_session_with(
+        conn: &mut Connection,
+        app_secret: &[u8],
+        profile_id: &EntityId,
+        draft: FocusSessionDraft,
+        event_bus: Option<&dyn EventBusPort>,
+        also: impl FnOnce(&Connection) -> Result<(), StorageError>,
+    ) -> Result<RecordedFocusOutcome, StorageError> {
         let validated = draft.validate()?;
         let session = validated.draft;
         let session_id = session.id;
@@ -125,6 +138,7 @@ impl SqliteFocusRepository {
             validated.awarded_coins,
             session.ended_at,
         )?;
+        also(&tx)?;
 
         tx.commit()?;
 
@@ -150,15 +164,6 @@ impl SqliteFocusRepository {
             note_id,
             awarded_coins,
         })
-    }
-
-    /// Se o bloco já está no banco.
-    pub fn is_recorded(conn: &Connection, id: &EntityId) -> Result<bool, StorageError> {
-        Ok(conn.query_row(
-            "SELECT EXISTS (SELECT 1 FROM study_sessions WHERE id = ?1)",
-            [id.to_string()],
-            |row| row.get(0),
-        )?)
     }
 
     /// Acrescenta a um bloco já gravado o que a pessoa contou sobre ele.

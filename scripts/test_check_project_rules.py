@@ -54,10 +54,12 @@ class ProjectRulesTest(unittest.TestCase):
         self.assertEqual(len(rules.phone_colors(project({lib + "a.dart": line}))), 2)
         self.assertEqual(rules.phone_colors(project({lib + "theme/tokens.dart": line})), [])
 
-    def test_phone_asks_for_no_permission(self):
+    def test_phone_only_asks_for_the_listed_permissions(self):
         name = "apps/estudy-phone/android/app/src/main/AndroidManifest.xml"
-        asks = project({name: '<uses-permission android:name="android.permission.INTERNET"/>'})
+        ask = '<uses-permission\n android:name="android.permission.{}"/>'
+        asks = project({name: ask.format("INTERNET") + ask.format("READ_CONTACTS")})
         self.assertEqual(len(rules.phone_permissions(asks)), 1)
+        self.assertIn("READ_CONTACTS", rules.phone_permissions(asks)[0])
         self.assertEqual(rules.phone_permissions(project({name: "<manifest/>"})), [])
 
     def test_only_the_bridge_has_its_own_lints(self):

@@ -1,6 +1,6 @@
 //! Catálogo único de ícones vetoriais SVG (estilo Lucide, zero emojis).
 
-use crate::theme::ThemeMode;
+use estudy_art::ThemeMode;
 use iced::Color;
 use iced::widget::svg;
 use std::sync::LazyLock;

@@ -200,6 +200,39 @@ pub const CATALOG: &[ShopItem] = {
     ]
 };
 
+/// O que só aquela peça faz.
+#[must_use]
+pub fn charm(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "pinguim" => "Bate as asas e anda gingando.",
+        "panda" => "Mastiga um broto de bambu.",
+        "calopsita" => "Levanta o topete e canta.",
+        "leao" => "Sacode a juba.",
+        "axolote" => "As guelras acendem e soltam bolhas.",
+        "cometa" => "Flutua na lua, e às vezes passa uma estrela cadente.",
+        "nebula" => "Três olhos e um planeta que gira em volta.",
+        "tema_aquario" => "Cartões de vidro, relógio de bolhas e um recife vivo na Início.",
+        "tema_navegacao" => "Papel antigo, títulos a tinta e um navio que segue a rota.",
+        "tema_fliperama" => "Caixas de néon, letra de máquina e um robô que pula.",
+        "fundo_aurora" => "Três cortinas de luz ondulam e respiram sobre o lago.",
+        "fundo_recife" => "Os peixes nadam e as bolhas sobem.",
+        "fundo_carta" => "O navio vai e volta pela rota, e a rosa dos ventos balança.",
+        "fundo_fliperama" => "O robô pula e as moedas quicam.",
+        "relogio_velas" => "Uma chama acende a cada parte do bloco.",
+        "relogio_vinil" => "O disco gira e a agulha caminha para o centro.",
+        "relogio_luas" => "Uma lua acende por vez, da nova à cheia.",
+        "relogio_bolhas" => "Cada bolha se enche na sua vez.",
+        "relogio_ventos" => "A agulha aponta quanto já andou.",
+        "relogio_ficha" => "Os pontos acendem e um brilho atravessa a moeda.",
+        "relogio_trem" => "O trenzinho dá a volta soltando fumaça.",
+        "relogio_carpas" => "As carpas nadam em roda no lago.",
+        "relogio_ampulheta" => "A areia escorre até o bloco acabar.",
+        "relogio_eclipse" => "A coroa do sol respira e o anel de diamante pisca.",
+        "acessorio_coroa" => "Os vaga-lumes acendem um depois do outro.",
+        _ => return None,
+    })
+}
+
 /// Conjuntos à venda.
 pub const SETS: &[ShopSet] = &[
     ShopSet {

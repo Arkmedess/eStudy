@@ -2,7 +2,9 @@
 
 #![allow(clippy::expect_used)]
 
-use estudy_audio::{AudioCommandState, AudioController, DspSynthesizer, TARGET_LUFS};
+#[cfg(feature = "device")]
+use estudy_audio::{AudioCommandState, AudioController};
+use estudy_audio::{DspSynthesizer, TARGET_LUFS};
 use estudy_domain::DspTrack;
 
 const RATE: usize = 48_000;
@@ -54,6 +56,7 @@ fn starting_changing_and_stopping_never_click() {
     assert!(heard[heard.len() - 200..].iter().all(|&s| s == 0.0));
 }
 
+#[cfg(feature = "device")]
 #[test]
 fn should_update_lock_free_audio_commands_and_start_gracefully() {
     let state = AudioCommandState::new();

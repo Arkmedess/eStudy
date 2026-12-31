@@ -1,9 +1,14 @@
 //! Módulo de Finanças. Valores sempre em centavos.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use estudy_domain::{MoneyBook, MoneyChange, MoneyDue};
+use estudy_domain::{
+    EntityId, MoneyBook, MoneyCategory, MoneyChange, MoneyDue, MoneyEntry, parse_money_line,
+    split_in_parts,
+};
 use estudy_storage::{SqliteFinanceRepository, StorageError};
 use rusqlite::Connection;
+
+use crate::error::AppError;
 
 /// O mês corrente, em centavos.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +52,48 @@ impl FinanceService {
         now: DateTime<Utc>,
     ) -> Result<(), StorageError> {
         SqliteFinanceRepository::save(conn, changes, now)
+    }
+
+    /// Lança uma frase como `mercado 35,50 ontem`, na categoria que esse nome já teve.
+    pub fn add_line(
+        conn: &mut Connection,
+        line: &str,
+        now: DateTime<Utc>,
+    ) -> Result<MoneyEntry, AppError> {
+        let book = Self::book(conn)?;
+        let line = parse_money_line(line, &book.accounts, now.date_naive()).ok_or_else(|| {
+            AppError::Invalid("lançamento: escreva o que foi e o valor, como mercado 35,50".into())
+        })?;
+        if line.monthly {
+            return Err(AppError::Invalid(
+                "conta que se repete: crie no computador, em Finanças".into(),
+            ));
+        }
+        let category = match book.recall(&line.title) {
+            Some(known) if !line.income || known.is_income() => known,
+            _ if line.income => MoneyCategory::Income,
+            _ => MoneyCategory::Other,
+        };
+        let entry = MoneyEntry {
+            id: EntityId::new_v7(),
+            title: line.title,
+            cents: line.cents,
+            category,
+            place: line.place,
+            day: line.day,
+            group: None,
+            part: None,
+            due: None,
+            to: None,
+        };
+        let parts = if line.parts > 1 {
+            split_in_parts(&entry, line.parts)
+        } else {
+            vec![entry.clone()]
+        };
+        let changes: Vec<_> = parts.into_iter().map(MoneyChange::SaveEntry).collect();
+        Self::save(conn, &changes, now)?;
+        Ok(entry)
     }
 
     /// Resume o mês de `today`.

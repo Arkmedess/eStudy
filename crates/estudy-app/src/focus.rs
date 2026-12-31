@@ -26,16 +26,15 @@ impl FocusService {
         profile: &EntityId,
         block: FocusSessionDraft,
     ) -> Result<RecordedFocusOutcome, StorageError> {
-        let repeated = SqliteFocusRepository::is_recorded(conn, &block.id)?;
         let (subject, minutes, at) = (block.subject_id, block.duration_minutes, block.ended_at);
-        let outcome =
-            SqliteFocusRepository::record_session(conn, LOCAL_WALLET_SECRET, profile, block, None)?;
-        if let Some(subject) = subject
-            && !repeated
-        {
-            credit_subject(conn, &subject, minutes, at)?;
-        }
-        Ok(outcome)
+        SqliteFocusRepository::record_session_with(
+            conn,
+            LOCAL_WALLET_SECRET,
+            profile,
+            block,
+            None,
+            |tx| subject.map_or(Ok(()), |subject| credit_subject(tx, &subject, minutes, at)),
+        )
     }
 
     /// Acrescenta ao bloco o que a pessoa contou depois.
@@ -62,9 +61,8 @@ fn credit_subject(
         subject,
         u16::try_from(minutes).unwrap_or(u16::MAX),
     );
-    let tx = conn.unchecked_transaction()?;
     for (changed, _) in after.iter().zip(&before).filter(|(new, old)| new != old) {
-        SqliteStudiesRepository::save_subject(&tx, changed, at)?;
+        SqliteStudiesRepository::save_subject(conn, changed, at)?;
     }
-    Ok(tx.commit()?)
+    Ok(())
 }

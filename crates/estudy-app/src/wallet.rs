@@ -1,7 +1,7 @@
 //! Moedas: saldo, check-in e compras.
 
 use chrono::{DateTime, Utc};
-use estudy_domain::{EntityId, WalletBook};
+use estudy_domain::{DomainError, EntityId, WalletBook};
 use estudy_storage::{SqliteWalletRepository, StorageError};
 use rusqlite::Connection;
 
@@ -34,5 +34,27 @@ impl WalletService {
         now: DateTime<Utc>,
     ) -> Result<i64, StorageError> {
         SqliteWalletRepository::purchase(conn, LOCAL_WALLET_SECRET, profile, offer, now)
+    }
+
+    /// Por que a carteira recusou, em palavras de quem usa o app; vazio quando foi o banco.
+    #[must_use]
+    pub fn refusal(err: &StorageError) -> Option<String> {
+        Some(match err {
+            StorageError::Domain(DomainError::InsufficientBalance {
+                available,
+                required,
+            }) => format!("faltam {} moedas", required - available),
+            StorageError::Domain(DomainError::ItemNotForSale(_)) => {
+                "este item não está à venda".to_string()
+            }
+            StorageError::Domain(DomainError::ClockBehind(last)) => format!(
+                "o relógio do aparelho está antes do último lançamento ({}); acerte a data",
+                last.format("%d/%m/%Y")
+            ),
+            StorageError::Domain(DomainError::WalletChainTampered { .. }) => {
+                "a carteira está travada: há lançamentos que não conferem".to_string()
+            }
+            _ => return None,
+        })
     }
 }

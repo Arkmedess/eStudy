@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/estudy-domain",
+    "crates/estudy-art",
     "crates/estudy-storage",
     "crates/estudy-app",
     "crates/estudy-bridge",
@@ -24,6 +25,8 @@ description = "Sistema local-first de produtividade, projetos, estudos e leitura
 
 [workspace.dependencies]
 argon2 = { version = "0.5.3", features = ["std"] }
+base64 = "0.22.1"
+chacha20poly1305 = "0.10.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 cpal = "0.18.2"
 directories = "6.0.0"
@@ -31,6 +34,7 @@ hex = "0.4.3"
 hmac = "0.13.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 iced = { version = "0.14.0", default-features = false, features = ["wgpu", "x11", "wayland", "thread-pool", "svg", "image", "canvas", "advanced", "tokio", "linux-theme-detection"] }
+miniz_oxide = "0.8.9"
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
@@ -40,7 +44,7 @@ thiserror = "2.0.21"
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", features = ["fmt", "env-filter", "json"] }
-uuid = { version = "1.29.3", features = ["v7", "serde"] }
+uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 
 # Cópia com uma correção para OpenGL; ver third_party/README.md.
 [patch.crates-io]

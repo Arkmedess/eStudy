@@ -47,12 +47,17 @@ rm -rf "$JNI"
 build_core armv7-linux-androideabi armeabi-v7a armv7a-linux-androideabi
 build_core aarch64-linux-android arm64-v8a aarch64-linux-android
 
-(cd "$PHONE" && flutter build apk --release --split-per-abi \
+# O login do Google só funciona depois de criar o projeto no Google Cloud (apps/estudy-phone/README.md).
+drive=false
+[[ "${ESTUDY_DRIVE:-}" == 1 ]] && drive=true
+(cd "$PHONE" && flutter build apk --release --split-per-abi --dart-define=ESTUDY_DRIVE=$drive \
     --target-platform android-arm,android-arm64 --split-debug-info=build/symbols)
 
 mkdir -p dist
 for abi in armeabi-v7a arm64-v8a; do
     install -m 644 "$PHONE/build/app/outputs/flutter-apk/app-$abi-release.apk" "dist/estudy-android-$abi.apk"
 done
+# Traduzem os endereços do registro do celular; ficam com quem compilou, não vão para a Release.
+tar -czf dist/estudy-android-symbols.tar.gz -C "$PHONE/build" symbols
 python3 scripts/third_party_licenses.py aarch64-linux-android >dist/LICENCAS-DE-TERCEIROS-android.txt
 python3 scripts/check_android_apk.py dist/estudy-android-*.apk

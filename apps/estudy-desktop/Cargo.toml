@@ -8,6 +8,7 @@ authors.workspace = true
 description = "Binário desktop do eStudy conectando domínio, persistência SQLite WAL e interface Iced."
 
 [dependencies]
+base64.workspace = true
 chrono.workspace = true
 directories.workspace = true
 estudy-app = { path = "../../crates/estudy-app" }
@@ -27,11 +28,16 @@ sha2.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
+uuid.workspace = true
 
 [features]
 default = ["samples"]
 # Dados de exemplo das capturas. O pacote publicado é compilado sem eles.
 samples = ["estudy-ui/samples"]
+
+[dev-dependencies]
+# Só para o robô de roteiros (`src/flow`): desenho sem janela e busca de widgets.
+iced_test = "=0.14.0"
 
 [lints]
 workspace = true

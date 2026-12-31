@@ -1,10 +1,10 @@
 //! Peças repetidas nas abas de Ajustes.
 
+pub(super) use crate::shared::page::pill;
 use estudy_ui_kit::widgets::{card, hairline_divider, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_SM,
-    FONT_SIZE_XS, INSET_BLOCK, Icon, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
-    view_garnish,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_XS,
+    INSET_BLOCK, Icon, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_5, view_garnish,
 };
 use iced::widget::{Column, button, column, container, row, tooltip};
 use iced::{Alignment, Border, Element, Length, Shadow};
@@ -75,30 +75,6 @@ pub(super) fn muted<'a>(content: impl Into<String>, theme: EstudyTheme) -> View<
         FONT_SANS,
         theme.text_muted,
     )
-    .into()
-}
-
-/// Botão secundário em pílula.
-pub(super) fn pill<'a>(
-    label: &'static str,
-    strong: bool,
-    message: SettingsMessage,
-    theme: EstudyTheme,
-) -> View<'a> {
-    let ink = if strong {
-        theme.on_accent
-    } else {
-        theme.text_primary
-    };
-    button(shaped_text(
-        label,
-        theme.fs(FONT_SIZE_SM),
-        FONT_SANS_MEDIUM,
-        ink,
-    ))
-    .on_press(message)
-    .padding([SPACE_2, SPACE_4])
-    .style(move |_, status| theme.pill_button_style(strong, status))
     .into()
 }
 

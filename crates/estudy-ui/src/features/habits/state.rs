@@ -123,6 +123,12 @@ impl HabitsState {
         (dirty, deleted)
     }
 
+    /// Devolve à fila o que o banco recusou, para tentar de novo na próxima gravação.
+    pub fn put_back(&mut self, dirty: &[EntityId], deleted: &[EntityId]) {
+        self.dirty_habit_ids.extend(dirty);
+        self.deleted_habit_ids.extend(deleted);
+    }
+
     /// Passa a marcar um dia, com a semana dele na faixa.
     pub(crate) fn go_to(&mut self, day: NaiveDate) {
         self.day = day;

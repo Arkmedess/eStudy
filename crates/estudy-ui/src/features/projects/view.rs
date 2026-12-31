@@ -13,6 +13,7 @@ use estudy_ui_kit::{
     FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, Icon, IllustratedIcon, RADIUS_CARD,
     RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
 };
+use iced::mouse::Interaction;
 use iced::widget::{
     button, column, container, mouse_area, row, scrollable, space, stack, text_input,
 };
@@ -442,11 +443,10 @@ pub fn view_task_card<'a, Message: Clone + 'a>(
         .into()
     };
 
-    let title_btn = button(title_el)
-        .on_press(map_msg(ProjectsMessage::OpenEditTaskModal(task.id)))
-        .padding(0.0)
-        .width(Length::Fill)
-        .style(|_, _| button::Style::default());
+    let title_btn = mouse_area(container(title_el).width(Length::Fill))
+        .on_press(map_msg(ProjectsMessage::PointerDownTask(task.id)))
+        .on_release(map_msg(ProjectsMessage::ReleaseTitle(task.id)))
+        .interaction(Interaction::Pointer);
 
     let mut top_row = row![radio_circle, title_btn]
         .spacing(SPACE_2)
@@ -849,6 +849,3 @@ pub(super) fn turn_label_color(turn: TaskTurn, theme: EstudyTheme) -> Color {
         TaskTurn::Evening => CategoryColor::Lavender.solid(theme),
     }
 }
-
-#[allow(dead_code)]
-const _: f32 = SPACE_1;
