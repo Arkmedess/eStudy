@@ -16,12 +16,14 @@ mod connect;
 mod error;
 mod finance;
 mod focus;
+mod focus_timer;
 mod habits;
 mod lock;
 mod notes;
 mod profile;
 mod studies;
 mod tasks;
+mod today;
 mod wallet;
 
 pub use access::AgentAccess;
@@ -32,12 +34,14 @@ pub use connect::{Agent, ConnectError, Link, Places, Server};
 pub use error::AppError;
 pub use finance::{CategorySpending, FinanceService, MonthSummary};
 pub use focus::FocusService;
-pub use habits::{HabitStatus, HabitsService, NewHabit};
+pub use focus_timer::{FinishedBlock, FocusTimer, RunningBlock};
+pub use habits::{HabitStatus, HabitWeek, HabitsService, NewHabit};
 pub use lock::{MIN_PASSWORD, PasswordLock};
 pub use notes::{NewNote, NotesService};
 pub use profile::{Profile, open};
 pub use studies::{DueReview, StudiesService, StudiesSummary, SubjectProgress, SubjectSummary};
 pub use tasks::{NewTask, TaskChange, TasksService};
+pub use today::{Today, TodayService};
 pub use wallet::{LOCAL_WALLET_SECRET, WalletService};
 
 pub use estudy_storage::{
