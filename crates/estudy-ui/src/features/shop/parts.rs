@@ -5,8 +5,8 @@ use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, ClockFace, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
     FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, Icon, Neckwear, PetLook, PetPlace, PetPose,
-    RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, view_coin,
-    view_pet,
+    RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, view_clock,
+    view_coin, view_pet,
 };
 use iced::gradient::Linear;
 use iced::widget::{Column, Space, button, column, container, row, stack};
@@ -413,7 +413,9 @@ pub(super) fn stage<'a>(key: &str, look: &Preview, width: f32) -> View<'a> {
     match piece_of(key) {
         None | Some(Piece::Theme(_)) => window_preview(look, width),
         Some(Piece::Wall(_)) => thumb(Drawing::Wall(look.wall), height, theme),
-        Some(Piece::Clock(face)) => framed(thumb(Drawing::Clock(face), height * 0.84, theme)),
+        Some(Piece::Clock(face)) => {
+            framed(view_clock(face, (0.4, theme.vivid()), height * 0.9, theme))
+        }
         Some(Piece::Shelf(wood)) => framed(thumb(Drawing::Shelf(wood), height * 0.8, theme)),
         Some(Piece::Pet(_) | Piece::Neck(_) | Piece::Glasses | Piece::Wreath) => {
             let pet = view_pet(theme.companion.look, PetPose::Sit, height * 0.8);

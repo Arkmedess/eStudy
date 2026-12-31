@@ -1,6 +1,7 @@
 //! Design System oficial do **eStudy** em `Iced`.
 
 mod book_art;
+mod clock_face;
 mod coin;
 mod flora;
 pub mod fonts;
@@ -23,6 +24,7 @@ pub mod sparkline;
 pub mod theme;
 pub mod widgets;
 
+pub use clock_face::{draw_clock, view_clock};
 pub use coin::view_coin;
 pub use flora::FloraMood;
 pub use fonts::{

@@ -69,11 +69,31 @@ pub enum ClockFace {
     Leaves,
     /// Cristal de neve de seis pontas.
     Snowflake,
+    /// Bolo com doze velas.
+    Candles,
+    /// Disco de vinil.
+    Vinyl,
+    /// Doze fases da lua.
+    Moons,
+    /// Trenzinho em volta do mostrador.
+    Train,
+    /// Lago com duas carpas.
+    Koi,
+    /// Ampulheta de areia estelar.
+    Hourglass,
+    /// Eclipse do sol, com a coroa.
+    Eclipse,
+    /// Bolhas de ar.
+    Bubbles,
+    /// Rosa dos ventos.
+    Compass,
+    /// Ficha de fliperama.
+    Coin,
 }
 
 impl ClockFace {
     /// Todos os mostradores.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 17] = [
         Self::Marks,
         Self::Ring,
         Self::Orbit,
@@ -81,6 +101,16 @@ impl ClockFace {
         Self::Flower,
         Self::Leaves,
         Self::Snowflake,
+        Self::Candles,
+        Self::Vinyl,
+        Self::Moons,
+        Self::Train,
+        Self::Koi,
+        Self::Hourglass,
+        Self::Eclipse,
+        Self::Bubbles,
+        Self::Compass,
+        Self::Coin,
     ];
 
     /// Nome exibido.
@@ -94,6 +124,16 @@ impl ClockFace {
             Self::Flower => "Flor",
             Self::Leaves => "Folhas",
             Self::Snowflake => "Cristal de neve",
+            Self::Candles => "Velas",
+            Self::Vinyl => "Vinil",
+            Self::Moons => "Fases da lua",
+            Self::Train => "Trenzinho",
+            Self::Koi => "Carpas",
+            Self::Hourglass => "Ampulheta",
+            Self::Eclipse => "Eclipse",
+            Self::Bubbles => "Bolhas",
+            Self::Compass => "Rosa dos ventos",
+            Self::Coin => "Ficha",
         }
     }
 }
@@ -410,7 +450,7 @@ pub struct EstudyTheme {
     pub companion: Companion,
 }
 
-const fn rgb(hex: u32) -> Color {
+pub(crate) const fn rgb(hex: u32) -> Color {
     #[allow(clippy::cast_possible_truncation)]
     let r = ((hex >> 16) & 0xff) as u8;
     #[allow(clippy::cast_possible_truncation)]

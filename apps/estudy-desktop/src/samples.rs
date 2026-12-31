@@ -165,6 +165,7 @@ pub fn apply_overrides(app: &mut EstudyApp, opts: &ScreenshotOptions) {
         name if name.starts_with("reading-") => apply_reading_subview(app, name),
         name if name.starts_with("settings-") => apply_settings_subview(app, name),
         name if name.starts_with("finance-") => apply_finance_subview(app, name),
+        name if name.starts_with("wear:") => wear(app, &name["wear:".len()..]),
         name if name.starts_with("shop-") => apply_shop_subview(app, name),
         name if name.starts_with("studies-") => seed_studies(app, name),
         "focus-request" | "focus-capsule" => seed_focus_request(app, subview),
@@ -593,11 +594,14 @@ fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
         "settings-day" => SettingsTab::Day,
         "settings-agents" => SettingsTab::Agents,
         "settings-shortcuts" => SettingsTab::Shortcuts,
-        "settings-plain" | "settings-look" => SettingsTab::Appearance,
+        "settings-plain" | "settings-look" | "settings-full" => SettingsTab::Appearance,
         "settings-pet" => SettingsTab::Pet,
         _ => SettingsTab::Data,
     };
     seed_tasks_demo(app);
+    if subview == "settings-full" {
+        app.set_wallet(wallet(SystemClock.now(), Sample::Full));
+    }
     app.update(AppMessage::Settings(SettingsMessage::SetTab(tab)));
     let state = &mut app.settings_state;
     state.folder = "/home/voce/.local/share/estudy".to_string();
@@ -737,6 +741,8 @@ enum Sample {
     Empty,
     /// Há lançamentos que não conferem.
     Locked,
+    /// Tudo o que a Loja vende já é da pessoa.
+    Full,
 }
 
 /// Monta a carteira de exemplo; nenhuma assinatura é real.
@@ -789,9 +795,25 @@ fn wallet(now: DateTime<Utc>, kind: Sample) -> WalletView {
         let shelf = "tabua_nogueira".to_string();
         let bought_at = now - Days::new(1) + chrono::Duration::minutes(20);
         add(LedgerEntryType::ShopPurchase, -80, shelf, bought_at);
+        if kind == Sample::Full {
+            for item in estudy_domain::CATALOG {
+                let key = item.key.to_string();
+                add(LedgerEntryType::ShopPurchase, 0, key, bought_at);
+            }
+        }
         book.blocks = blocks.into_iter().collect();
     }
     WalletView::Ready(Box::new(book))
+}
+
+/// Prova uma peça na tela pedida (`--subview wear:relogio_trem`); no Foco, com o bloco andando.
+fn wear(app: &mut EstudyApp, key: &str) {
+    let route = app.route;
+    apply_shop_subview(app, &format!("shop-try:{key}"));
+    app.route = route;
+    if route == estudy_ui::AppRoute::Focus {
+        app.update(AppMessage::Focus(FocusMessage::Start));
+    }
 }
 
 /// Estados da Loja para captura (`--subview shop-*`).

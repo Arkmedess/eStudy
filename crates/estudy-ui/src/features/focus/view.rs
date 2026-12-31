@@ -6,9 +6,9 @@ use estudy_ui_kit::widgets::{
     status_badge,
 };
 use estudy_ui_kit::{
-    EstudyTheme, FONT_MONO, FONT_MONO_MEDIUM, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SERIF_MEDIUM, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon,
-    IllustratedIcon, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
+    ClockFace, EstudyTheme, FONT_MONO, FONT_MONO_MEDIUM, FONT_SANS, FONT_SANS_MEDIUM,
+    FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS,
+    Icon, IllustratedIcon, SPACE_1, SPACE_2, SPACE_3, SPACE_4, view_clock,
 };
 use iced::widget::canvas::{self, Geometry, LineCap, Path, Stroke};
 use iced::widget::{
@@ -17,7 +17,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Border, Color, Element, Length, Point, Rectangle, Renderer, Theme};
 
-use super::dial::{PomodoroDial, phase_color};
+use super::dial::{PomodoroDial, dial_sweep, phase_color};
 use super::state::{FocusMessage, FocusPresetChoice, FocusState};
 
 pub(super) fn view_dial_canvas<'a, Message: 'a>(
@@ -25,6 +25,11 @@ pub(super) fn view_dial_canvas<'a, Message: 'a>(
     size: f32,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
+    if theme.clock != ClockFace::Marks {
+        let phase = state.timer.phase;
+        let sweep = dial_sweep(phase, state.timer.progress_ratio());
+        return view_clock(theme.clock, (sweep, phase_color(phase, theme)), size, theme);
+    }
     iced_canvas(PomodoroDial {
         phase: state.timer.phase,
         progress: state.timer.progress_ratio(),
@@ -276,9 +281,9 @@ fn view_pomodoro_mini_ring<'a, Message: 'a>(
         FocusPhase::ShortBreak => "Pausa",
         FocusPhase::Completed => "Concluído",
     };
-    let label_color = phase_color(state.timer.phase, theme);
-
     let ring_canvas = view_dial_canvas(state, 78.0, theme);
+    let theme = theme.within_clock();
+    let label_color = phase_color(state.timer.phase, theme);
 
     let ring_center = container(
         column![

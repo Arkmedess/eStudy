@@ -61,24 +61,26 @@ pub(in crate::features::home) fn view_clock<'a>(
         .unwrap_or("Foco livre");
 
     let dial = dial_size(props.content_width);
+    let within = theme.within_clock();
+    let core = theme.clock_core();
     let center = column![
         view_plant(
-            indoors(theme),
+            indoors(within),
             (props.focus.seed, props.focus.plant_stage()),
             None,
-            dial * DIAL_PLANT,
+            dial * DIAL_PLANT * core,
         ),
         shaped_text(
             format!("{:02}:{:02}", remaining / 60, remaining % 60),
-            theme.fs(FONT_SIZE_TIMER),
+            theme.fs(FONT_SIZE_TIMER * core),
             FONT_SERIF_MEDIUM,
-            theme.text_primary,
+            within.text_primary,
         ),
         shaped_text(
             truncate_card_label(target, 22),
             theme.fs(FONT_SIZE_SM),
             FONT_SANS,
-            theme.text_muted,
+            within.text_muted,
         ),
     ]
     .align_x(Alignment::Center);

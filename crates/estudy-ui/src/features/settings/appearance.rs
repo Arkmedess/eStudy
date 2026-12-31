@@ -8,7 +8,7 @@ use estudy_ui_kit::{
     FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, FontScale, INSET_BLOCK, INSET_CARD,
     INSET_CHIP, Icon, RADIUS_CARD, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_5, ThemeMode,
 };
-use iced::widget::{button, column, container, row};
+use iced::widget::{Space, button, column, container, row, tooltip};
 use iced::{Alignment, Border, Element, Length};
 
 use super::parts::{block, muted, option, rows, setting, switch};
@@ -26,6 +26,9 @@ const START: [(StartIn, &str); 2] = [
 const ABOVE_HOME: f32 = 500.0;
 const WALLS_PER_ROW: usize = 4;
 const CLOCKS_PER_ROW: usize = 3;
+/// Com mais relógios que isto, eles encolhem e o nome só aparece com o ponteiro em cima.
+const NAMED_CLOCKS: usize = 9;
+const SMALL_CLOCKS_PER_ROW: usize = 5;
 
 pub(super) fn view<'a>(
     props: &SettingsViewProps<'a>,
@@ -273,6 +276,24 @@ fn captioned<'a>(
     option(content, active, false, message, theme)
 }
 
+/// Opção sem espaço para o nome, que aparece com o ponteiro em cima.
+fn named_on_hover<'a>(
+    choice: Element<'a, SettingsMessage>,
+    label: &'static str,
+    theme: EstudyTheme,
+) -> Element<'a, SettingsMessage> {
+    let name = shaped_text(
+        label,
+        theme.fs(FONT_SIZE_XS),
+        FONT_SANS_MEDIUM,
+        theme.text_primary,
+    );
+    let name = container(name)
+        .padding([SPACE_1, SPACE_2])
+        .style(move |_| filled(theme.surface_soft, RADIUS_PANEL));
+    tooltip(choice, name, tooltip::Position::Top).into()
+}
+
 /// Mostrador do foco: o do tema ou um fixo.
 fn clock_card<'a>(
     props: &SettingsViewProps<'a>,
@@ -282,16 +303,27 @@ fn clock_card<'a>(
     let options = props.clocks.iter();
     faces.extend(options.map(|face| (Some(*face), *face, face.label())));
     let mut grid = column![].spacing(SPACE_2);
-    for line in faces.chunks(CLOCKS_PER_ROW) {
+    let named = faces.len() <= NAMED_CLOCKS;
+    let per_row = if named {
+        CLOCKS_PER_ROW
+    } else {
+        SMALL_CLOCKS_PER_ROW
+    };
+    for line in faces.chunks(per_row) {
         let mut cells = row![].spacing(SPACE_2);
         for &(choice, face, label) in line {
-            cells = cells.push(captioned(
-                thumb(Drawing::Clock(face), 52.0, theme),
-                label,
-                props.clock == choice,
-                SettingsMessage::SetClock(choice),
-                theme,
-            ));
+            let active = props.clock == choice;
+            let message = SettingsMessage::SetClock(choice);
+            cells = cells.push(if named {
+                let drawing = thumb(Drawing::Clock(face), 52.0, theme);
+                captioned(drawing, label, active, message, theme)
+            } else {
+                let drawing = thumb(Drawing::Clock(face), 40.0, theme);
+                named_on_hover(option(drawing, active, false, message, theme), label, theme)
+            });
+        }
+        for _ in line.len()..per_row {
+            cells = cells.push(Space::new().width(Length::Fill));
         }
         grid = grid.push(cells);
     }

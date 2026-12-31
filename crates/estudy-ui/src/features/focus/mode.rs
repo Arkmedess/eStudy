@@ -246,6 +246,8 @@ fn clock_with_pet(state: &FocusState, dial: f32, width: f32, theme: EstudyTheme)
 const PLANT: f32 = 0.32;
 
 fn clock_face(state: &FocusState, dial: f32, theme: EstudyTheme) -> View<'_> {
+    let canvas = view_dial_canvas(state, dial, theme);
+    let theme = theme.within_clock();
     let remaining = state.timer.remaining_seconds();
     let label = match state.timer.phase {
         FocusPhase::Idle => "Pronto para focar",
@@ -255,7 +257,8 @@ fn clock_face(state: &FocusState, dial: f32, theme: EstudyTheme) -> View<'_> {
         FocusPhase::Completed if remaining > 0 => "Bloco interrompido",
         FocusPhase::Completed => "Bloco concluído",
     };
-    let size = dial * 0.17;
+    let core = dial * theme.clock_core();
+    let size = core * 0.17;
     // A serifa não tem algarismos da mesma largura: cada um ganha a sua casa.
     let mut digits = row![].align_y(Alignment::Center);
     for glyph in format!("{:02}:{:02}", remaining / 60, remaining % 60).chars() {
@@ -289,7 +292,7 @@ fn clock_face(state: &FocusState, dial: f32, theme: EstudyTheme) -> View<'_> {
         indoors(theme),
         (state.seed, state.plant_stage()),
         None,
-        dial * PLANT,
+        core * PLANT,
     );
     let face = container(
         column![
@@ -302,7 +305,7 @@ fn clock_face(state: &FocusState, dial: f32, theme: EstudyTheme) -> View<'_> {
     )
     .center_x(Length::Fixed(dial))
     .center_y(Length::Fixed(dial));
-    stack![view_dial_canvas(state, dial, theme), face]
+    stack![canvas, face]
         .width(Length::Fixed(dial))
         .height(Length::Fixed(dial))
         .into()

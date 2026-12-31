@@ -59,7 +59,7 @@ const FONTS: [(FontScale, &str); 4] = [
     (FontScale::Large, "large"),
     (FontScale::ExtraLarge, "extra-large"),
 ];
-const CLOCKS: [(Option<ClockFace>, &str); 8] = [
+const CLOCKS: [(Option<ClockFace>, &str); 18] = [
     (None, "theme"),
     (Some(ClockFace::Marks), "marks"),
     (Some(ClockFace::Ring), "ring"),
@@ -68,6 +68,16 @@ const CLOCKS: [(Option<ClockFace>, &str); 8] = [
     (Some(ClockFace::Flower), "flower"),
     (Some(ClockFace::Leaves), "leaves"),
     (Some(ClockFace::Snowflake), "snowflake"),
+    (Some(ClockFace::Candles), "candles"),
+    (Some(ClockFace::Vinyl), "vinyl"),
+    (Some(ClockFace::Moons), "moons"),
+    (Some(ClockFace::Train), "train"),
+    (Some(ClockFace::Koi), "koi"),
+    (Some(ClockFace::Hourglass), "hourglass"),
+    (Some(ClockFace::Eclipse), "eclipse"),
+    (Some(ClockFace::Bubbles), "bubbles"),
+    (Some(ClockFace::Compass), "compass"),
+    (Some(ClockFace::Coin), "coin"),
 ];
 const SHELVES: [(ShelfWood, &str); 7] = [
     (ShelfWood::Theme, "theme"),

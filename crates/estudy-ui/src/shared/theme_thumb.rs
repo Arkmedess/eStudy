@@ -3,14 +3,13 @@
 use std::cell::Cell;
 
 use estudy_ui_kit::{
-    CategoryColor, ClockFace, EstudyTheme, Scene, ShelfWood, ThemeMode, ThemePreset, scene_handle,
+    CategoryColor, ClockFace, EstudyTheme, Scene, ShelfWood, ThemeMode, ThemePreset, draw_clock,
+    scene_handle,
 };
 use iced::border::Radius;
 use iced::widget::Canvas;
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, Vector, mouse};
-
-use super::clock_face::Dial;
 
 /// Desenho de um fundo da Início.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,10 +111,10 @@ impl<Message> canvas::Program<Message> for Thumb {
                     let center =
                         Point::new(size.width - half - size.height * 0.12, size.height * 0.55);
                     frame.fill(&Path::circle(center, half * 1.12), theme.card);
-                    draw_clock(frame, face, center, half, theme);
+                    sample_clock(frame, face, center, half, theme);
                 }
                 Drawing::Clock(face) => {
-                    draw_clock(
+                    sample_clock(
                         frame,
                         face,
                         frame.center(),
@@ -236,15 +235,8 @@ fn draw_scene(
     frame.draw_svg(area, &art);
 }
 
-fn draw_clock(frame: &mut Frame, face: ClockFace, center: Point, half: f32, theme: EstudyTheme) {
-    let dial = Dial {
-        face,
-        center,
-        half,
-        progress: 0.4,
-        color: theme.vivid(),
-    };
-    dial.draw(frame, theme);
+fn sample_clock(frame: &mut Frame, face: ClockFace, center: Point, half: f32, theme: EstudyTheme) {
+    draw_clock(frame, face, (center, half), (0.4, theme.vivid()), theme);
 }
 
 fn draw_window(
@@ -283,7 +275,7 @@ fn draw_window(
     }
     pen.fill(frame, [67.0, 41.0, 29.5, 53.0], round, theme.card);
     let center = Point::new(size.width * 0.8175, size.height * 0.62);
-    draw_clock(frame, face, center, size.height * 0.17, theme);
+    sample_clock(frame, face, center, size.height * 0.17, theme);
     pen.fill(frame, [73.5, 84.0, 16.5, 6.0], round, theme.accent);
 }
 

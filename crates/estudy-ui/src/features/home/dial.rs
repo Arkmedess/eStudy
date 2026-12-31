@@ -3,12 +3,10 @@
 use std::cell::Cell;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-use estudy_ui_kit::{CategoryColor, ClockFace, EstudyTheme, ThemeMode, ThemePreset};
+use estudy_ui_kit::{CategoryColor, ClockFace, EstudyTheme, ThemeMode, ThemePreset, view_clock};
 use iced::widget::Canvas;
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, Path, Stroke};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Theme};
-
-use crate::shared::clock_face::Dial;
 
 const TICK_COUNT: u32 = 60;
 const MAJOR_TICK_STEP: u32 = 5;
@@ -82,7 +80,6 @@ pub(crate) struct HomeDialProgram {
 struct DialCacheKey {
     progress_milli: u32,
     running: bool,
-    clock: ClockFace,
     preset: ThemePreset,
     mode: ThemeMode,
     width: u32,
@@ -112,7 +109,6 @@ impl<Message> canvas::Program<Message> for HomeDialProgram {
         let key = DialCacheKey {
             progress_milli: (clamped * 1000.0).round() as u32,
             running: self.running,
-            clock: self.theme.clock,
             preset: self.theme.preset,
             mode: self.theme.mode,
             width: bounds.width.round().to_bits(),
@@ -138,6 +134,10 @@ pub(crate) fn view_dial<'a, Message: 'a>(
     size: f32,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
+    if theme.clock != ClockFace::Marks {
+        let look = (clamp_progress(progress), dial_ink(running, theme));
+        return view_clock(theme.clock, look, size, theme);
+    }
     Canvas::new(HomeDialProgram {
         progress: clamp_progress(progress),
         running,
@@ -189,6 +189,15 @@ impl DialMetrics {
     }
 }
 
+/// Cor do andamento, mais apagada com o relógio parado.
+fn dial_ink(running: bool, theme: EstudyTheme) -> Color {
+    if running {
+        theme.vivid()
+    } else {
+        blend(theme.vivid(), theme.text_muted, 0.28)
+    }
+}
+
 fn draw_dial(
     frame: &mut Frame,
     bounds: Rectangle,
@@ -198,23 +207,7 @@ fn draw_dial(
 ) {
     let m = DialMetrics::from_bounds(bounds);
     let is_dark = theme.mode == ThemeMode::Dark;
-    let vivid = theme.vivid();
-    let accent = if running {
-        vivid
-    } else {
-        blend(vivid, theme.text_muted, 0.28)
-    };
-    if theme.clock != ClockFace::Marks {
-        let dial = Dial {
-            face: theme.clock,
-            center: m.center,
-            half: m.side * 0.5,
-            progress,
-            color: accent,
-        };
-        return dial.draw(frame, theme);
-    }
-
+    let accent = dial_ink(running, theme);
     draw_core(frame, &m, theme, is_dark);
     draw_ticks(frame, &m, progress, running, accent, theme);
     draw_track_and_arc(frame, &m, progress, running, accent, theme, is_dark);
