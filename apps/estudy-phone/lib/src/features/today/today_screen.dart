@@ -2,78 +2,128 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/api.dart';
 import '../../shared/dates.dart';
+import '../../shared/focus_target.dart';
 import '../../shared/loaded.dart';
 import '../../shared/panel.dart';
 import '../../shared/study.dart';
+import '../../theme/icons.dart';
 import '../../theme/tokens.dart';
+import 'today_habits.dart';
+import 'today_hero.dart';
 
-/// O dia: compromissos, tarefas e hábitos com um toque.
+/// O dia: a paisagem com o pet, o próximo compromisso, as tarefas e os hábitos.
 class TodayScreen extends StatelessWidget {
-  const TodayScreen({required this.study, super.key});
+  const TodayScreen({
+    required this.study,
+    required this.onFocus,
+    required this.onHabits,
+    required this.onAgenda,
+    super.key,
+  });
 
   final Study study;
 
+  /// Leva à aba Foco, já com o alvo.
+  final ValueChanged<FocusTarget?> onFocus;
+  final VoidCallback onHabits;
+  final VoidCallback onAgenda;
+
   @override
-  Widget build(BuildContext context) => Loaded(
-    study: study,
-    load: () => study.core.today(now: study.now),
-    builder: (context, day) {
-      final date = study.clock();
-      final focus = day.focusMinutes == 0 ? '' : ' · ${day.focusMinutes} min em foco';
-      return StudyPage(
-        title: dayAndMonth(date),
-        subtitle: '${weekday(date)}$focus',
-        children: [
-          if (day.events.isNotEmpty)
-            Panel(title: 'Agenda', children: [for (final event in day.events) _EventRow(event)]),
-          if (day.overdue.isNotEmpty)
-            Panel(
-              title: 'Ficou para trás',
-              children: [
-                for (final task in day.overdue)
-                  _task(
-                    context,
-                    task,
-                    detail: switch (task.daysFromToday) {
-                      final days? => relativeDay(days, date),
-                      null => null,
-                    },
-                  ),
-              ],
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width - Space.s4 * 2;
+    // Com letra grande a saudação precisa de mais altura que o desenho.
+    final size = Size(width, MediaQuery.textScalerOf(context).scale(148).clamp(148, 250));
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Loaded(
+      study: study,
+      load: () async => (
+        await study.core.today(now: study.now),
+        await study.core.landscape(width: size.width, height: size.height, dark: dark),
+      ),
+      builder: (context, data) {
+        final (day, scene) = data;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(Space.s4, Space.s3, Space.s4, Space.s6),
+          children: [
+            TodayHero(
+              study: study,
+              scene: scene,
+              size: size,
+              coins: day.coins,
+              subtitle: _subtitle(day),
             ),
-          Panel(
-            title: 'Tarefas',
-            trailing: _progress(day.tasks.where((t) => t.done).length, day.tasks.length),
-            children: [
-              if (day.tasks.isEmpty) const PanelText('Nada marcado para hoje.'),
-              for (final task in day.tasks) _task(context, task),
-            ],
-          ),
-          Panel(
-            title: 'Hábitos',
-            trailing: _progress(day.habits.where((h) => h.doneToday).length, day.habits.length),
-            children: [
-              if (day.habits.isEmpty) const PanelText('Crie o primeiro na aba Hábitos.'),
-              for (final habit in day.habits)
-                CheckRow(
-                  key: ValueKey(habit.id),
-                  title: habit.title,
-                  done: habit.doneToday,
-                  strike: false,
-                  tone: StudyColors.of(context).category(habit.colorIndex),
-                  onChanged: (done) => attempt(
-                    context,
-                    () => study.change(
-                      (core, now) => core.markHabit(id: habit.id, done: done, now: now),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
+            if (day.events.isNotEmpty) _agenda(context, day.events),
+            _tasks(context, day),
+            _habits(context, day.habits),
+          ],
+        );
+      },
+    );
+  }
+
+  String _subtitle(TodayView day) {
+    final focus = day.focusMinutes == 0 ? '' : ' · ${duration(day.focusMinutes)} em foco';
+    return '${weekday(study.clock())}$focus';
+  }
+
+  Widget _agenda(BuildContext context, List<EventItem> events) {
+    final clock = study.clock();
+    final minute = clock.hour * 60 + clock.minute;
+    final ahead = events.where((event) => event.allDay || event.endMinute > minute).toList();
+    if (ahead.isEmpty) {
+      return Panel(
+        title: 'Agenda',
+        onOpen: onAgenda,
+        children: const [PanelText('Nada mais por hoje.')],
       );
-    },
-  );
+    }
+    final c = StudyColors.of(context);
+    return Panel(
+      title: 'Agenda',
+      onOpen: onAgenda,
+      children: [
+        for (final (index, event) in ahead.indexed)
+          ItemRow(
+            title: event.title,
+            detail: _when(event, minute),
+            leading: index == 0
+                ? IconBadge(event.isDeadline ? Glyph.tasks : Glyph.calendar, tone: c.category(2))
+                : const SizedBox(width: 38),
+            trailing: index == 0
+                ? FilledButton.tonal(
+                    onPressed: () =>
+                        onFocus(event.isDeadline ? FocusTarget.task(event.id, event.title) : null),
+                    child: const Text('Focar'),
+                  )
+                : null,
+          ),
+      ],
+    );
+  }
+
+  Widget _tasks(BuildContext context, TodayView day) {
+    final done = day.tasks.where((task) => task.done).length;
+    return Panel(
+      title: 'Para hoje',
+      trailing: _progress(done, day.tasks.length),
+      children: [
+        for (final task in day.overdue)
+          _task(context, task, detail: relativeDay(task.daysFromToday ?? 0, study.clock())),
+        for (final task in day.tasks) _task(context, task),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.s4, Space.s2, Space.s4, 0),
+          child: QuickAdd(
+            hint: 'Lista 4 sexta',
+            label: 'Nova tarefa',
+            onSubmit: (title) => attempt(
+              context,
+              () => study.change((core, now) => core.addTask(title: title, inDays: 0, now: now)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _task(BuildContext context, TaskItem task, {String? detail}) => CheckRow(
     key: ValueKey(task.id),
@@ -85,32 +135,35 @@ class TodayScreen extends StatelessWidget {
       () => study.change((core, now) => core.setTaskDone(id: task.id, done: done, now: now)),
     ),
   );
+
+  Widget _habits(BuildContext context, List<HabitItem> habits) => Panel(
+    title: 'Hábitos',
+    trailing: _progress(habits.where((habit) => habit.doneToday).length, habits.length),
+    onOpen: onHabits,
+    children: [
+      if (habits.isEmpty)
+        const PanelText('Toque para criar o primeiro.')
+      else
+        TodayHabits(
+          habits: habits,
+          onChanged: (habit, {required done}) => attempt(
+            context,
+            () => study.change((core, now) => core.markHabit(id: habit.id, done: done, now: now)),
+          ),
+        ),
+    ],
+  );
 }
 
 String? _progress(int done, int total) => total == 0 ? null : '$done de $total';
 
-class _EventRow extends StatelessWidget {
-  const _EventRow(this.event);
-
-  final EventItem event;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final time = event.allDay
-        ? 'dia todo'
-        : '${clockTime(event.startMinute)} às ${clockTime(event.endMinute)}';
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.s4, vertical: 6),
-        child: Row(
-          children: [
-            Expanded(child: Text(event.title, style: text.bodyLarge)),
-            const SizedBox(width: Space.s2),
-            Text(time, style: text.bodySmall),
-          ],
-        ),
-      ),
-    );
-  }
+String _when(EventItem event, int minute) {
+  if (event.allDay) return event.isDeadline ? 'prazo hoje' : 'dia todo';
+  final time = '${clockTime(event.startMinute)} às ${clockTime(event.endMinute)}';
+  final wait = event.startMinute - minute;
+  return switch (wait) {
+    <= 0 => '$time · agora',
+    <= 180 => '$time · em ${duration(wait)}',
+    _ => time,
+  };
 }

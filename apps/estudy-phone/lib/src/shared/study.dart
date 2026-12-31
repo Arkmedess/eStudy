@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../bridge/api.dart';
+import 'device.dart';
 
 /// Relógio do app, trocado nos testes.
 typedef Clock = DateTime Function();
@@ -19,21 +20,37 @@ int wallSeconds(DateTime time) =>
 
 /// O núcleo aberto; avisa as telas quando algo foi gravado.
 class Study extends ChangeNotifier {
-  Study(this.core, {this.clock = DateTime.now});
+  Study(this.core, {this.clock = DateTime.now, this.device = const Device()});
 
   final Core core;
   final Clock clock;
+  final Device device;
+
+  /// Sobe a cada gravação feita aqui; a sincronização espera por ela.
+  final edits = ValueNotifier<int>(0);
 
   int get now => wallSeconds(clock());
 
   /// Grava e manda as telas lerem de novo.
   Future<void> change(Future<void> Function(Core core, int now) action) async {
     await action(core, now);
+    saved();
+  }
+
+  /// Algo foi gravado neste aparelho.
+  void saved() {
+    edits.value++;
     refresh();
   }
 
   /// Relê tudo, por exemplo quando o app volta ao primeiro plano em outro dia.
   void refresh() => notifyListeners();
+
+  @override
+  void dispose() {
+    edits.dispose();
+    super.dispose();
+  }
 }
 
 /// Texto de um erro para a pessoa.

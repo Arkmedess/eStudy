@@ -59,6 +59,9 @@ jobs:
         env:
           PKG_CONFIG_ALLOW_CROSS: "1"
           PKG_CONFIG_PATH: ${{ matrix.arch == 'i686' && '/usr/lib/i386-linux-gnu/pkgconfig' || '' }}
+          # Vazios, o programa sai sem o botão do Google Drive.
+          ESTUDY_GOOGLE_CLIENT_ID: ${{ secrets.ESTUDY_GOOGLE_CLIENT_ID }}
+          ESTUDY_GOOGLE_CLIENT_SECRET: ${{ secrets.ESTUDY_GOOGLE_CLIENT_SECRET }}
         run: cargo build --release --locked --no-default-features --target "$TARGET" -p estudy-desktop -p estudy-mcp
 
       - name: Empacotar

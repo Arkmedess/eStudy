@@ -1,23 +1,72 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/icons.dart';
 import '../theme/tokens.dart';
 
-/// Página que rola, com o título em serifa.
+/// Duração de um movimento curto, ou nenhuma para quem desligou animações no Android.
+Duration motion(BuildContext context, [int milliseconds = 180]) =>
+    MediaQuery.disableAnimationsOf(context) ? Duration.zero : Duration(milliseconds: milliseconds);
+
+/// Abre uma tela por cima das abas.
+Future<void> openPage(BuildContext context, Widget page) => Navigator.push<void>(
+  context,
+  MaterialPageRoute(
+    builder: (context) => Scaffold(body: SafeArea(bottom: false, child: page)),
+  ),
+);
+
+/// Página que rola, com o título em serifa; aberta por cima de outra, tem a seta de voltar.
 class StudyPage extends StatelessWidget {
-  const StudyPage({required this.title, required this.children, this.subtitle, super.key});
+  const StudyPage({
+    required this.title,
+    required this.children,
+    this.subtitle,
+    this.action,
+    super.key,
+  });
 
   final String title;
   final String? subtitle;
+
+  /// Botão à direita do título.
+  final Widget? action;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
     return ListView(
       padding: const EdgeInsets.fromLTRB(Space.s4, Space.s4, Space.s4, Space.s6),
       children: [
-        Semantics(header: true, child: Text(title, style: text.headlineMedium)),
+        Row(
+          children: [
+            Expanded(
+              // A seta alinha com o texto da página, e o toque continua com 48dp.
+              child: Transform.translate(
+                offset: Offset(canPop ? -Space.s3 : 0, 0),
+                child: Row(
+                  children: [
+                    if (canPop)
+                      IconButton(
+                        tooltip: 'Voltar',
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const StudyIcon(Glyph.back),
+                      ),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(title, style: text.headlineMedium),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            ?action,
+          ],
+        ),
         if (subtitle case final subtitle?) ...[
           const SizedBox(height: Space.s1),
           Text(subtitle, style: text.bodySmall),
@@ -29,41 +78,76 @@ class StudyPage extends StatelessWidget {
   }
 }
 
-/// Cartão com título; tem a altura do conteúdo.
+/// Cartão com a altura do conteúdo; com `onOpen`, o título leva a outra tela.
 class Panel extends StatelessWidget {
-  const Panel({required this.title, required this.children, this.trailing, super.key});
+  const Panel({required this.children, this.title, this.trailing, this.onOpen, super.key});
+
+  final String? title;
+  final String? trailing;
+  final VoidCallback? onOpen;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.s3),
+    // Material, e não só a cor: o toque nas linhas aparece por cima dele.
+    child: Material(
+      color: StudyColors.of(context).card,
+      borderRadius: BorderRadius.circular(Radii.card),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title case final title?)
+            _PanelTitle(title, trailing: trailing, onOpen: onOpen)
+          else
+            const SizedBox(height: Space.s2),
+          ...children,
+          const SizedBox(height: Space.s2),
+        ],
+      ),
+    ),
+  );
+}
+
+class _PanelTitle extends StatelessWidget {
+  const _PanelTitle(this.title, {this.trailing, this.onOpen});
 
   final String title;
   final String? trailing;
-  final List<Widget> children;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Container(
-      margin: const EdgeInsets.only(bottom: Space.s3),
-      padding: const EdgeInsets.symmetric(vertical: Space.s3),
-      decoration: BoxDecoration(
-        color: StudyColors.of(context).card,
-        borderRadius: BorderRadius.circular(Radii.card),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.s4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(header: true, child: Text(title, style: text.titleSmall)),
-                ),
-                if (trailing case final trailing?) Text(trailing, style: text.bodySmall),
-              ],
-            ),
-          ),
-          const SizedBox(height: Space.s1),
-          ...children,
+    final row = Row(
+      children: [
+        Expanded(child: Text(title, style: text.titleSmall)),
+        if (trailing case final trailing?) Text(trailing, style: text.bodySmall),
+        if (onOpen != null) ...[
+          const SizedBox(width: Space.s1),
+          StudyIcon(Glyph.next, size: 16, color: StudyColors.of(context).muted),
         ],
+      ],
+    );
+    if (onOpen == null) {
+      return Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.s4, Space.s3, Space.s4, Space.s1),
+          child: row,
+        ),
+      );
+    }
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onOpen,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: Space.touch),
+          padding: const EdgeInsets.symmetric(horizontal: Space.s4, vertical: Space.s2),
+          child: row,
+        ),
       ),
     );
   }
@@ -140,7 +224,10 @@ class CheckRow extends StatelessWidget {
       child: Semantics(
         checked: done,
         child: InkWell(
-          onTap: () => onChanged(!done),
+          onTap: () {
+            HapticFeedback.selectionClick().ignore();
+            onChanged(!done);
+          },
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: Space.touch),
             child: Padding(
@@ -186,13 +273,14 @@ class _CheckMark extends StatelessWidget {
   final Color ink;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => AnimatedContainer(
+    duration: motion(context),
     width: 24,
     height: 24,
     alignment: Alignment.center,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      color: done ? color : null,
+      color: done ? color : color.withValues(alpha: 0),
       border: Border.all(color: color, width: 1.75),
     ),
     child: done ? StudyIcon(Glyph.check, size: 15, color: ink) : null,
@@ -262,9 +350,12 @@ class _Choice extends StatelessWidget {
 
 /// Campo de uma linha que cria um item; as opções só aparecem enquanto se escreve.
 class QuickAdd extends StatefulWidget {
-  const QuickAdd({required this.hint, required this.onSubmit, this.options, super.key});
+  const QuickAdd({required this.hint, required this.onSubmit, this.label, this.options, super.key});
 
   final String hint;
+
+  /// Nome do campo quando a dica é só um exemplo.
+  final String? label;
 
   /// Grava e diz se deu certo; o texto só é limpo quando dá.
   final Future<bool> Function(String text) onSubmit;
@@ -315,6 +406,7 @@ class _QuickAddState extends State<QuickAdd> {
               onEditingComplete: _submit,
               decoration: InputDecoration(
                 hintText: widget.hint,
+                labelText: widget.label,
                 suffixIcon: IconButton(
                   tooltip: 'Adicionar',
                   onPressed: _saving ? null : (writing ? _submit : _focus.requestFocus),
@@ -329,3 +421,283 @@ class _QuickAddState extends State<QuickAdd> {
     },
   );
 }
+
+/// Figura redonda com ícone, na cor da categoria.
+class IconBadge extends StatelessWidget {
+  const IconBadge(this.glyph, {required this.tone, this.size = 38, super.key});
+
+  final Glyph glyph;
+  final CategoryTone tone;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: tone.chip, borderRadius: BorderRadius.circular(Radii.control)),
+    child: StudyIcon(glyph, size: size * 0.55, color: tone.solid),
+  );
+}
+
+/// Linha de um [Panel]: figura, título, detalhe e o que houver à direita.
+class ItemRow extends StatelessWidget {
+  const ItemRow({
+    required this.title,
+    this.detail,
+    this.leading,
+    this.trailing,
+    this.footer,
+    this.onTap,
+    super.key,
+  });
+
+  final String title;
+  final String? detail;
+  final Widget? leading;
+  final Widget? trailing;
+  final Widget? footer;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final row = Container(
+      constraints: const BoxConstraints(minHeight: Space.touch),
+      padding: const EdgeInsets.symmetric(horizontal: Space.s4, vertical: 6),
+      child: Row(
+        children: [
+          if (leading case final leading?) ...[leading, const SizedBox(width: Space.s3)],
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: text.bodyLarge, maxLines: 3, overflow: TextOverflow.ellipsis),
+                if (detail case final detail? when detail.isNotEmpty)
+                  Text(detail, style: text.bodySmall),
+                if (footer case final footer?) ...[const SizedBox(height: 6), footer],
+              ],
+            ),
+          ),
+          if (trailing case final trailing?) ...[const SizedBox(width: Space.s2), trailing],
+        ],
+      ),
+    );
+    if (onTap == null) return row;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: InkWell(onTap: onTap, child: row),
+      ),
+    );
+  }
+}
+
+/// Barra de andamento, de 0 a 1.
+class Meter extends StatelessWidget {
+  const Meter(this.value, {this.color, super.key});
+
+  final double value;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudyColors.of(context);
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: SizedBox(
+          height: 6,
+          child: ColoredBox(
+            color: c.border,
+            child: FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: value.clamp(0, 1),
+              child: ColoredBox(color: color ?? c.vivid),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Minutos de cada dia da semana, de segunda a domingo.
+class WeekBars extends StatelessWidget {
+  const WeekBars({required this.minutes, required this.today, super.key});
+
+  final List<int> minutes;
+  final int today;
+
+  static const _letters = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+  static const _height = 52.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudyColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final most = minutes.fold(1, (most, day) => day > most ? day : most);
+    return Semantics(
+      label: 'Minutos por dia, de segunda a domingo: ${minutes.join(', ')}',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.s4, Space.s2, Space.s4, Space.s1),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: Space.s2,
+          children: [
+            for (var day = 0; day < minutes.length; day++)
+              Expanded(
+                child: Column(
+                  children: [
+                    AnimatedContainer(
+                      duration: motion(context, 260),
+                      height: minutes[day] == 0 ? 3 : 6 + (_height - 6) * minutes[day] / most,
+                      decoration: BoxDecoration(
+                        color: minutes[day] == 0 ? c.border : (day == today ? c.accent : c.vivid),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(height: Space.s1),
+                    Text(
+                      _letters[day],
+                      style: text.labelSmall!.copyWith(color: day == today ? c.text : c.muted),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Poucas opções lado a lado, com a escolhida em destaque.
+class Segments<T> extends StatelessWidget {
+  const Segments({
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+    super.key,
+  });
+
+  final Map<T, String> options;
+  final T selected;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudyColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: Space.s3),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: c.panel, borderRadius: BorderRadius.circular(Radii.card)),
+      child: Row(
+        children: [
+          for (final MapEntry(:key, :value) in options.entries)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: key == selected,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (key == selected) return;
+                    HapticFeedback.selectionClick().ignore();
+                    onSelected(key);
+                  },
+                  child: AnimatedContainer(
+                    duration: motion(context),
+                    constraints: const BoxConstraints(minHeight: Space.touch),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: key == selected ? c.card : c.card.withValues(alpha: 0),
+                      borderRadius: BorderRadius.circular(Radii.card - 3),
+                    ),
+                    child: Text(
+                      value,
+                      textAlign: TextAlign.center,
+                      style: text.titleSmall!.copyWith(color: key == selected ? c.text : c.muted),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Folha que sobe de baixo, acima do teclado.
+Future<T?> showSheet<T>(BuildContext context, WidgetBuilder builder) => showModalBottomSheet<T>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.75),
+      child: SafeArea(top: false, child: builder(context)),
+    ),
+  ),
+);
+
+/// Conteúdo de uma folha: título e linhas que rolam se não couberem.
+class SheetBody extends StatelessWidget {
+  const SheetBody({required this.title, required this.children, this.hint, super.key});
+
+  final String title;
+  final String? hint;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(Space.s4, Space.s5, Space.s4, Space.s4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(header: true, child: Text(title, style: text.titleLarge)),
+          if (hint case final hint?) ...[
+            const SizedBox(height: Space.s1),
+            Text(hint, style: text.bodySmall),
+          ],
+          const SizedBox(height: Space.s3),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+/// Pergunta antes de algo que não volta sozinho.
+Future<bool> confirm(
+  BuildContext context, {
+  required String title,
+  required String hint,
+  required String action,
+}) async =>
+    await showSheet<bool>(
+      context,
+      (context) => SheetBody(
+        title: title,
+        hint: hint,
+        children: [
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
+          const SizedBox(height: Space.s1),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+        ],
+      ),
+    ) ??
+    false;
+
+/// Aviso curto no pé da tela.
+void tell(BuildContext context, String message) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(message)));

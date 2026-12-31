@@ -47,7 +47,10 @@ rm -rf "$JNI"
 build_core armv7-linux-androideabi armeabi-v7a armv7a-linux-androideabi
 build_core aarch64-linux-android arm64-v8a aarch64-linux-android
 
-(cd "$PHONE" && flutter build apk --release --split-per-abi \
+# O login do Google só funciona depois de criar o projeto no Google Cloud (apps/estudy-phone/README.md).
+drive=false
+[[ "${ESTUDY_DRIVE:-}" == 1 ]] && drive=true
+(cd "$PHONE" && flutter build apk --release --split-per-abi --dart-define=ESTUDY_DRIVE=$drive \
     --target-platform android-arm,android-arm64 --split-debug-info=build/symbols)
 
 mkdir -p dist

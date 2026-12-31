@@ -1,4 +1,15 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:estudy_phone/src/bridge/api.dart';
+import 'package:estudy_phone/src/bridge/api/cloud.dart';
+import 'package:estudy_phone/src/bridge/api/garden.dart';
+import 'package:estudy_phone/src/bridge/api/library.dart';
+import 'package:estudy_phone/src/bridge/api/studies.dart';
+import 'package:estudy_phone/src/shared/device.dart';
+
+/// Desenhos tirados do núcleo de verdade, para as telas de teste não precisarem dele.
+String _art(String name) => File('test/art/$name.svg').readAsStringSync();
 
 /// Núcleo de mentira: guarda em memória e registra o que as telas pediram.
 class FakeCore implements Core {
@@ -9,6 +20,35 @@ class FakeCore implements Core {
   FocusResult? result = const FocusResult(minutes: 25, coins: 5);
   Failure? failure;
   final calls = <String>[];
+
+  StudiesView desk = StudiesView(
+    subjects: const [],
+    cards: const [],
+    reviews: const [],
+    week: Uint32List(7),
+    todayIndex: 2,
+  );
+  GardenPage bed = GardenPage(
+    scene: '',
+    weekPlants: 0,
+    plants: 0,
+    minutes: 0,
+    streak: 0,
+    week: Uint32List(7),
+    todayIndex: 2,
+    seed: 'margarida',
+    seeds: const [_daisy],
+  );
+  List<AgendaDay> days = [];
+  ShelfView books = const ShelfView(reading: [], waiting: [], finished: 0, goal: 0);
+  List<NoteItem> notebook = [];
+  MoneyView month = const MoneyView(income: 0, out: 0, free: 0, spending: [], dues: [], recent: []);
+  List<CopyItem> kept = [];
+
+  /// Nome do arquivo na nuvem; nulo é sem vínculo.
+  String? cloudName;
+  CloudPackage? outgoing;
+  bool newsChange = false;
 
   T _answer<T>(String call, T Function() value) {
     calls.add(call);
@@ -56,8 +96,15 @@ class FakeCore implements Core {
   Future<FocusView?> focus({required int now}) async => _answer('focus', () => running);
 
   @override
-  Future<FocusView> startFocus({required int minutes, String? taskId, required int now}) async =>
-      _answer('startFocus $minutes $taskId', () => running = block(minutes * 60, planned: minutes));
+  Future<FocusView> startFocus({
+    required int minutes,
+    String? taskId,
+    String? subjectId,
+    required int now,
+  }) async => _answer(
+    'startFocus $minutes ${taskId ?? subjectId}',
+    () => running = block(minutes * 60, planned: minutes),
+  );
 
   @override
   Future<void> pauseFocus({required int now}) async =>
@@ -72,6 +119,171 @@ class FakeCore implements Core {
     running = null;
     return result;
   });
+
+  @override
+  Future<StudiesView> studies({required int now}) async => _answer('studies', () => desk);
+
+  @override
+  Future<void> addSubject({required String name, required int now}) async =>
+      _answer('addSubject $name', () {});
+
+  @override
+  Future<void> addCard({
+    required String subject,
+    required String front,
+    required String back,
+    required int now,
+  }) async => _answer('addCard $subject $front $back', () {});
+
+  @override
+  Future<void> addReview({
+    required String subject,
+    required String topic,
+    required int inDays,
+    required int now,
+  }) async => _answer('addReview $subject $topic $inDays', () {});
+
+  @override
+  Future<void> rateCard({required String id, required Recall recall, required int now}) async =>
+      _answer('rateCard $id ${recall.name}', () {
+        desk = StudiesView(
+          subjects: desk.subjects,
+          cards: [...desk.cards.where((card) => card.id != id)],
+          reviews: desk.reviews,
+          week: desk.week,
+          todayIndex: desk.todayIndex,
+        );
+      });
+
+  @override
+  Future<void> rateReview({required String id, required Recall recall, required int now}) async =>
+      _answer('rateReview $id ${recall.name}', () {});
+
+  @override
+  Future<GardenPage> garden({
+    required double width,
+    required double height,
+    required bool dark,
+    required int now,
+  }) async => _answer('garden', () => bed);
+
+  @override
+  Future<void> chooseSeed({required String key, required int now}) async =>
+      _answer('chooseSeed $key', () {});
+
+  // Enfeites não entram em `calls`: vêm a qualquer hora.
+  @override
+  Future<String> plant({
+    String? key,
+    required int minutes,
+    String? ghost,
+    required bool dark,
+    required int now,
+  }) async => _art('plant');
+
+  @override
+  Future<PetFrame?> pet({required PetMood mood, required double seconds, double? touched}) async {
+    if (touched != null) calls.add('pet');
+    return PetFrame(svg: _art('pet'), waitMs: 60000);
+  }
+
+  @override
+  Future<String> petName() async => 'Mochi';
+
+  @override
+  Future<String> landscape({
+    required double width,
+    required double height,
+    required bool dark,
+  }) async => _art(dark ? 'landscape-dark' : 'landscape-light');
+
+  @override
+  Future<List<AgendaDay>> agenda({required int days, required int now}) async =>
+      _answer('agenda $days', () => this.days);
+
+  @override
+  Future<void> addEvent({required String line, required int now}) async =>
+      _answer('addEvent $line', () {});
+
+  @override
+  Future<void> deleteEvent({required String id, required int now}) async =>
+      _answer('deleteEvent $id', () {});
+
+  @override
+  Future<ShelfView> shelf({required int now}) async => _answer('shelf', () => books);
+
+  @override
+  Future<void> stopAt({required String id, required int place, required int now}) async =>
+      _answer('stopAt $id $place', () {});
+
+  @override
+  Future<List<NoteItem>> notes() async => _answer('notes', () => notebook);
+
+  @override
+  Future<void> saveNote({
+    String? id,
+    required String title,
+    required String body,
+    required List<String> tags,
+    required int now,
+  }) async => _answer('saveNote $id $title|$body|${tags.join()}', () {});
+
+  @override
+  Future<void> deleteNote({required String id, required int now}) async =>
+      _answer('deleteNote $id', () {});
+
+  @override
+  Future<MoneyView> money({required int now}) async => _answer('money', () => month);
+
+  @override
+  Future<void> addMoney({required String line, required int now}) async =>
+      _answer('addMoney $line', () {});
+
+  @override
+  Future<void> deleteMoney({required String id, required int now}) async =>
+      _answer('deleteMoney $id', () {});
+
+  @override
+  Future<List<CopyItem>> copies() async => _answer('copies', () => kept);
+
+  @override
+  Future<String> copyNow({required int now}) async => _answer('copyNow', () => '/copia.db');
+
+  @override
+  Future<void> restore({required String path, required int now}) async =>
+      _answer('restore $path', () {});
+
+  @override
+  Future<String?> cloudFileName() async => _answer('cloudFileName', () => cloudName);
+
+  @override
+  Future<String?> cloudCode() async =>
+      _answer('cloudCode', () => cloudName == null ? null : 'ABCD-EFGH');
+
+  @override
+  Future<void> cloudStart({String? code, Uint8List? sample}) async =>
+      _answer('cloudStart $code ${sample?.length}', () => cloudName = 'estudy-celular.bin');
+
+  @override
+  Future<void> cloudLeave() async => _answer('cloudLeave', () => cloudName = null);
+
+  @override
+  Future<void> cloudNote() async => _answer('cloudNote', () {});
+
+  @override
+  Future<List<CloudFile>> cloudNews({required List<CloudFile> files}) async =>
+      _answer('cloudNews', () => [...files.where((file) => file.name != cloudName)]);
+
+  @override
+  Future<bool> cloudReceive({required CloudFile file, required List<int> content}) async =>
+      _answer('cloudReceive ${file.name} ${content.length}', () => newsChange);
+
+  @override
+  Future<CloudPackage?> cloudOutgoing({required bool missing}) async =>
+      _answer('cloudOutgoing $missing', () => outgoing);
+
+  @override
+  Future<void> cloudSent({required String digest}) async => _answer('cloudSent $digest', () {});
 
   @override
   void dispose() {}
@@ -99,7 +311,7 @@ HabitItem habit(String title, {int color = 0, int goal = 7, List<int> done = con
     );
 
 /// Um dia comum, para as imagens de referência.
-FakeCore sampleCore() {
+FakeCore sampleCore({bool dark = false}) {
   final habits = [
     habit('Ler 20 minutos', color: 4, done: [0, 1, 2]),
     habit('Correr', color: 1, goal: 3, done: [0]),
@@ -108,13 +320,21 @@ FakeCore sampleCore() {
   return FakeCore()
     ..day = TodayView(
       events: const [
-        EventItem(title: 'Aula de Cálculo', allDay: false, startMinute: 480, endMinute: 580),
-        EventItem(title: 'Monitoria de Física', allDay: false, startMinute: 840, endMinute: 900),
+        _lecture,
+        EventItem(
+          id: 'monitoria',
+          title: 'Monitoria de Física',
+          isDeadline: false,
+          allDay: false,
+          startMinute: 840,
+          endMinute: 900,
+        ),
       ],
       overdue: [task('Relatório de laboratório', day: -1)],
       tasks: [task('Lista 3 de derivadas', day: 0), task('Separar material', day: 0, done: true)],
       habits: habits,
       focusMinutes: 75,
+      coins: 425,
     )
     ..tasks = [
       task('Relatório de laboratório', day: -1),
@@ -123,5 +343,236 @@ FakeCore sampleCore() {
       task('Prova de Cálculo', day: 12),
       task('Renovar carteirinha da biblioteca'),
     ]
-    ..week = habits;
+    ..week = habits
+    ..desk = StudiesView(
+      subjects: const [
+        SubjectItem(
+          id: 'calculo',
+          name: 'Cálculo',
+          colorIndex: 1,
+          doneMinutes: 140,
+          targetMinutes: 240,
+          examInDays: 12,
+          cards: 24,
+        ),
+        SubjectItem(
+          id: 'historia',
+          name: 'História',
+          colorIndex: 4,
+          doneMinutes: 50,
+          targetMinutes: 120,
+          cards: 0,
+        ),
+      ],
+      cards: [
+        RecallItem(
+          id: 'valor-medio',
+          subject: 'Cálculo',
+          colorIndex: 1,
+          front: 'O que diz o teorema do valor médio?',
+          back: 'Em algum ponto a derivada é igual à variação média.',
+          nextDays: Uint32List.fromList([0, 2, 5, 9]),
+        ),
+      ],
+      reviews: [
+        RecallItem(
+          id: 'integrais',
+          subject: 'Cálculo',
+          colorIndex: 1,
+          front: 'Integrais por partes',
+          back: '',
+          nextDays: Uint32List.fromList([1, 2, 4, 7]),
+        ),
+      ],
+      week: Uint32List.fromList([50, 75, 25, 0, 0, 0, 0]),
+      todayIndex: 2,
+    )
+    ..bed = GardenPage(
+      scene: _art(dark ? 'garden-dark' : 'garden-light'),
+      weekPlants: 5,
+      plants: 38,
+      minutes: 1240,
+      streak: 4,
+      week: Uint32List.fromList([50, 75, 25, 0, 0, 0, 0]),
+      todayIndex: 2,
+      seed: 'margarida',
+      almost: _tulip,
+      seeds: const [_daisy, _tulip],
+    )
+    ..days = const [
+      AgendaDay(daysFromToday: 0, events: [_lecture]),
+      AgendaDay(
+        daysFromToday: 2,
+        events: [
+          EventItem(
+            id: 'relatorio',
+            title: 'Relatório de laboratório',
+            isDeadline: true,
+            allDay: true,
+            startMinute: 0,
+            endMinute: 0,
+          ),
+        ],
+      ),
+    ]
+    ..books = const ShelfView(
+      reading: [
+        BookItem(
+          id: 'dom',
+          title: 'Dom Casmurro',
+          author: 'Machado de Assis',
+          colorIndex: 3,
+          current: 112,
+          total: 256,
+          unit: 'pág.',
+          percent: 44,
+        ),
+      ],
+      waiting: [
+        BookItem(
+          id: 'vidas',
+          title: 'Vidas Secas',
+          author: 'Graciliano Ramos',
+          colorIndex: 1,
+          current: 0,
+          total: 176,
+          unit: 'pág.',
+          percent: 0,
+        ),
+      ],
+      finished: 7,
+      goal: 12,
+    )
+    ..notebook = const [
+      NoteItem(
+        id: 'limites',
+        title: 'Limites laterais',
+        body: 'Quando os dois lados concordam, o limite existe.',
+        tags: ['cálculo'],
+        pinned: true,
+      ),
+      NoteItem(
+        id: 'feira',
+        title: 'Ideias para a feira',
+        body: 'Maquete do sistema solar',
+        tags: [],
+        pinned: false,
+      ),
+    ]
+    ..month = const MoneyView(
+      income: 180000,
+      out: 74350,
+      free: 105650,
+      spending: [
+        SpendingItem(name: 'Mercado', spent: 41250, limit: 60000),
+        SpendingItem(name: 'Transporte', spent: 13100),
+      ],
+      dues: [
+        MoneyItem(
+          id: 'internet',
+          title: 'Internet',
+          category: 'Casa',
+          cents: 9990,
+          income: false,
+          daysFromToday: 5,
+        ),
+      ],
+      recent: [
+        MoneyItem(
+          id: 'padaria',
+          title: 'Padaria',
+          category: 'Mercado',
+          cents: 1850,
+          income: false,
+          daysFromToday: -1,
+        ),
+        MoneyItem(
+          id: 'bolsa',
+          title: 'Bolsa',
+          category: 'Renda',
+          cents: 180000,
+          income: true,
+          daysFromToday: -4,
+        ),
+      ],
+    )
+    ..kept = const [
+      CopyItem(path: '/copia-de-hoje.db', takenAt: 1798621800, automatic: true, bytes: 812000),
+      CopyItem(path: '/copia-minha.db', takenAt: 1798556400, automatic: false, bytes: 2400000),
+    ];
+}
+
+const _lecture = EventItem(
+  id: 'aula',
+  title: 'Aula de Cálculo',
+  isDeadline: false,
+  allDay: false,
+  startMinute: 750,
+  endMinute: 850,
+);
+
+const _daisy = SeedItem(
+  key: 'margarida',
+  name: 'Margarida',
+  rule: 'primeira semente',
+  done: 1,
+  needed: 1,
+  earned: true,
+);
+
+const _tulip = SeedItem(
+  key: 'tulipa',
+  name: 'Tulipa',
+  rule: '10 blocos concluídos',
+  done: 8,
+  needed: 10,
+  earned: false,
+);
+
+/// Android de mentira.
+class FakeDevice implements Device {
+  final calls = <String>[];
+  final flags = <String, bool>{};
+  bool onPlan = false;
+  String? picked;
+  Exception? refusal;
+
+  @override
+  Future<String> filesDir() async => '/';
+
+  @override
+  Future<void> countDown({
+    required DateTime end,
+    required String title,
+    required String doneTitle,
+    required String doneText,
+  }) async => calls.add('countDown $title ${end.hour}:${end.minute}');
+
+  @override
+  Future<void> stopCountDown() async => calls.add('stopCountDown');
+
+  @override
+  Future<bool> saveOutside({required String path, required String name}) async {
+    calls.add('saveOutside $path $name');
+    return true;
+  }
+
+  @override
+  Future<String?> pickFile() async => picked;
+
+  @override
+  Future<String> driveToken({required bool ask}) async {
+    calls.add('driveToken $ask');
+    if (refusal case final refusal?) throw refusal;
+    return 'token';
+  }
+
+  @override
+  Future<bool> metered() async => onPlan;
+
+  @override
+  Future<bool> flag(String name) async => flags[name] ?? false;
+
+  @override
+  Future<void> setFlag(String name, {required bool value}) async => flags[name] = value;
 }

@@ -8,11 +8,17 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Adicionado
 
+- Celular: abas Hoje, Tarefas, Foco, Estudos e Mais. Hoje abre com a paisagem do seu tema, o pet, as moedas, o próximo compromisso e os hábitos em um toque.
+- Celular: Estudos com cartões, revisões e matérias; Jardim com a semente do próximo bloco; Agenda, Leitura, Finanças e Anotações. Compromissos, tarefas e lançamentos entendem frases como no computador.
+- Celular: no Foco a planta cresce com o bloco, dá para escolher uma matéria e contar a pausa. A contagem aparece na barra de avisos, e o fim avisa com o app fechado.
+- Celular: uma cópia por dia no aparelho, e botões para levar ou trazer uma cópia pelo Drive, por outro app ou pelo computador.
+- Computador e celular: sincronização pelo Google Drive, com os dados trancados por uma chave sua. Os dois continuam funcionando sem internet. O botão só aparece quando o projeto do Google estiver criado.
 - Registro do app: guarda por onde você passou, o que falhou e o motivo de uma parada inesperada, sem nada do que você escreveu. Ficam os últimos 14 dias.
 - Desenvolvimento: robô que usa o app de verdade, sem abrir janela, e 13 roteiros prontos (`scripts/run_flows.py`). O MCP `estudy-ui` ganhou `run_ui_flow` e `read_app_logs`.
 
 ### Corrigido
 
+- Se o app não conseguia ler se havia senha, abria sem pedir. Agora ele pede.
 - Quando o banco recusava uma tarefa, um hábito, uma nota ou outro item, ele se perdia sem aviso. Agora o app avisa e registra o motivo. O mesmo vale para o que não abre.
 - Tarefas: dá para arrastar o cartão segurando pelo título, no Quadro e na Semana. Um clique no título continua abrindo a tarefa.
 - Abrir o app com outra pasta de dados (`--data-dir`) apagava capas da sua estante e escrevia no mesmo registro. Agora capas e registro ficam junto daqueles dados.

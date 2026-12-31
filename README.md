@@ -64,12 +64,12 @@ Sem o instalador, baixe o pacote na [página de versões](https://github.com/Ark
 
 ### No celular (Android)
 
-Primeira versão, com Hoje, Tarefas, Hábitos e Foco. Baixe o arquivo no próprio celular e abra; o Android pede para permitir a instalação por esse navegador.
+Hoje, tarefas, foco, estudos, jardim, agenda, leitura, finanças, anotações e hábitos, com o mesmo pet do computador. Baixe o arquivo no próprio celular e abra; o Android pede para permitir a instalação por esse navegador.
 
 - [Para a maioria dos aparelhos (64 bits)](https://github.com/Arkmedess/eStudy/releases/latest/download/estudy-android-arm64-v8a.apk)
 - [Para aparelhos antigos (32 bits)](https://github.com/Arkmedess/eStudy/releases/latest/download/estudy-android-armeabi-v7a.apk)
 
-Funciona do Android 7.0 em diante, sem pedir permissões. Os dados ficam só no celular: ainda não há sincronização com o computador nem cópia de segurança, então desinstalar o app apaga tudo.
+Funciona do Android 7.0 em diante e sem internet. O app guarda uma cópia por dia no aparelho; em Mais › Nuvem e cópias você leva uma para o Drive ou para o computador. Desinstalar apaga o que está no celular, então guarde uma cópia fora antes.
 
 ### Atualizar
 

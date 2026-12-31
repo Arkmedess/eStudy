@@ -117,10 +117,24 @@ def phone_colors(root: Path) -> list[str]:
     ]
 
 
+PHONE_PERMISSIONS = {
+    "INTERNET",
+    "ACCESS_NETWORK_STATE",
+    "POST_NOTIFICATIONS",
+    "USE_EXACT_ALARM",
+    "SCHEDULE_EXACT_ALARM",
+}
+
+
 def phone_permissions(root: Path) -> list[str]:
-    """O app de celular guarda tudo no aparelho e não pede permissão nenhuma."""
+    """O app de celular só pede o que a nuvem e o aviso de foco usam."""
     name = "apps/estudy-phone/android/app/src/main/AndroidManifest.xml"
-    return [f"{name}: o app não pede permissões"] if "<uses-permission" in _read(root, name) else []
+    asked = re.findall(r"<uses-permission[^>]*android:name=\"([^\"]+)\"", _read(root, name))
+    return [
+        f"{name}: permissão `{permission}` fora da lista; explique o motivo antes de incluir"
+        for permission in asked
+        if permission.removeprefix("android.permission.") not in PHONE_PERMISSIONS
+    ]
 
 
 def unsafe_code(root: Path) -> list[str]:

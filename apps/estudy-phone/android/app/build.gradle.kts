@@ -54,6 +54,11 @@ kotlin {
     }
 }
 
+dependencies {
+    // Só a autorização do Drive (DriveAccess.kt).
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
+}
+
 flutter {
     source = "../.."
 }

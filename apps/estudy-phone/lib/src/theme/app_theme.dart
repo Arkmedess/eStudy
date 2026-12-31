@@ -18,6 +18,8 @@ ThemeData studyTheme(Brightness brightness) {
       onPrimary: c.onAccent,
       secondary: c.accent,
       onSecondary: c.onAccent,
+      secondaryContainer: c.accentSubtle,
+      onSecondaryContainer: c.text,
       error: c.danger,
       onError: c.onAccent,
       surface: c.card,

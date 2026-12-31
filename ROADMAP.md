@@ -100,7 +100,8 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - Fechar o dia, `Seu dia` na hora atual e exportação em planilhas e notas.
 
 - **Sem versão definida**
-  - Sincronizar computador e celular sem nuvem.
+  - Ligar a sincronização pelo Google Drive, já escrita e testada sem conta de verdade.
+  - Sons, Loja e Conquistas no celular.
   - Importação de planilhas e notas.
   - Pacotes para Windows e macOS.
 

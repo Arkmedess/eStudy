@@ -25,7 +25,8 @@ O eStudy terá um app de celular, primeiro no Android e rodando também em apare
 * A ponte é o crate `estudy-bridge`. Só ele pode ter `unsafe`, liberado apenas no arquivo que o `flutter_rust_bridge` gera; `check_project_rules.py` reprova qualquer outro. Ela só converte tipos: regra que falta entra no `estudy-app`, com teste.
 * O Dart informa a hora em todo pedido, do jeito que o relógio do aparelho mostra. O núcleo não depende do fuso que o Android entrega ao código nativo.
 * O bloco de foco em andamento fica no banco (`FocusTimer`). O Android fecha apps em segundo plano, e uma contagem na memória se perderia.
-* O app não pede permissões, nem a de internet, e desliga a cópia automática do Android, que mandaria o banco para a nuvem do Google.
+* A cópia automática do Android fica desligada, porque mandaria o banco aberto para a nuvem do Google. As permissões são só as da lista em `check_project_rules.py`: a nuvem (internet e tipo de rede) e o aviso de foco (notificação e alarme exato).
+* Os desenhos vêm prontos em SVG do `estudy-art`. O Dart os converte com `vector_graphics` (só Dart, sem outra biblioteca nativa) e transforma cenas paradas em imagem uma vez; o pet pede um quadro por vez e diz quando quer o próximo, então não há trabalho entre piscadas.
 * Nada de pacote de estado, ícones ou pastas: `ChangeNotifier`, traços desenhados e um canal de poucas linhas no `MainActivity` bastam.
 
 ## Perfil de compilação
@@ -52,10 +53,9 @@ As bibliotecas vão sem compressão, o padrão do Android desde a API 23: o arqu
 
 * **Aparelho antigo de verdade.** Os APKs só rodaram em emulador. Falta abrir em um Android 7 ou 8 de 32 bits e medir abertura, memória e fluidez.
   * Em emulador (2026-12-31): o APK de 32 bits abriu no Android 11 e o de 64 bits, no 14. No Android 7.0, uma variante x86_64 abriu em 0,7 s com 38 MB. O tradutor de ARM do Android 11 não entende uma instrução do APK de 64 bits e fecha o app; isso é do emulador e não se repetiu no 14.
-* **Sincronizar computador e celular.** Hoje são dois bancos separados. Copiar o banco inteiro perderia mudanças feitas nos dois lados. As moedas são uma corrente assinada em ordem, então dois aparelhos não podem emendar na mesma: cada um precisa da sua.
+* **Sincronizar computador e celular.** Resolvido no [ADR-0008](0008-sync-through-drive.md), ainda sem teste com uma conta Google de verdade.
 * **Fuso.** O app grava a hora do relógio da pessoa como se fosse UTC. Em dois aparelhos com fusos diferentes, isso troca a ordem dos registros. Mudar o relógio durante um bloco de foco também muda o tempo contado.
-* **Aviso no fim do foco.** Com o app fechado, nada toca quando o tempo acaba; o bloco é gravado na próxima abertura. Avisar exige permissão de notificação e alarme.
-* **Cópia de segurança.** Sem a cópia do Android e sem sincronização, perder o aparelho é perder os dados do celular.
+* **Sons de foco.** O `estudy-audio` já gera os sons, mas tocar com a tela apagada pede um serviço em primeiro plano no Android.
 
 ## Consequências
 

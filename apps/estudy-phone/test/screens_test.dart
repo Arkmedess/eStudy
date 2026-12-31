@@ -14,19 +14,46 @@ const _storage = Failure(kind: FailureKind.storage, message: 'disco cheio');
 /// Quarta-feira ao meio-dia; os testes adiantam.
 DateTime _now = DateTime(2026, 12, 30, 12);
 
+late FakeDevice _device;
+
 Future<void> _open(WidgetTester tester, FakeCore core, {String? tab}) async {
   _now = DateTime(2026, 12, 30, 12);
+  _device = FakeDevice();
   tester.view
     ..physicalSize = const Size(360, 640)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(StudyApp(open: (_) async => core, clock: () => _now));
+  await tester.pumpWidget(StudyApp(open: (_) async => core, clock: () => _now, device: _device));
   await tester.pumpAndSettle();
   if (tab != null) await _goTo(tester, tab);
 }
 
-Future<void> _goTo(WidgetTester tester, String tab) async {
-  await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)));
+/// Vai a uma aba ou, se não for uma, à tela que a aba Mais abre.
+Future<void> _goTo(WidgetTester tester, String name) async {
+  final tab = find.descendant(of: find.byType(NavigationBar), matching: find.text(name));
+  if (tab.evaluate().isNotEmpty) {
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    return;
+  }
+  await _goTo(tester, 'Mais');
+  await _tap(tester, find.text(name));
+}
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  if (target.evaluate().isEmpty) {
+    final list = find.byType(Scrollable).hitTestable().first;
+    await tester.scrollUntilVisible(target, 200, scrollable: list);
+  }
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _write(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(TextField).first, text);
+  await tester.testTextInput.receiveAction(TextInputAction.done);
   await tester.pumpAndSettle();
 }
 
@@ -54,23 +81,35 @@ void main() {
     testWidgets('mostra o dia e marca o hábito com um toque', (tester) async {
       final core = sampleCore();
       await _open(tester, core);
+      expect(find.text('Boa tarde'), findsOneWidget);
       expect(find.text('30 de dezembro'), findsOneWidget);
-      expect(find.text('quarta-feira · 75 min em foco'), findsOneWidget);
-      expect(find.text('08:00 às 09:40'), findsOneWidget);
+      expect(find.text('quarta-feira · 1 h 15 em foco'), findsOneWidget);
+      expect(find.bySemanticsLabel('425 moedas'), findsOneWidget);
+      expect(find.text('12:30 às 14:10 · em 30 min'), findsOneWidget);
       expect(find.text('ontem'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Correr'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Correr'));
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Correr'));
       expect(core.calls, contains('markHabit Correr true'));
       expect(core.calls.last, 'today');
     });
 
     testWidgets('dia vazio diz o que fazer', (tester) async {
-      await _open(tester, FakeCore());
-      expect(find.text('Nada marcado para hoje.'), findsOneWidget);
-      expect(find.text('Crie o primeiro na aba Hábitos.'), findsOneWidget);
+      final core = FakeCore();
+      await _open(tester, core);
+      expect(find.text('Agenda'), findsNothing);
+      expect(find.text('Toque para criar o primeiro.'), findsOneWidget);
+      await _write(tester, 'Lista 4 sexta');
+      expect(core.calls, contains('addTask Lista 4 sexta 0'));
+    });
+
+    testWidgets('o compromisso leva ao foco e o pet recebe carinho', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core);
+      await tester.tap(find.bySemanticsLabel('Fazer carinho no pet'));
+      await tester.pumpAndSettle();
+      expect(core.calls, contains('pet'));
+      await _tap(tester, find.text('Focar'));
+      expect(find.text('Começar'), findsOneWidget);
     });
 
     testWidgets('erro de leitura oferece tentar de novo', (tester) async {
@@ -158,24 +197,32 @@ void main() {
     testWidgets('começa, conta, pausa e guarda ao terminar', (tester) async {
       final core = FakeCore();
       await _open(tester, core, tab: 'Foco');
-      await tester.tap(find.text('50 min'));
+      await tester.tap(find.text('50 / 10'));
       await tester.pumpAndSettle();
       expect(find.text('50:00'), findsOneWidget);
       await tester.tap(find.text('Começar'));
       await tester.pump();
       await _pass(tester, const Duration(seconds: 65));
       expect(core.calls, contains('startFocus 50 null'));
+      expect(_device.calls.last, 'countDown Em foco 12:50');
       expect(find.text('48:55'), findsOneWidget);
 
       await tester.tap(find.text('Pausar'));
       await tester.pumpAndSettle();
       expect(find.text('em pausa'), findsOneWidget);
+      expect(_device.calls.last, 'stopCountDown');
       await _pass(tester, const Duration(minutes: 5));
       expect(find.text('50:00'), findsOneWidget);
 
       await tester.tap(find.text('Encerrar e guardar os minutos'));
       await tester.pumpAndSettle();
       expect(find.text('25 min registrados · 5 moedas'), findsOneWidget);
+
+      await _tap(tester, find.text('Pausa de 10 min'));
+      expect(find.text('10:00'), findsOneWidget);
+      expect(_device.calls.last, startsWith('countDown Pausa'));
+      await _pass(tester, const Duration(minutes: 10));
+      expect(find.text('Começar'), findsOneWidget);
     });
 
     testWidgets('grava sozinho o bloco que acabou com o app fechado', (tester) async {
@@ -201,10 +248,9 @@ void main() {
     testWidgets('leva a tarefa escolhida', (tester) async {
       final core = sampleCore();
       await _open(tester, core, tab: 'Foco');
-      await tester.tap(find.text('Escolher tarefa'));
+      await tester.tap(find.text('Escolher tarefa ou matéria'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Prova de Cálculo'));
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Prova de Cálculo'));
       await tester.tap(find.text('Começar'));
       await tester.pump();
       expect(core.calls, contains('startFocus 25 Prova de Cálculo'));
@@ -212,10 +258,149 @@ void main() {
     });
   });
 
+  group('Estudos', () {
+    testWidgets('mostra a resposta, guarda quanto lembrou e passa adiante', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Estudos');
+      expect(find.textContaining('variação média'), findsNothing);
+      await _tap(tester, find.text('Mostrar resposta'));
+      expect(find.textContaining('variação média'), findsOneWidget);
+      expect(find.text('5 dias'), findsOneWidget);
+      await _tap(tester, find.text('Bom'));
+      expect(core.calls, contains('rateCard valor-medio good'));
+      expect(find.text('Mostrar resposta'), findsNothing);
+
+      await _tap(tester, find.text('Integrais por partes'));
+      await _tap(tester, find.text('Difícil'));
+      expect(core.calls, contains('rateReview integrais hard'));
+    });
+
+    testWidgets('sem resposta vira assunto para rever', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Estudos');
+      await _tap(tester, find.byTooltip('Novo cartão'));
+      await _tap(tester, find.text('História').last);
+      await tester.enterText(find.byType(TextField).first, 'Era Vargas');
+      await _tap(tester, find.text('Guardar'));
+      expect(core.calls, contains('addReview História Era Vargas 1'));
+    });
+
+    testWidgets('a matéria vai para o relógio', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Estudos');
+      await _tap(tester, find.text('Matérias'));
+      await _tap(tester, find.byTooltip('Focar em História'));
+      expect(find.text('História'), findsOneWidget);
+      await tester.tap(find.text('Começar'));
+      await tester.pump();
+      expect(core.calls, contains('startFocus 25 historia'));
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('Mais', () {
+    testWidgets('jardim troca a semente do próximo bloco', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Jardim');
+      expect(find.text('38 plantas · 20 h 40 em foco · 4 dias seguidos'), findsOneWidget);
+      expect(find.text('8 de 10'), findsOneWidget);
+      await _tap(tester, find.text('Trocar'));
+      await _tap(tester, find.text('Margarida'));
+      expect(core.calls, contains('chooseSeed margarida'));
+    });
+
+    testWidgets('agenda cria por frase e só apaga depois de confirmar', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Agenda');
+      expect(find.text('Sexta, 1 de janeiro'), findsOneWidget);
+      await _write(tester, 'Dentista sexta 15h');
+      expect(core.calls, contains('addEvent Dentista sexta 15h'));
+      await _tap(tester, find.byTooltip('Apagar Aula de Cálculo'));
+      await _tap(tester, find.text('Cancelar'));
+      expect(core.calls, isNot(contains('deleteEvent aula')));
+      await _tap(tester, find.byTooltip('Apagar Aula de Cálculo'));
+      await _tap(tester, find.text('Apagar'));
+      expect(core.calls, contains('deleteEvent aula'));
+    });
+
+    testWidgets('leitura guarda a página', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Leitura');
+      await _tap(tester, find.text('Dom Casmurro'));
+      await tester.enterText(find.byType(TextField), '130');
+      await _tap(tester, find.text('Guardar'));
+      expect(core.calls, contains('stopAt dom 130'));
+    });
+
+    testWidgets('finanças lança por frase', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Finanças');
+      expect(find.text(r'R$ 1.056,50'), findsOneWidget);
+      await _write(tester, 'mercado 35,50');
+      expect(core.calls, contains('addMoney mercado 35,50'));
+    });
+
+    testWidgets('voltar da anotação guarda, com as etiquetas', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Anotações');
+      await _tap(tester, find.text('Limites laterais'));
+      await tester.enterText(find.byType(TextField).last, 'Outro texto');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(core.calls, contains('saveNote limites Limites laterais|Outro texto|cálculo'));
+      expect(find.text('Ideias para a feira'), findsOneWidget);
+    });
+
+    testWidgets('anotação que não gravou continua aberta', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Anotações');
+      await _tap(tester, find.byTooltip('Nova anotação'));
+      await tester.enterText(find.byType(TextField).last, 'Só o texto');
+      core.failure = _storage;
+      await _tap(tester, find.byTooltip('Guardar e voltar'));
+      expect(find.text('Só o texto'), findsOneWidget);
+      core.failure = null;
+      await _tap(tester, find.byTooltip('Guardar e voltar'));
+      expect(core.calls, contains('saveNote null Só o texto|Só o texto|'));
+    });
+
+    testWidgets('cópias saem, entram e voltam', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Nuvem e cópias');
+      await _tap(tester, find.text('Guardar fora do celular'));
+      expect(_device.calls, contains('saveOutside /copia.db estudy-2026-12-30.db'));
+      _device.picked = '/escolhida.db';
+      await _tap(tester, find.text('Trazer uma cópia'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Voltar'));
+      expect(core.calls, contains('restore /escolhida.db'));
+    });
+  });
+
+  testWidgets('voltar em outra aba leva a Hoje', (tester) async {
+    await _open(tester, sampleCore(), tab: 'Tarefas');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Boa tarde'), findsOneWidget);
+  });
+
+  testWidgets('aba escondida espera para reler', (tester) async {
+    final core = sampleCore();
+    await _open(tester, core, tab: 'Tarefas');
+    core.calls.clear();
+    await _tap(tester, find.text('Lista 3 de derivadas'));
+    expect(core.calls, isNot(contains('today')));
+    await _goTo(tester, 'Hoje');
+    expect(core.calls.last, 'today');
+  });
+
   testWidgets('banco que não abre explica e tenta de novo', (tester) async {
     var tries = 0;
     await tester.pumpWidget(
-      StudyApp(open: (_) async => ++tries == 1 ? throw _storage : sampleCore(), clock: () => _now),
+      StudyApp(
+        open: (_) async => ++tries == 1 ? throw _storage : sampleCore(),
+        clock: () => _now,
+        device: FakeDevice(),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tentar de novo'));
@@ -228,7 +413,11 @@ void main() {
     expect(find.text('Carregando…'), findsOneWidget);
   });
 
-  for (final tab in ['Hoje', 'Tarefas', 'Hábitos', 'Foco']) {
+  const screens = [
+    ...['Hoje', 'Tarefas', 'Foco', 'Estudos', 'Mais'],
+    ...['Jardim', 'Agenda', 'Leitura', 'Finanças', 'Anotações', 'Hábitos', 'Nuvem e cópias'],
+  ];
+  for (final tab in screens) {
     testWidgets('$tab cumpre toque de 48dp e nomes', (tester) async {
       final semantics = tester.ensureSemantics();
       await _open(tester, sampleCore(), tab: tab);
@@ -240,9 +429,10 @@ void main() {
     testWidgets('$tab cabe em 320dp com a letra no dobro', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await _open(tester, sampleCore(), tab: tab);
+      await _open(tester, sampleCore());
       tester.view.physicalSize = const Size(320, 568);
       await tester.pumpAndSettle();
+      await _goTo(tester, tab);
       expect(tester.takeException(), isNull);
     });
   }

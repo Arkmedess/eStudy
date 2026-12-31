@@ -15,6 +15,9 @@ dependencies:
   # Igual ao crate `flutter_rust_bridge` de crates/estudy-bridge; sobem juntos.
   flutter_rust_bridge: 2.13.0
   material_ui: ^1.5.0
+  path_parsing: ^1.1.0
+  vector_graphics: ^1.3.2
+  vector_graphics_compiler: ^1.3.10
 
 dev_dependencies:
   flutter_lints: ^6.0.0

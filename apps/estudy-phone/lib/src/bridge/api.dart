@@ -3,6 +3,10 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import 'api/cloud.dart';
+import 'api/garden.dart';
+import 'api/library.dart';
+import 'api/studies.dart';
 import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -12,6 +16,17 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>>
 abstract class Core implements RustOpaqueInterface {
+  /// Cria um cartão na matéria com este nome.
+  Future<void> addCard({
+    required String subject,
+    required String front,
+    required String back,
+    required int now,
+  });
+
+  /// Cria um compromisso a partir de uma frase, como `Dentista sexta 15h`.
+  Future<void> addEvent({required String line, required int now});
+
   /// Cria um hábito.
   Future<void> addHabit({
     required String title,
@@ -20,8 +35,75 @@ abstract class Core implements RustOpaqueInterface {
     required int now,
   });
 
+  /// Lança uma frase, como `mercado 35,50 ontem`.
+  Future<void> addMoney({required String line, required int now});
+
+  /// Põe um assunto na fila de revisão, para rever daqui a `in_days` dias.
+  Future<void> addReview({
+    required String subject,
+    required String topic,
+    required int inDays,
+    required int now,
+  });
+
+  /// Cria uma matéria.
+  Future<void> addSubject({required String name, required int now});
+
   /// Cria uma tarefa, daqui a `in_days` dias ou sem dia.
+  ///
+  /// O dia escrito no fim do texto, como em `Lista 4 sexta`, vale mais que `in_days`.
   Future<void> addTask({required String title, int? inDays, required int now});
+
+  /// Dias com compromisso, de hoje até `days` dias adiante.
+  Future<List<AgendaDay>> agenda({required int days, required int now});
+
+  /// Escolhe a semente do próximo bloco.
+  Future<void> chooseSeed({required String key, required int now});
+
+  /// Chave de recuperação; vazia antes de vincular.
+  Future<String?> cloudCode();
+
+  /// Nome do arquivo deste aparelho na nuvem; vazio antes de vincular.
+  Future<String?> cloudFileName();
+
+  /// Esquece o vínculo; os dados continuam aqui e na nuvem.
+  Future<void> cloudLeave();
+
+  /// Quais arquivos de outros aparelhos ainda não foram lidos.
+  Future<List<CloudFile>> cloudNews({required List<CloudFile> files});
+
+  /// Anota a hora do que mudou aqui. Não precisa de internet.
+  Future<void> cloudNote();
+
+  /// Arquivo para enviar; vazio se nada mudou. Passe `missing` quando ele não está na nuvem.
+  Future<CloudPackage?> cloudOutgoing({required bool missing});
+
+  /// Junta o arquivo de outro aparelho; diz se algo mudou aqui.
+  Future<bool> cloudReceive({required CloudFile file, required List<int> content});
+
+  /// Lembra que o envio chegou.
+  Future<void> cloudSent({required String digest});
+
+  /// Vincula este aparelho.
+  ///
+  /// Na primeira vez da conta, sem `sample`, cria a chave. Depois, `code` precisa abrir
+  /// `sample`, um arquivo que já está na nuvem.
+  Future<void> cloudStart({String? code, Uint8List? sample});
+
+  /// Cópias guardadas neste aparelho, da mais nova para a mais antiga.
+  Future<List<CopyItem>> copies();
+
+  /// Faz uma cópia agora e devolve onde ela ficou.
+  Future<String> copyNow({required int now});
+
+  /// Apaga um compromisso e as repetições dele.
+  Future<void> deleteEvent({required String id, required int now});
+
+  /// Apaga um lançamento.
+  Future<void> deleteMoney({required String id, required int now});
+
+  /// Apaga uma anotação.
+  Future<void> deleteNote({required String id, required int now});
 
   /// Encerra e grava o bloco; vazio quando não chegou a um minuto.
   Future<FocusResult?> finishFocus({required int now});
@@ -29,11 +111,28 @@ abstract class Core implements RustOpaqueInterface {
   /// Bloco de foco em andamento, se houver.
   Future<FocusView?> focus({required int now});
 
+  /// O Jardim desta semana, com a cena no tamanho pedido.
+  Future<GardenPage> garden({
+    required double width,
+    required double height,
+    required bool dark,
+    required int now,
+  });
+
   /// Hábitos com a semana corrente.
   Future<List<HabitItem>> habits({required int now});
 
+  /// Paisagem do tema escolhido, no tamanho pedido.
+  Future<String> landscape({required double width, required double height, required bool dark});
+
   /// Marca ou desmarca o hábito hoje.
   Future<void> markHabit({required String id, required bool done, required int now});
+
+  /// O mês em dinheiro.
+  Future<MoneyView> money({required int now});
+
+  /// Anotações, com as presas na frente e depois as mais novas.
+  Future<List<NoteItem>> notes();
 
   /// Abre o banco na pasta que o sistema dá ao app, criando o que faltar.
   static Future<Core> open({required String root, required int now}) =>
@@ -45,14 +144,63 @@ abstract class Core implements RustOpaqueInterface {
   /// Pausa o bloco.
   Future<void> pauseFocus({required int now});
 
+  /// Um quadro do pet, `seconds` depois de ele aparecer; vazio quando a pessoa o escondeu.
+  Future<PetFrame?> pet({required PetMood mood, required double seconds, double? touched});
+
+  /// Nome que a pessoa deu ao pet.
+  Future<String> petName();
+
+  /// Desenho de uma planta depois de `minutes` de foco; sem `key`, da semente escolhida.
+  ///
+  /// Com `ghost`, só a silhueta nessa cor.
+  Future<String> plant({
+    String? key,
+    required int minutes,
+    String? ghost,
+    required bool dark,
+    required int now,
+  });
+
+  /// Reagenda um cartão.
+  Future<void> rateCard({required String id, required Recall recall, required int now});
+
+  /// Reagenda um assunto.
+  Future<void> rateReview({required String id, required Recall recall, required int now});
+
+  /// Volta para uma cópia; o que está aqui agora vira outra cópia antes.
+  Future<void> restore({required String path, required int now});
+
   /// Continua o bloco pausado.
   Future<void> resumeFocus({required int now});
+
+  /// Cria uma anotação ou, com `id`, troca título e texto; as etiquetas ficam.
+  Future<void> saveNote({
+    String? id,
+    required String title,
+    required String body,
+    required List<String> tags,
+    required int now,
+  });
 
   /// Conclui ou reabre uma tarefa.
   Future<void> setTaskDone({required String id, required bool done, required int now});
 
-  /// Começa um bloco, livre ou de uma tarefa.
-  Future<FocusView> startFocus({required int minutes, String? taskId, required int now});
+  /// Livros em leitura e na fila.
+  Future<ShelfView> shelf({required int now});
+
+  /// Começa um bloco, livre, de uma tarefa ou de uma matéria.
+  Future<FocusView> startFocus({
+    required int minutes,
+    String? taskId,
+    String? subjectId,
+    required int now,
+  });
+
+  /// Diz onde a pessoa parou em um livro.
+  Future<void> stopAt({required String id, required int place, required int now});
+
+  /// Matérias, cartões e revisões de hoje.
+  Future<StudiesView> studies({required int now});
 
   /// Agenda, tarefas, hábitos e foco do dia.
   Future<TodayView> today({required int now});
@@ -60,8 +208,14 @@ abstract class Core implements RustOpaqueInterface {
 
 /// Compromisso do dia.
 class EventItem {
+  /// Identificador do compromisso, ou da tarefa quando é um prazo.
+  final String id;
+
   /// Título.
   final String title;
+
+  /// É o prazo de uma tarefa, não um compromisso.
+  final bool isDeadline;
 
   /// Ocupa o dia todo.
   final bool allDay;
@@ -73,21 +227,31 @@ class EventItem {
   final int endMinute;
 
   const EventItem({
+    required this.id,
     required this.title,
+    required this.isDeadline,
     required this.allDay,
     required this.startMinute,
     required this.endMinute,
   });
 
   @override
-  int get hashCode => title.hashCode ^ allDay.hashCode ^ startMinute.hashCode ^ endMinute.hashCode;
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      isDeadline.hashCode ^
+      allDay.hashCode ^
+      startMinute.hashCode ^
+      endMinute.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is EventItem &&
           runtimeType == other.runtimeType &&
+          id == other.id &&
           title == other.title &&
+          isDeadline == other.isDeadline &&
           allDay == other.allDay &&
           startMinute == other.startMinute &&
           endMinute == other.endMinute;
@@ -160,7 +324,7 @@ class FocusView {
   /// Em pausa.
   final bool paused;
 
-  /// Tarefa do bloco; vazio em bloco livre.
+  /// Tarefa ou matéria do bloco; vazio em bloco livre.
   final String? title;
 
   const FocusView({
@@ -295,17 +459,26 @@ class TodayView {
   /// Minutos focados hoje.
   final int focusMinutes;
 
+  /// Moedas; vazio quando a carteira não confere.
+  final int? coins;
+
   const TodayView({
     required this.events,
     required this.overdue,
     required this.tasks,
     required this.habits,
     required this.focusMinutes,
+    this.coins,
   });
 
   @override
   int get hashCode =>
-      events.hashCode ^ overdue.hashCode ^ tasks.hashCode ^ habits.hashCode ^ focusMinutes.hashCode;
+      events.hashCode ^
+      overdue.hashCode ^
+      tasks.hashCode ^
+      habits.hashCode ^
+      focusMinutes.hashCode ^
+      coins.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -316,5 +489,6 @@ class TodayView {
           overdue == other.overdue &&
           tasks == other.tasks &&
           habits == other.habits &&
-          focusMinutes == other.focusMinutes;
+          focusMinutes == other.focusMinutes &&
+          coins == other.coins;
 }

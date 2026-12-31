@@ -4,18 +4,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/tokens.dart';
 
-/// Mostrador com marcas de minuto, arco de andamento e o tempo no centro.
+/// Mostrador com marcas de minuto, arco de andamento, a planta do bloco e o tempo.
 class FocusDial extends StatelessWidget {
   const FocusDial({
     required this.totalSeconds,
     required this.leftSeconds,
     required this.paused,
+    this.plant,
+    this.note,
     super.key,
   });
 
   final int totalSeconds;
   final int leftSeconds;
   final bool paused;
+
+  /// A planta que cresce com o bloco.
+  final Widget? plant;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -41,8 +47,9 @@ class FocusDial extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                ?plant,
                 Text('$minutes:$seconds', style: text.displayLarge),
-                if (paused) Text('em pausa', style: text.bodySmall),
+                if (note case final note?) Text(note, style: text.bodyMedium),
               ],
             ),
           ),

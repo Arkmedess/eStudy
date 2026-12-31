@@ -21,21 +21,34 @@ class _LoadedState<T> extends State<Loaded<T>> {
   T? _data;
   Object? _error;
   int _request = 0;
+  bool _stale = true;
 
   @override
   void initState() {
     super.initState();
-    widget.study.addListener(_read);
-    unawaited(_read());
+    widget.study.addListener(_changed);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Abas escondidas esperam: marcar uma tarefa não relê o app inteiro.
+    if (TickerMode.valuesOf(context).enabled && _stale) unawaited(_read());
+  }
+
+  void _changed() {
+    _stale = true;
+    if (TickerMode.valuesOf(context).enabled) unawaited(_read());
   }
 
   @override
   void dispose() {
-    widget.study.removeListener(_read);
+    widget.study.removeListener(_changed);
     super.dispose();
   }
 
   Future<void> _read() async {
+    _stale = false;
     final request = ++_request;
     T? data;
     Object? error;
@@ -61,7 +74,7 @@ class _LoadedState<T> extends State<Loaded<T>> {
   }
 }
 
-/// Aviso discreto de leitura em andamento.
+/// Aviso de leitura em andamento; só aparece se ela demorar, para a tela não piscar.
 class LoadingMessage extends StatelessWidget {
   const LoadingMessage({super.key});
 
@@ -69,7 +82,13 @@ class LoadingMessage extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Semantics(
       liveRegion: true,
-      child: Text('Carregando…', style: Theme.of(context).textTheme.bodySmall),
+      child: TweenAnimationBuilder(
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 500),
+        curve: const Interval(0.6, 1),
+        builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
+        child: Text('Carregando…', style: Theme.of(context).textTheme.bodySmall),
+      ),
     ),
   );
 }

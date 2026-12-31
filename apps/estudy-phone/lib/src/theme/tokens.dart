@@ -173,3 +173,6 @@ class StudyColors extends ThemeExtension<StudyColors> {
     );
   }
 }
+
+/// A cor no formato que os desenhos do núcleo entendem.
+String hexOf(Color color) => '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';

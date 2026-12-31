@@ -4,7 +4,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../bridge/api.dart';
+import '../../shared/focus_target.dart';
 import '../../shared/study.dart';
+
+/// Duração do bloco e da pausa que vem depois, em minutos.
+enum FocusPlan {
+  classic(25, 5),
+  long(50, 10),
+  short(15, 3);
+
+  const FocusPlan(this.minutes, this.rest);
+
+  final int minutes;
+  final int rest;
+}
 
 /// Acompanha o bloco de foco guardado no núcleo.
 ///
@@ -21,6 +34,13 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
   final remaining = ValueNotifier<int>(0);
 
   FocusView? block;
+
+  /// Escolhas do próximo bloco; ficam ao trocar de aba.
+  FocusPlan plan = FocusPlan.classic;
+  FocusTarget? target;
+
+  /// Fim da pausa entre blocos, que não vai para o banco.
+  DateTime? _restEnds;
   FocusResult? lastResult;
   Object? error;
 
@@ -34,12 +54,32 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get busy => _busy;
 
+  bool get resting => _restEnds != null;
+
+  void choose({FocusPlan? plan}) {
+    this.plan = plan ?? this.plan;
+    lastResult = null;
+    notifyListeners();
+  }
+
+  void aim(FocusTarget? target) {
+    this.target = target;
+    notifyListeners();
+  }
+
   /// Lê o bloco do núcleo e grava o que terminou com o app fechado.
   Future<void> sync() => _run((core) async {});
 
-  Future<void> start(int minutes, String? taskId) => _run((core) async {
-    await core.startFocus(minutes: minutes, taskId: taskId, now: study.now);
+  Future<void> start() => _run((core) async {
+    _restEnds = null;
+    await core.startFocus(
+      minutes: plan.minutes,
+      taskId: target?.taskId,
+      subjectId: target?.subjectId,
+      now: study.now,
+    );
     lastResult = null;
+    target = null;
   });
 
   Future<void> pause() => _run((core) => core.pauseFocus(now: study.now));
@@ -48,9 +88,24 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> finish() => _run(_finish);
 
+  /// Conta a pausa entre dois blocos.
+  void rest() {
+    _restEnds = study.clock().add(Duration(minutes: plan.rest));
+    lastResult = null;
+    remaining.value = plan.rest * 60;
+    _follow();
+    notifyListeners();
+  }
+
+  void endRest() {
+    _restEnds = null;
+    _follow();
+    notifyListeners();
+  }
+
   Future<void> _finish(Core core) async {
     lastResult = await core.finishFocus(now: study.now);
-    study.refresh();
+    study.saved();
   }
 
   /// Um pedido por vez: dois toques seguidos não gravam duas coisas.
@@ -73,7 +128,7 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
     _busy = false;
     ready = true;
     if (_disposed) return;
-    _setTicker();
+    _follow();
     notifyListeners();
   }
 
@@ -82,18 +137,58 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     _readAt = study.clock();
     block = view;
-    remaining.value = view?.remainingSeconds ?? 0;
+    if (view != null) _restEnds = null;
+    if (!resting) remaining.value = view?.remainingSeconds ?? 0;
   }
 
-  void _setTicker() {
+  /// Liga o relógio da tela e a contagem do Android, ou desliga os dois.
+  void _follow() {
     final block = this.block;
+    final running = block != null && !block.paused && error == null;
     _ticker?.cancel();
-    _ticker = block == null || block.paused || error != null
-        ? null
-        : Timer.periodic(const Duration(seconds: 1), (_) => _tick(block));
+    _ticker = running || resting
+        ? Timer.periodic(const Duration(seconds: 1), (_) => _tick())
+        : null;
+    unawaited(_countDown(running ? block : null));
   }
 
-  void _tick(FocusView block) {
+  /// O aviso é um extra: sem permissão ou em um aparelho que o recuse, o bloco segue igual.
+  Future<void> _countDown(FocusView? block) async {
+    try {
+      if (block != null) {
+        await study.device.countDown(
+          end: _readAt.add(Duration(seconds: block.remainingSeconds)),
+          title: block.title ?? 'Em foco',
+          doneTitle: 'Bloco terminado',
+          doneText: 'Hora da pausa.',
+        );
+      } else if (_restEnds case final end?) {
+        await study.device.countDown(
+          end: end,
+          title: 'Pausa',
+          doneTitle: 'A pausa acabou',
+          doneText: 'Pronto para outro bloco?',
+        );
+      } else {
+        await study.device.stopCountDown();
+      }
+    } on Exception {
+      return;
+    }
+  }
+
+  void _tick() {
+    if (_restEnds case final end?) {
+      final left = end.difference(study.clock()).inSeconds;
+      remaining.value = left.clamp(0, plan.rest * 60);
+      if (left <= 0) {
+        HapticFeedback.vibrate().ignore();
+        endRest();
+      }
+      return;
+    }
+    final block = this.block;
+    if (block == null) return;
     final left = block.remainingSeconds - study.clock().difference(_readAt).inSeconds;
     remaining.value = left.clamp(0, block.plannedMinutes * 60);
     if (left <= 0) unawaited(sync());

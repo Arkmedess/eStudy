@@ -17,9 +17,11 @@ class CheckAndroidApkTest(unittest.TestCase):
     def test_a_correct_package_has_no_problems(self) -> None:
         self.assertEqual(problems_in(GOOD, LIBRARIES, "arm64-v8a"), [])
 
-    def test_internet_permission_is_reported(self) -> None:
+    def test_permission_outside_the_list_is_reported(self) -> None:
         text = GOOD + "uses-permission: name='android.permission.INTERNET'\n"
-        self.assertIn("android.permission.INTERNET", problems_in(text, LIBRARIES, "arm64-v8a")[0])
+        self.assertEqual(problems_in(text, LIBRARIES, "arm64-v8a"), [])
+        text += "uses-permission: name='android.permission.READ_CONTACTS'\n"
+        self.assertIn("android.permission.READ_CONTACTS", problems_in(text, LIBRARIES, "arm64-v8a")[0])
 
     def test_wrong_minimum_id_and_debug_are_reported(self) -> None:
         text = GOOD.replace("'24'", "'26'").replace("estudy'", "outro'") + "application-debuggable\n"

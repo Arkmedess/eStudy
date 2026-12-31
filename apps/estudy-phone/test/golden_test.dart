@@ -7,17 +7,26 @@ import 'fake_core.dart';
 /// Imagens de referência; refaça com `flutter test --update-goldens test/golden_test.dart`.
 void main() {
   const sizes = [Size(360, 640), Size(412, 915)];
-  const tabs = {
-    'hoje': 'Hoje',
-    'tarefas': 'Tarefas',
-    'habitos': 'Hábitos',
-    'foco': 'Foco',
-    'foco-em-pausa': 'Foco',
-  };
+  // Nome da imagem, aba e tela aberta a partir de Mais.
+  const screens = [
+    ('hoje', 'Hoje', null),
+    ('tarefas', 'Tarefas', null),
+    ('foco', 'Foco', null),
+    ('foco-em-pausa', 'Foco', null),
+    ('estudos', 'Estudos', null),
+    ('mais', 'Mais', null),
+    ('jardim', 'Mais', 'Jardim'),
+    ('agenda', 'Mais', 'Agenda'),
+    ('leitura', 'Mais', 'Leitura'),
+    ('financas', 'Mais', 'Finanças'),
+    ('anotacoes', 'Mais', 'Anotações'),
+    ('habitos', 'Mais', 'Hábitos'),
+    ('nuvem', 'Mais', 'Nuvem e cópias'),
+  ];
 
   for (final size in sizes) {
     for (final brightness in Brightness.values) {
-      for (final MapEntry(key: name, value: tab) in tabs.entries) {
+      for (final (name, tab, inner) in screens) {
         final file = '${name}_${size.width.toInt()}x${size.height.toInt()}_${brightness.name}';
         testWidgets(file, (tester) async {
           tester.view
@@ -26,18 +35,27 @@ void main() {
           tester.platformDispatcher.platformBrightnessTestValue = brightness;
           addTearDown(tester.view.reset);
           addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-          final core = sampleCore();
+          final core = sampleCore(dark: brightness == Brightness.dark);
           if (name == 'foco-em-pausa') {
             core.running = block(980, paused: true, title: 'Lista 3 de derivadas');
           }
           await tester.pumpWidget(
-            StudyApp(open: (_) async => core, clock: () => DateTime(2026, 12, 30, 12)),
+            StudyApp(
+              open: (_) async => core,
+              clock: () => DateTime(2026, 12, 30, 12),
+              device: FakeDevice(),
+            ),
           );
           await tester.pumpAndSettle();
           await tester.tap(
             find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)),
           );
           await tester.pumpAndSettle();
+          if (inner != null) {
+            await tester.ensureVisible(find.text(inner));
+            await tester.tap(find.text(inner));
+            await tester.pumpAndSettle();
+          }
           await expectLater(find.byType(StudyApp), matchesGoldenFile('goldens/$file.png'));
         });
       }
