@@ -9,7 +9,7 @@ use crate::error::StorageError;
 use crate::snapshot::{MAX_PRE_MIGRATION_BACKUPS, create_pre_migration_backup};
 
 /// Versão atual do schema relacional.
-pub const LATEST_SCHEMA_VERSION: u32 = 6;
+pub const LATEST_SCHEMA_VERSION: u32 = 7;
 
 struct Migration {
     version: u32,
@@ -47,6 +47,11 @@ const MIGRATIONS: &[Migration] = &[
         version: 6,
         name: "finance_accounts_v6",
         sql: include_str!("../migrations/0006_finance_accounts.sql"),
+    },
+    Migration {
+        version: 7,
+        name: "sync_v7",
+        sql: include_str!("../migrations/0007_sync.sql"),
     },
 ];
 

@@ -177,5 +177,7 @@ pub fn restore_backup(
     create_backup(conn, backups_dir, BackupKind::PreRestore, now)?;
     copy_database(&copy, conn)?;
     apply_migrations(conn, None, now)?;
+    // Quem volta uma cópia quer ficar com ela: a próxima troca não pode desfazer.
+    crate::sync::SyncStore::favor_local(conn)?;
     Ok(())
 }

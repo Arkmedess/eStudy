@@ -23,6 +23,7 @@ mod lock;
 mod notes;
 mod profile;
 mod studies;
+mod sync;
 mod tasks;
 mod today;
 mod wallet;
@@ -42,13 +43,14 @@ pub use lock::{MIN_PASSWORD, PasswordLock};
 pub use notes::{NewNote, NotesService};
 pub use profile::{Profile, open};
 pub use studies::{DueReview, StudiesService, StudiesSummary, SubjectProgress, SubjectSummary};
+pub use sync::{Outgoing, RecoveryCode, RemoteFile, SyncIdentity, SyncService, write_private};
 pub use tasks::{NewTask, TaskChange, TasksService};
 pub use today::{Today, TodayService};
 pub use wallet::{LOCAL_WALLET_SECRET, WalletService};
 
 pub use estudy_storage::{
-    AgentAction, AgentOutcome, AppPaths, BookshelfSnapshot, RecordedFocusOutcome, StorageError,
-    StudiesSnapshot, open_existing, open_read_only,
+    AgentAction, AgentOutcome, AppPaths, BookshelfSnapshot, Merged, RecordedFocusOutcome,
+    StorageError, StudiesSnapshot, open_existing, open_read_only,
 };
 pub use rusqlite::Connection;
 

@@ -10,17 +10,20 @@ description = "Casos de uso do eStudy por módulo, para o servidor MCP e o app d
 [features]
 default = ["agents"]
 # Ligação com os agentes de IA do computador; o celular compila sem ela.
-agents = ["dep:directories", "dep:serde_json"]
+agents = ["dep:directories"]
 
 [dependencies]
 argon2.workspace = true
+chacha20poly1305.workspace = true
 chrono.workspace = true
 directories = { workspace = true, optional = true }
 estudy-domain = { path = "../estudy-domain" }
 estudy-storage = { path = "../estudy-storage" }
+miniz_oxide.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
-serde_json = { workspace = true, optional = true }
+serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 
 [[test]]

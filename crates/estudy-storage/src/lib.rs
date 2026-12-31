@@ -21,6 +21,7 @@ pub mod search_repo;
 pub mod second_brain_repo;
 pub mod snapshot;
 pub mod studies_repo;
+pub mod sync;
 pub mod wallet_repo;
 
 pub use agent_log_repo::{AGENT_WRITES, AgentAction, AgentOutcome, SqliteAgentLogRepository};
@@ -47,4 +48,5 @@ pub use search_repo::{GlobalSearchHit, SearchEntityKind, SqliteSearchRepository}
 pub use second_brain_repo::SqliteSecondBrainRepository;
 pub use snapshot::{MAX_PRE_MIGRATION_BACKUPS, create_pre_migration_backup, export_clean_snapshot};
 pub use studies_repo::{SqliteStudiesRepository, StudiesSnapshot};
+pub use sync::{Here, Merged, Snapshot, SyncStore};
 pub use wallet_repo::SqliteWalletRepository;

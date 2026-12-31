@@ -81,30 +81,7 @@ impl SqliteWalletRepository {
         let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
         let signed = WalletChain::sign_next_entry(&key, entries.last(), current_balance, draft)?;
 
-        let created_at = signed
-            .created_at
-            .to_rfc3339_opts(SecondsFormat::Micros, true);
-        tx.execute(
-            "INSERT INTO wallet_ledger (id, profile_id, seq, prev_hash, entry_type, amount, reference_id, idempotency_key, hmac_sig, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![
-                signed.id.to_string(),
-                profile_id.to_string(),
-                signed.seq,
-                signed.prev_hash,
-                signed.entry_type.as_str(),
-                signed.amount,
-                signed.reference_id,
-                signed.idempotency_key,
-                signed.hmac_sig,
-                created_at,
-            ],
-        )?;
-        tx.execute(
-            "INSERT INTO wallet_checkpoints (profile_id, seq, hmac_sig) VALUES (?1, ?2, ?3)
-             ON CONFLICT(profile_id) DO UPDATE SET seq = excluded.seq, hmac_sig = excluded.hmac_sig",
-            params![profile_id.to_string(), signed.seq, signed.hmac_sig],
-        )?;
+        insert_signed(tx, profile_id, &signed)?;
         Ok(Recorded::New(signed))
     }
 
@@ -212,6 +189,95 @@ impl SqliteWalletRepository {
     ) -> Result<i64, StorageError> {
         verified_entries(conn, app_secret, profile_id).map(|(_, balance)| balance)
     }
+}
+
+/// Se a carteira de todos os perfis confere.
+pub(crate) fn all_chains_verify(
+    conn: &Connection,
+    app_secret: &[u8],
+) -> Result<bool, StorageError> {
+    let profiles: Vec<String> = conn
+        .prepare("SELECT DISTINCT profile_id FROM wallet_ledger UNION SELECT profile_id FROM wallet_checkpoints")?
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    for raw in profiles {
+        match verified_entries(conn, app_secret, &EntityId::parse(&raw)?) {
+            Ok(_) => {}
+            Err(StorageError::Domain(_)) => return Ok(false),
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(true)
+}
+
+/// Refaz a carteira com estes lançamentos, em ordem de data.
+///
+/// Dois aparelhos sem internet podem gastar as mesmas moedas. O gasto que o saldo ainda não
+/// cobre espera a próxima vez em que couber; a carteira nunca passa por saldo negativo.
+pub(crate) fn rebuild_in_tx(
+    tx: &Transaction<'_>,
+    app_secret: &[u8],
+    profile_id: &EntityId,
+    drafts: Vec<WalletEntryDraft>,
+) -> Result<(), StorageError> {
+    tx.execute("DELETE FROM wallet_ledger", [])?;
+    tx.execute("DELETE FROM wallet_checkpoints", [])?;
+    let key = WalletChain::derive_profile_key(app_secret, profile_id)?;
+    let mut last: Option<SignedWalletEntry> = None;
+    let mut balance = 0_i64;
+    let mut waiting = drafts;
+    loop {
+        let before = waiting.len();
+        let mut still = Vec::new();
+        for draft in waiting {
+            if balance + draft.amount < 0 {
+                still.push(draft);
+                continue;
+            }
+            let signed = WalletChain::sign_next_entry(&key, last.as_ref(), balance, draft)?;
+            insert_signed(tx, profile_id, &signed)?;
+            balance += signed.amount;
+            last = Some(signed);
+        }
+        if still.is_empty() || still.len() == before {
+            break;
+        }
+        waiting = still;
+    }
+    Ok(())
+}
+
+/// Grava o lançamento e avança o ponto de controle.
+fn insert_signed(
+    tx: &Transaction<'_>,
+    profile_id: &EntityId,
+    signed: &SignedWalletEntry,
+) -> Result<(), StorageError> {
+    let created_at = signed
+        .created_at
+        .to_rfc3339_opts(SecondsFormat::Micros, true);
+    tx.execute(
+        "INSERT INTO wallet_ledger (id, profile_id, seq, prev_hash, entry_type, amount, reference_id, idempotency_key, hmac_sig, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            signed.id.to_string(),
+            profile_id.to_string(),
+            signed.seq,
+            signed.prev_hash,
+            signed.entry_type.as_str(),
+            signed.amount,
+            signed.reference_id,
+            signed.idempotency_key,
+            signed.hmac_sig,
+            created_at,
+        ],
+    )?;
+    tx.execute(
+        "INSERT INTO wallet_checkpoints (profile_id, seq, hmac_sig) VALUES (?1, ?2, ?3)
+         ON CONFLICT(profile_id) DO UPDATE SET seq = excluded.seq, hmac_sig = excluded.hmac_sig",
+        params![profile_id.to_string(), signed.seq, signed.hmac_sig],
+    )?;
+    Ok(())
 }
 
 /// Lançamentos e saldo, só quando a cadeia inteira confere.

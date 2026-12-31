@@ -40,6 +40,14 @@ pub enum StorageError {
         expected: u32,
     },
 
+    /// O outro aparelho usa uma versão mais nova do eStudy.
+    #[error("o outro aparelho usa uma versão mais nova do eStudy: atualize este")]
+    NewerPeer,
+
+    /// Dados de sincronização que não dá para ler.
+    #[error("dados de sincronização ilegíveis: {0}")]
+    UnreadableSync(#[from] serde_json::Error),
+
     /// Erro propagado das regras de domínio (ex.: adulteração HMAC ou saldo insuficiente).
     #[error(transparent)]
     Domain(#[from] DomainError),
