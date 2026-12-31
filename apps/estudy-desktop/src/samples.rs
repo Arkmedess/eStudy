@@ -624,7 +624,8 @@ fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
     })
     .to_vec();
     state.agents.missing = vec!["Codex", "Copilot", "Devin", "Gemini CLI"];
-    state.version.newer = Some("0.13.0".to_string());
+    // Só na aba que trata da versão: nas outras o aviso no topo rouba a cena.
+    state.version.newer = (tab == SettingsTab::Data).then(|| "9.0.0".to_string());
     state.version.can_install = true;
     state.version.stage = UpdateStage::Found;
     state.agents.may_write = true;

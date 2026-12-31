@@ -30,7 +30,7 @@ As imagens usam dados de exemplo.
 Também tem:
 
 - **Busca geral** com `Ctrl+K`, e atalhos para cada tela em Ajustes › Atalhos.
-- **Cópias de segurança** automáticas, exportação e restauração em Ajustes › Seus dados.
+- **Cópias de segurança** automáticas e restauração em Ajustes › Seus dados. Dá para exportar tudo em planilhas (CSV) e notas (Markdown).
 - **Agentes de IA** pelo servidor `estudy-mcp`: consultam tarefas, estudos, hábitos, agenda e o mês em Finanças. Criar e mudar itens depende de uma chave que vem desligada. Eles nunca apagam nada.
 - **Senha** opcional para abrir o app e para mostrar os valores de Finanças.
 - **Aviso de versão nova**, com atualização em um clique.
