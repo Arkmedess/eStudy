@@ -36,7 +36,7 @@ CHECK_TIMEOUT=180
 BUILD_TIMEOUT=300
 if [[ "$CI_MODE" == "true" ]]; then
   CHECK_TIMEOUT=600
-  BUILD_TIMEOUT=900
+  BUILD_TIMEOUT=1800
 fi
 
 run_step() {
