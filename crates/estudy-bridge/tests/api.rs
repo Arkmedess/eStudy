@@ -1,6 +1,9 @@
 //! A API que o Dart usa, chamada direto de Rust.
 #![allow(clippy::unwrap_used)]
 
+use estudy_bridge::api::cloud::CloudFile;
+use estudy_bridge::api::garden::PetMood;
+use estudy_bridge::api::studies::Recall;
 use estudy_bridge::api::{Core, FailureKind};
 
 /// 30/12/2026, quarta-feira, 12:00 no relógio da pessoa.
@@ -56,7 +59,7 @@ fn a_habit_is_marked_and_unmarked_today() {
 fn a_block_runs_pauses_and_is_recorded() {
     let (root, core) = core();
     assert_eq!(core.focus(NOW).unwrap(), None);
-    core.start_focus(25, None, NOW).unwrap();
+    core.start_focus(25, None, None, NOW).unwrap();
     core.pause_focus(NOW + 60).unwrap();
     core.resume_focus(NOW + 120).unwrap();
     drop(core);
@@ -89,4 +92,157 @@ fn a_folder_that_cannot_be_used_is_reported() {
     let file = tempfile::NamedTempFile::new().unwrap();
     let refused = Core::open(file.path().display().to_string(), NOW).err();
     assert_eq!(refused.unwrap().kind, FailureKind::Storage);
+}
+
+#[test]
+fn the_day_written_in_the_task_wins_over_the_chosen_one() {
+    let (_root, core) = core();
+    core.add_task("Lista 4 amanhã".to_string(), Some(0), NOW)
+        .unwrap();
+    let task = &core.open_tasks(NOW).unwrap()[0];
+    assert_eq!(
+        (task.title.as_str(), task.days_from_today),
+        ("Lista 4", Some(1))
+    );
+}
+
+#[test]
+fn a_card_is_answered_and_leaves_the_day() {
+    let (_root, core) = core();
+    core.add_subject("Cálculo".to_string(), NOW).unwrap();
+    let pair = ("Derivada de x²?".to_string(), "2x".to_string());
+    core.add_card("Cálculo".to_string(), pair.0, pair.1, NOW)
+        .unwrap();
+    core.add_review("Cálculo".to_string(), "Limites".to_string(), 0, NOW)
+        .unwrap();
+    let day = core.studies(NOW).unwrap();
+    assert_eq!(
+        (day.cards.len(), day.reviews.len(), day.week.len()),
+        (1, 1, 7)
+    );
+    let card = &day.cards[0];
+    assert_eq!(
+        (card.subject.as_str(), card.back.as_str()),
+        ("Cálculo", "2x")
+    );
+    assert_eq!(card.next_days.len(), 4);
+    assert!(card.next_days[3] >= card.next_days[2] && card.next_days[2] > 0);
+    core.rate_card(card.id.clone(), Recall::Good, NOW).unwrap();
+    core.rate_review(day.reviews[0].id.clone(), Recall::Easy, NOW)
+        .unwrap();
+    let after = core.studies(NOW).unwrap();
+    assert_eq!((after.cards.len(), after.reviews.len()), (0, 0));
+}
+
+#[test]
+fn a_block_grows_a_plant_that_shows_in_the_garden() {
+    let (_root, core) = core();
+    core.start_focus(25, None, None, NOW).unwrap();
+    core.finish_focus(NOW + 1500).unwrap();
+    let garden = core.garden(360.0, 300.0, false, NOW + 1500).unwrap();
+    assert_eq!(
+        (garden.week_plants, garden.plants, garden.minutes),
+        (1, 1, 25)
+    );
+    assert_eq!(garden.week[garden.today_index as usize], 25);
+    assert_eq!(garden.seed, "margarida");
+    assert!(garden.scene.starts_with("<svg") && garden.seeds.len() > 20);
+    assert!(core.choose_seed("nenhuma".to_string(), NOW).is_err());
+    let plant = core.plant(None, 25, None, false, NOW).unwrap();
+    assert!(plant.contains("</svg>"));
+    let frame = core.pet(PetMood::Sit, 0.0, None).unwrap().unwrap();
+    assert!(frame.svg.contains("</svg>") && frame.wait_ms > 0);
+    assert!(
+        core.landscape(360.0, 180.0, true)
+            .unwrap()
+            .contains("</svg>")
+    );
+}
+
+#[test]
+fn notes_events_and_money_come_back_as_written() {
+    let (_root, core) = core();
+    core.save_note(
+        None,
+        "Ideia".into(),
+        "texto".into(),
+        vec!["aula".into()],
+        NOW,
+    )
+    .unwrap();
+    let note = core.notes().unwrap().remove(0);
+    core.save_note(
+        Some(note.id.clone()),
+        "Ideia 2".into(),
+        note.body,
+        note.tags,
+        NOW,
+    )
+    .unwrap();
+    let note = core.notes().unwrap().remove(0);
+    assert_eq!((note.title.as_str(), note.tags.len()), ("Ideia 2", 1));
+    core.delete_note(note.id, NOW).unwrap();
+    assert_eq!(core.notes().unwrap().len(), 0);
+
+    core.add_event("Dentista amanhã 15h".to_string(), NOW)
+        .unwrap();
+    let day = core.agenda(7, NOW).unwrap().remove(0);
+    let event = &day.events[0];
+    assert_eq!((day.days_from_today, event.start_minute), (1, 900));
+    core.delete_event(event.id.clone(), NOW).unwrap();
+    assert_eq!(core.agenda(7, NOW).unwrap().len(), 0);
+
+    core.add_money("mercado 35,50".to_string(), NOW).unwrap();
+    let money = core.money(NOW).unwrap();
+    assert_eq!((money.out, money.recent[0].cents), (3550, 3550));
+    core.delete_money(money.recent[0].id.clone(), NOW).unwrap();
+    assert_eq!(core.money(NOW).unwrap().out, 0);
+    assert_eq!(core.shelf(NOW).unwrap().reading.len(), 0);
+}
+
+#[test]
+fn two_devices_with_the_same_code_end_up_equal() {
+    let (_a, first) = core();
+    let (_b, second) = core();
+    first
+        .add_task("Do primeiro".to_string(), Some(0), NOW)
+        .unwrap();
+    second
+        .add_task("Do segundo".to_string(), Some(0), NOW)
+        .unwrap();
+    first.cloud_start(None, None).unwrap();
+    let code = first.cloud_code().unwrap().unwrap();
+    let sent = first.cloud_outgoing(true).unwrap().unwrap();
+    first.cloud_sent(sent.digest.clone()).unwrap();
+    assert!(first.cloud_outgoing(false).unwrap().is_none());
+
+    let refused = second.cloud_start(None, Some(sent.content.clone()));
+    assert_eq!(refused.unwrap_err().kind, FailureKind::Invalid);
+    second
+        .cloud_start(Some(code), Some(sent.content.clone()))
+        .unwrap();
+    let file = CloudFile {
+        id: "1".to_string(),
+        name: first.cloud_file_name().unwrap().unwrap(),
+        version: "a".to_string(),
+    };
+    assert_eq!(second.cloud_news(vec![file.clone()]).unwrap().len(), 1);
+    assert!(second.cloud_receive(file.clone(), sent.content).unwrap());
+    assert_eq!(second.cloud_news(vec![file]).unwrap().len(), 0);
+    assert_eq!(second.open_tasks(NOW).unwrap().len(), 2);
+
+    second.cloud_leave().unwrap();
+    assert!(second.cloud_code().unwrap().is_none());
+    assert_eq!(second.cloud_note().unwrap_err().kind, FailureKind::NotFound);
+}
+
+#[test]
+fn a_copy_brings_the_old_state_back() {
+    let (_root, core) = core();
+    let copy = core.copy_now(NOW).unwrap();
+    core.add_task("Depois".to_string(), None, NOW).unwrap();
+    core.restore(copy, NOW).unwrap();
+    assert_eq!(core.open_tasks(NOW).unwrap().len(), 0);
+    let copies = core.copies();
+    assert!(copies.iter().any(|copy| copy.automatic) && copies.len() >= 2);
 }

@@ -1334,6 +1334,7 @@ version = "0.13.0"
 dependencies = [
  "chrono",
  "estudy-app",
+ "estudy-art",
  "estudy-domain",
  "flutter_rust_bridge",
  "tempfile",

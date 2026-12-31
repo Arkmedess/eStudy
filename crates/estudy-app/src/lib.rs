@@ -13,13 +13,16 @@ mod agenda;
 mod books;
 #[cfg(feature = "agents")]
 mod connect;
+mod copies;
 mod error;
 mod export;
 mod finance;
 mod focus;
 mod focus_timer;
+mod garden;
 mod habits;
 mod lock;
+mod look;
 mod notes;
 mod profile;
 mod studies;
@@ -33,13 +36,16 @@ pub use agenda::{AgendaService, NewEvent};
 pub use books::BooksService;
 #[cfg(feature = "agents")]
 pub use connect::{Agent, ConnectError, Link, Places, Server};
+pub use copies::CopiesService;
 pub use error::AppError;
 pub use export::{ExportService, ExportedFile};
 pub use finance::{CategorySpending, FinanceService, MonthSummary};
 pub use focus::FocusService;
-pub use focus_timer::{FinishedBlock, FocusTimer, RunningBlock};
+pub use focus_timer::{FinishedBlock, FocusOn, FocusTimer, RunningBlock};
+pub use garden::GardenService;
 pub use habits::{HabitStatus, HabitWeek, HabitsService, NewHabit};
 pub use lock::{MIN_PASSWORD, PasswordLock};
+pub use look::Look;
 pub use notes::{NewNote, NotesService};
 pub use profile::{Profile, open};
 pub use studies::{DueReview, StudiesService, StudiesSummary, SubjectProgress, SubjectSummary};
@@ -49,8 +55,8 @@ pub use today::{Today, TodayService};
 pub use wallet::{LOCAL_WALLET_SECRET, WalletService};
 
 pub use estudy_storage::{
-    AgentAction, AgentOutcome, AppPaths, BookshelfSnapshot, Merged, RecordedFocusOutcome,
-    StorageError, StudiesSnapshot, open_existing, open_read_only,
+    AgentAction, AgentOutcome, AppPaths, BackupFile, BackupKind, BookshelfSnapshot, Merged,
+    RecordedFocusOutcome, StorageError, StudiesSnapshot, open_existing, open_read_only,
 };
 pub use rusqlite::Connection;
 

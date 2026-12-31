@@ -3,8 +3,8 @@
 
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
 use estudy_app::{
-    AgendaService, AppPaths, Connection, FocusService, FocusTimer, HabitsService, NewEvent,
-    NewHabit, NewTask, Profile, TaskChange, TasksService, TodayService, open,
+    AgendaService, AppPaths, Connection, FocusOn, FocusService, FocusTimer, HabitsService,
+    NewEvent, NewHabit, NewTask, Profile, TaskChange, TasksService, TodayService, open,
 };
 use estudy_domain::{TaskPriority, TaskStatus};
 
@@ -118,7 +118,7 @@ fn the_week_of_a_habit_starts_on_monday() {
 #[test]
 fn a_block_left_running_is_recorded_when_the_app_opens_again() {
     let (root, mut conn, _) = phone();
-    FocusTimer::start(&conn, 25, None, now()).unwrap();
+    FocusTimer::start(&conn, 25, FocusOn::Free, now()).unwrap();
     assert_eq!(FocusService::minutes_on(&conn, day(0)).unwrap(), 0);
     drop(conn);
 
@@ -138,7 +138,7 @@ fn a_block_left_running_is_recorded_when_the_app_opens_again() {
 fn a_block_that_ended_before_midnight_counts_for_that_day() {
     let (_root, mut conn, profile) = phone();
     let late = now() + Duration::hours(11);
-    FocusTimer::start(&conn, 50, None, late).unwrap();
+    FocusTimer::start(&conn, 50, FocusOn::Free, late).unwrap();
     FocusTimer::finish(&mut conn, &profile.id, late + Duration::hours(9)).unwrap();
     assert_eq!(FocusService::minutes_on(&conn, day(0)).unwrap(), 50);
 }
@@ -146,7 +146,7 @@ fn a_block_that_ended_before_midnight_counts_for_that_day() {
 #[test]
 fn paused_time_does_not_count() {
     let (_root, mut conn, profile) = phone();
-    FocusTimer::start(&conn, 25, None, now()).unwrap();
+    FocusTimer::start(&conn, 25, FocusOn::Free, now()).unwrap();
     FocusTimer::pause(&conn, after(600)).unwrap();
     // Pausar de novo não pode apagar o começo da pausa.
     FocusTimer::pause(&conn, after(900)).unwrap();
@@ -165,7 +165,7 @@ fn paused_time_does_not_count() {
 #[test]
 fn less_than_a_minute_leaves_no_record() {
     let (_root, mut conn, profile) = phone();
-    FocusTimer::start(&conn, 25, None, now()).unwrap();
+    FocusTimer::start(&conn, 25, FocusOn::Free, now()).unwrap();
     assert!(
         FocusTimer::finish(&mut conn, &profile.id, after(59))
             .unwrap()
@@ -179,7 +179,7 @@ fn less_than_a_minute_leaves_no_record() {
 fn the_block_keeps_the_task_it_was_for() {
     let (_root, mut conn, profile) = phone();
     let id = task(&mut conn, "Lista | 3", Some(day(0)));
-    FocusTimer::start(&conn, 25, Some(&id), now()).unwrap();
+    FocusTimer::start(&conn, 25, FocusOn::Task(&id), now()).unwrap();
     let running = FocusTimer::running(&conn).unwrap().unwrap();
     assert_eq!(running.title.as_deref(), Some("Lista | 3"));
     FocusTimer::finish(&mut conn, &profile.id, after(1500)).unwrap();
@@ -192,8 +192,8 @@ fn the_block_keeps_the_task_it_was_for() {
 #[test]
 fn only_real_durations_start_and_a_second_start_is_refused() {
     let (_root, conn, _) = phone();
-    assert!(FocusTimer::start(&conn, 0, None, now()).is_err());
-    assert!(FocusTimer::start(&conn, 181, None, now()).is_err());
-    FocusTimer::start(&conn, 25, None, now()).unwrap();
-    assert!(FocusTimer::start(&conn, 50, None, after(60)).is_err());
+    assert!(FocusTimer::start(&conn, 0, FocusOn::Free, now()).is_err());
+    assert!(FocusTimer::start(&conn, 181, FocusOn::Free, now()).is_err());
+    FocusTimer::start(&conn, 25, FocusOn::Free, now()).unwrap();
+    assert!(FocusTimer::start(&conn, 50, FocusOn::Free, after(60)).is_err());
 }

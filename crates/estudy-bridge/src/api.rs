@@ -7,15 +7,21 @@
 // O texto que vem do Dart já chega com dono; `&str` só mudaria a assinatura.
 #![allow(clippy::needless_pass_by_value)]
 
+pub mod cloud;
+pub mod garden;
+pub mod library;
+pub mod studies;
+
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use estudy_app::{
-    AppError, AppPaths, Connection, FocusTimer, HabitWeek, HabitsService, NewHabit, NewTask,
-    Profile, RunningBlock, StorageError, TaskChange, TasksService, TodayService,
+    AppError, AppPaths, Connection, CopiesService, FocusOn, FocusTimer, HabitWeek, HabitsService,
+    NewHabit, NewTask, Profile, RunningBlock, StorageError, TaskChange, TasksService, TodayService,
+    WalletService,
 };
-use estudy_domain::{CalendarOccurrence, Task, TaskPriority, TaskStatus};
+use estudy_domain::{CalendarOccurrence, Task, TaskPriority, TaskStatus, parse_quick_entry};
 
 /// Por que um pedido não foi atendido.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,8 +66,12 @@ impl From<StorageError> for Failure {
 /// Compromisso do dia.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EventItem {
+    /// Identificador do compromisso, ou da tarefa quando é um prazo.
+    pub id: String,
     /// Título.
     pub title: String,
+    /// É o prazo de uma tarefa, não um compromisso.
+    pub is_deadline: bool,
     /// Ocupa o dia todo.
     pub all_day: bool,
     /// Minuto do dia em que começa.
@@ -117,6 +127,8 @@ pub struct TodayView {
     pub habits: Vec<HabitItem>,
     /// Minutos focados hoje.
     pub focus_minutes: u32,
+    /// Moedas; vazio quando a carteira não confere.
+    pub coins: Option<i64>,
 }
 
 /// Bloco de foco em andamento.
@@ -128,7 +140,7 @@ pub struct FocusView {
     pub remaining_seconds: u32,
     /// Em pausa.
     pub paused: bool,
-    /// Tarefa do bloco; vazio em bloco livre.
+    /// Tarefa ou matéria do bloco; vazio em bloco livre.
     pub title: Option<String>,
 }
 
@@ -144,6 +156,7 @@ pub struct FocusResult {
 /// O banco aberto e a pessoa dona dele.
 pub struct Core {
     open: Mutex<(Connection, Profile)>,
+    paths: AppPaths,
 }
 
 impl Core {
@@ -151,16 +164,23 @@ impl Core {
     pub fn open(root: String, now: i64) -> Result<Core, Failure> {
         let paths = AppPaths::from_sandbox_root(Path::new(&root));
         paths.ensure_dirs()?;
-        let open = estudy_app::open(&paths, wall(now)?)?;
+        let now = wall(now)?;
+        let open = estudy_app::open(&paths, now)?;
+        // Sem espaço para a cópia do dia, o app abre do mesmo jeito.
+        let _ = CopiesService::daily(&open.0, &paths, now);
         Ok(Self {
             open: Mutex::new(open),
+            paths,
         })
     }
 
     /// Agenda, tarefas, hábitos e foco do dia.
     pub fn today(&self, now: i64) -> Result<TodayView, Failure> {
         let day = wall(now)?.date_naive();
-        let today = TodayService::load(&self.lock().0, day)?;
+        let (conn, profile) = &*self.lock();
+        let today = TodayService::load(conn, day)?;
+        let wallet = WalletService::book(conn, &profile.id)?;
+        let coins = (!wallet.locked).then_some(wallet.balance);
         let task = |task: &Task| task_item(task, day);
         Ok(TodayView {
             overdue: today.late.iter().map(task).collect(),
@@ -168,6 +188,7 @@ impl Core {
             events: today.events.into_iter().map(event_item).collect(),
             habits: today.habits.into_iter().map(habit_item).collect(),
             focus_minutes: today.focus_minutes,
+            coins,
         })
     }
 
@@ -179,11 +200,19 @@ impl Core {
     }
 
     /// Cria uma tarefa, daqui a `in_days` dias ou sem dia.
+    ///
+    /// O dia escrito no fim do texto, como em `Lista 4 sexta`, vale mais que `in_days`.
     pub fn add_task(&self, title: String, in_days: Option<u32>, now: i64) -> Result<(), Failure> {
         let now = wall(now)?;
-        let day = in_days.map(|days| now.date_naive() + chrono::Days::new(days.into()));
+        let typed = parse_quick_entry(&title, now.date_naive());
+        let chosen = in_days.map(|days| now.date_naive() + chrono::Days::new(days.into()));
+        let day = typed.date.or(chosen);
         let new = NewTask {
-            title,
+            title: if typed.date.is_some() {
+                typed.title
+            } else {
+                title
+            },
             notes_md: String::new(),
             priority: TaskPriority::Medium,
             day,
@@ -246,15 +275,21 @@ impl Core {
         Ok(running.map(|block| focus_view(block, now)))
     }
 
-    /// Começa um bloco, livre ou de uma tarefa.
+    /// Começa um bloco, livre, de uma tarefa ou de uma matéria.
     pub fn start_focus(
         &self,
         minutes: u32,
         task_id: Option<String>,
+        subject_id: Option<String>,
         now: i64,
     ) -> Result<FocusView, Failure> {
         let now = wall(now)?;
-        let block = FocusTimer::start(&self.lock().0, minutes, task_id.as_deref(), now)?;
+        let about = match (&task_id, &subject_id) {
+            (Some(task), _) => FocusOn::Task(task),
+            (None, Some(subject)) => FocusOn::Subject(subject),
+            (None, None) => FocusOn::Free,
+        };
+        let block = FocusTimer::start(&self.lock().0, minutes, about, now)?;
         Ok(focus_view(block, now))
     }
 
@@ -294,6 +329,8 @@ fn wall(seconds: i64) -> Result<DateTime<Utc>, Failure> {
 
 fn event_item(event: CalendarOccurrence) -> EventItem {
     EventItem {
+        id: event.source_id.to_string(),
+        is_deadline: event.is_task_deadline,
         title: event.title,
         all_day: event.all_day,
         start_minute: event.start_minute,

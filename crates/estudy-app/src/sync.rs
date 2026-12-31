@@ -287,7 +287,8 @@ impl SyncService {
 pub struct Outgoing {
     /// Bytes para gravar na nuvem.
     pub content: Vec<u8>,
-    digest: String,
+    /// Resumo do conteúdo antes de trancar, para [`SyncService::sent`].
+    pub digest: String,
 }
 
 fn seen(conn: &Connection) -> Result<BTreeMap<String, String>, StorageError> {

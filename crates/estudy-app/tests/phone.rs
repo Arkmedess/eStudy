@@ -3,12 +3,13 @@
 
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use estudy_app::{
-    AppError, AppPaths, BooksService, Connection, FocusService, HabitsService, NewHabit, NewNote,
-    NewTask, NotesService, Profile, StudiesService, TasksService, WalletService, open,
+    AppError, AppPaths, BooksService, Connection, CopiesService, FinanceService, FocusOn,
+    FocusService, FocusTimer, GardenService, HabitsService, NewHabit, NewNote, NewTask,
+    NotesService, Profile, StudiesService, TasksService, WalletService, open,
 };
 use estudy_domain::{
-    Book, BookFormat, BookStatus, EntityId, FocusModality, FocusSessionDraft, ProgressUnit,
-    RecallRating, Species, StudySubject, TaskPriority,
+    Book, BookFormat, BookStatus, EntityId, FocusModality, FocusSessionDraft, GardenStats,
+    ProgressUnit, RecallRating, Species, StudySubject, TaskPriority,
 };
 use estudy_storage::{SqliteBookshelfRepository, SqliteStudiesRepository};
 
@@ -216,4 +217,79 @@ fn stopping_at_a_page_leaves_a_log_only_when_it_advances() {
         shelf.logs[0].logged_at.date_naive(),
         NaiveDate::from_ymd_opt(2026, 12, 28).unwrap()
     );
+}
+
+#[test]
+fn the_seed_chosen_is_the_one_planted_and_a_locked_one_is_refused() {
+    let (_root, mut conn, profile) = phone();
+    assert_eq!(GardenService::seed(&conn).unwrap(), Species::Daisy);
+    let locked = GardenService::choose_seed(&conn, Species::Constellation, now());
+    assert!(matches!(locked, Err(AppError::Invalid(_))));
+
+    let start = now();
+    let stop = start + chrono::Duration::minutes(25);
+    FocusTimer::start(&conn, 25, FocusOn::Free, start).unwrap();
+    FocusTimer::finish(&mut conn, &profile.id, stop).unwrap();
+    let stats = GardenStats::of(&GardenService::blocks(&conn).unwrap(), stop.date_naive());
+    let second = Species::ALL
+        .into_iter()
+        .find(|species| *species != Species::Daisy && stats.progress(*species).earned());
+    if let Some(species) = second {
+        GardenService::choose_seed(&conn, species, stop).unwrap();
+        FocusTimer::start(&conn, 25, FocusOn::Free, stop).unwrap();
+        FocusTimer::finish(&mut conn, &profile.id, stop + chrono::Duration::minutes(25)).unwrap();
+        let planted: Vec<_> = GardenService::blocks(&conn).unwrap();
+        assert_eq!(planted.last().unwrap().species, species);
+    }
+}
+
+#[test]
+fn a_block_on_a_subject_counts_in_its_cycle() {
+    let (_root, mut conn, profile) = phone();
+    let saved = StudiesService::add_subject(&conn, "  Cálculo ", now()).unwrap();
+    assert!(
+        !StudiesService::add_subject(&conn, "cálculo", now())
+            .unwrap()
+            .created
+    );
+    FocusTimer::start(&conn, 25, FocusOn::Subject(&saved.id), now()).unwrap();
+    let running = FocusTimer::running(&conn).unwrap().unwrap();
+    assert_eq!(running.title.as_deref(), Some("Cálculo"));
+    let stop = now() + chrono::Duration::minutes(25);
+    FocusTimer::finish(&mut conn, &profile.id, stop).unwrap();
+    let subjects = StudiesService::everything(&conn).unwrap().subjects;
+    assert_eq!(subjects[0].completed_minutes, 25);
+}
+
+#[test]
+fn a_copy_a_day_and_going_back_to_one() {
+    let (root, mut conn, _) = phone();
+    let paths = AppPaths::from_sandbox_root(root.path());
+    assert!(CopiesService::daily(&conn, &paths, now()).unwrap());
+    assert!(!CopiesService::daily(&conn, &paths, now()).unwrap());
+    let copy = CopiesService::now(&conn, &paths, now()).unwrap();
+    StudiesService::add_subject(&conn, "Física", now()).unwrap();
+    let person = CopiesService::restore(&mut conn, &paths, &copy, now()).unwrap();
+    assert!(
+        StudiesService::everything(&conn)
+            .unwrap()
+            .subjects
+            .is_empty()
+    );
+    assert_eq!(person.name, "Estudante");
+}
+
+#[test]
+fn a_typed_line_becomes_an_entry() {
+    let (_root, mut conn, _) = phone();
+    let entry = FinanceService::add_line(&mut conn, "mercado 35,50", now()).unwrap();
+    assert_eq!((entry.title.as_str(), entry.cents), ("mercado", 3550));
+    assert_eq!(
+        FinanceService::month(&conn, now().date_naive())
+            .unwrap()
+            .out,
+        3550
+    );
+    assert!(FinanceService::add_line(&mut conn, "mercado", now()).is_err());
+    assert!(FinanceService::add_line(&mut conn, "aluguel 900 todo mês", now()).is_err());
 }
