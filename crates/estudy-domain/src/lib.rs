@@ -49,7 +49,7 @@ pub use checkin::{
 pub use clock::{ClockPort, FixedClock, SystemClock};
 pub use cosmetics::{
     Achievement, Availability, CATALOG, CosmeticSlot, Price, PurchaseLine, SET_DISCOUNT_PCT, SETS,
-    ShopItem, ShopSet, can_use, find_item, find_set, purchase_lines, purchased_items,
+    ShopItem, ShopSet, can_use, charm, find_item, find_set, purchase_lines, purchased_items,
 };
 pub use covers::{CoverCandidate, CoverQuery, CoverRef, DRAWN_COVER, best_cover};
 pub use error::DomainError;

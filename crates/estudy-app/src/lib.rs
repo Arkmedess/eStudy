@@ -9,6 +9,7 @@
 //! O celular compila sem ela.
 
 mod access;
+mod achievements;
 mod agenda;
 mod books;
 #[cfg(feature = "agents")]
@@ -25,6 +26,8 @@ mod lock;
 mod look;
 mod notes;
 mod profile;
+mod shop;
+mod sound;
 mod studies;
 mod sync;
 mod tasks;
@@ -32,6 +35,7 @@ mod today;
 mod wallet;
 
 pub use access::AgentAccess;
+pub use achievements::{Achievements, AchievementsService};
 pub use agenda::{AgendaService, NewEvent};
 pub use books::BooksService;
 #[cfg(feature = "agents")]
@@ -48,6 +52,8 @@ pub use lock::{MIN_PASSWORD, PasswordLock};
 pub use look::Look;
 pub use notes::{NewNote, NotesService};
 pub use profile::{Profile, open};
+pub use shop::{ShopService, Standing, Wardrobe};
+pub use sound::SoundService;
 pub use studies::{DueReview, StudiesService, StudiesSummary, SubjectProgress, SubjectSummary};
 pub use sync::{Outgoing, RecoveryCode, RemoteFile, SyncIdentity, SyncService, write_private};
 pub use tasks::{NewTask, TaskChange, TasksService};
