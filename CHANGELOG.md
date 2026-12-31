@@ -40,11 +40,13 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Hábitos e Finanças ganhavam uma rolagem pequena em janelas com a barra de tarefas à vista.
 - Alguns horários e contagens saíam em outra letra, porque o app não encontrava a fonte certa.
 - O cachorro e o coelho dormiam com a língua e os dentes à mostra.
+- `estudy-desktop --help` abria o app. Agora mostra a ajuda.
+- Ajustes: `Aparência` e `Pet` cabem na tela sem rolar, também em notebook e com a coleção inteira.
 
 ### Alterado
 
 - Pets: patas e corpo redesenhados. De quatro, cada bicho tem a própria fisionomia: o gato é esguio, o cachorro tem o peito fundo, a raposa é baixa e comprida, o leão é forte na frente e o panda e a capivara são barris. O coelho pula, as aves gingam, a Nébula flutua e o axolote nada dentro da bolha. Barriga, coleira, capa e asas aparecem também em quem dorme, anda ou comemora. As aves dormem em pé, com a cabeça baixa.
-- Ajustes › Aparência: com muitos temas, fundos e relógios, as miniaturas encolhem e o nome aparece com o ponteiro em cima.
+- Ajustes › Aparência e Pet: em telas baixas ou com muitos itens, as miniaturas encolhem, o nome aparece com o ponteiro em cima e o tamanho da letra vai para `Comportamento`.
 - Hábitos: a semana virou uma lista do dia. Escolha o dia no topo e marque só nele; as letras da semana mostram o que já foi feito.
 - Finanças: verde é só o que entra e vermelho só o que sai. Os temas usam outras cores, e Saúde deixou de ser verde.
 - Finanças: a meta tem ficha própria: quanto falta, quanto guardar por mês e quando chega lá, sem digitar nada com vírgula.

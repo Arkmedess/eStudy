@@ -4,13 +4,13 @@ use chrono::Datelike;
 use estudy_ui_kit::widgets::{hairline_divider, progress_track, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, INSET_CHIP, Icon,
-    PetLook, PetPlace, PetPose, SPACE_1, SPACE_2, SPACE_3, SPACE_5, view_coin, view_pet, view_room,
+    FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, INSET_CHIP, Icon, PetLook, PetPlace,
+    PetPose, SPACE_1, SPACE_2, SPACE_3, SPACE_5, view_coin, view_pet, view_room,
 };
 use iced::widget::{Space, column, container, row, stack, text_input};
 use iced::{Alignment, Element, Length};
 
-use super::parts::{block, muted, option, rows, setting, switch};
+use super::parts::{block, muted, named_on_hover, option, rows, setting, switch};
 use super::pet::{PetMessage, PetPrefs};
 use super::state::SettingsMessage;
 use super::view::SettingsViewProps;
@@ -20,7 +20,76 @@ type View<'a> = Element<'a, SettingsMessage>;
 
 const ROOM_PET: f32 = 168.0;
 const SAMPLE: f32 = 72.0;
-const COATS_PER_LINE: usize = 6;
+const PER_LINE: usize = 6;
+/// Abaixo desta altura, `Onde aparece` perde as explicações.
+const ROOMY_FROM: f32 = 880.0;
+/// Tudo o que há na coluna das escolhas além das amostras, sem e com as explicações.
+const REST: [f32; 2] = [322.0, 430.0];
+/// Margens, nome e espaço em volta de uma amostra.
+const SAMPLE_FRAME: f32 = 46.0;
+/// Largura média de uma letra do nome, em relação ao tamanho dela.
+const LETTER: f32 = 0.5;
+/// Letras do maior nome.
+const LONGEST: f32 = 10.0;
+/// Quanto vale, em tamanho do bicho, mostrar os nomes ou não deixar um deles sozinho na linha.
+const TIDY: f32 = 10.0;
+
+/// Medidas das amostras: dividem o espaço da janela para nada precisar rolar.
+#[derive(Clone, Copy)]
+struct Sizes {
+    compact: bool,
+    per_line: usize,
+    sample: f32,
+}
+
+impl Sizes {
+    fn of(
+        props: &SettingsViewProps<'_>,
+        width: f32,
+        accessories: usize,
+        theme: EstudyTheme,
+    ) -> Self {
+        let body = props.body_height();
+        let roomy = Self {
+            compact: false,
+            per_line: PER_LINE,
+            sample: SAMPLE,
+        };
+        if !props.wide() {
+            return roomy;
+        }
+        let compact = body < ROOMY_FROM;
+        let counts = [props.coats.len(), accessories];
+        let name = LONGEST * LETTER * theme.fs(FONT_SIZE_XS);
+        (PER_LINE..=10)
+            .map(|per_line| {
+                let lines: usize = counts.iter().map(|count| count.div_ceil(per_line)).sum();
+                #[allow(clippy::cast_precision_loss)]
+                let tall = (body - REST[usize::from(!compact)]) / lines as f32 - SAMPLE_FRAME;
+                let free = cell(width, per_line);
+                let sample = tall.min(free).clamp(32.0, SAMPLE);
+                let named = if free >= name { TIDY } else { 0.0 };
+                let alone = counts.iter().any(|count| count % per_line == 1);
+                let alone = if alone { TIDY } else { 0.0 };
+                let sizes = Self {
+                    compact,
+                    per_line,
+                    sample,
+                };
+                (sample + named - alone, sizes)
+            })
+            // No empate, fica a menor quantidade por linha.
+            .rev()
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or(roomy, |(_, sizes)| sizes)
+    }
+}
+
+/// Largura livre dentro de uma opção, com `count` por linha.
+#[allow(clippy::cast_precision_loss)]
+fn cell(width: f32, count: usize) -> f32 {
+    (width - SPACE_5 * 2.0 + SPACE_2) / count as f32 - SPACE_2 * 3.0
+}
 
 pub(super) fn view<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> View<'a> {
     let body = props.area.width - 44.0;
@@ -29,10 +98,17 @@ pub(super) fn view<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> Vie
     } else {
         body
     };
+    let accessories = accessories(props, theme);
+    let width = if props.wide() {
+        body - room - SPACE_3
+    } else {
+        body
+    };
+    let sizes = Sizes::of(props, width, accessories.len(), theme);
     let choices = column![
-        coats_card(props, theme),
-        accessories_card(props, theme),
-        places_card(props.pet, theme),
+        coats_card(props, (width, sizes), theme),
+        accessories_card(accessories, (width, sizes), theme),
+        places_card(props, sizes, theme),
     ]
     .spacing(SPACE_3)
     .width(Length::Fill);
@@ -152,127 +228,200 @@ const fn chosen(pet: &PetPrefs, theme: EstudyTheme) -> PetLook {
     }
 }
 
-/// O pet com aquela aparência, o nome da opção e o preço, se ela ainda está na Loja.
-fn sample<'a>(
+/// Uma aparência à escolha.
+struct Sample {
     look: PetLook,
-    (name, price): (&'static str, Option<i64>),
+    name: &'static str,
+    /// Preço, se ela ainda está na Loja.
+    price: Option<i64>,
     active: bool,
     message: SettingsMessage,
-    theme: EstudyTheme,
-) -> View<'a> {
-    let caption =
+}
+
+/// O que vai escrito embaixo de cada amostra.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Caption {
+    /// Nome e preço.
+    Full,
+    /// O preço do que está na Loja e o nome do resto.
+    NameOrPrice,
+    /// Só o preço, porque algum nome não caberia.
+    Price,
+}
+
+/// O pet com aquela aparência; o nome que não couber embaixo aparece com o ponteiro em cima.
+fn sample<'a>(item: Sample, size: f32, caption: Caption, theme: EstudyTheme) -> View<'a> {
+    let text =
         |content: String, ink| shaped_text(content, theme.fs(FONT_SIZE_XS), FONT_SANS_MEDIUM, ink);
-    let mut label = row![caption(name.to_string(), theme.text_primary)]
-        .spacing(SPACE_1)
-        .align_y(Alignment::Center);
-    if let Some(price) = price {
+    let mut label = row![].spacing(SPACE_1).align_y(Alignment::Center);
+    let named = match caption {
+        Caption::Full => true,
+        Caption::NameOrPrice => item.price.is_none(),
+        Caption::Price => false,
+    };
+    if named {
+        label = label.push(text(item.name.to_string(), theme.text_primary));
+    }
+    if let Some(price) = item.price {
         label = label
             .push(view_coin(theme.fs(12.0)))
-            .push(caption(price.to_string(), theme.text_muted));
+            .push(text(price.to_string(), theme.text_muted));
     }
-    let content = column![view_pet(look, PetPose::Sit, SAMPLE), label]
+    let mut content = column![view_pet(item.look, PetPose::Sit, size)]
         .spacing(SPACE_1)
         .width(Length::Fill)
         .align_x(Alignment::Center);
-    option(content, active, false, message, theme)
+    if named || item.price.is_some() {
+        content = content.push(label);
+    }
+    let choice = option(content, item.active, false, item.message, theme);
+    if caption == Caption::Full {
+        choice
+    } else {
+        named_on_hover(choice, item.name, theme)
+    }
 }
 
-fn coats_card<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> View<'a> {
-    let look = chosen(props.pet, theme);
+/// As amostras em linhas de colunas iguais.
+fn samples<'a>(items: Vec<Sample>, (width, sizes): (f32, Sizes), theme: EstudyTheme) -> View<'a> {
+    let count = items.len();
+    let per_line = if count < sizes.per_line {
+        count.max(1)
+    } else {
+        sizes.per_line
+    };
+    let free = cell(width, per_line);
+    #[allow(clippy::cast_precision_loss)]
+    let fits = |letters: usize| letters as f32 * theme.fs(FONT_SIZE_XS) * LETTER <= free;
+    let name = |item: &Sample| item.name.chars().count();
+    // A moeda e o valor ocupam perto de sete letras.
+    let full = |item: &Sample| fits(name(item) + if item.price.is_some() { 7 } else { 0 });
+    let caption = if items.iter().all(full) {
+        Caption::Full
+    } else if items
+        .iter()
+        .all(|item| item.price.is_some() || fits(name(item)))
+    {
+        Caption::NameOrPrice
+    } else {
+        Caption::Price
+    };
+    let mut items = items.into_iter();
     let mut lines = column![].spacing(SPACE_2);
-    for group in props.coats.chunks(COATS_PER_LINE) {
+    for _ in 0..count.div_ceil(per_line) {
         let mut line = row![].spacing(SPACE_2);
-        for &(coat, price) in group {
-            line = line.push(sample(
-                PetLook { coat, ..look },
-                (coat.label(), price),
-                look.coat == coat,
-                price.map_or(SettingsMessage::Pet(PetMessage::SetCoat(coat)), |_| {
-                    SettingsMessage::SeeInShop(coat)
-                }),
-                theme,
+        for _ in 0..per_line {
+            line = line.push(items.next().map_or_else(
+                || Space::new().width(Length::Fill).into(),
+                |item| sample(item, sizes.sample, caption, theme),
             ));
-        }
-        for _ in group.len()..COATS_PER_LINE {
-            line = line.push(Space::new().width(Length::Fill));
         }
         lines = lines.push(line);
     }
+    lines.into()
+}
+
+fn coats_card<'a>(
+    props: &SettingsViewProps<'a>,
+    sizes: (f32, Sizes),
+    theme: EstudyTheme,
+) -> View<'a> {
+    let look = chosen(props.pet, theme);
+    let coats = props.coats.iter().map(|&(coat, price)| Sample {
+        look: PetLook { coat, ..look },
+        name: coat.label(),
+        price,
+        active: look.coat == coat,
+        message: price.map_or(SettingsMessage::Pet(PetMessage::SetCoat(coat)), |_| {
+            SettingsMessage::SeeInShop(coat)
+        }),
+    });
     block(
         (Icon::Palette, CategoryColor::Ochre, "Quem te acompanha"),
         None,
-        lines,
+        samples(coats.collect(), sizes, theme),
         theme,
     )
     .into()
 }
 
-fn accessories_card<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> View<'a> {
+/// O que o pet pode vestir: um enfeite de pescoço, a coroa e os óculos.
+fn accessories(props: &SettingsViewProps<'_>, theme: EstudyTheme) -> Vec<Sample> {
     let look = chosen(props.pet, theme);
-    let mut line = row![].spacing(SPACE_2);
-    for &neck in &props.neckwear {
-        line = line.push(sample(
+    let worn = |look, name, active, message| Sample {
+        look,
+        name,
+        price: None,
+        active,
+        message: SettingsMessage::Pet(message),
+    };
+    let necks = props.neckwear.iter().map(|&neck| {
+        let active = look.neck == neck;
+        worn(
             PetLook { neck, ..look },
-            (neck.label(), None),
-            look.neck == neck,
-            SettingsMessage::Pet(PetMessage::SetNeck(neck)),
-            theme,
-        ));
-    }
+            neck.label(),
+            active,
+            PetMessage::SetNeck(neck),
+        )
+    });
+    let mut items: Vec<_> = necks.collect();
     if props.wreath {
-        line = line.push(sample(
-            PetLook {
-                wreath: true,
-                ..look
-            },
-            ("Coroa", None),
-            look.wreath,
-            SettingsMessage::Pet(PetMessage::SetWreath(!look.wreath)),
-            theme,
-        ));
-    }
-    let glasses = sample(
-        PetLook {
-            glasses: true,
+        let wreath = PetLook {
+            wreath: true,
             ..look
-        },
-        ("Óculos", None),
-        look.glasses,
-        SettingsMessage::Pet(PetMessage::SetGlasses(!look.glasses)),
-        theme,
-    );
+        };
+        let message = PetMessage::SetWreath(!look.wreath);
+        items.push(worn(wreath, "Coroa", look.wreath, message));
+    }
+    let glasses = PetLook {
+        glasses: true,
+        ..look
+    };
+    let message = PetMessage::SetGlasses(!look.glasses);
+    items.push(worn(glasses, "Óculos", look.glasses, message));
+    items
+}
+
+fn accessories_card<'a>(items: Vec<Sample>, sizes: (f32, Sizes), theme: EstudyTheme) -> View<'a> {
     block(
         (Icon::Star, CategoryColor::Lavender, "Acessórios"),
         None,
-        line.push(glasses),
+        samples(items, sizes, theme),
         theme,
     )
     .into()
 }
 
-fn places_card<'a>(pet: &PetPrefs, theme: EstudyTheme) -> View<'a> {
-    let list = PetPlace::ALL
-        .into_iter()
-        .map(|place| {
+/// Os lugares em colunas: três sem a explicação quando falta altura, duas com ela.
+fn places_card<'a>(props: &SettingsViewProps<'a>, sizes: Sizes, theme: EstudyTheme) -> View<'a> {
+    let columns = match (sizes.compact, props.wide()) {
+        (true, _) => 3,
+        (false, true) => 2,
+        (false, false) => 1,
+    };
+    let mut lines = Vec::new();
+    for places in PetPlace::ALL.chunks(columns) {
+        let mut line = row![].spacing(SPACE_5);
+        for &place in places {
             let (name, detail) = place.label();
-            setting(
+            line = line.push(setting(
                 name,
-                Some(detail.to_string()),
+                (!sizes.compact).then(|| detail.to_string()),
                 switch(
-                    pet.choice.at(place).is_some(),
+                    props.pet.choice.at(place).is_some(),
                     move |on| SettingsMessage::Pet(PetMessage::SetPlace(place, on)),
                     theme,
                 ),
                 theme,
-            )
-        })
-        .collect();
+            ));
+        }
+        lines.push(line.into());
+    }
     block(
         (Icon::Home, CategoryColor::Sage, "Onde aparece"),
         None,
-        rows(list, theme),
+        rows(lines, theme),
         theme,
     )
-    .padding([INSET_BLOCK, SPACE_5])
     .into()
 }

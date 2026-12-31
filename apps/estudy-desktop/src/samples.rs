@@ -595,11 +595,11 @@ fn apply_settings_subview(app: &mut EstudyApp, subview: &str) {
         "settings-agents" => SettingsTab::Agents,
         "settings-shortcuts" => SettingsTab::Shortcuts,
         "settings-plain" | "settings-look" | "settings-full" => SettingsTab::Appearance,
-        "settings-pet" => SettingsTab::Pet,
+        "settings-pet" | "settings-pet-full" => SettingsTab::Pet,
         _ => SettingsTab::Data,
     };
     seed_tasks_demo(app);
-    if subview == "settings-full" {
+    if subview.ends_with("-full") {
         app.set_wallet(wallet(SystemClock.now(), Sample::Full));
     }
     app.update(AppMessage::Settings(SettingsMessage::SetTab(tab)));

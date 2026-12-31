@@ -9,10 +9,10 @@ use estudy_ui_kit::{
     INSET_CHIP, Icon, RADIUS_CARD, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_5, ThemeMode,
     ThemePreset,
 };
-use iced::widget::{Space, button, column, container, row, tooltip};
+use iced::widget::{Space, button, column, container, row};
 use iced::{Alignment, Border, Element, Length};
 
-use super::parts::{block, muted, option, rows, setting, switch};
+use super::parts::{block, muted, named_on_hover, option, rows, setting, switch};
 use super::state::{ModeChoice, SettingsMessage, StartIn};
 use super::view::{SettingsViewProps, WallOption};
 use crate::shared::cards::{badge, filled};
@@ -23,8 +23,22 @@ const START: [(StartIn, &str); 2] = [
     (StartIn::Home, "Início"),
     (StartIn::LastScreen, "Última tela"),
 ];
-/// Altura das outras duas faixas da aba, para a última completar a tela.
-const ABOVE_HOME: f32 = 500.0;
+/// Abaixo desta altura as opções encolhem, e o nome só aparece com o ponteiro em cima.
+const ROOMY_FROM: f32 = 900.0;
+/// A partir desta altura o arranjo compacto ainda mostra o livro da amostra.
+const BOOK_FROM: f32 = 740.0;
+/// Cartão de comportamento com as explicações.
+const HINTED_BEHAVIOR: f32 = 430.0;
+/// Título e margens de um cartão.
+const CARD_FRAME: f32 = 72.0;
+/// Contorno e margens de uma opção, com o espaço até a próxima.
+const OPTION_FRAME: f32 = 24.0;
+/// Nome embaixo do desenho.
+const CAPTION: f32 = 22.0;
+/// Cartão do tamanho da letra e o espaço até o próximo.
+const LETTER_CARD: f32 = 138.0;
+/// Cartão da Início sem as miniaturas.
+const HOME_REST: f32 = 238.0;
 const WALLS_PER_ROW: usize = 4;
 /// Com mais fundos que isto, eles encolhem e o nome só aparece com o ponteiro em cima.
 const NAMED_WALLS: usize = 10;
@@ -35,6 +49,7 @@ const CLOCKS_PER_ROW: usize = 3;
 /// Com mais relógios que isto, eles encolhem e o nome só aparece com o ponteiro em cima.
 const NAMED_CLOCKS: usize = 9;
 const SMALL_CLOCKS_PER_ROW: usize = 5;
+const COMPACT_CLOCKS_PER_ROW: usize = 6;
 
 pub(super) fn view<'a>(
     props: &SettingsViewProps<'a>,
@@ -50,21 +65,14 @@ pub(super) fn view<'a>(
     } else {
         props.area.width - 44.0
     };
-    #[allow(clippy::cast_precision_loss)]
-    let shown = themes_per_row(props.themes.len()) as f32;
-    let tallest = if props.themes.len() > THEMES_PER_ROW {
-        72.0
-    } else {
-        150.0
-    };
-    let thumb_height =
-        ((left - SPACE_5 * 2.0 - SPACE_3 * (shown - 1.0)) / shown * 0.54).clamp(56.0, tallest);
-    let home_height =
-        ((props.body_height() - ABOVE_HOME - thumb_height - 34.0) / 2.0).clamp(44.0, 96.0);
+    let sizes = Sizes::of(props, left);
     let bottom: Element<'a, SettingsMessage> = if left >= 700.0 {
+        let (home, behavior) = if sizes.compact { (3, 2) } else { (1, 1) };
         row![
-            home_card(props, home_height, theme),
-            behavior_card(props, theme).height(Length::Fill),
+            home_card(props, sizes, theme).width(Length::FillPortion(home)),
+            behavior_card(props, sizes, theme)
+                .width(Length::FillPortion(behavior))
+                .height(Length::Fill),
         ]
         .spacing(SPACE_3)
         // Um filho `Fill` faria a linha pedir altura infinita à rolagem.
@@ -72,30 +80,97 @@ pub(super) fn view<'a>(
         .into()
     } else {
         column![
-            home_card(props, home_height, theme),
-            behavior_card(props, theme)
+            home_card(props, sizes, theme),
+            behavior_card(props, sizes, theme)
         ]
         .spacing(SPACE_3)
         .into()
     };
-    let choices = column![
-        theme_card(props, thumb_height, theme),
-        letter_card(props.font, theme),
-        bottom,
-    ]
-    .spacing(SPACE_3)
-    .width(Length::Fill);
+    let mut choices = column![theme_card(props, sizes, theme)]
+        .spacing(SPACE_3)
+        .width(Length::Fill);
+    if !sizes.compact {
+        choices = choices.push(letter_card(props.font, theme));
+    }
+    let choices = choices.push(bottom);
     if !props.wide() {
         return choices.into();
     }
     row![
         choices,
-        column![sample_card(props, theme), clock_card(props, theme)]
-            .spacing(SPACE_3)
-            .width(Length::Fixed(sample)),
+        column![
+            sample_card(props, sizes, theme),
+            clock_card(props, sizes, theme)
+        ]
+        .spacing(SPACE_3)
+        .width(Length::Fixed(sample)),
     ]
     .spacing(SPACE_3)
     .into()
+}
+
+/// Medidas da aba: dividem a altura da janela para nada precisar rolar.
+#[derive(Clone, Copy)]
+struct Sizes {
+    compact: bool,
+    /// Se cabem as explicações do comportamento.
+    hints: bool,
+    /// Se cabe o livro da amostra.
+    book: bool,
+    /// Miniatura do tema.
+    theme: f32,
+    /// Miniatura do fundo.
+    wall: f32,
+}
+
+impl Sizes {
+    #[allow(clippy::cast_precision_loss)]
+    fn of(props: &SettingsViewProps<'_>, width: f32) -> Self {
+        let body = props.body_height();
+        let compact = props.wide() && body < ROOMY_FROM;
+        let count = props.themes.len();
+        let shown = themes_per_row(count) as f32;
+        let lines = count.div_ceil(themes_per_row(count)) as f32;
+        let tallest = match (lines > 1.0, compact) {
+            (false, false) => 150.0,
+            (false, true) => 96.0,
+            (true, _) => ((body - 600.0) * 0.2 + 56.0).clamp(50.0, 96.0),
+        };
+        let theme =
+            ((width - SPACE_5 * 2.0 - SPACE_3 * (shown - 1.0)) / shown * 0.54).clamp(50.0, tallest);
+        let caption = if compact && lines > 1.0 { 0.0 } else { CAPTION };
+        let themes = CARD_FRAME + lines * (theme + caption + OPTION_FRAME);
+        let letter = if compact { 0.0 } else { LETTER_CARD };
+        let (per_row, named) = walls_per_row(props.wallpapers.len(), compact);
+        let rows = props.wallpapers.len().div_ceil(per_row) as f32;
+        let name = if named { CAPTION } else { 0.0 };
+        let share = if compact { 0.6 } else { 0.5 };
+        let cell = (width * share - SPACE_5 * 2.0) / per_row as f32 - OPTION_FRAME;
+        let left = body - themes - letter - HOME_REST;
+        let wall = (left / rows - OPTION_FRAME - name).clamp(36.0, (cell * 1.25).clamp(36.0, 96.0));
+        let home = HOME_REST + rows * (wall + OPTION_FRAME + name);
+        // A Início dá a altura da faixa; o cartão ao lado precisa caber nela.
+        let hints = !compact || home >= HINTED_BEHAVIOR;
+        Self {
+            compact,
+            hints,
+            book: !compact || body >= BOOK_FROM,
+            theme,
+            wall,
+        }
+    }
+}
+
+/// Quantos fundos por linha e se o nome cabe embaixo.
+const fn walls_per_row(count: usize, compact: bool) -> (usize, bool) {
+    if compact {
+        // Duas linhas cheias.
+        (if count > 8 { count.div_ceil(2) } else { 4 }, false)
+    } else if count <= NAMED_WALLS {
+        (WALLS_PER_ROW, true)
+    } else {
+        (SMALL_WALLS_PER_ROW, false)
+    }
 }
 
 /// Quantos temas cabem em cada linha.
@@ -109,7 +184,7 @@ fn themes_per_row(count: usize) -> usize {
 
 fn theme_card<'a>(
     props: &SettingsViewProps<'a>,
-    height: f32,
+    sizes: Sizes,
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
     let modes = segmented_switch(
@@ -119,9 +194,10 @@ fn theme_card<'a>(
         theme,
     );
     let per_row = themes_per_row(props.themes.len());
+    let named = !(sizes.compact && props.themes.len() > THEMES_PER_ROW);
     let mut lines = column![].spacing(SPACE_2);
     for presets in props.themes.chunks(per_row) {
-        lines = lines.push(theme_line(presets, per_row, height, theme));
+        lines = lines.push(theme_line(presets, per_row, (sizes.theme, named), theme));
     }
     block(
         (Icon::Palette, CategoryColor::Coral, "Tema"),
@@ -135,30 +211,26 @@ fn theme_card<'a>(
 fn theme_line<'a>(
     presets: &[ThemePreset],
     per_row: usize,
-    height: f32,
+    (height, named): (f32, bool),
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
     let mut line = row![].spacing(SPACE_3);
     for &preset in presets {
         let look = EstudyTheme::resolve(preset, theme.mode);
-        let content = column![
-            thumb(Drawing::Window, height, look),
-            container(shaped_text(
-                preset.label(),
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS_MEDIUM,
-                theme.text_primary,
-            ))
-            .padding([0.0, SPACE_1]),
-        ]
-        .spacing(SPACE_2);
-        line = line.push(option(
-            content,
+        let drawing = thumb(Drawing::Window, height, look);
+        let (active, message) = (
             theme.preset == preset,
-            false,
             SettingsMessage::SelectThemePreset(preset),
-            theme,
-        ));
+        );
+        line = line.push(if named {
+            captioned(drawing, preset.label(), active, message, theme)
+        } else {
+            named_on_hover(
+                option(drawing, active, false, message, theme),
+                preset.label(),
+                theme,
+            )
+        });
     }
     for _ in presets.len()..per_row {
         line = line.push(Space::new().width(Length::Fill));
@@ -208,24 +280,44 @@ fn letter_card<'a>(active: FontScale, theme: EstudyTheme) -> Element<'a, Setting
     .into()
 }
 
+/// O tamanho da letra em uma linha de `Comportamento`, quando não sobra altura para o cartão.
+fn letter_line<'a>(active: FontScale, theme: EstudyTheme) -> Element<'a, SettingsMessage> {
+    let mut line = row![].spacing(SPACE_1);
+    for scale in FontScale::ALL {
+        let look = EstudyTheme::resolve_with_scale(theme.preset, theme.mode, scale);
+        let letter = shaped_text(
+            "A",
+            look.fs(FONT_SIZE_BASE),
+            FONT_SERIF_MEDIUM,
+            theme.text_primary,
+        );
+        let choice = option(
+            container(letter).center_x(Length::Fill),
+            scale == active,
+            true,
+            SettingsMessage::SetFontScale(scale),
+            theme,
+        );
+        line = line.push(
+            container(named_on_hover(choice, scale.label(), theme)).width(Length::Fixed(34.0)),
+        );
+    }
+    line.into()
+}
+
 fn home_card<'a>(
     props: &SettingsViewProps<'a>,
-    height: f32,
+    sizes: Sizes,
     theme: EstudyTheme,
-) -> Element<'a, SettingsMessage> {
+) -> container::Container<'a, SettingsMessage> {
     let mut scenes = column![].spacing(SPACE_2);
-    let named = props.wallpapers.len() <= NAMED_WALLS;
-    let per_row = if named {
-        WALLS_PER_ROW
-    } else {
-        SMALL_WALLS_PER_ROW
-    };
+    let (per_row, named) = walls_per_row(props.wallpapers.len(), sizes.compact);
     for (line, walls) in props.wallpapers.chunks(per_row).enumerate() {
         let mut cells = row![].spacing(SPACE_2);
         for (index, wall) in walls.iter().enumerate() {
             let WallOption { label, active, art } = *wall;
             let message = SettingsMessage::PickWallpaper(line * per_row + index);
-            let drawing = thumb(Drawing::Wall(art), height, theme);
+            let drawing = thumb(Drawing::Wall(art), sizes.wall, theme);
             cells = cells.push(if named {
                 captioned(drawing, label, active, message, theme)
             } else {
@@ -261,7 +353,6 @@ fn home_card<'a>(
         .spacing(SPACE_2),
         theme,
     )
-    .into()
 }
 
 /// As colunas da Início lado a lado, cada uma com as setas que a mudam de lugar.
@@ -322,38 +413,21 @@ fn captioned<'a>(
     option(content, active, false, message, theme)
 }
 
-/// Opção sem espaço para o nome, que aparece com o ponteiro em cima.
-fn named_on_hover<'a>(
-    choice: Element<'a, SettingsMessage>,
-    label: &'static str,
-    theme: EstudyTheme,
-) -> Element<'a, SettingsMessage> {
-    let name = shaped_text(
-        label,
-        theme.fs(FONT_SIZE_XS),
-        FONT_SANS_MEDIUM,
-        theme.text_primary,
-    );
-    let name = container(name)
-        .padding([SPACE_1, SPACE_2])
-        .style(move |_| filled(theme.surface_soft, RADIUS_PANEL));
-    tooltip(choice, name, tooltip::Position::Top).into()
-}
-
 /// Mostrador do foco: o do tema ou um fixo.
 fn clock_card<'a>(
     props: &SettingsViewProps<'a>,
+    sizes: Sizes,
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
     let mut faces = vec![(None, theme.preset.clock(), "Do tema")];
     let options = props.clocks.iter();
     faces.extend(options.map(|face| (Some(*face), *face, face.label())));
     let mut grid = column![].spacing(SPACE_2);
-    let named = faces.len() <= NAMED_CLOCKS;
-    let per_row = if named {
-        CLOCKS_PER_ROW
-    } else {
-        SMALL_CLOCKS_PER_ROW
+    let named = !sizes.compact && faces.len() <= NAMED_CLOCKS;
+    let (per_row, small) = match (named, sizes.compact) {
+        (true, _) => (CLOCKS_PER_ROW, 52.0),
+        (false, true) => (COMPACT_CLOCKS_PER_ROW, 32.0),
+        (false, false) => (SMALL_CLOCKS_PER_ROW, 40.0),
     };
     for line in faces.chunks(per_row) {
         let mut cells = row![].spacing(SPACE_2);
@@ -361,10 +435,10 @@ fn clock_card<'a>(
             let active = props.clock == choice;
             let message = SettingsMessage::SetClock(choice);
             cells = cells.push(if named {
-                let drawing = thumb(Drawing::Clock(face), 52.0, theme);
+                let drawing = thumb(Drawing::Clock(face), small, theme);
                 captioned(drawing, label, active, message, theme)
             } else {
-                let drawing = thumb(Drawing::Clock(face), 40.0, theme);
+                let drawing = thumb(Drawing::Clock(face), small, theme);
                 named_on_hover(option(drawing, active, false, message, theme), label, theme)
             });
         }
@@ -384,52 +458,55 @@ fn clock_card<'a>(
 
 fn behavior_card<'a>(
     props: &SettingsViewProps<'a>,
+    sizes: Sizes,
     theme: EstudyTheme,
 ) -> container::Container<'a, SettingsMessage> {
     let state = props.state;
-    let list = rows(
-        vec![
-            setting(
-                "Animações",
-                Some("Troca de telas e paisagem".to_string()),
-                switch(state.animations, SettingsMessage::SetAnimations, theme),
+    let hint = |text: &str| sizes.hints.then(|| text.to_string());
+    let mut list = vec![
+        setting(
+            "Animações",
+            hint("Troca de telas e paisagem"),
+            switch(state.animations, SettingsMessage::SetAnimations, theme),
+            theme,
+        ),
+        setting(
+            "Textura do fundo",
+            hint("O enfeite do tema atrás dos cartões"),
+            switch(state.texture, SettingsMessage::SetTexture, theme),
+            theme,
+        ),
+        setting(
+            "Capas dos livros",
+            hint("Busca na Open Library pelo título e autor"),
+            switch(state.book_covers, SettingsMessage::SetBookCovers, theme),
+            theme,
+        ),
+        setting(
+            "Moedas e Loja",
+            hint("Esconder não apaga o saldo"),
+            switch(
+                !props.shop_hidden,
+                |on| SettingsMessage::SetShopHidden(!on),
                 theme,
             ),
-            setting(
-                "Textura do fundo",
-                Some("O enfeite do tema atrás dos cartões".to_string()),
-                switch(state.texture, SettingsMessage::SetTexture, theme),
-                theme,
-            ),
-            setting(
-                "Capas dos livros",
-                Some("Busca na Open Library pelo título e autor".to_string()),
-                switch(state.book_covers, SettingsMessage::SetBookCovers, theme),
-                theme,
-            ),
-            setting(
-                "Moedas e Loja",
-                Some("Esconder não apaga o saldo".to_string()),
-                switch(
-                    !props.shop_hidden,
-                    |on| SettingsMessage::SetShopHidden(!on),
-                    theme,
-                ),
-                theme,
-            ),
-            setting(
-                "Ao abrir o app",
-                None,
-                segmented_switch(&START, state.start_in, SettingsMessage::SetStartIn, theme),
-                theme,
-            ),
-        ],
-        theme,
-    );
+            theme,
+        ),
+        setting(
+            "Ao abrir o app",
+            None,
+            segmented_switch(&START, state.start_in, SettingsMessage::SetStartIn, theme),
+            theme,
+        ),
+    ];
+    if sizes.compact {
+        let letter = letter_line(props.font, theme);
+        list.insert(0, setting("Tamanho da letra", None, letter, theme));
+    }
     block(
         (Icon::Layers, CategoryColor::Lavender, "Comportamento"),
         None,
-        list,
+        rows(list, theme),
         theme,
     )
 }
@@ -437,6 +514,7 @@ fn behavior_card<'a>(
 /// Pedaço do app com dados da pessoa, para ler o tema e a letra em uso.
 fn sample_card<'a>(
     props: &SettingsViewProps<'a>,
+    sizes: Sizes,
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
     let mut body = column![
@@ -449,7 +527,8 @@ fn sample_card<'a>(
         mini(sample_tasks(&props.preview.tasks, theme), theme),
     ]
     .spacing(SPACE_2);
-    if let Some(book) = &props.preview.book {
+    let book = props.preview.book.as_ref();
+    if let Some(book) = book.filter(|_| sizes.book) {
         body = body.push(mini(sample_book(book, theme), theme));
     }
     let mut tags = row![].spacing(SPACE_1);

@@ -3,14 +3,14 @@
 use estudy_ui_kit::widgets::{card, hairline_divider, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_SM,
-    FONT_SIZE_XS, INSET_BLOCK, Icon, RADIUS_PANEL, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    FONT_SIZE_XS, INSET_BLOCK, Icon, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
     view_garnish,
 };
-use iced::widget::{Column, button, column, container, row};
+use iced::widget::{Column, button, column, container, row, tooltip};
 use iced::{Alignment, Border, Element, Length, Shadow};
 
 use super::state::SettingsMessage;
-use crate::shared::cards::tile_heading;
+use crate::shared::cards::{filled, tile_heading};
 pub(super) use crate::shared::cards::{stepper, switch};
 
 type View<'a> = Element<'a, SettingsMessage>;
@@ -140,4 +140,22 @@ pub(super) fn option<'a>(
             }
         })
         .into()
+}
+
+/// Opção sem espaço para o nome, que aparece com o ponteiro em cima.
+pub(super) fn named_on_hover<'a>(
+    choice: Element<'a, SettingsMessage>,
+    label: &'static str,
+    theme: EstudyTheme,
+) -> Element<'a, SettingsMessage> {
+    let name = shaped_text(
+        label,
+        theme.fs(FONT_SIZE_XS),
+        FONT_SANS_MEDIUM,
+        theme.text_primary,
+    );
+    let name = container(name)
+        .padding([SPACE_1, SPACE_2])
+        .style(move |_| filled(theme.surface_soft, RADIUS_PANEL));
+    tooltip(choice, name, tooltip::Position::Top).into()
 }
