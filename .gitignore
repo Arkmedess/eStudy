@@ -23,5 +23,13 @@
 # Python dos scripts
 __pycache__/
 
-# Pacotes montados por scripts/package_linux.sh
+# Pacotes montados por scripts/package_linux.sh e scripts/package_android.sh
 /dist/
+
+# Assinatura do Android: fica fora do repositório
+*.jks
+*.keystore
+*.p12
+key.properties
+android-signing.properties
+local.properties
