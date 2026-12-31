@@ -272,6 +272,8 @@ pub enum ProjectsMessage {
     HoverDropTarget(Option<DragTarget>),
     /// Solta a tarefa arrastada na zona destacada atual.
     DropTask,
+    /// Botão solto sobre o título: termina o arraste ou, sem arraste, abre a tarefa.
+    ReleaseTitle(EntityId),
     /// Cancela o arraste ativo sem mover a tarefa.
     CancelDrag,
     /// Atualiza a posição do cursor na janela `(x, y)`.
@@ -645,6 +647,13 @@ impl ProjectsState {
             ProjectsMessage::DropTask => {
                 self.pending_drag_task = None;
                 self.finish_drop(now_utc);
+            }
+            ProjectsMessage::ReleaseTitle(id) => {
+                let clicked = self.dragging_task_id.is_none() && self.pending_drag_task.is_some();
+                self.update(ProjectsMessage::DropTask, now_utc);
+                if clicked {
+                    self.update(ProjectsMessage::OpenEditTaskModal(id), now_utc);
+                }
             }
             ProjectsMessage::CancelDrag => {
                 self.pending_drag_task = None;
