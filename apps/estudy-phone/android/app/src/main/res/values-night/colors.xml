@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fundo do app (StudyColors.bg), para a abertura não piscar em outra cor. -->
+    <color name="window">#10120F</color>
+</resources>
