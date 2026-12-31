@@ -849,6 +849,3 @@ pub(super) fn turn_label_color(turn: TaskTurn, theme: EstudyTheme) -> Color {
         TaskTurn::Evening => CategoryColor::Lavender.solid(theme),
     }
 }
-
-#[allow(dead_code)]
-const _: f32 = SPACE_1;

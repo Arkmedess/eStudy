@@ -120,7 +120,7 @@ fn folder_card<'a>(
             code(props.state.folder.clone(), theme),
             setting(
                 "Levar para outro computador",
-                Some("Um arquivo só, em Documentos".to_string()),
+                Some("Um arquivo só e sem senha, em Documentos".to_string()),
                 pill(
                     "Exportar",
                     false,

@@ -681,8 +681,8 @@ pub fn drawer_backdrop<'a, Message: Clone + 'a>(
         container(text("").size(1))
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.28).into()),
+            .style(move |_| container::Style {
+                background: Some(theme.scrim(0.28).into()),
                 ..container::Style::default()
             }),
     )
@@ -720,8 +720,8 @@ pub fn modal_surface<'a, Message: Clone + 'a>(
         container(text("").size(1))
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.30).into()),
+            .style(move |_| container::Style {
+                background: Some(theme.scrim(0.30).into()),
                 ..container::Style::default()
             }),
     )
@@ -932,8 +932,8 @@ pub fn floating_drawer<'a, Message: Clone + 'a>(
         container(text("").size(1))
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba(0.0, 0.0, 0.0, 0.24).into()),
+            .style(move |_| container::Style {
+                background: Some(theme.scrim(0.24).into()),
                 ..container::Style::default()
             }),
     )

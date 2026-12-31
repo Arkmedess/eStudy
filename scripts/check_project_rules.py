@@ -31,7 +31,8 @@ def _read(root: Path, name: str) -> str:
 
 def _scan(root: Path, folder: str, pattern: re.Pattern, message: str) -> list[str]:
     problems = []
-    for path in sorted((root / folder).rglob("*.rs")):
+    base = root / folder
+    for path in [base] if base.is_file() else sorted(base.rglob("*.rs")):
         name = path.relative_to(root).as_posix()
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if pattern.search(line):
@@ -69,9 +70,9 @@ def font_scale(root: Path) -> list[str]:
 
 def fixed_colors(root: Path) -> list[str]:
     message = "cor fixa; use um token do tema"
-    return _scan(root, "crates/estudy-ui/src", FIXED_COLOR, message) + _scan(
-        root, "apps/estudy-desktop/src", FIXED_COLOR, message
-    )
+    # No kit, o tema e os desenhos definem as cores; as peças prontas só as usam.
+    folders = ("crates/estudy-ui/src", "crates/estudy-ui-kit/src/widgets.rs", "apps/estudy-desktop/src")
+    return [problem for folder in folders for problem in _scan(root, folder, FIXED_COLOR, message)]
 
 
 def text_insets(root: Path) -> list[str]:
@@ -123,6 +124,7 @@ PHONE_PERMISSIONS = {
     "POST_NOTIFICATIONS",
     "USE_EXACT_ALARM",
     "SCHEDULE_EXACT_ALARM",
+    "RECEIVE_BOOT_COMPLETED",
 }
 
 

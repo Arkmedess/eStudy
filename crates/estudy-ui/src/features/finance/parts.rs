@@ -1,5 +1,6 @@
 //! Peças repetidas nas visões de Finanças.
 
+pub(super) use crate::shared::page::pill;
 use estudy_domain::{
     AccountKind, MoneyAccount, MoneyBook, MoneyCategory, MoneyPlace, MoneyTheme, normalize,
     share_cents,
@@ -8,7 +9,7 @@ use estudy_ui_kit::widgets::{hairline_divider, icon_svg, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
     FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, Icon,
-    RADIUS_CHIP, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
+    RADIUS_CHIP, RADIUS_CONTROL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
 };
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke};
 use iced::widget::{
@@ -336,26 +337,6 @@ pub(super) fn day_mark<'a>(
     .align_x(Alignment::Center)
     .width(Length::Fixed(theme.fs(TILE)))
     .into()
-}
-
-/// Botão em pílula; o forte é a ação principal.
-pub(super) fn pill<'a>(
-    label: &'static str,
-    strong: bool,
-    message: FinanceMessage,
-    theme: EstudyTheme,
-) -> View<'a> {
-    let ink = if strong {
-        theme.on_accent
-    } else {
-        theme.text_primary
-    };
-    let size = theme.fs(FONT_SIZE_SM);
-    button(shaped_text(label, size, FONT_SANS_MEDIUM, ink).wrapping(text::Wrapping::None))
-        .on_press(message)
-        .padding([SPACE_2, SPACE_4])
-        .style(move |_, status| theme.pill_button_style(strong, status))
-        .into()
 }
 
 /// Ícone clicável e discreto.
