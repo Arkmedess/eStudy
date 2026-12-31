@@ -21,6 +21,8 @@ Saem em `dist/`: `estudy-android-arm64-v8a.apk` (a maioria dos aparelhos) e `est
 
 A assinatura vem de `~/.config/estudy/android-signing.properties`, com `storeFile`, `storePassword`, `keyAlias` e `keyPassword`. **Guarde uma cópia da chave:** sem ela, quem já instalou não consegue atualizar.
 
+Para publicar: a tag `vX.Y.Z` cria a versão com os pacotes de Linux, ainda sem marcá-la como a atual. Depois rode `bash scripts/publish_android.sh vX.Y.Z`, que anexa os APKs e a torna a atual. A chave de assinatura não sai do seu computador.
+
 Ao mudar a versão em `pubspec.yaml`, o número depois do `+` é `major * 10000 + minor * 100 + patch`.
 
 ## Ligar o Google Drive

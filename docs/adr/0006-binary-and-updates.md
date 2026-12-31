@@ -20,7 +20,8 @@ Até a 0.11 era preciso ter o Rust e compilar o projeto para usar o app. Quem n�
 * Dois pacotes por versão: `estudy-linux-x86_64` e `estudy-linux-i686`. O instalador escolhe pelos programas do sistema, não pelo processador, porque há sistemas de 32 bits em computadores de 64.
 * O ícone vai em SVG e em PNG, nos tamanhos do tema `hicolor`, porque alguns menus não leem SVG.
 * O pacote é compilado com `--no-default-features`, sem os dados de exemplo das capturas. `package_linux.sh` procura os textos deles nos programas e para se achar algum.
-* As notas vêm da seção da versão no `CHANGELOG.md`. Sem a seção, ou com a tag diferente da versão do projeto, nada é publicado.
+* As notas vêm da seção da versão no `CHANGELOG.md`. Sem a seção, ou com a tag diferente da versão do projeto, nada é publicado. A versão do `pubspec.yaml` do celular também precisa bater.
+* A versão sai da tag sem ser marcada como a atual. `scripts/publish_android.sh`, rodado no computador que tem a chave de assinatura, anexa os APKs e só então a marca: assim o link da última versão nunca aponta para uma sem o celular.
 * O app pergunta ao GitHub pela última versão ao abrir. O pedido não leva dados da pessoa e pode ser desligado em Ajustes › Seus dados.
 * `Atualizar` baixa o pacote, confere o `SHA256SUMS`, roda os programas novos com `--version` e só então troca os arquivos. Qualquer falha mantém a versão atual.
 * Quem compila o projeto, ou instalou em pasta sem permissão de escrita, recebe o aviso e o endereço da página.

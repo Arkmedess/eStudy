@@ -36,3 +36,33 @@ jobs:
 
       - name: Executar validação padrão e benchmark headless
         run: bash scripts/bench_and_validate.sh --ci
+
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FLUTTER_VERSION: "3.50.4"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.100.1" # manter igual ao rust-toolchain.toml
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Instalar o Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Compilar o núcleo que o app usa
+        run: cargo build --locked -p estudy-bridge
+
+      # As imagens de referência ficam de fora: a suavização muda de uma máquina para outra.
+      - name: Analisar e testar o app
+        working-directory: apps/estudy-phone
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze
+          find test -name '*_test.dart' ! -name golden_test.dart -print0 | xargs -0 flutter test

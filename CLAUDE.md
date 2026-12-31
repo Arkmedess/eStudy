@@ -32,7 +32,7 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
   com `--no-default-features` ([ADR-0007](docs/adr/0007-phone-app-stack.md)).
 - `apps/estudy-phone` (Flutter, Android) usa `crates/estudy-bridge`, o único crate com `unsafe`, só no arquivo gerado.
   As telas ligam-se em `lib/src/app.dart`; o que só o Android faz passa por `shared/device.dart`. Permissão nova entra na lista de `check_project_rules.py`.
-  Mudou `api.rs` ou `api/`? Rode `scripts/phone_bridge.sh`. APKs: `scripts/package_android.sh` ([README](apps/estudy-phone/README.md)).
+  Mudou `api.rs` ou `api/`? Rode `scripts/phone_bridge.sh`. APKs: `scripts/package_android.sh`; depois da tag, `scripts/publish_android.sh` os anexa e marca a versão como atual ([README](apps/estudy-phone/README.md)).
 - A tag `vX.Y.Z` compila e publica o pacote de Linux (`release.yml`); as notas saem da seção da versão no
   `CHANGELOG.md`. Pacote local: `cargo build --release --no-default-features -p estudy-desktop -p estudy-mcp`
   e `bash scripts/package_linux.sh` ([ADR-0006](docs/adr/0006-binary-and-updates.md)).

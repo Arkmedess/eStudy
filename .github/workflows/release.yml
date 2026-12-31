@@ -53,6 +53,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           grep -qx "version = \"${TAG#v}\"" Cargo.toml
+          grep -q "^version: ${TAG#v}+" apps/estudy-phone/pubspec.yaml
           python3 scripts/release_notes.py "$TAG" > /dev/null
 
       - name: Compilar
@@ -120,4 +121,5 @@ jobs:
         run: |
           python3 scripts/release_notes.py "$TAG" > notas.md
           gh release create "$TAG" dist/estudy-linux-*.tar.gz dist/install.sh dist/SHA256SUMS \
-            --verify-tag --title "$TAG" --notes-file notas.md --latest
+            --verify-tag --title "$TAG" --notes-file notas.md --latest=false
+          echo "::notice::Falta anexar os APKs e tornar a versão a atual: bash scripts/publish_android.sh $TAG"
