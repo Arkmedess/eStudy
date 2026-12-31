@@ -170,3 +170,45 @@ fn verify_database_integrity(conn: &Connection) -> Result<(), StorageError> {
 
     Ok(())
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_database_in_use_keeps_everything_when_it_moves_up() {
+        let mut conn = crate::open_in_memory().unwrap();
+        for migration in MIGRATIONS.iter().filter(|step| step.version <= 4) {
+            apply_single_migration(&mut conn, migration, "2026-01-01T00:00:00Z").unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO tasks (id, title, created_at, updated_at)
+                 VALUES ('t', 'Lista', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z');
+             INSERT INTO notes (id, slug, title, body_md, created_at, updated_at)
+                 VALUES ('n', 'n', 'Resumo', 'texto', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z');
+             INSERT INTO finance_plans VALUES
+                 ('p', 'Aluguel', 100, 'casa', 'conta', '2026-01-01', '2026-01-02T00:00:00Z');
+             INSERT INTO finance_entries VALUES
+                 ('e', 'Aluguel', 900, 'casa', 'conta', '2026-01-05', 'p', NULL, NULL, '2026-01-05T00:00:00Z');
+             INSERT INTO finance_settings VALUES ('card_day', 12);",
+        )
+        .unwrap();
+
+        let report = apply_migrations(&mut conn, None, Utc::now()).unwrap();
+        assert_eq!(report.current_version, LATEST_SCHEMA_VERSION);
+        let text = |sql: &str| {
+            conn.query_row(sql, [], |row| row.get::<_, String>(0))
+                .unwrap()
+        };
+        assert_eq!(text("SELECT title FROM tasks"), "Lista");
+        assert_eq!(text("SELECT body_md FROM notes"), "texto");
+        // O lançamento passa a quitar o mês dele, e o último valor pago vira o esperado.
+        assert_eq!(text("SELECT due_month FROM finance_entries"), "2026-01-01");
+        assert_eq!(text("SELECT CAST(cents AS TEXT) FROM finance_plans"), "900");
+        assert_eq!(
+            text("SELECT CAST(card_day AS TEXT) FROM finance_accounts"),
+            "12"
+        );
+    }
+}

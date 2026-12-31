@@ -316,6 +316,54 @@ fn a_restored_copy_is_not_undone_by_the_next_exchange() {
 }
 
 #[test]
+fn a_copy_from_before_linking_is_not_undone_either() {
+    let (mut pc, mut phone) = pair();
+    pc.task(T1, "Certo");
+    swap(&mut pc, &mut phone, 10);
+    phone.run("DELETE FROM tasks");
+    swap(&mut pc, &mut phone, 20);
+    // A cópia não conhece a sincronização.
+    pc.run("DELETE FROM sync_rows");
+    pc.task(T1, "Certo");
+    SyncStore::favor_local(&pc.conn).unwrap();
+    swap(&mut pc, &mut phone, 30);
+    assert_eq!((pc.count("tasks"), phone.count("tasks")), (1, 1));
+}
+
+#[test]
+fn a_new_empty_column_does_not_look_like_an_edit() {
+    let (mut pc, _) = pair();
+    pc.task(T1, "x");
+    pc.note(10);
+    pc.run("ALTER TABLE tasks ADD COLUMN novidade TEXT");
+    let here = pc.here(20);
+    assert_eq!(SyncStore::note(&mut pc.conn, here).unwrap(), 0);
+}
+
+#[test]
+fn a_plan_that_comes_back_brings_its_parts() {
+    let (mut pc, mut phone) = pair();
+    pc.run(&format!(
+        "INSERT INTO finance_plans VALUES ('{T1}', 'Aluguel', 1000, 'casa', 'conta', '2026-01-01', '2026-01-02T00:00:00Z');
+         INSERT INTO finance_plan_parts VALUES ('{T1}', 1, 5, 40), ('{T1}', 2, 20, 60);"
+    ));
+    swap(&mut pc, &mut phone, 10);
+    // Uma parte tirada antes, por vontade da pessoa, não volta.
+    pc.run("DELETE FROM finance_plan_parts WHERE seq = 2");
+    pc.note(15);
+    pc.run("DELETE FROM finance_plans; DELETE FROM finance_plan_parts;");
+    pc.note(20);
+    phone.run("UPDATE finance_plans SET title = 'Casa'");
+    phone.note(30);
+    swap(&mut pc, &mut phone, 40);
+    swap(&mut pc, &mut phone, 50);
+    for device in [&pc, &phone] {
+        assert_eq!(device.text("SELECT title FROM finance_plans"), "Casa");
+        assert_eq!(device.count("finance_plan_parts"), 1);
+    }
+}
+
+#[test]
 fn a_newer_database_is_refused_without_changes() {
     let (mut pc, mut phone) = pair();
     phone.task(T1, "x");

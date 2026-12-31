@@ -26,7 +26,8 @@ pub use ledger::Coin;
 use crate::error::StorageError;
 use crate::migrations::LATEST_SCHEMA_VERSION;
 use rows::{
-    Mark, Reading, key_of, note_changes, read_marks, read_table, split_key, stored_hash, write_mark,
+    Mark, Reading, key_of, mark_unseen, note_changes, read_marks, read_table, split_key,
+    stored_hash, write_mark,
 };
 use tables::{Shape, shapes};
 
@@ -218,8 +219,13 @@ impl SyncStore {
 
     /// Faz tudo o que está no banco valer como mudança de agora, depois de voltar uma cópia.
     pub fn favor_local(conn: &Connection) -> Result<(), StorageError> {
-        conn.execute("UPDATE sync_rows SET hash = '' WHERE gone = 0", [])?;
-        Ok(())
+        let tx = conn.unchecked_transaction()?;
+        tx.execute("UPDATE sync_rows SET hash = '' WHERE gone = 0", [])?;
+        // A cópia pode ser de antes do vínculo, sem registro nenhum.
+        for shape in &shapes(&tx)? {
+            mark_unseen(&tx, shape)?;
+        }
+        Ok(tx.commit()?)
     }
 }
 
@@ -246,6 +252,50 @@ fn note_all(conn: &Connection, shapes: &[Shape], here: Here<'_>) -> Result<usize
     Ok(changed)
 }
 
+/// Marcas deste aparelho, por tabela e chave.
+type Marks<'a> = HashMap<&'a str, HashMap<String, Mark>>;
+
+/// Tabelas de uma conta mensal, com o `id` dela no começo da chave.
+const PLAN_CHILDREN: &[&str] = &["finance_plan_parts", "finance_plan_months"];
+
+/// Contas mensais apagadas em um aparelho e mudadas depois no outro, com a hora em que saíram.
+///
+/// A conta volta, e as partes que saíram junto precisam voltar com ela.
+fn revived_plans(marks: &Marks<'_>, shapes: &[Shape], remote: &Snapshot) -> HashMap<String, i64> {
+    let table = "finance_plans";
+    let mut revived = HashMap::new();
+    let (Some(known), Some(shape)) = (
+        marks.get(table),
+        shapes.iter().find(|shape| shape.table == table),
+    ) else {
+        return revived;
+    };
+    for gone in remote.gone.iter().filter(|gone| gone.table == table) {
+        let kept = known.get(&gone.pk).is_some_and(|mark| {
+            !mark.gone && !mark.older_than(gone.stamp, remote.device(gone.device))
+        });
+        if kept {
+            revived.insert(gone.pk.clone(), gone.stamp);
+        }
+    }
+    let Some(batch) = remote.tables.get(table) else {
+        return revived;
+    };
+    let Some(key) = shared_key(shape, batch) else {
+        return revived;
+    };
+    for row in &batch.rows {
+        let pk = key_of(&row.values, &key);
+        if let Some(mark) = known.get(&pk)
+            && mark.gone
+            && mark.older_than(row.stamp, remote.device(row.device))
+        {
+            revived.insert(pk, mark.stamp);
+        }
+    }
+    revived
+}
+
 /// Linha que chegou e ganhou da daqui.
 struct Incoming<'a> {
     shape: &'a Shape,
@@ -261,7 +311,7 @@ fn apply(
     remote: &Snapshot,
 ) -> Result<Merged, StorageError> {
     let mut merged = Merged::default();
-    let mut marks: HashMap<&str, HashMap<String, Mark>> = HashMap::new();
+    let mut marks: Marks<'_> = HashMap::new();
     for shape in shapes {
         marks.insert(shape.table, read_marks(tx, shape.table)?);
     }
@@ -271,8 +321,16 @@ fn apply(
             .and_then(|known| known.get(pk))
             .is_none_or(|mark| mark.older_than(stamp, device))
     };
+    let revived = revived_plans(&marks, shapes, remote);
+    let left_with_plan = |table: &str, pk: &str, stamp: i64| {
+        PLAN_CHILDREN.contains(&table)
+            && split_key(pk).next().and_then(|plan| revived.get(plan)) == Some(&stamp)
+    };
     for gone in &remote.gone {
         let device = remote.device(gone.device);
+        if left_with_plan(&gone.table, &gone.pk, gone.stamp) {
+            continue;
+        }
         let Some(shape) = shapes.iter().find(|shape| shape.table == gone.table) else {
             continue;
         };
@@ -297,7 +355,11 @@ fn apply(
         };
         for row in &batch.rows {
             let pk = key_of(&row.values, &key);
-            if shape.accepts(&pk) && wins(shape.table, &pk, row.stamp, remote.device(row.device)) {
+            let back = marks[shape.table]
+                .get(&pk)
+                .is_some_and(|mark| mark.gone && left_with_plan(shape.table, &pk, mark.stamp));
+            let newer = wins(shape.table, &pk, row.stamp, remote.device(row.device));
+            if shape.accepts(&pk) && (newer || back) {
                 waiting.push(Incoming {
                     shape,
                     columns: &batch.columns,

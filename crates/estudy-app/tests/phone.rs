@@ -289,3 +289,21 @@ fn a_typed_line_becomes_an_entry() {
     assert!(FinanceService::add_line(&mut conn, "mercado", now()).is_err());
     assert!(FinanceService::add_line(&mut conn, "aluguel 900 todo mês", now()).is_err());
 }
+
+#[test]
+fn a_block_and_the_time_of_its_subject_enter_together_or_not_at_all() {
+    let (_root, mut conn, profile) = phone();
+    // Duas matérias: com uma só, fechar a volta zeraria os minutos dela.
+    let work = block(subject(&conn, "Física", 0), 25);
+    subject(&conn, "Cálculo", 1);
+    conn.execute_batch(
+        "CREATE TRIGGER cheio BEFORE UPDATE ON study_subjects
+         BEGIN SELECT RAISE(ABORT, 'disco cheio'); END",
+    )
+    .unwrap();
+    assert!(FocusService::record(&mut conn, &profile.id, work.clone()).is_err());
+    conn.execute_batch("DROP TRIGGER cheio").unwrap();
+
+    FocusService::record(&mut conn, &profile.id, work).unwrap();
+    assert_eq!(minutes_of(&conn), [25, 0]);
+}

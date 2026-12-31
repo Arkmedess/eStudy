@@ -53,9 +53,13 @@ pub(super) fn split_key(pk: &str) -> impl Iterator<Item = &str> {
     pk.split(KEY_GLUE)
 }
 
-fn digest(values: &[Value]) -> String {
+/// Resumo do conteúdo. Coluna vazia fica de fora: uma coluna nova em outra versão do banco não
+/// pode fazer todas as linhas parecerem mudadas agora.
+fn digest(columns: &[String], values: &[Value]) -> String {
     let mut hasher = Sha256::new();
-    for value in values {
+    for (column, value) in columns.iter().zip(values).filter(|(_, v)| !v.is_null()) {
+        hasher.update(column.as_bytes());
+        hasher.update([0]);
         hasher.update(value.to_string().as_bytes());
         hasher.update([0]);
     }
@@ -140,7 +144,7 @@ pub(super) fn note_changes(
     let mut changed = 0;
     for (pk, values) in read_table(conn, shape)? {
         let known = marks.remove(&pk);
-        let hash = digest(&values);
+        let hash = digest(&shape.columns, &values);
         if known
             .as_ref()
             .is_some_and(|mark| !mark.gone && mark.hash == hash)
@@ -192,6 +196,23 @@ fn fresh_mark(known: Option<Mark>, hash: String, row_time: i64, reading: Reading
     }
 }
 
+/// Dá às linhas ainda sem registro um que vai parecer mudado na próxima leitura.
+pub(super) fn mark_unseen(conn: &Connection, shape: &Shape) -> Result<(), StorageError> {
+    let marks = read_marks(conn, shape.table)?;
+    for (pk, values) in read_table(conn, shape)? {
+        if !marks.contains_key(&pk) {
+            let mark = Mark {
+                hash: String::new(),
+                stamp: row_time(shape, &values),
+                device: String::new(),
+                gone: false,
+            };
+            write_mark(conn, shape.table, &pk, &mark)?;
+        }
+    }
+    Ok(())
+}
+
 fn row_time(shape: &Shape, values: &[Value]) -> i64 {
     shape
         .time
@@ -225,5 +246,5 @@ pub(super) fn stored_hash(
     let values = (0..shape.columns.len())
         .map(|at| Ok(read_value(row.get_ref(at)?)))
         .collect::<rusqlite::Result<Vec<Value>>>()?;
-    Ok(Some(digest(&values)))
+    Ok(Some(digest(&shape.columns, &values)))
 }

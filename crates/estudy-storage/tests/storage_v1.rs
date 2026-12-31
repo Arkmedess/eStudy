@@ -206,6 +206,17 @@ fn should_rotate_pre_migration_backups_and_export_clean_cloud_snapshot() {
         .expect("backup pré-migração");
     }
 
+    // A partir da versão 10 a cópia recém-feita não pode ser a primeira a sair.
+    let newest = create_pre_migration_backup(
+        &conn,
+        &paths.backups_dir(),
+        10,
+        fixed_now(0) + Duration::seconds(60),
+        MAX_PRE_MIGRATION_BACKUPS,
+    )
+    .expect("backup da versão 10");
+    assert!(newest.is_file());
+
     let backup_count = std::fs::read_dir(paths.backups_dir())
         .expect("ler diretório de backups")
         .filter_map(Result::ok)
@@ -213,10 +224,18 @@ fn should_rotate_pre_migration_backups_and_export_clean_cloud_snapshot() {
         .count();
     assert_eq!(backup_count, MAX_PRE_MIGRATION_BACKUPS);
 
+    conn.execute(
+        "INSERT INTO user_preferences VALUES ('lock.password', 'resumo-da-senha', '2026-11-22T10:00:00Z')",
+        [],
+    )
+    .expect("guardar senha");
     let cloud_snapshot = temp.path().join("cloud/estudy-snapshot.db");
     let exported = export_clean_snapshot(&conn, &cloud_snapshot).expect("exportar snapshot limpo");
     assert!(exported.is_file());
     assert!(!temp.path().join("cloud/estudy-snapshot.db-wal").exists());
+
+    let raw = std::fs::read(&exported).expect("ler arquivo exportado");
+    assert!(!raw.windows(15).any(|part| part == b"resumo-da-senha"));
 
     let snapshot_conn = Connection::open(&exported).expect("abrir snapshot isolado");
     let name: String = snapshot_conn
