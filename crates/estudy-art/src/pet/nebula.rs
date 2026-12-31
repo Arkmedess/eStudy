@@ -9,7 +9,7 @@ use super::parts::{
     Aura, Build, EyeSpot, Eyes, Fur, Gait, Head, Mouth, Part, Pattern, Stance, TailAt, blush, limb,
     line, mirrored, mouth, outline, shape, spark, swing,
 };
-use crate::pet_motion::Moment;
+use crate::moment::Moment;
 
 const GLOW: &str = "#fff2b0";
 

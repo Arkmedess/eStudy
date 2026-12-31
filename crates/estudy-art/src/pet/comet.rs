@@ -9,7 +9,7 @@ use super::parts::{
     Aura, Build, EyeSpot, Fur, Gait, Head, Part, Pattern, Stance, TailAt, blush, limb, line,
     mirrored, mouth, outline, shape, swing,
 };
-use crate::pet_motion::Moment;
+use crate::moment::Moment;
 
 const GOLD: &str = "#ffd76a";
 

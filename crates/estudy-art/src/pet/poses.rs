@@ -8,7 +8,7 @@ use super::parts::{
     spark,
 };
 use super::{PetPose, axolotl};
-use crate::pet_motion::Moment;
+use crate::moment::Moment;
 
 const GROUND: &str =
     "<ellipse cx=\"60\" cy=\"113\" rx=\"36\" ry=\"4.5\" fill=\"#000\" opacity=\".13\"/>";

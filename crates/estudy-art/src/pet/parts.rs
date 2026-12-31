@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use super::legs::Seat;
 use super::{Neckwear, PetLook, PetPose, hats};
-use crate::pet_motion::{Lids, Moment};
+use crate::moment::{Lids, Moment};
 
 pub(super) const INK: &str = "#4a372e";
 const LIGHT_INK: &str = "#f6efe6";

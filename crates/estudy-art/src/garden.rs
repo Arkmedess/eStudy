@@ -4,13 +4,12 @@
 use std::fmt::Write as _;
 
 use estudy_domain::{Ornament, Species, Stage};
-use iced::Color;
 
+use crate::mode::ThemeMode;
 use crate::motion::{Actor, Motion};
 use crate::ornaments;
 use crate::plants::{Pen, at, mix};
-use crate::scene::{covered_corners, hex};
-use crate::theme::ThemeMode;
+use crate::scene::covered_corners;
 
 const SHADE: &str = "#7f9c70";
 const SOIL: &str = "#96725a";
@@ -66,7 +65,9 @@ impl GardenLight {
         }
     }
 
-    pub(crate) const fn is_night(self) -> bool {
+    /// Se a cena é de noite.
+    #[must_use]
+    pub const fn is_night(self) -> bool {
         matches!(self.part, DayPart::Night)
     }
 
@@ -131,7 +132,8 @@ impl GardenLight {
     }
 
     /// Passa todas as cores do desenho pela luz da hora.
-    pub(crate) fn wash(self, art: &str) -> String {
+    #[must_use]
+    pub fn wash(self, art: &str) -> String {
         if self.ambient().is_none() {
             return art.to_string();
         }
@@ -160,23 +162,32 @@ pub enum Soil {
 }
 
 /// Canteiro em coordenadas da grade: canto, largura e fundo.
-pub(crate) struct Plot {
-    pub(crate) corner: (f32, f32),
-    pub(crate) size: (f32, f32),
-    pub(crate) soil: Soil,
-    pub(crate) marked: bool,
+pub struct Plot {
+    /// Canto de trás.
+    pub corner: (f32, f32),
+    /// Largura e fundo.
+    pub size: (f32, f32),
+    /// Terra.
+    pub soil: Soil,
+    /// Com a marca de hoje.
+    pub marked: bool,
 }
 
 /// Leva a grade à tela, em perspectiva isométrica.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Iso {
-    pub(crate) origin: (f32, f32),
-    pub(crate) half: f32,
-    pub(crate) depth: f32,
+pub struct Iso {
+    /// Onde fica o canto `(0, 0)` da grade.
+    pub origin: (f32, f32),
+    /// Metade da largura de um canteiro de um por um.
+    pub half: f32,
+    /// Altura da madeira.
+    pub depth: f32,
 }
 
 impl Iso {
-    pub(crate) fn place(self, (c, r): (f32, f32)) -> (f32, f32) {
+    /// Ponto da tela para um ponto da grade.
+    #[must_use]
+    pub fn place(self, (c, r): (f32, f32)) -> (f32, f32) {
         (
             self.origin.0 + (c - r) * self.half,
             self.origin.1 + (c + r) * self.half / 2.0,
@@ -193,7 +204,7 @@ fn quad(points: [(f32, f32); 4]) -> String {
 }
 
 /// Canteiro de madeira.
-pub(crate) fn bed(pen: &mut Pen, iso: Iso, plot: &Plot) {
+pub fn bed(pen: &mut Pen, iso: Iso, plot: &Plot) {
     let ((c, r), (w, h)) = (plot.corner, plot.size);
     let deep = iso.depth;
     let soil = match plot.soil {
@@ -277,7 +288,7 @@ pub(crate) fn bed(pen: &mut Pen, iso: Iso, plot: &Plot) {
 }
 
 /// Plaquinha com a cor da matéria.
-pub(crate) fn tag(pen: &mut Pen, color: &str) {
+pub fn tag(pen: &mut Pen, color: &str) {
     pen.group((28.0, 10.0), 1.0, |pen| {
         pen.line("M0 2V-12", WOOD_DARK, 2.6);
         pen.dot(0.0, -16.0, 7.5, "#e8d5ad");
@@ -286,7 +297,7 @@ pub(crate) fn tag(pen: &mut Pen, color: &str) {
 }
 
 /// Onde entra o próximo bloco.
-pub(crate) fn next_spot(pen: &mut Pen, center: (f32, f32), scale: f32) {
+pub fn next_spot(pen: &mut Pen, center: (f32, f32), scale: f32) {
     pen.group(center, scale, |pen| {
         pen.mound(18.0);
         pen.line("M0 -26v18M-9 -17h18", "#fbf7ea", 4.5);
@@ -640,12 +651,15 @@ fn props(pen: &mut Pen, (w, h): (f32, f32), hz: f32, k: f32, seedlings: &[Specie
     bush(pen, (w * 0.055, h * 0.95), 1.1 * k, "#7fae6c");
 }
 
-pub(crate) fn nursery_center((w, h): (f32, f32), k: f32) -> (f32, f32) {
+/// Onde fica o viveiro.
+#[must_use]
+pub fn nursery_center((w, h): (f32, f32), k: f32) -> (f32, f32) {
     ((92.0 * k).max(w * 0.075), h * 0.52)
 }
 
 /// Altura do horizonte.
-pub(crate) fn horizon(height: f32) -> f32 {
+#[must_use]
+pub fn horizon(height: f32) -> f32 {
     (height * 0.27).round()
 }
 
@@ -674,7 +688,8 @@ fn air(light: GardenLight, (w, h): (f32, f32), hz: f32) -> String {
 }
 
 /// Nuvens, pássaros e borboletas: o que a brisa move por cima da cena.
-pub(crate) fn airborne(light: GardenLight, (w, h): (f32, f32), k: f32) -> Vec<Actor> {
+#[must_use]
+pub fn airborne(light: GardenLight, (w, h): (f32, f32), k: f32) -> Vec<Actor> {
     let hz = horizon(h);
     let puff = light.tint(if light.is_night() {
         "#8796ad"
@@ -694,7 +709,7 @@ pub(crate) fn airborne(light: GardenLight, (w, h): (f32, f32), k: f32) -> Vec<Ac
             frame: [-48.0, -30.0, 96.0, 42.0].map(|side| side * scale),
             at,
             turn: 0.0,
-            tint: puff.parse().ok(),
+            tint: Some(puff.clone()),
             motion: Motion::Wander(80.0 * scale),
         });
     }
@@ -708,7 +723,7 @@ pub(crate) fn airborne(light: GardenLight, (w, h): (f32, f32), k: f32) -> Vec<Ac
             frame: [-2.0, -8.0, 28.0, 11.0],
             at,
             turn: 0.0,
-            tint: ink.parse().ok(),
+            tint: Some(ink.clone()),
             motion: Motion::Fly(60.0),
         });
     }
@@ -731,13 +746,14 @@ pub(crate) fn airborne(light: GardenLight, (w, h): (f32, f32), k: f32) -> Vec<Ac
 }
 
 /// Cena completa; `beds` recebe os canteiros já desenhados.
-pub(crate) fn scenery(
+#[must_use]
+pub fn scenery(
     light: GardenLight,
     (w, h): (f32, f32),
     k: f32,
     (seedlings, ornament): (&[Species], Option<Ornament>),
     beds: &str,
-    corners: (f32, Color),
+    corners: (f32, &str),
 ) -> String {
     let hz = horizon(h);
     let mut around = Pen(meadow(light, (w, h), hz));
@@ -789,11 +805,12 @@ fn backdrop(light: GardenLight, (w, h): (f32, f32), ground: f32) -> Pen {
 }
 
 /// Retrato de uma planta com céu ao fundo.
-pub(crate) fn portrait(
+#[must_use]
+pub fn portrait(
     light: GardenLight,
     (species, stage): (Species, Stage),
     (w, h): (f32, f32),
-    corners: (f32, Color),
+    corners: (f32, &str),
 ) -> String {
     let mut pen = backdrop(light, (w, h), 0.8);
     let closer = if stage == Stage::Sprout { 1.7 } else { 1.0 };
@@ -811,11 +828,12 @@ pub(crate) fn portrait(
 }
 
 /// O enfeite sozinho no gramado, com lugar para o pet ao lado.
-pub(crate) fn ornament_scene(
+#[must_use]
+pub fn ornament_scene(
     light: GardenLight,
     ornament: Option<Ornament>,
     (w, h): (f32, f32),
-    corners: (f32, Color),
+    corners: (f32, &str),
 ) -> String {
     let mut pen = backdrop(light, (w, h), 0.68);
     let orb = if light.is_night() {
@@ -838,7 +856,8 @@ pub(crate) fn ornament_scene(
 }
 
 /// Só o enfeite, com fundo transparente.
-pub(crate) fn lone_ornament(ornament: Ornament) -> String {
+#[must_use]
+pub fn lone_ornament(ornament: Ornament) -> String {
     let mut pen = Pen::default();
     ornaments::draw(&mut pen, ornament);
     let [x, y, w, h] = ornaments::FRAME;
@@ -848,12 +867,13 @@ pub(crate) fn lone_ornament(ornament: Ornament) -> String {
     )
 }
 
-/// Pedaço do jardim para o cartão da Início: seis canteiros atrás da cerca.
-pub(crate) fn patio(
+/// Pedaço do jardim atrás da cerca: um canteiro por planta, seis ou mais.
+#[must_use]
+pub fn patio(
     light: GardenLight,
     (plants, ornament): (&[(Species, Stage)], Option<Ornament>),
     (w, h): (f32, f32),
-    corners: (f32, Color),
+    corners: (f32, &str),
 ) -> String {
     let mut pen = backdrop(light, (w, h), 0.34);
     let puff = if light.is_night() {
@@ -870,23 +890,18 @@ pub(crate) fn patio(
     };
     pen.dot(w * 0.84, h * 0.14, (h * 0.06).min(22.0), orb);
     fence(&mut pen, w, h * 0.38);
-    let half = (w * 0.9 / 5.4).min((h * 0.6 - 18.0) / 2.75);
+    // Três canteiros de frente, em tantas filas quantas as plantas pedirem, nunca menos de duas.
+    let rows = plants.len().div_ceil(3).max(2);
+    let reach = 1.12 * at(3 + rows) - 0.2;
+    let half = (w * 0.9 / reach).min((h * 0.6 - 18.0) / (reach / 2.0 + 0.05));
     let iso = Iso {
-        origin: (w / 2.0 - half * 0.56, h * 0.4),
+        origin: (w / 2.0 - half * 0.56 * (3.0 - at(rows)), h * 0.4),
         half,
         depth: 9.0,
     };
-    let mut order: Vec<(usize, (f32, f32))> = [
-        (0.0, 0.0),
-        (1.12, 0.0),
-        (2.24, 0.0),
-        (0.0, 1.12),
-        (1.12, 1.12),
-        (2.24, 1.12),
-    ]
-    .into_iter()
-    .enumerate()
-    .collect();
+    let mut order: Vec<(usize, (f32, f32))> = (0..rows * 3)
+        .map(|i| (i, (at(i % 3) * 1.12, at(i / 3) * 1.12)))
+        .collect();
     order.sort_by(|(_, a), (_, b)| (a.0 + a.1).total_cmp(&(b.0 + b.1)));
     for (index, corner) in order {
         let plot = Plot {
@@ -919,21 +934,19 @@ pub(crate) fn patio(
 }
 
 /// Quadro de uma planta sozinha: `x`, `y`, largura e altura.
-pub(crate) const PLANT_FRAME: [f32; 4] = [-46.0, -112.0, 92.0, 122.0];
+pub const PLANT_FRAME: [f32; 4] = [-46.0, -112.0, 92.0, 122.0];
 
 /// Uma planta sem fundo; com `ghost`, só a silhueta nessa cor.
-pub(crate) fn lone_plant(
+#[must_use]
+pub fn lone_plant(
     light: GardenLight,
     (species, stage): (Species, Stage),
-    ghost: Option<Color>,
+    ghost: Option<&str>,
 ) -> String {
     let mut pen = Pen::default();
     pen.mound(21.0);
     pen.plant_at(species, stage, light.is_night());
-    let art = ghost.map_or_else(
-        || light.wash(&pen.0),
-        |color| silhouette(&pen.0, &hex(color)),
-    );
+    let art = ghost.map_or_else(|| light.wash(&pen.0), |color| silhouette(&pen.0, color));
     // Brotos de perto, para não sumirem no quadro das árvores.
     let [x, y, w, h] = match stage {
         Stage::Sprout => [-23.0, -51.0, 46.0, 61.0],

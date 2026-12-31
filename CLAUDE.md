@@ -25,7 +25,7 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 ## Arquitetura
 
 - `crates/estudy-domain` (regras puras), `estudy-storage` (SQLite), `estudy-audio` (DSP),
-  `estudy-ui-kit` (design system) e `estudy-ui` (telas, MVU).
+  `estudy-art` (desenhos em SVG, sem Iced, usados também pelo celular), `estudy-ui-kit` (design system) e `estudy-ui` (telas, MVU).
 - `crates/estudy-app` tem um serviço por módulo; `apps/estudy-mcp` expõe esses serviços por MCP
   (stdio; grava só com a permissão de Ajustes, sempre por `estudy-app` e com registro em `mcp_audit_log`).
 - `estudy-app` devolve tipos do domínio; texto para agente fica em `apps/estudy-mcp/src/views.rs`. O celular o compila

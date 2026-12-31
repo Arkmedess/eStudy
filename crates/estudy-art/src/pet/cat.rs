@@ -5,7 +5,7 @@ use super::parts::{
     Build, EyeSpot, Fur, Gait, Head, INK, Part, Pattern, Stance, TailAt, blush, limb, line, mouth,
     outline, shape, swing,
 };
-use crate::pet_motion::Moment;
+use crate::moment::Moment;
 
 pub(super) const CALICO: Fur = Fur {
     base: "#fdf8ef",

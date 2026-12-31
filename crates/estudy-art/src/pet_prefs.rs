@@ -1,7 +1,8 @@
 //! O pet da pessoa: nome, aparência, lugares em que aparece e o laço, que só cresce.
 
 use chrono::NaiveDate;
-use estudy_ui_kit::{Companion, Neckwear, PetCoat, PetPlace};
+
+use crate::pet::{Companion, Neckwear, PetCoat, PetPlace};
 
 /// Maior nome aceito.
 const NAME_LIMIT: usize = 16;

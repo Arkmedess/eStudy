@@ -7,7 +7,7 @@ use super::parts::{
     Aura, Build, EyeSpot, Fur, Gait, Head, Part, Pattern, Stance, TailAt, blush, limb, line,
     mirrored, mouth, outline, shape,
 };
-use crate::pet_motion::Moment;
+use crate::moment::Moment;
 
 const DARK: &str = "#45444f";
 

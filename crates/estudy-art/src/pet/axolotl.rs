@@ -9,7 +9,7 @@ use super::parts::{
     Aura, Build, EyeSpot, Fur, Gait, Head, Mouth, Part, Pattern, Pet, Stance, TailAt, blush, line,
     mirrored, mouth, outline, shape, swing,
 };
-use crate::pet_motion::Moment;
+use crate::moment::Moment;
 
 pub(super) const FUR: Fur = Fur {
     base: "#f9b4c6",

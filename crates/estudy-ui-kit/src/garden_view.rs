@@ -16,16 +16,16 @@ use iced::{
 
 use crate::flora::{FloraMood, view_flora};
 use crate::fonts::{FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM};
-use crate::garden_art::{
+use crate::motion::{Breeze, Sprite, redraw};
+use crate::pet::pet_handle;
+use crate::pet_motion::PetClock;
+use crate::scene::hex;
+use crate::theme::{CategoryColor, EstudyTheme, RADIUS_CARD, RADIUS_CHIP, RADIUS_PILL};
+use estudy_art::{
     GardenLight, Iso, PLANT_FRAME, Plot, Soil, airborne, bed, horizon, lone_ornament, lone_plant,
     next_spot, nursery_center, ornament_scene, patio, portrait, scenery, tag,
 };
-use crate::motion::{Breeze, Sprite, redraw};
-use crate::pet::{PetLook, PetPose, pet_handle};
-use crate::pet_motion::{Moment, PetClock};
-use crate::plants::{Pen, at};
-use crate::scene::hex;
-use crate::theme::{CategoryColor, EstudyTheme, RADIUS_CARD, RADIUS_CHIP, RADIUS_PILL, ThemeMode};
+use estudy_art::{Moment, Pen, PetLook, PetPose, ThemeMode, at};
 
 /// Desenhos guardados; redimensionar a janela gera um por tamanho.
 const KEPT: usize = 160;
@@ -494,7 +494,7 @@ impl<Message> canvas::Program<Message> for Backdrop {
                 map.props,
                 (&garden.view.nursery, garden.view.ornament),
                 &beds_art(&map, garden.view.light.is_night(), garden.theme),
-                (RADIUS_CARD, garden.theme.bg),
+                (RADIUS_CARD, &hex(garden.theme.bg)),
             )
         });
         let mut frame = Frame::new(renderer, bounds.size());
@@ -907,7 +907,7 @@ fn filling<'a, Message: 'a>(program: impl canvas::Program<Message> + 'a) -> Elem
 
 fn plant_handle(light: GardenLight, look: (Species, Stage), ghost: Option<Color>) -> svg::Handle {
     drawn(("plant", light, look, ghost.map(Color::into_rgba8)), || {
-        lone_plant(light, look, ghost)
+        lone_plant(light, look, ghost.map(hex).as_deref())
     })
 }
 
@@ -954,7 +954,8 @@ impl<Message> canvas::Program<Message> for Framed {
             [size.0.to_bits(), size.1.to_bits()],
             self.behind.into_rgba8(),
         );
-        let corners = (RADIUS_CHIP, self.behind);
+        let behind = hex(self.behind);
+        let corners = (RADIUS_CHIP, behind.as_str());
         let art = match &self.picture {
             Picture::Portrait(species, stage) => drawn(("portrait", species, stage, place), || {
                 portrait(self.light, (*species, *stage), size, corners)
@@ -1115,7 +1116,7 @@ mod tests {
             1.0,
             (&[Species::Rose], None),
             &beds_art(&map, false, theme),
-            (16.0, theme.bg),
+            (16.0, &hex(theme.bg)),
         );
         assert_eq!(art.matches("<g ").count(), art.matches("</g>").count());
         assert!(art.len() < 3 * 1024 * 1024, "pesa {}", art.len());

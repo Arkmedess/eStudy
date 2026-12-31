@@ -6,7 +6,7 @@ use super::parts::{
     shape,
 };
 use super::parts::{Eyes, Mouth};
-use crate::pet_motion::Moment;
+use crate::moment::Moment;
 
 pub(super) const FUR: Fur = Fur {
     base: "#4d6190",

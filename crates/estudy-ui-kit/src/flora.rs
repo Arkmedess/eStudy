@@ -4,6 +4,7 @@
 
 use std::f32::consts::TAU;
 
+use estudy_art::covered_corners;
 use estudy_domain::{Species, Stage};
 use iced::advanced::svg::Svg;
 use iced::widget::canvas::{self, Canvas, Event, Frame, Geometry};
@@ -12,7 +13,6 @@ use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, mous
 
 use crate::garden_view::drawn;
 use crate::motion::Breeze;
-use crate::scene::covered_corners;
 use crate::theme::RADIUS_CHIP;
 
 /// Largura e altura do quadro dos desenhos.
@@ -303,7 +303,7 @@ impl<Message> canvas::Program<Message> for Flora {
         let corners = drawn(("flora-corners", w.to_bits(), h.to_bits()), || {
             format!(
                 "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\">{}</svg>",
-                covered_corners((w, h), RADIUS_CHIP, Color::BLACK)
+                covered_corners((w, h), RADIUS_CHIP, "#000000")
             )
         });
         frame.draw_svg(

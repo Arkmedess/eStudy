@@ -3,8 +3,8 @@
 use estudy_domain::{DspTrack, PomodoroPreset};
 use estudy_ui_kit::{ClockFace, FontScale, PetCoat, ThemeMode, ThemePreset};
 
-use super::pet::PetMessage;
 use crate::shared::day_view::DayView;
+use estudy_ui_kit::PetMessage;
 
 /// Abas da tela.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

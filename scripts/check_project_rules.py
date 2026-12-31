@@ -93,6 +93,7 @@ def layering(root: Path) -> list[str]:
     forbidden = {
         "crates/estudy-ui": ["estudy-storage", "rusqlite", "estudy-app"],
         "crates/estudy-domain": ["estudy-storage", "rusqlite", "iced"],
+        "crates/estudy-art": ["estudy-storage", "rusqlite", "estudy-ui", "iced"],
         "crates/estudy-app": ["estudy-ui", "iced", "flutter_rust_bridge"],
         "crates/estudy-bridge": ["estudy-storage", "rusqlite", "estudy-ui", "iced"],
     }

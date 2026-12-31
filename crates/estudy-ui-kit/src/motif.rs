@@ -7,8 +7,9 @@ use iced::widget::Canvas;
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, Path, Stroke};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 
-use crate::theme::{EstudyTheme, ThemeMode, ThemePreset};
+use crate::theme::{EstudyTheme, ThemePreset};
 use crate::widgets::clamp_progress;
+use estudy_art::ThemeMode;
 
 /// Largura e altura do enfeite de título.
 const GARNISH: Size = Size::new(58.0, 24.0);

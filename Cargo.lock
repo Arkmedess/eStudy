@@ -1312,6 +1312,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "estudy-art"
+version = "0.13.0"
+dependencies = [
+ "chrono",
+ "estudy-domain",
+]
+
+[[package]]
 name = "estudy-audio"
 version = "0.13.0"
 dependencies = [
@@ -1429,6 +1437,7 @@ dependencies = [
 name = "estudy-ui-kit"
 version = "0.13.0"
 dependencies = [
+ "estudy-art",
  "estudy-domain",
  "iced",
 ]

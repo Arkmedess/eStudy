@@ -131,7 +131,8 @@ git config core.hooksPath .githooks                  # validação antes do comm
 | `crates/estudy-audio` | Sons de foco gerados na hora |
 | `crates/estudy-app` | Um serviço por módulo: a porta do servidor MCP e do app de celular |
 | `crates/estudy-bridge` | Ponte entre o `estudy-app` e o Flutter |
-| `crates/estudy-ui-kit` | Temas, fontes, ícones e desenhos |
+| `crates/estudy-art` | Pets, plantas, jardim e paisagens em SVG, para o computador e o celular |
+| `crates/estudy-ui-kit` | Temas, fontes, ícones e componentes |
 | `crates/estudy-ui` | Telas |
 | `apps/estudy-desktop` | O aplicativo e a captura de telas |
 | `apps/estudy-mcp` | Servidor para agentes de IA |

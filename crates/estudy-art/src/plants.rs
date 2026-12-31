@@ -21,7 +21,8 @@ fn channels(hex: &str) -> [f32; 3] {
 }
 
 /// Mistura duas cores `#rrggbb`: `0` é a primeira, `1` a segunda.
-pub(crate) fn mix(from: &str, to: &str, amount: f32) -> String {
+#[must_use]
+pub fn mix(from: &str, to: &str, amount: f32) -> String {
     let (a, b) = (channels(from), channels(to));
     let mut out = String::with_capacity(7);
     out.push('#');
@@ -37,44 +38,44 @@ fn quantize(value: f32) -> u8 {
 }
 
 /// Índice pequeno como coordenada.
-pub(crate) fn at(index: usize) -> f32 {
+#[must_use]
+pub fn at(index: usize) -> f32 {
     f32::from(u16::try_from(index).unwrap_or(u16::MAX))
 }
 
 /// Traço de desenho: junta as formas num texto SVG.
 #[derive(Default)]
-pub(crate) struct Pen(pub(crate) String);
+pub struct Pen(pub String);
 
 impl Pen {
-    pub(crate) fn fill(&mut self, path: &str, color: &str) {
+    /// Forma cheia.
+    pub fn fill(&mut self, path: &str, color: &str) {
         let _ = write!(self.0, "<path d=\"{path}\" fill=\"{color}\"/>");
     }
 
-    pub(crate) fn line(&mut self, path: &str, color: &str, width: f32) {
+    /// Traço de pontas redondas.
+    pub fn line(&mut self, path: &str, color: &str, width: f32) {
         let _ = write!(
             self.0,
             "<path d=\"{path}\" fill=\"none\" stroke=\"{color}\" stroke-width=\"{width}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
         );
     }
 
-    pub(crate) fn dot(&mut self, x: f32, y: f32, r: f32, color: &str) {
+    /// Círculo cheio.
+    pub fn dot(&mut self, x: f32, y: f32, r: f32, color: &str) {
         let _ = write!(
             self.0,
             "<circle cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"{r:.1}\" fill=\"{color}\"/>"
         );
     }
 
-    pub(crate) fn oval(&mut self, (x, y): (f32, f32), (rx, ry): (f32, f32), color: &str) {
+    /// Elipse cheia.
+    pub fn oval(&mut self, (x, y): (f32, f32), (rx, ry): (f32, f32), color: &str) {
         self.turned((x, y), (rx, ry), color, 0.0);
     }
 
-    pub(crate) fn turned(
-        &mut self,
-        (x, y): (f32, f32),
-        (rx, ry): (f32, f32),
-        color: &str,
-        turn: f32,
-    ) {
+    /// Elipse cheia, girada em graus.
+    pub fn turned(&mut self, (x, y): (f32, f32), (rx, ry): (f32, f32), color: &str, turn: f32) {
         let _ = write!(
             self.0,
             "<ellipse cx=\"{x:.1}\" cy=\"{y:.1}\" rx=\"{rx:.1}\" ry=\"{ry:.1}\" fill=\"{color}\""
@@ -86,7 +87,8 @@ impl Pen {
     }
 
     /// Desenha com a origem em `(x, y)` e na escala dada.
-    pub(crate) fn group(&mut self, (x, y): (f32, f32), scale: f32, draw: impl FnOnce(&mut Self)) {
+    /// Desenho levado para outro lugar e escala.
+    pub fn group(&mut self, (x, y): (f32, f32), scale: f32, draw: impl FnOnce(&mut Self)) {
         let _ = write!(
             self.0,
             "<g transform=\"translate({x:.1} {y:.1}) scale({scale:.3})\">"
@@ -255,7 +257,8 @@ impl Pen {
     }
 
     /// Terra remexida sob a planta.
-    pub(crate) fn mound(&mut self, wide: f32) {
+    /// Montinho de terra no pé da planta.
+    pub fn mound(&mut self, wide: f32) {
         self.oval((0.0, 3.0), (wide, wide * 0.34), "#7d5c42");
         self.oval((-2.0, 1.6), (wide * 0.72, wide * 0.22), "#977253");
         self.oval((wide * 0.4, 3.0), (2.4, 1.4), "#b79a78");
@@ -263,12 +266,14 @@ impl Pen {
     }
 
     /// A planta, com o pé na origem.
-    pub(crate) fn plant(&mut self, species: Species, stage: Stage) {
+    /// A planta de dia.
+    pub fn plant(&mut self, species: Species, stage: Stage) {
         self.plant_at(species, stage, false);
     }
 
     /// A planta como ela fica de dia ou de noite; só a flor-da-lua muda.
-    pub(crate) fn plant_at(&mut self, species: Species, stage: Stage, night: bool) {
+    /// A planta; à noite as raras acendem.
+    pub fn plant_at(&mut self, species: Species, stage: Stage, night: bool) {
         match species {
             Species::Daisy => daisy(self, stage),
             Species::Tulip => tulip(self, stage),

@@ -4,7 +4,8 @@ use iced::widget::canvas;
 use iced::{Color, Point, Rectangle, Renderer, Size, Theme, mouse};
 use std::cell::Cell;
 
-use crate::theme::{EstudyTheme, ThemeMode, ThemePreset};
+use crate::theme::{EstudyTheme, ThemePreset};
+use estudy_art::ThemeMode;
 
 /// Dados de atividade dos últimos 365 dias usados pelo heatmap.
 #[derive(Debug, Clone, PartialEq, Eq)]

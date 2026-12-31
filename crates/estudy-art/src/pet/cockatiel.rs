@@ -6,7 +6,7 @@ use super::parts::{
     Aura, Build, EyeSpot, Fur, Gait, Head, Mouth, Pattern, Stance, TailAt, line, mirrored, outline,
     shape,
 };
-use crate::pet_motion::Moment;
+use crate::moment::Moment;
 
 const YELLOW: &str = "#f8e27c";
 
