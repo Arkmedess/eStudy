@@ -7,6 +7,8 @@ pub mod app;
 pub mod command_palette;
 pub mod features;
 pub(crate) mod shared;
+
+pub use shared::day_view::DayView;
 pub(crate) mod shell;
 
 pub use app::{

@@ -512,6 +512,8 @@ pub enum HomeMessage {
     QuickCreateEvent,
     /// Cria e abre uma nova nota multi-linha a partir do Hero da Home.
     QuickCreateNote,
+    /// Mostra ou recolhe as horas do `Seu dia` que já passaram.
+    ToggleEarlier,
     /// Simula/dispara recarregamento após erro.
     RetryLoad,
 }

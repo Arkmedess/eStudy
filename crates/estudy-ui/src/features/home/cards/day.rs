@@ -1,6 +1,6 @@
 //! "Seu dia": o que ficou para trás e os compromissos de hoje.
 
-use chrono::Days;
+use chrono::{Datelike, Days};
 use estudy_domain::expand_calendar_items;
 use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
@@ -19,7 +19,9 @@ use crate::features::home::popup::{HomePopup, clock, span_label};
 use crate::features::home::state::{FixedScheduleSlot, HomeMessage, home_fixed_schedule_slots};
 use crate::features::home::view::HomeViewProps;
 use crate::features::projects::{ProjectsMessage, project_color_index};
+use crate::shared::day_view::EarlierHours;
 use crate::shared::hover::{Summary, hover_card, lift_in};
+use crate::shared::weekday_full_pt;
 
 /// Pendências listadas de cada tipo.
 const PENDING: usize = 3;
@@ -87,8 +89,7 @@ fn view_timeline<'a>(props: &HomeViewProps<'a>, theme: EstudyTheme) -> Element<'
     let last = busy.iter().map(|(_, end)| end.div_ceil(60) * 60).max();
     let from = first.map_or(DAY_FROM, |start| start.min(DAY_FROM));
     let to = last.map_or(DAY_TO, |end| end.max(DAY_TO));
-    let segments = timeline(&busy, from, to);
-    let free: u16 = segments
+    let free: u16 = timeline(&busy, from, to)
         .iter()
         .map(|segment| match segment {
             Segment::Free { start, end, .. } => end.saturating_sub(now.max(*start)),
@@ -116,18 +117,123 @@ fn view_timeline<'a>(props: &HomeViewProps<'a>, theme: EstudyTheme) -> Element<'
         ),
     ]
     .spacing(SPACE_2);
+    let folded = props.day_view.opens_at(&busy, now, (from, to));
+    let opens = match props.earlier_hours {
+        EarlierHours::Shown => from,
+        EarlierHours::Folded => folded,
+    };
     let mut line = Column::new().width(Length::Fill);
-    for segment in segments {
+    if folded > from {
+        let before = busy.iter().filter(|(_, end)| *end <= folded).count();
+        line = line.push(earlier_button(props.earlier_hours, from, before, theme));
+    }
+    let shown: Vec<_> = slots
+        .iter()
+        .filter(|slot| slot.end_minute > opens)
+        .collect();
+    let busy: Vec<_> = shown
+        .iter()
+        .map(|slot| (slot.start_minute, slot.end_minute))
+        .collect();
+    for segment in timeline(&busy, opens, to) {
         line = line.push(match segment {
             Segment::Free {
                 start,
                 end,
                 window_end,
             } => view_free((start, end, window_end), now, theme),
-            Segment::Busy { index } => view_slot(props, &slots[index], now, theme),
+            Segment::Busy { index } => view_slot(props, shown[index], now, theme),
         });
     }
+    if opens > from {
+        // O espaço das horas recolhidas vai para o começo de amanhã.
+        line = line.push(view_tomorrow(props, opens - from, theme));
+    }
     column![summary, line].spacing(SPACE_3).into()
+}
+
+/// Mostra ou recolhe as horas que já passaram.
+fn earlier_button<'a>(
+    hours: EarlierHours,
+    from: u16,
+    before: usize,
+    theme: EstudyTheme,
+) -> Element<'a, HomeDeskEvent> {
+    let label = match (hours, before) {
+        (EarlierHours::Shown, _) => "Recolher o que já passou".to_string(),
+        (EarlierHours::Folded, 0) => format!("Desde {}", clock(from)),
+        (EarlierHours::Folded, 1) => format!("Desde {} · 1 compromisso", clock(from)),
+        (EarlierHours::Folded, many) => format!("Desde {} · {many} compromissos", clock(from)),
+    };
+    let icon = match hours {
+        EarlierHours::Shown => Icon::ChevronDown,
+        EarlierHours::Folded => Icon::ChevronUp,
+    };
+    let content = row![
+        icon_svg(icon, 12.0, theme.text_muted),
+        shaped_text(label, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
+    ]
+    .spacing(SPACE_1)
+    .align_y(Alignment::Center);
+    button(content)
+        .on_press(HomeDeskEvent::Home(HomeMessage::ToggleEarlier))
+        .padding([SPACE_1, SPACE_2])
+        .style(move |_, status| theme.subtle_button_style(status))
+        .into()
+}
+
+/// As primeiras horas de amanhã, só para consulta.
+fn view_tomorrow<'a>(
+    props: &HomeViewProps<'a>,
+    minutes: u16,
+    theme: EstudyTheme,
+) -> Element<'a, HomeDeskEvent> {
+    let day = props.now_utc + chrono::Duration::days(1);
+    let slots = home_fixed_schedule_slots(&props.calendar.events, &props.projects.tasks, day);
+    let first = slots.iter().map(|slot| slot.start_minute / 60 * 60).min();
+    let from = first.map_or(DAY_FROM, |start| start.min(DAY_FROM));
+    let to = from + minutes;
+    let shown: Vec<_> = slots.iter().filter(|slot| slot.start_minute < to).collect();
+    let busy: Vec<_> = shown
+        .iter()
+        .map(|slot| (slot.start_minute, slot.end_minute))
+        .collect();
+    let title = row![
+        shaped_text(
+            format!("Amanhã, {}", weekday_full_pt(day.weekday()).to_lowercase()),
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS_SEMIBOLD,
+            theme.text_primary,
+        ),
+        hairline(theme.border_subtle, 1.0),
+    ]
+    .spacing(SPACE_2)
+    .align_y(Alignment::Center);
+    let mut line =
+        column![container(title).padding(Padding::ZERO.bottom(SPACE_2))].width(Length::Fill);
+    for segment in timeline(&busy, from, to) {
+        let (start, end, content) = match segment {
+            Segment::Free { start, end, .. } => (start, end, hairline(theme.border_subtle, 1.0)),
+            Segment::Busy { index } => {
+                let slot = shown[index];
+                let category = event_category(props, &slot.title);
+                let height = height_of(slot.end_minute - slot.start_minute).max(HOUR);
+                let face = event_face(slot, (0, height), category.solid(theme), theme);
+                let block = event_block(face, category, theme);
+                (slot.start_minute, slot.end_minute, block)
+            }
+        };
+        let height = match segment {
+            Segment::Free { .. } => height_of(end - start),
+            Segment::Busy { .. } => height_of(end - start).max(HOUR),
+        };
+        line = line.push(
+            row![hour_label(clock(start), theme.text_muted, theme), content]
+                .spacing(SPACE_2)
+                .height(Length::Fixed(height)),
+        );
+    }
+    line.into()
 }
 
 fn badge<'a>(

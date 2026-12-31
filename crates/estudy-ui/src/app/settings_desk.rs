@@ -65,6 +65,7 @@ impl EstudyApp {
             }
             SettingsMessage::SetShopHidden(hidden) => self.set_shop_hidden(hidden),
             SettingsMessage::SetStartIn(start) => self.settings_state.start_in = start,
+            SettingsMessage::SetDayView(view) => self.settings_state.day_view = view,
             SettingsMessage::PickWallpaper(index) => {
                 if let Some(wallpaper) = self.usable_wallpapers().get(index) {
                     self.apply_home_layout(LayoutMessage::SetWallpaper(*wallpaper));

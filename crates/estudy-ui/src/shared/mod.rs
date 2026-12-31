@@ -1,6 +1,7 @@
 //! Utilitários visuais e de formatação compartilhados entre as fatias da UI.
 
 pub(crate) mod cards;
+pub(crate) mod day_view;
 pub(crate) mod hover;
 pub(crate) mod page;
 pub(crate) mod plants;

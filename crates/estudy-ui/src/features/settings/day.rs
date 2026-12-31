@@ -13,16 +13,23 @@ use super::parts::{block, muted, pill, rows, setting, stepper};
 use super::state::SettingsMessage;
 use super::view::{PlanDay, SettingsViewProps};
 use crate::shared::cards::filled;
+use crate::shared::day_view::DayView;
 
 const PRESETS: [(PomodoroPreset, &str); 3] = [
     (PomodoroPreset::Classic25_5, "25 / 5"),
     (PomodoroPreset::Deep50_10, "50 / 10"),
     (PomodoroPreset::Sprint15_3, "15 / 3"),
 ];
+/// Onde a régua do `Seu dia` começa na Início.
+const DAY_VIEWS: [(DayView, &str); 3] = [
+    (DayView::Now, "Agora"),
+    (DayView::NextEvent, "Próximo"),
+    (DayView::Start, "Começo"),
+];
 const DAY_NAME: f32 = 78.0;
 const FREE: f32 = 82.0;
 /// Cartões de cima, título e régua de horas da semana.
-const ABOVE_WEEK: f32 = 340.0;
+const ABOVE_WEEK: f32 = 378.0;
 
 pub(super) fn view<'a>(
     props: &SettingsViewProps<'a>,
@@ -80,6 +87,17 @@ fn you_card<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> Block<'a> 
                 Some("Enter busca o clima".to_string()),
                 field("Sem clima", props.city, SettingsMessage::CityChanged, theme)
                     .on_submit(SettingsMessage::SubmitCity),
+                theme,
+            ),
+            setting(
+                "Abrir o dia em",
+                None,
+                segmented_switch(
+                    &DAY_VIEWS,
+                    props.state.day_view,
+                    SettingsMessage::SetDayView,
+                    theme,
+                ),
                 theme,
             ),
         ],
@@ -187,7 +205,7 @@ fn week_card<'a>(
     props: &SettingsViewProps<'a>,
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
-    let height = ((props.body_height() - ABOVE_WEEK) / 7.0 - SPACE_1).clamp(28.0, 80.0);
+    let height = ((props.body_height() - ABOVE_WEEK) / 7.0 - SPACE_1).clamp(24.0, 80.0);
     let preset = props.state.focus_preset;
     let cycles = u16::try_from(props.cycles).unwrap_or(1);
     let focus = u16::try_from(preset.focus_minutes())

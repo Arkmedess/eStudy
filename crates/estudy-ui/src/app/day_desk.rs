@@ -291,3 +291,28 @@ const fn fact(minute: Option<u32>, color: CategoryColor, text: String) -> DayFac
         text,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::home::state::{HomeDashboardData, HomeLoadState, HomeMessage};
+    use crate::shared::day_view::EarlierHours;
+    use estudy_domain::SystemClock;
+    use std::sync::Arc;
+
+    #[test]
+    fn the_hours_already_gone_fold_again_when_leaving_home() {
+        let mut app = EstudyApp::new(
+            Arc::new(SystemClock),
+            HomeLoadState::Ready(Box::new(HomeDashboardData::empty("Ana"))),
+        );
+        app.update(AppMessage::Home(HomeMessage::ToggleEarlier));
+        assert_eq!(app.earlier_hours, EarlierHours::Shown);
+        app.update(AppMessage::Home(HomeMessage::ToggleEarlier));
+        assert_eq!(app.earlier_hours, EarlierHours::Folded);
+
+        app.update(AppMessage::Home(HomeMessage::ToggleEarlier));
+        app.update(AppMessage::Navigate(AppRoute::Projects));
+        assert_eq!(app.earlier_hours, EarlierHours::Folded);
+    }
+}

@@ -6,8 +6,8 @@ use chrono::{DateTime, Utc};
 use estudy_domain::{AchievementLog, DspTrack, EntityId, PomodoroPreset, Species};
 use estudy_storage::{AppPaths, SqlitePreferencesRepository as Prefs, StorageError};
 use estudy_ui::{
-    AppRoute, AutoBackup, EstudyApp, HomeLoadState, HomePrefs, ModeChoice, PetPrefs, Rituals,
-    StartIn,
+    AppRoute, AutoBackup, DayView, EstudyApp, HomeLoadState, HomePrefs, ModeChoice, PetPrefs,
+    Rituals, StartIn,
 };
 use estudy_ui_kit::{ClockFace, FontScale, ShelfWood, ThemePreset};
 use rusqlite::Connection;
@@ -24,6 +24,7 @@ const ANIMATIONS: &str = "appearance.animations";
 const TEXTURE: &str = "appearance.texture";
 const BOOK_COVERS: &str = "books.fetch_covers";
 const START_IN: &str = "start.in";
+const DAY_VIEW: &str = "home.day_view";
 const LAST_ROUTE: &str = "start.last_route";
 const HOME: &str = "home.layout";
 const FOCUS_PRESET: &str = "focus.preset";
@@ -95,6 +96,11 @@ const SHELVES: [(ShelfWood, &str); 9] = [
 ];
 const SWITCH: [(bool, &str); 2] = [(true, "on"), (false, "off")];
 const STARTS: [(StartIn, &str); 2] = [(StartIn::Home, "home"), (StartIn::LastScreen, "last")];
+const DAY_VIEWS: [(DayView, &str); 3] = [
+    (DayView::Now, "now"),
+    (DayView::NextEvent, "next"),
+    (DayView::Start, "start"),
+];
 const ROUTES: [(AppRoute, &str); 10] = [
     (AppRoute::Home, "home"),
     (AppRoute::Projects, "projects"),
@@ -164,6 +170,7 @@ impl AppPrefs {
                 (AGENT_MAY_WRITE, id_of(&SWITCH, &settings.agents.may_write)),
                 (VERSION_CHECK, id_of(&SWITCH, &settings.version.check)),
                 (START_IN, id_of(&STARTS, &settings.start_in)),
+                (DAY_VIEW, id_of(&DAY_VIEWS, &settings.day_view)),
                 (LAST_ROUTE, id_of(&ROUTES, &app.route)),
                 (HOME, Some(app.home_prefs.to_text())),
                 (FOCUS_PRESET, id_of(&PRESETS, &settings.focus_preset)),
@@ -223,6 +230,7 @@ pub fn load(conn: &Connection, paths: &AppPaths, app: &mut EstudyApp) {
     );
     pick(read(VERSION_CHECK), &SWITCH, &mut settings.version.check);
     pick(read(START_IN), &STARTS, &mut settings.start_in);
+    pick(read(DAY_VIEW), &DAY_VIEWS, &mut settings.day_view);
     pick(read(FOCUS_PRESET), &PRESETS, &mut settings.focus_preset);
     pick(read(AUTO_BACKUP), &BACKUPS, &mut settings.auto_backup);
     if settings.start_in == StartIn::LastScreen {
@@ -322,6 +330,7 @@ mod tests {
             SettingsMessage::SetVersionCheck(false),
             SettingsMessage::SetShopHidden(true),
             SettingsMessage::SetStartIn(StartIn::LastScreen),
+            SettingsMessage::SetDayView(DayView::NextEvent),
             SettingsMessage::PickWallpaper(1),
             SettingsMessage::ToggleHomeBlock(3),
             SettingsMessage::NameChanged("Bia".to_string()),

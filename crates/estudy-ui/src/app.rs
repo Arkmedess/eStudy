@@ -67,6 +67,7 @@ use crate::features::studies::{
     LinkItem, NoteLink, NotebookSlot, StudiesMessage, StudiesState, StudiesTab, StudyLinks,
     TopicMessage, view_studies,
 };
+use crate::shared::day_view::EarlierHours;
 use crate::shared::focus_chooser::{ChooserText, view_focus_chooser};
 use crate::shell::motion::Motion;
 use crate::shell::{backdrop, overlays, sidebar, top_bar, window_frame};
@@ -364,6 +365,8 @@ pub struct EstudyApp {
     trial: Option<shop_desk::Trial>,
     /// Cidade cujo clima o shell desktop deve buscar.
     pub pending_weather_city: Option<String>,
+    /// Voltam a se recolher ao sair da Início.
+    pub(crate) earlier_hours: EarlierHours,
     /// Último resultado da busca de clima.
     pub weather: Option<Result<WeatherSnapshot, String>>,
     /// Janela maximizada: as bordas deixam de mudar o tamanho.
@@ -434,6 +437,7 @@ impl EstudyApp {
             pending_wallet: None,
             trial: None,
             pending_weather_city: None,
+            earlier_hours: EarlierHours::default(),
             weather: None,
             maximized: false,
             bar_press: window_frame::BarPress::Released,
@@ -664,6 +668,7 @@ impl EstudyApp {
         }
         self.projects_state.flush_deferred();
         self.projects_state.context_menu = None;
+        self.earlier_hours = EarlierHours::default();
         // A barra continua como a pessoa deixou: ela fecha no `‹`, fora ou com `Esc`.
         if route == AppRoute::Focus && self.route != AppRoute::Focus {
             self.focus_return = self.route;
@@ -2320,6 +2325,7 @@ impl EstudyApp {
             | HomeMessage::QuickCreateHabit
             | HomeMessage::QuickCreateEvent
             | HomeMessage::QuickCreateNote => self.handle_home_quick_create(&message, now),
+            HomeMessage::ToggleEarlier => self.earlier_hours = self.earlier_hours.toggled(),
             // Quem reabre o banco é o shell desktop.
             HomeMessage::RetryLoad => {}
         }
@@ -2695,6 +2701,8 @@ impl EstudyApp {
             bookshelf: &self.bookshelf_state,
             now_utc: self.clock.now(),
             greeting: self.greeting(),
+            day_view: self.settings_state.day_view,
+            earlier_hours: self.earlier_hours,
             content_width,
             content_height: self.window_size.1 - top_bar::BAR_HEIGHT,
             prefs: self.shown_home_prefs(),

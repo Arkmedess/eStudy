@@ -4,6 +4,7 @@ use estudy_domain::{DspTrack, PomodoroPreset};
 use estudy_ui_kit::{ClockFace, FontScale, PetCoat, ThemeMode, ThemePreset};
 
 use super::pet::PetMessage;
+use crate::shared::day_view::DayView;
 
 /// Abas da tela.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -269,6 +270,8 @@ pub enum SettingsMessage {
     SetShopHidden(bool),
     /// Tela de abertura.
     SetStartIn(StartIn),
+    /// Trecho do `Seu dia` mostrado ao entrar na Início.
+    SetDayView(DayView),
     /// Fundo do topo da Início, pela posição na lista.
     PickWallpaper(usize),
     /// Mostra ou oculta um bloco da Início, pela posição na lista.
@@ -322,6 +325,8 @@ pub struct SettingsState {
     pub book_covers: bool,
     /// Tela de abertura.
     pub start_in: StartIn,
+    /// Trecho do `Seu dia` mostrado ao entrar na Início.
+    pub day_view: DayView,
     /// Duração com que o foco começa.
     pub focus_preset: PomodoroPreset,
     /// Frequência das cópias automáticas.
@@ -347,6 +352,7 @@ impl Default for SettingsState {
             texture: true,
             book_covers: true,
             start_in: StartIn::default(),
+            day_view: DayView::default(),
             focus_preset: PomodoroPreset::Classic25_5,
             auto_backup: AutoBackup::default(),
             folder: String::new(),

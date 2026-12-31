@@ -25,6 +25,7 @@ use crate::features::habits::HabitsState;
 use crate::features::projects::{ProjectsMessage, ProjectsState};
 use crate::features::second_brain::SecondBrainState;
 use crate::features::studies::StudiesState;
+use crate::shared::day_view::{DayView, EarlierHours};
 
 /// Dados somente leitura necessários para renderizar a tela `Início`.
 pub struct HomeViewProps<'a> {
@@ -52,6 +53,10 @@ pub struct HomeViewProps<'a> {
     pub now_utc: DateTime<Utc>,
     /// Saudação contextual (`Bom dia`, `Boa tarde`, `Boa noite`).
     pub greeting: &'a str,
+    /// Trecho do `Seu dia` mostrado ao entrar.
+    pub day_view: DayView,
+    /// Se as horas que já passaram estão à mostra.
+    pub earlier_hours: EarlierHours,
     /// Largura útil do palco principal.
     pub content_width: f32,
     /// Altura útil do palco principal.
