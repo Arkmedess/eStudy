@@ -10,17 +10,21 @@ class Device {
   Future<String> filesDir() async => (await _channel.invokeMethod<String>('filesDir'))!;
 
   /// Mostra a contagem na tela de bloqueio e avisa quando `end` chegar, mesmo com o app fechado.
-  Future<void> countDown({
+  ///
+  /// `false` quando a pessoa desligou os avisos do eStudy.
+  Future<bool> countDown({
     required DateTime end,
     required String title,
     required String doneTitle,
     required String doneText,
-  }) => _channel.invokeMethod('countDown', {
-    'end': end.millisecondsSinceEpoch,
-    'title': title,
-    'doneTitle': doneTitle,
-    'doneText': doneText,
-  });
+  }) async =>
+      await _channel.invokeMethod<bool>('countDown', {
+        'end': end.millisecondsSinceEpoch,
+        'title': title,
+        'doneTitle': doneTitle,
+        'doneText': doneText,
+      }) ??
+      true;
 
   /// Tira a contagem e o aviso.
   Future<void> stopCountDown() => _channel.invokeMethod('stopCountDown');
@@ -47,4 +51,11 @@ class Device {
 
   Future<void> setFlag(String name, {required bool value}) =>
       _channel.invokeMethod('setFlag', {'name': name, 'value': value});
+
+  /// Número guardado neste aparelho; zero se nunca foi.
+  Future<int> number(String name) async =>
+      await _channel.invokeMethod<int>('number', {'name': name}) ?? 0;
+
+  Future<void> setNumber(String name, int value) =>
+      _channel.invokeMethod('setNumber', {'name': name, 'value': value});
 }

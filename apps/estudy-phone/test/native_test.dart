@@ -13,7 +13,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const now = 1798632000;
   final library = File('../../target/debug/libestudy_bridge.so').absolute;
-  final missing = library.existsSync() ? null : 'compile antes: cargo build -p estudy-bridge';
+  // No CI a falta dela é falha, não teste pulado.
+  final mayMiss = !Platform.environment.containsKey('CI');
+  final missing = library.existsSync() || !mayMiss
+      ? null
+      : 'compile antes: cargo build -p estudy-bridge';
 
   test('grava, relê e devolve erros tipados', () async {
     await RustLib.init(externalLibrary: ExternalLibrary.open(library.path));

@@ -89,10 +89,10 @@ class TodayScreen extends StatelessWidget {
             leading: index == 0
                 ? IconBadge(event.isDeadline ? Glyph.tasks : Glyph.calendar, tone: c.category(2))
                 : const SizedBox(width: 38),
-            trailing: index == 0
+            // Aula não é alvo de foco: o relógio não teria o que contar nela.
+            trailing: index == 0 && event.isDeadline
                 ? FilledButton.tonal(
-                    onPressed: () =>
-                        onFocus(event.isDeadline ? FocusTarget.task(event.id, event.title) : null),
+                    onPressed: () => onFocus(FocusTarget.task(event.id, event.title)),
                     child: const Text('Focar'),
                   )
                 : null,

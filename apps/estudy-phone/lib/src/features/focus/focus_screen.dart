@@ -55,6 +55,8 @@ class FocusScreen extends StatelessWidget {
                 _dialAndPet(box),
                 const SizedBox(height: Space.s4),
                 ..._below(context),
+                if (_focus.silenced && (_focus.block != null || _focus.resting))
+                  _hint(context, 'Os avisos do eStudy estão desligados: o fim não vai tocar.'),
               ],
             ),
           ),
@@ -130,7 +132,16 @@ class FocusScreen extends StatelessWidget {
     return _idle(context);
   }
 
+  Widget _hint(BuildContext context, String text) => Padding(
+    padding: const EdgeInsets.only(top: Space.s3),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(text, style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
+    ),
+  );
+
   List<Widget> _idle(BuildContext context) => [
+    if (_focus.tooShort) _hint(context, 'Menos de 1 minuto: nada foi registrado.'),
     if (_focus.lastResult case final result?) ...[
       Semantics(
         liveRegion: true,

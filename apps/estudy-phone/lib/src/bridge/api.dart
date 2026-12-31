@@ -97,6 +97,9 @@ abstract class Core implements RustOpaqueInterface {
   /// Faz uma cópia agora e devolve onde ela ficou.
   Future<String> copyNow({required int now});
 
+  /// Se a cópia automática de hoje falhou, em geral por falta de espaço.
+  bool dailyCopyFailed();
+
   /// Apaga um compromisso e as repetições dele.
   Future<void> deleteEvent({required String id, required int now});
 
@@ -174,8 +177,8 @@ abstract class Core implements RustOpaqueInterface {
   /// Continua o bloco pausado.
   Future<void> resumeFocus({required int now});
 
-  /// Cria uma anotação ou, com `id`, troca título e texto; as etiquetas ficam.
-  Future<void> saveNote({
+  /// Cria uma anotação ou, com `id`, troca título e texto; as etiquetas ficam. Devolve o `id`.
+  Future<String> saveNote({
     String? id,
     required String title,
     required String body,

@@ -6,6 +6,8 @@
     <!-- Avisar o fim do bloco de foco na hora certa, com a tela apagada. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Reiniciar o aparelho apaga os alarmes; o do bloco em andamento é marcado de novo. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
@@ -37,6 +39,13 @@
         <receiver
             android:name=".FocusRing"
             android:exported="false" />
+        <receiver
+            android:name=".FocusBoot"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

@@ -211,7 +211,7 @@ impl Core {
             .collect())
     }
 
-    /// Cria uma anotação ou, com `id`, troca título e texto; as etiquetas ficam.
+    /// Cria uma anotação ou, com `id`, troca título e texto; as etiquetas ficam. Devolve o `id`.
     pub fn save_note(
         &self,
         id: Option<String>,
@@ -219,18 +219,18 @@ impl Core {
         body: String,
         tags: Vec<String>,
         now: i64,
-    ) -> Result<(), Failure> {
+    ) -> Result<String, Failure> {
         let new = NewNote {
             title,
             body_md: body,
             tags,
         };
         let (conn, now) = (&self.lock().0, wall(now)?);
-        match id {
+        let note = match id {
             Some(id) => NotesService::update(conn, &id, &new, now)?,
             None => NotesService::create(conn, &new, now)?,
         };
-        Ok(())
+        Ok(note.id)
     }
 
     /// Apaga uma anotação.

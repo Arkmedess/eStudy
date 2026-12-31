@@ -157,6 +157,8 @@ pub struct FocusResult {
 pub struct Core {
     open: Mutex<(Connection, Profile)>,
     paths: AppPaths,
+    /// A cópia automática de hoje não pôde ser feita.
+    daily_copy_failed: bool,
 }
 
 impl Core {
@@ -167,11 +169,18 @@ impl Core {
         let now = wall(now)?;
         let open = estudy_app::open(&paths, now)?;
         // Sem espaço para a cópia do dia, o app abre do mesmo jeito.
-        let _ = CopiesService::daily(&open.0, &paths, now);
+        let daily_copy_failed = CopiesService::daily(&open.0, &paths, now).is_err();
         Ok(Self {
             open: Mutex::new(open),
             paths,
+            daily_copy_failed,
         })
+    }
+
+    /// Se a cópia automática de hoje falhou, em geral por falta de espaço.
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn daily_copy_failed(&self) -> bool {
+        self.daily_copy_failed
     }
 
     /// Agenda, tarefas, hábitos e foco do dia.

@@ -25,8 +25,11 @@ enum FocusPlan {
 class FocusController extends ChangeNotifier with WidgetsBindingObserver {
   FocusController(this.study) {
     WidgetsBinding.instance.addObserver(this);
-    unawaited(sync());
+    unawaited(_recall().whenComplete(sync));
   }
+
+  static const _restKey = 'rest_ends';
+  static const _planKey = 'rest_plan';
 
   final Study study;
 
@@ -39,10 +42,16 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
   FocusPlan plan = FocusPlan.classic;
   FocusTarget? target;
 
-  /// Fim da pausa entre blocos, que não vai para o banco.
+  /// Fim da pausa entre blocos. Fica no aparelho, não no banco.
   DateTime? _restEnds;
   FocusResult? lastResult;
   Object? error;
+
+  /// O último bloco foi encerrado antes de 1 minuto e não ficou registrado.
+  bool tooShort = false;
+
+  /// Os avisos do eStudy estão desligados no Android: o fim do bloco não toca.
+  bool silenced = false;
 
   /// `false` até a primeira leitura terminar.
   bool ready = false;
@@ -59,6 +68,7 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
   void choose({FocusPlan? plan}) {
     this.plan = plan ?? this.plan;
     lastResult = null;
+    tooShort = false;
     notifyListeners();
   }
 
@@ -70,8 +80,28 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
   /// Lê o bloco do núcleo e grava o que terminou com o app fechado.
   Future<void> sync() => _run((core) async {});
 
+  /// O app pode ter sido fechado no meio da pausa.
+  Future<void> _recall() async {
+    try {
+      final end = DateTime.fromMillisecondsSinceEpoch(await study.device.number(_restKey));
+      if (!end.isAfter(study.clock())) return;
+      plan = FocusPlan.values[await study.device.number(_planKey) % FocusPlan.values.length];
+      _restEnds = end;
+      remaining.value = end.difference(study.clock()).inSeconds;
+    } on Exception {
+      return;
+    }
+  }
+
+  void _setRest(DateTime? end) {
+    _restEnds = end;
+    study.device.setNumber(_planKey, plan.index).ignore();
+    study.device.setNumber(_restKey, end?.millisecondsSinceEpoch ?? 0).ignore();
+  }
+
   Future<void> start() => _run((core) async {
-    _restEnds = null;
+    _setRest(null);
+    tooShort = false;
     await core.startFocus(
       minutes: plan.minutes,
       taskId: target?.taskId,
@@ -90,7 +120,7 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Conta a pausa entre dois blocos.
   void rest() {
-    _restEnds = study.clock().add(Duration(minutes: plan.rest));
+    _setRest(study.clock().add(Duration(minutes: plan.rest)));
     lastResult = null;
     remaining.value = plan.rest * 60;
     _follow();
@@ -98,13 +128,14 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void endRest() {
-    _restEnds = null;
+    _setRest(null);
     _follow();
     notifyListeners();
   }
 
   Future<void> _finish(Core core) async {
     lastResult = await core.finishFocus(now: study.now);
+    tooShort = lastResult == null;
     study.saved();
   }
 
@@ -137,7 +168,7 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     _readAt = study.clock();
     block = view;
-    if (view != null) _restEnds = null;
+    if (view != null && resting) _setRest(null);
     if (!resting) remaining.value = view?.remainingSeconds ?? 0;
   }
 
@@ -155,15 +186,16 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
   /// O aviso é um extra: sem permissão ou em um aparelho que o recuse, o bloco segue igual.
   Future<void> _countDown(FocusView? block) async {
     try {
+      var heard = true;
       if (block != null) {
-        await study.device.countDown(
+        heard = await study.device.countDown(
           end: _readAt.add(Duration(seconds: block.remainingSeconds)),
           title: block.title ?? 'Em foco',
           doneTitle: 'Bloco terminado',
           doneText: 'Hora da pausa.',
         );
       } else if (_restEnds case final end?) {
-        await study.device.countDown(
+        heard = await study.device.countDown(
           end: end,
           title: 'Pausa',
           doneTitle: 'A pausa acabou',
@@ -172,6 +204,9 @@ class FocusController extends ChangeNotifier with WidgetsBindingObserver {
       } else {
         await study.device.stopCountDown();
       }
+      if (_disposed || silenced == !heard) return;
+      silenced = !heard;
+      notifyListeners();
     } on Exception {
       return;
     }

@@ -25,7 +25,7 @@ O eStudy terá um app de celular, primeiro no Android e rodando também em apare
 * A ponte é o crate `estudy-bridge`. Só ele pode ter `unsafe`, liberado apenas no arquivo que o `flutter_rust_bridge` gera; `check_project_rules.py` reprova qualquer outro. Ela só converte tipos: regra que falta entra no `estudy-app`, com teste.
 * O Dart informa a hora em todo pedido, do jeito que o relógio do aparelho mostra. O núcleo não depende do fuso que o Android entrega ao código nativo.
 * O bloco de foco em andamento fica no banco (`FocusTimer`). O Android fecha apps em segundo plano, e uma contagem na memória se perderia.
-* A cópia automática do Android fica desligada, porque mandaria o banco aberto para a nuvem do Google. As permissões são só as da lista em `check_project_rules.py`: a nuvem (internet e tipo de rede) e o aviso de foco (notificação e alarme exato).
+* A cópia automática do Android fica desligada, porque mandaria o banco aberto para a nuvem do Google. As permissões são só as da lista em `check_project_rules.py`: a nuvem (internet e tipo de rede) e o aviso de foco (notificação, alarme exato e voltar a marcá-lo quando o aparelho reinicia).
 * Os desenhos vêm prontos em SVG do `estudy-art`. O Dart os converte com `vector_graphics` (só Dart, sem outra biblioteca nativa) e transforma cenas paradas em imagem uma vez; o pet pede um quadro por vez e diz quando quer o próximo, então não há trabalho entre piscadas.
 * Nada de pacote de estado, ícones ou pastas: `ChangeNotifier`, traços desenhados e um canal de poucas linhas no `MainActivity` bastam.
 

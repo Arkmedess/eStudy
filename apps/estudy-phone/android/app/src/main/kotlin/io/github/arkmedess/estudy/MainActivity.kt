@@ -40,7 +40,7 @@ class MainActivity : FlutterActivity() {
         when (call.method) {
             "filesDir" -> result.success(filesDir.absolutePath)
             "countDown" -> {
-                FocusAlert.askPermission(this)
+                val asking = FocusAlert.askPermission(this)
                 FocusAlert.start(
                     this,
                     end = call.argument<Number>("end")!!.toLong(),
@@ -48,7 +48,7 @@ class MainActivity : FlutterActivity() {
                     doneTitle = call.argument<String>("doneTitle")!!,
                     doneText = call.argument<String>("doneText")!!,
                 )
-                result.success(null)
+                result.success(asking || FocusAlert.allowed(this))
             }
             "stopCountDown" -> {
                 FocusAlert.stop(this)
@@ -64,6 +64,13 @@ class MainActivity : FlutterActivity() {
             "setFlag" -> {
                 settings.edit()
                     .putBoolean(call.argument("name"), call.argument<Boolean>("value") == true)
+                    .apply()
+                result.success(null)
+            }
+            "number" -> result.success(settings.getLong(call.argument("name"), 0))
+            "setNumber" -> {
+                settings.edit()
+                    .putLong(call.argument("name"), call.argument<Number>("value")!!.toLong())
                     .apply()
                 result.success(null)
             }

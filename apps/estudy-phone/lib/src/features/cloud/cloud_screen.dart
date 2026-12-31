@@ -159,7 +159,8 @@ class _CodeField extends StatefulWidget {
 }
 
 class _CodeFieldState extends State<_CodeField> {
-  final _code = TextEditingController();
+  // A chave fica no controlador: errar uma letra não obriga a digitar as 24 de novo.
+  late final _code = TextEditingController(text: widget.controller.typedCode);
 
   @override
   void dispose() {
@@ -180,7 +181,10 @@ class _CodeFieldState extends State<_CodeField> {
       ),
       const SizedBox(height: Space.s2),
       FilledButton(
-        onPressed: () => widget.controller.useCode(_code.text),
+        onPressed: () {
+          widget.controller.typedCode = _code.text;
+          widget.controller.useCode(_code.text).ignore();
+        },
         child: const Text('Vincular'),
       ),
     ],

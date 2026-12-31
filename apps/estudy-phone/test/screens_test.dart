@@ -16,9 +16,14 @@ DateTime _now = DateTime(2026, 12, 30, 12);
 
 late FakeDevice _device;
 
-Future<void> _open(WidgetTester tester, FakeCore core, {String? tab}) async {
+Future<void> _open(
+  WidgetTester tester,
+  FakeCore core, {
+  String? tab,
+  Map<String, int> numbers = const {},
+}) async {
   _now = DateTime(2026, 12, 30, 12);
-  _device = FakeDevice();
+  _device = FakeDevice()..numbers.addAll(numbers);
   tester.view
     ..physicalSize = const Size(360, 640)
     ..devicePixelRatio = 1;
@@ -48,6 +53,14 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
   await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _leaveApp(WidgetTester tester) async {
+  const away = [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused];
+  for (final state in [...away, ...away.reversed.skip(1), AppLifecycleState.resumed]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
   await tester.pumpAndSettle();
 }
 
@@ -109,9 +122,26 @@ void main() {
       expect(find.text('Anotada para amanhã.'), findsOneWidget);
     });
 
-    testWidgets('o compromisso leva ao foco e o pet recebe carinho', (tester) async {
+    testWidgets('a entrega leva ao foco, a aula não, e o pet recebe carinho', (tester) async {
       final core = sampleCore();
       await _open(tester, core);
+      expect(find.text('Focar'), findsNothing);
+      const delivery = EventItem(
+        id: 'relatorio',
+        title: 'Relatório',
+        isDeadline: true,
+        allDay: true,
+        startMinute: 0,
+        endMinute: 0,
+      );
+      core.day = const TodayView(
+        events: [delivery],
+        overdue: [],
+        tasks: [],
+        habits: [],
+        focusMinutes: 0,
+      );
+      await _leaveApp(tester);
       await tester.tap(find.bySemanticsLabel('Fazer carinho no pet'));
       await tester.pumpAndSettle();
       expect(core.calls, contains('pet'));
@@ -230,6 +260,31 @@ void main() {
       expect(_device.calls.last, startsWith('countDown Pausa'));
       await _pass(tester, const Duration(minutes: 10));
       expect(find.text('Começar'), findsOneWidget);
+    });
+
+    testWidgets('a pausa continua depois de fechar o app', (tester) async {
+      final core = FakeCore();
+      await _open(tester, core, tab: 'Foco');
+      await _tap(tester, find.text('Começar'));
+      await _tap(tester, find.text('Pausar'));
+      await _tap(tester, find.text('Encerrar e guardar os minutos'));
+      await _tap(tester, find.text('Pausa de 5 min'));
+      final kept = {..._device.numbers};
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, core, numbers: kept, tab: 'Foco');
+      expect(find.text('05:00'), findsOneWidget);
+      expect(_device.calls.last, startsWith('countDown Pausa'));
+    });
+
+    testWidgets('diz quando o bloco foi curto demais e quando não vai tocar', (tester) async {
+      final core = FakeCore()..result = null;
+      await _open(tester, core, tab: 'Foco');
+      _device.allowed = false;
+      await _tap(tester, find.text('Começar'));
+      expect(find.textContaining('o fim não vai tocar'), findsOneWidget);
+      await _tap(tester, find.text('Pausar'));
+      await _tap(tester, find.text('Encerrar e guardar os minutos'));
+      expect(find.textContaining('nada foi registrado'), findsOneWidget);
     });
 
     testWidgets('grava sozinho o bloco que acabou com o app fechado', (tester) async {
@@ -358,6 +413,18 @@ void main() {
       expect(find.text('Ideias para a feira'), findsOneWidget);
     });
 
+    testWidgets('sair do app no meio guarda a anotação, uma vez', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Anotações');
+      await _tap(tester, find.byTooltip('Nova anotação'));
+      await tester.enterText(find.byType(TextField).last, 'Resumo');
+      await _leaveApp(tester);
+      expect(core.calls, contains('saveNote null Resumo|Resumo|'));
+      await tester.enterText(find.byType(TextField).last, 'Resumo inteiro');
+      await _tap(tester, find.byTooltip('Guardar e voltar'));
+      expect(core.calls, contains('saveNote nova Resumo inteiro|Resumo inteiro|'));
+    });
+
     testWidgets('anotação que não gravou continua aberta', (tester) async {
       final core = sampleCore();
       await _open(tester, core, tab: 'Anotações');
@@ -388,6 +455,17 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Boa tarde'), findsOneWidget);
+  });
+
+  testWidgets('na virada do dia a tela passa para o dia novo', (tester) async {
+    final core = sampleCore();
+    await _open(tester, core);
+    _now = DateTime(2026, 12, 30, 23, 59, 50);
+    await _leaveApp(tester);
+    core.calls.clear();
+    _now = DateTime(2026, 12, 31);
+    await tester.pump(const Duration(seconds: 10));
+    expect(core.calls, contains('today'));
   });
 
   testWidgets('aba escondida espera para reler', (tester) async {

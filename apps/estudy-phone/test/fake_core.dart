@@ -222,13 +222,18 @@ class FakeCore implements Core {
   Future<List<NoteItem>> notes() async => _answer('notes', () => notebook);
 
   @override
-  Future<void> saveNote({
+  Future<String> saveNote({
     String? id,
     required String title,
     required String body,
     required List<String> tags,
     required int now,
-  }) async => _answer('saveNote $id $title|$body|${tags.join()}', () {});
+  }) async => _answer('saveNote $id $title|$body|${tags.join()}', () => id ?? 'nova');
+
+  bool noRoom = false;
+
+  @override
+  bool dailyCopyFailed() => noRoom;
 
   @override
   Future<void> deleteNote({required String id, required int now}) async =>
@@ -543,12 +548,24 @@ class FakeDevice implements Device {
   Future<String> filesDir() async => '/';
 
   @override
-  Future<void> countDown({
+  Future<bool> countDown({
     required DateTime end,
     required String title,
     required String doneTitle,
     required String doneText,
-  }) async => calls.add('countDown $title ${end.hour}:${end.minute}');
+  }) async {
+    calls.add('countDown $title ${end.hour}:${end.minute}');
+    return allowed;
+  }
+
+  bool allowed = true;
+  final numbers = <String, int>{};
+
+  @override
+  Future<int> number(String name) async => numbers[name] ?? 0;
+
+  @override
+  Future<void> setNumber(String name, int value) async => numbers[name] = value;
 
   @override
   Future<void> stopCountDown() async => calls.add('stopCountDown');

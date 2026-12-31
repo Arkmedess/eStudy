@@ -96,7 +96,7 @@ class _PetViewState extends State<PetView> with WidgetsBindingObserver {
       _keep(frame.svg, info);
       if (_petted case final since? when _seconds(since) > 4) _petted = null;
       if (_still || !_visible) return;
-      _wait = Timer(Duration(milliseconds: frame.waitMs.clamp(33, 60000)), _next);
+      _wait = Timer(Duration(milliseconds: frame.waitMs.clamp(_shortest, 60000)), _next);
     } on Object {
       // Enfeite: se falhar, a tela continua sem ele; quem lê dados já mostra o erro.
       if (mounted) setState(() => _frame = null);
@@ -109,6 +109,9 @@ class _PetViewState extends State<PetView> with WidgetsBindingObserver {
       ..[svg] = info;
     if (_drawn.length > 24) _drawn.remove(_drawn.keys.first)!.picture.dispose();
   }
+
+  /// Comemorando, o desenho muda a cada 180 ms; pedir antes só gastaria bateria.
+  int get _shortest => widget.mood == PetMood.cheer && _petted == null ? 180 : 33;
 
   static double _seconds(Stopwatch watch) => watch.elapsedMilliseconds / 1000;
 

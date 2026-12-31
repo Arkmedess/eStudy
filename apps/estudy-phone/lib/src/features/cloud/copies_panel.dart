@@ -61,7 +61,7 @@ class CopiesPanel extends StatelessWidget {
           children: [
             ItemRow(
               title: 'Guardar fora do celular',
-              detail: 'no Drive, em outro app ou para abrir no computador',
+              detail: 'no Drive ou em outro app; o arquivo vai sem senha',
               leading: IconBadge(Glyph.cloud, tone: c.category(2)),
               trailing: next,
               onTap: () => _takeOut(context),
@@ -82,6 +82,10 @@ class CopiesPanel extends StatelessWidget {
             title: 'Neste celular',
             trailing: 'uma por dia',
             children: [
+              if (study.core.dailyCopyFailed())
+                const PanelText(
+                  'A cópia de hoje não pôde ser feita. Veja se falta espaço no aparelho.',
+                ),
               if (copies.isEmpty) const PanelText('A primeira é feita ao abrir o app amanhã.'),
               for (final copy in copies.take(_shown)) _copy(context, copy),
             ],

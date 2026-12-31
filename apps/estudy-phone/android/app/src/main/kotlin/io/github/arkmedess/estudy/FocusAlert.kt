@@ -27,16 +27,36 @@ object FocusAlert {
     @Volatile
     var appVisible = false
 
-    fun askPermission(activity: Activity) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    /** Pede a permissão na primeira vez. `true` se a pergunta acabou de aparecer. */
+    fun askPermission(activity: Activity): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         val permission = Manifest.permission.POST_NOTIFICATIONS
         // Uma vez só: quem negou pode mudar de ideia nos ajustes do Android.
         val asked = activity.getSharedPreferences("device", Context.MODE_PRIVATE)
-        if (activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
-        if (asked.getBoolean("asked_notice", false)) return
+        if (activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return false
+        if (asked.getBoolean("asked_notice", false)) return false
         asked.edit().putBoolean("asked_notice", true).apply()
         activity.requestPermissions(arrayOf(permission), NOTICE)
+        return true
     }
+
+    fun allowed(context: Context) = manager(context).areNotificationsEnabled()
+
+    /** Remarca o que o reinício do aparelho apagou. */
+    fun restore(context: Context) {
+        val kept = kept(context)
+        val end = kept.getLong("end", 0)
+        if (end == 0L) return
+        val text = { name: String -> kept.getString(name, "").orEmpty() }
+        if (end > System.currentTimeMillis()) {
+            start(context, end, text("title"), text("doneTitle"), text("doneText"))
+        } else {
+            finish(context, text("doneTitle"), text("doneText"))
+        }
+    }
+
+    private fun kept(context: Context) =
+        context.getSharedPreferences("countdown", Context.MODE_PRIVATE)
 
     fun start(context: Context, end: Long, title: String, doneTitle: String, doneText: String) {
         val notice = builder(context, RUNNING)
@@ -57,14 +77,22 @@ object FocusAlert {
         } else {
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end, ring)
         }
+        kept(context).edit()
+            .putLong("end", end)
+            .putString("title", title)
+            .putString("doneTitle", doneTitle)
+            .putString("doneText", doneText)
+            .apply()
     }
 
     fun stop(context: Context) {
         context.getSystemService(AlarmManager::class.java).cancel(ring(context, "", ""))
         manager(context).cancel(NOTICE)
+        kept(context).edit().clear().apply()
     }
 
     fun finish(context: Context, title: String, text: String) {
+        kept(context).edit().clear().apply()
         if (appVisible) return
         val notice = builder(context, DONE).setContentTitle(title).setContentText(text)
         manager(context).notify(NOTICE, notice.setAutoCancel(true).build())
@@ -123,4 +151,11 @@ class FocusRing : BroadcastReceiver() {
         intent.getStringExtra("title").orEmpty(),
         intent.getStringExtra("text").orEmpty(),
     )
+}
+
+/** O aparelho ligou de novo. */
+class FocusBoot : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) FocusAlert.restore(context)
+    }
 }

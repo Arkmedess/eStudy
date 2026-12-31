@@ -1,9 +1,11 @@
 package io.github.arkmedess.estudy
 
 import android.app.Activity
+import android.content.Context
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
@@ -12,10 +14,12 @@ import kotlin.concurrent.thread
 /** Copia arquivos para fora do app e de volta, pela tela de escolha do Android; o Drive entra nela. */
 class OutsideFiles(private val activity: Activity) {
     private var waiting: MethodChannel.Result? = null
-    private var source: File? = null
+
+    /** Em disco: o Android pode refazer a tela enquanto a pessoa escolhe a pasta. */
+    private val kept = activity.getSharedPreferences("outside", Context.MODE_PRIVATE)
 
     fun save(path: String, name: String, result: MethodChannel.Result) {
-        source = File(path)
+        kept.edit().putString("source", path).apply()
         val ask = Intent(Intent.ACTION_CREATE_DOCUMENT).putExtra(Intent.EXTRA_TITLE, name)
         open(SAVE, ask, result)
     }
@@ -39,11 +43,12 @@ class OutsideFiles(private val activity: Activity) {
     /** Diz se a resposta era para cá. */
     fun onResult(request: Int, code: Int, data: Intent?): Boolean {
         if (request != SAVE && request != PICK) return false
-        val result = waiting ?: return true
+        val result = waiting
         waiting = null
         val chosen = data?.data?.takeIf { code == Activity.RESULT_OK }
-        if (chosen == null) {
-            result.success(null)
+        // Sem quem espere, trazer uma cópia não tem continuação; guardar tem, ou ficaria vazia.
+        if (chosen == null || (result == null && request == PICK)) {
+            result?.success(null)
             return true
         }
         // O Drive pode buscar o arquivo na internet: fora da linha da tela.
@@ -56,14 +61,19 @@ class OutsideFiles(private val activity: Activity) {
                 Result.failure(problem)
             }
             activity.runOnUiThread {
-                answer.fold(result::success) { result.error("copy", it.message, null) }
+                if (result == null) {
+                    val said = if (answer.isSuccess) R.string.copy_kept else R.string.copy_failed
+                    Toast.makeText(activity, said, Toast.LENGTH_LONG).show()
+                } else {
+                    answer.fold(result::success) { result.error("copy", it.message, null) }
+                }
             }
         }
         return true
     }
 
     private fun copyOut(target: Uri): Boolean {
-        val file = source ?: throw IOException("sem arquivo")
+        val file = File(kept.getString("source", null) ?: throw IOException("sem arquivo"))
         val output = activity.contentResolver.openOutputStream(target, "wt")
         (output ?: throw IOException("sem destino")).use { out ->
             file.inputStream().use { it.copyTo(out) }

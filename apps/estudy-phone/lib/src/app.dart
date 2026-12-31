@@ -143,17 +143,34 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     // Já aqui: um bloco que terminou com o app fechado precisa ser gravado em qualquer aba.
     _focus = FocusController(_study);
     _cloud = CloudController(_study);
+    _waitMidnight();
+  }
+
+  Timer? _midnight;
+
+  /// Com o app aberto na virada, a tela Hoje passa para o dia novo.
+  void _waitMidnight() {
+    final now = _study.clock();
+    _midnight?.cancel();
+    _midnight = Timer(DateTime(now.year, now.month, now.day + 1).difference(now), () {
+      _study.refresh();
+      _waitMidnight();
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Pode ter virado o dia enquanto o app estava atrás.
-    if (state == AppLifecycleState.resumed) _study.refresh();
+    if (state == AppLifecycleState.resumed) {
+      _study.refresh();
+      _waitMidnight();
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _midnight?.cancel();
     _focus.dispose();
     _cloud.dispose();
     super.dispose();

@@ -69,6 +69,9 @@ class CloudController extends ChangeNotifier with WidgetsBindingObserver {
   CloudStage stage = const CloudOff();
   bool wifiOnly = false;
 
+  /// Última chave digitada, para corrigir em vez de digitar de novo.
+  String typedCode = '';
+
   bool _linked = false;
   Timer? _timer;
   bool _again = false;
