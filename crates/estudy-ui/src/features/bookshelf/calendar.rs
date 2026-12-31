@@ -100,6 +100,12 @@ pub(super) fn view_calendar(
             .padding(4.0)
             .style(move |_, status| theme.subtle_button_style(status))
     };
+    // Na coluna estreita, a contagem por extenso encosta no nome do mês.
+    let pages = if matches!(size, MonthSize::Small(_)) {
+        format!("{total} p.")
+    } else {
+        format!("{total} págs")
+    };
     let head = row![
         container(tile_heading(
             Icon::Calendar,
@@ -109,7 +115,7 @@ pub(super) fn view_calendar(
             theme,
         ))
         .width(Length::Fill),
-        faint(format!("{total} págs"), theme),
+        faint(pages, theme),
         arrow(Icon::ChevronLeft, -1),
         arrow(Icon::ChevronRight, 1),
     ]

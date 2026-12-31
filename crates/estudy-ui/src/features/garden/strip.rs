@@ -94,7 +94,7 @@ fn seeds_card<'a>(
     height: f32,
     theme: EstudyTheme,
 ) -> View<'a> {
-    let room = if props.is_small() { 4 } else { 5 };
+    let room = if props.is_small() { 3 } else { 5 };
     let mut line = Row::new().spacing(6.0).width(Length::Fill);
     let size = theme.fs(if props.is_small() {
         FONT_SIZE_XS

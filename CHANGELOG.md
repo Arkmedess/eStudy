@@ -42,6 +42,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - O cachorro e o coelho dormiam com a língua e os dentes à mostra.
 - `estudy-desktop --help` abria o app. Agora mostra a ajuda.
 - Ajustes: `Aparência` e `Pet` cabem na tela sem rolar, também em notebook e com a coleção inteira.
+- Em notebook, a contagem de páginas encostava no mês (Leitura) e os nomes das sementes, na borda (Jardim).
 
 ### Alterado
 
