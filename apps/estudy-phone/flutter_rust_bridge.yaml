@@ -1,0 +1,10 @@
+# Lido por scripts/phone_bridge.sh.
+rust_root: ../../crates/estudy-bridge/
+rust_input: crate::api
+dart_output: lib/src/bridge
+type_64bit_int: true
+web: false
+add_mod_to_lib: false
+auto_upgrade_dependency: false
+dart_format_line_length: 100
+stop_on_error: true
