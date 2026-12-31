@@ -66,12 +66,14 @@ class FakeCore implements Core {
   Future<List<HabitItem>> habits({required int now}) async => _answer('habits', () => week);
 
   @override
-  Future<void> addTask({required String title, int? inDays, required int now}) async =>
+  Future<int?> addTask({required String title, int? inDays, required int now}) async =>
       _answer('addTask $title $inDays', () {
+        final days = title.endsWith('amanhã') ? 1 : inDays;
         tasks = [
           ...tasks,
-          TaskItem(id: '${tasks.length}', title: title, done: false, daysFromToday: inDays),
+          TaskItem(id: '${tasks.length}', title: title, done: false, daysFromToday: days),
         ];
+        return days;
       });
 
   @override

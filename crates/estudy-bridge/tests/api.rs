@@ -97,8 +97,10 @@ fn a_folder_that_cannot_be_used_is_reported() {
 #[test]
 fn the_day_written_in_the_task_wins_over_the_chosen_one() {
     let (_root, core) = core();
-    core.add_task("Lista 4 amanhã".to_string(), Some(0), NOW)
+    let days = core
+        .add_task("Lista 4 amanhã".to_string(), Some(0), NOW)
         .unwrap();
+    assert_eq!(days, Some(1));
     let task = &core.open_tasks(NOW).unwrap()[0];
     assert_eq!(
         (task.title.as_str(), task.days_from_today),

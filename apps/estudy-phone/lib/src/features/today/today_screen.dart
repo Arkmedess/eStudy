@@ -115,14 +115,26 @@ class TodayScreen extends StatelessWidget {
           child: QuickAdd(
             hint: 'Lista 4 sexta',
             label: 'Nova tarefa',
-            onSubmit: (title) => attempt(
-              context,
-              () => study.change((core, now) => core.addTask(title: title, inDays: 0, now: now)),
-            ),
+            onSubmit: (title) => _add(context, title),
           ),
         ),
       ],
     );
+  }
+
+  /// Uma tarefa de outro dia não aparece nesta tela: sem o aviso, pareceria perdida.
+  Future<bool> _add(BuildContext context, String title) async {
+    int? days;
+    final added = await attempt(
+      context,
+      () => study.change(
+        (core, now) async => days = await core.addTask(title: title, inDays: 0, now: now),
+      ),
+    );
+    if (added && context.mounted && (days ?? 0) != 0) {
+      tell(context, 'Anotada para ${relativeDay(days!, study.clock())}.');
+    }
+    return added;
   }
 
   Widget _task(BuildContext context, TaskItem task, {String? detail}) => CheckRow(

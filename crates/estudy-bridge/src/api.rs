@@ -202,7 +202,13 @@ impl Core {
     /// Cria uma tarefa, daqui a `in_days` dias ou sem dia.
     ///
     /// O dia escrito no fim do texto, como em `Lista 4 sexta`, vale mais que `in_days`.
-    pub fn add_task(&self, title: String, in_days: Option<u32>, now: i64) -> Result<(), Failure> {
+    /// Devolve a quantos dias de hoje a tarefa ficou, para a tela avisar quando não for hoje.
+    pub fn add_task(
+        &self,
+        title: String,
+        in_days: Option<u32>,
+        now: i64,
+    ) -> Result<Option<i32>, Failure> {
         let now = wall(now)?;
         let typed = parse_quick_entry(&title, now.date_naive());
         let chosen = in_days.map(|days| now.date_naive() + chrono::Days::new(days.into()));
@@ -218,7 +224,7 @@ impl Core {
             day,
         };
         TasksService::create(&mut self.lock().0, &new, now)?;
-        Ok(())
+        Ok(days_from(now.date_naive(), day))
     }
 
     /// Conclui ou reabre uma tarefa.
@@ -344,8 +350,12 @@ fn task_item(task: &Task, today: NaiveDate) -> TaskItem {
         id: task.id.to_string(),
         title: task.title.clone(),
         done: task.status == TaskStatus::Done,
-        days_from_today: day.and_then(|day| i32::try_from((day - today).num_days()).ok()),
+        days_from_today: days_from(today, day),
     }
+}
+
+fn days_from(today: NaiveDate, day: Option<NaiveDate>) -> Option<i32> {
+    day.and_then(|day| i32::try_from((day - today).num_days()).ok())
 }
 
 fn habit_item(week: HabitWeek) -> HabitItem {

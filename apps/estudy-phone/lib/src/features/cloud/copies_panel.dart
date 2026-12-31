@@ -38,9 +38,9 @@ class CopiesPanel extends StatelessWidget {
   Future<void> _restore(BuildContext context, String path, String name) async {
     final sure = await confirm(
       context,
-      title: 'Voltar para $name?',
+      title: 'Restaurar $name?',
       hint: 'O que está no app agora vira outra cópia antes, então dá para desfazer.',
-      action: 'Voltar',
+      action: 'Restaurar',
     );
     if (!sure || !context.mounted) return;
     final done = await attempt(
@@ -102,7 +102,7 @@ class CopiesPanel extends StatelessWidget {
       detail: '${copy.automatic ? 'automática' : 'feita por você'} · $size',
       trailing: TextButton(
         onPressed: () => _restore(context, copy.path, when),
-        child: const Text('Voltar'),
+        child: const Text('Restaurar'),
       ),
     );
   }

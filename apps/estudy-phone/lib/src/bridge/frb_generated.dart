@@ -109,7 +109,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiCoreAddSubject({required Core that, required String name, required int now});
 
-  Future<void> crateApiCoreAddTask({
+  Future<int?> crateApiCoreAddTask({
     required Core that,
     required String title,
     int? inDays,
@@ -470,7 +470,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "Core_add_subject", argNames: ["that", "name", "now"]);
 
   @override
-  Future<void> crateApiCoreAddTask({
+  Future<int?> crateApiCoreAddTask({
     required Core that,
     required String title,
     int? inDays,
@@ -489,7 +489,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_CastedPrimitive_i_64(now, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7, port: port_);
         },
-        codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_failure),
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_i_32,
+          decodeErrorData: sse_decode_failure,
+        ),
         constMeta: kCrateApiCoreAddTaskConstMeta,
         argValues: [that, title, inDays, now],
         apiImpl: this,
@@ -3918,7 +3921,8 @@ class CoreImpl extends RustOpaque implements Core {
   /// Cria uma tarefa, daqui a `in_days` dias ou sem dia.
   ///
   /// O dia escrito no fim do texto, como em `Lista 4 sexta`, vale mais que `in_days`.
-  Future<void> addTask({required String title, int? inDays, required int now}) =>
+  /// Devolve a quantos dias de hoje a tarefa ficou, para a tela avisar quando não for hoje.
+  Future<int?> addTask({required String title, int? inDays, required int now}) =>
       RustLib.instance.api.crateApiCoreAddTask(that: this, title: title, inDays: inDays, now: now);
 
   /// Dias com compromisso, de hoje até `days` dias adiante.

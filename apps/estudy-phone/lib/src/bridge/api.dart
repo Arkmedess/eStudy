@@ -11,7 +11,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `event_item`, `focus_view`, `habit_item`, `lock`, `task_item`, `wall`
+// These functions are ignored because they are not marked as `pub`: `days_from`, `event_item`, `focus_view`, `habit_item`, `lock`, `task_item`, `wall`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Core>>
@@ -52,7 +52,8 @@ abstract class Core implements RustOpaqueInterface {
   /// Cria uma tarefa, daqui a `in_days` dias ou sem dia.
   ///
   /// O dia escrito no fim do texto, como em `Lista 4 sexta`, vale mais que `in_days`.
-  Future<void> addTask({required String title, int? inDays, required int now});
+  /// Devolve a quantos dias de hoje a tarefa ficou, para a tela avisar quando não for hoje.
+  Future<int?> addTask({required String title, int? inDays, required int now});
 
   /// Dias com compromisso, de hoje até `days` dias adiante.
   Future<List<AgendaDay>> agenda({required int days, required int now});

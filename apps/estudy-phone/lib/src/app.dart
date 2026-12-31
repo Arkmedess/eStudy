@@ -26,7 +26,6 @@ import 'shared/pt_localizations.dart';
 import 'shared/study.dart';
 import 'theme/app_theme.dart';
 import 'theme/icons.dart';
-import 'theme/tokens.dart';
 
 /// Abre o núcleo e mostra o app; se o banco não abrir, explica e deixa tentar de novo.
 class StudyApp extends StatefulWidget {
@@ -100,7 +99,8 @@ SystemUiOverlayStyle _systemBars(BuildContext context) {
   final style = light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light;
   return style.copyWith(
     statusBarColor: Colors.transparent,
-    systemNavigationBarColor: StudyColors.of(context).panel,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarContrastEnforced: false,
     systemNavigationBarIconBrightness: light ? Brightness.dark : Brightness.light,
   );
 }

@@ -100,6 +100,13 @@ void main() {
       expect(find.text('Toque para criar o primeiro.'), findsOneWidget);
       await _write(tester, 'Lista 4 sexta');
       expect(core.calls, contains('addTask Lista 4 sexta 0'));
+      expect(find.textContaining('Anotada para'), findsNothing);
+    });
+
+    testWidgets('tarefa de outro dia avisa para quando ficou', (tester) async {
+      await _open(tester, FakeCore());
+      await _write(tester, 'Prova amanhã');
+      expect(find.text('Anotada para amanhã.'), findsOneWidget);
     });
 
     testWidgets('o compromisso leva ao foco e o pet recebe carinho', (tester) async {
@@ -371,7 +378,7 @@ void main() {
       expect(_device.calls, contains('saveOutside /copia.db estudy-2026-12-30.db'));
       _device.picked = '/escolhida.db';
       await _tap(tester, find.text('Trazer uma cópia'));
-      await _tap(tester, find.widgetWithText(FilledButton, 'Voltar'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Restaurar'));
       expect(core.calls, contains('restore /escolhida.db'));
     });
   });

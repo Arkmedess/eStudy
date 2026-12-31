@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 
@@ -8,6 +9,8 @@ import 'src/shared/device.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // O Android 15 já desenha até a borda; nos anteriores é preciso pedir.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).ignore();
   runApp(const StudyApp(open: _openCore));
 }
 
