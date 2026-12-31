@@ -4,7 +4,7 @@ Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, cad
 
 ![Tela Início com tarefas, agenda do dia, relógio de foco, leitura, finanças e jardim](docs/images/inicio.webp)
 
-> **Versão publicada:** `v0.12.2`. O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+> **Versão publicada:** `v0.13.0`. O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## O que tem dentro
 
@@ -61,6 +61,15 @@ sh install.sh
 ```
 
 Sem o instalador, baixe o pacote na [página de versões](https://github.com/Arkmedess/eStudy/releases/latest), descompacte e rode o `install.sh` que vem dentro.
+
+### No celular (Android)
+
+Primeira versão, com Hoje, Tarefas, Hábitos e Foco. Baixe o arquivo no próprio celular e abra; o Android pede para permitir a instalação por esse navegador.
+
+- [Para a maioria dos aparelhos (64 bits)](https://github.com/Arkmedess/eStudy/releases/latest/download/estudy-android-arm64-v8a.apk)
+- [Para aparelhos antigos (32 bits)](https://github.com/Arkmedess/eStudy/releases/latest/download/estudy-android-armeabi-v7a.apk)
+
+Funciona do Android 7.0 em diante, sem pedir permissões. Os dados ficam só no celular: ainda não há sincronização com o computador nem cópia de segurança, então desinstalar o app apaga tudo.
 
 ### Atualizar
 

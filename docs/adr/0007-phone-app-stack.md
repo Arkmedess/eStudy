@@ -50,7 +50,8 @@ As bibliotecas vão sem compressão, o padrão do Android desde a API 23: o arqu
 
 ## O que ainda falta provar
 
-* **Aparelho antigo de verdade.** Os APKs foram gerados e conferidos, mas não rodaram em nenhum Android. Falta abrir em um Android 7 ou 8 de 32 bits e medir abertura, memória e fluidez.
+* **Aparelho antigo de verdade.** Os APKs só rodaram em emulador. Falta abrir em um Android 7 ou 8 de 32 bits e medir abertura, memória e fluidez.
+  * Em emulador (2026-12-31): o APK de 32 bits abriu no Android 11 e o de 64 bits, no 14. No Android 7.0, uma variante x86_64 abriu em 0,7 s com 38 MB. O tradutor de ARM do Android 11 não entende uma instrução do APK de 64 bits e fecha o app; isso é do emulador e não se repetiu no 14.
 * **Sincronizar computador e celular.** Hoje são dois bancos separados. Copiar o banco inteiro perderia mudanças feitas nos dois lados. As moedas são uma corrente assinada em ordem, então dois aparelhos não podem emendar na mesma: cada um precisa da sua.
 * **Fuso.** O app grava a hora do relógio da pessoa como se fosse UTC. Em dois aparelhos com fusos diferentes, isso troca a ordem dos registros. Mudar o relógio durante um bloco de foco também muda o tempo contado.
 * **Aviso no fim do foco.** Com o app fechado, nada toca quando o tempo acaba; o bloco é gravado na próxima abertura. Avisar exige permissão de notificação e alarme.

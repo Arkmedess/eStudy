@@ -93,7 +93,14 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - `v0.12.1`: tela correta em computadores que só têm OpenGL.
   - `v0.12.2`: barra de título única e pacote sem dados de exemplo.
 
+- **v0.13.0** *(Concluído)*
+  - Primeiro app de celular, para Android 7.0 em diante: Hoje, Tarefas, Hábitos e Foco.
+  - Finanças com contas próprias, salário em partes e lançamento por `Saiu` e `Entrou`.
+  - Plantas, pets, temas e relógios raros e lendários.
+  - Fechar o dia, `Seu dia` na hora atual e exportação em planilhas e notas.
+
 - **Sem versão definida**
+  - Sincronizar computador e celular sem nuvem.
   - Importação de planilhas e notas.
   - Pacotes para Windows e macOS.
 

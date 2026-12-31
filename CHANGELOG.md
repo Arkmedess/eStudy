@@ -6,6 +6,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-31
+
 ### Adicionado
 
 - Finanças: salário e outras contas de todo mês podem cair em duas partes, com a porcentagem e o dia de cada uma (40% dia 5, 60% dia 20). Dá para mudar o valor só do mês ou dali em diante, e zero pula o mês.
@@ -587,7 +589,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/Arkmedess/eStudy/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/Arkmedess/eStudy/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/Arkmedess/eStudy/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/Arkmedess/eStudy/compare/v0.11.0...v0.12.0

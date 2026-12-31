@@ -14,7 +14,9 @@ No Linux, de 64 ou de 32 bits:
 curl -fsSL {repo}/releases/latest/download/install.sh | sh
 ```
 
-Quem já instalou assim atualiza pelo próprio app, em Ajustes › Seus dados."""
+Quem já instalou assim atualiza pelo próprio app, em Ajustes › Seus dados.
+
+No Android 7.0 em diante, baixe o APK no celular e abra: [64 bits, a maioria dos aparelhos]({repo}/releases/latest/download/estudy-android-arm64-v8a.apk) ou [32 bits, aparelhos antigos]({repo}/releases/latest/download/estudy-android-armeabi-v7a.apk)."""
 
 
 def section(changelog: str, version: str) -> str:
