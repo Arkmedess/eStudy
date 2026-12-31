@@ -29,7 +29,9 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 - `crates/estudy-app` tem um serviço por módulo; `apps/estudy-mcp` expõe esses serviços por MCP
   (stdio; grava só com a permissão de Ajustes, sempre por `estudy-app` e com registro em `mcp_audit_log`).
 - `estudy-app` devolve tipos do domínio; texto para agente fica em `apps/estudy-mcp/src/views.rs`. O celular o compila
-  com `--no-default-features` ([ADR-0007](docs/adr/0007-phone-app-stack.md), ainda proposta).
+  com `--no-default-features` ([ADR-0007](docs/adr/0007-phone-app-stack.md)).
+- `apps/estudy-phone` (Flutter, Android) usa `crates/estudy-bridge`, o único crate com `unsafe`, só no arquivo gerado.
+  Mudou `api.rs`? Rode `scripts/phone_bridge.sh`. APKs: `scripts/package_android.sh` ([README](apps/estudy-phone/README.md)).
 - A tag `vX.Y.Z` compila e publica o pacote de Linux (`release.yml`); as notas saem da seção da versão no
   `CHANGELOG.md`. Pacote local: `cargo build --release --no-default-features -p estudy-desktop -p estudy-mcp`
   e `bash scripts/package_linux.sh` ([ADR-0006](docs/adr/0006-binary-and-updates.md)).

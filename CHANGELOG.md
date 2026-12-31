@@ -32,6 +32,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Loja: pingente de lua, gola de marinheiro, tábuas Coral e Violeta néon, e os conjuntos Fundo do mar, Grande viagem, Fase final e Noite boreal.
 - Instalador: ícone também em PNG, em vários tamanhos, para menus que não leem SVG.
 - Início: o `Seu dia` abre na hora atual. O que já passou fica recolhido em uma linha, que abre com um clique, e no lugar aparece o começo de amanhã. Em Ajustes › Seu dia dá para trocar por `Próximo` ou `Começo`.
+- Celular: primeira versão do app para Android 7.0 em diante, com Hoje, Tarefas, Hábitos e Foco. Guarda tudo no aparelho, não pede permissões e ainda não conversa com o computador.
 
 ### Corrigido
 
