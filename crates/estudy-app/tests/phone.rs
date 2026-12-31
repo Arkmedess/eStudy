@@ -270,12 +270,8 @@ fn a_copy_a_day_and_going_back_to_one() {
     let copy = CopiesService::now(&conn, &paths, now()).unwrap();
     StudiesService::add_subject(&conn, "Física", now()).unwrap();
     let person = CopiesService::restore(&mut conn, &paths, &copy, now()).unwrap();
-    assert!(
-        StudiesService::everything(&conn)
-            .unwrap()
-            .subjects
-            .is_empty()
-    );
+    let studies = StudiesService::everything(&conn).unwrap();
+    assert_eq!(studies.subjects.len(), 0);
     assert_eq!(person.name, "Estudante");
 }
 
