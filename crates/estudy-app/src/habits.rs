@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use estudy_domain::{EntityId, Habit, same_topic};
 use estudy_storage::{SqliteHabitsRepository, StorageError};
 use rusqlite::Connection;
@@ -24,6 +24,25 @@ pub struct HabitStatus {
     pub done_this_week: u8,
     /// Meta de dias por semana.
     pub weekly_goal: u8,
+}
+
+/// Hábito e os sete dias da semana corrente.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HabitWeek {
+    /// O hábito, com todos os dias marcados.
+    pub habit: Habit,
+    /// Dias marcados, de segunda a domingo.
+    pub days: [bool; 7],
+    /// Posição de hoje em `days`.
+    pub today_index: usize,
+}
+
+impl HabitWeek {
+    /// Se já foi marcado hoje.
+    #[must_use]
+    pub fn done_today(&self) -> bool {
+        self.days.get(self.today_index).copied().unwrap_or(false)
+    }
 }
 
 /// Hábito a criar.
@@ -93,6 +112,20 @@ impl HabitsService {
                 done_this_week: habit.completions_in_week(today),
                 weekly_goal: habit.weekly_goal,
                 title: habit.title,
+            })
+            .collect())
+    }
+
+    /// Hábitos com os dias marcados de segunda a domingo da semana de `today`.
+    pub fn week(conn: &Connection, today: NaiveDate) -> Result<Vec<HabitWeek>, StorageError> {
+        let today_index = today.weekday().num_days_from_monday();
+        let monday = today - Days::new(u64::from(today_index));
+        Ok(Self::list(conn)?
+            .into_iter()
+            .map(|habit| HabitWeek {
+                days: [0, 1, 2, 3, 4, 5, 6].map(|day| habit.is_done_on(monday + Days::new(day))),
+                today_index: today_index as usize,
+                habit,
             })
             .collect())
     }

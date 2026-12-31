@@ -4,6 +4,7 @@ members = [
     "crates/estudy-domain",
     "crates/estudy-storage",
     "crates/estudy-app",
+    "crates/estudy-bridge",
     "crates/estudy-audio",
     "crates/estudy-ui-kit",
     "crates/estudy-ui",
@@ -56,6 +57,12 @@ opt-level = 2
 lto = "thin"
 strip = "symbols"
 codegen-units = 1
+
+# Biblioteca do celular. `s` e `unwind` foram escolhidos por medida: docs/adr/0007-phone-app-stack.md.
+[profile.phone]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

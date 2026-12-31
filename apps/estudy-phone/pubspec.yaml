@@ -1,0 +1,41 @@
+name: estudy_phone
+description: "eStudy no celular."
+publish_to: none
+# O número depois do `+` é major * 10000 + minor * 100 + patch; package_android.sh confere.
+version: 0.13.0+1300
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  # O material_ui já o traz; aqui só para declarar o idioma (pt_localizations.dart).
+  cupertino_ui: ^1.1.8
+  flutter:
+    sdk: flutter
+  # Igual ao crate `flutter_rust_bridge` de crates/estudy-bridge; sobem juntos.
+  flutter_rust_bridge: 2.13.0
+  material_ui: ^1.5.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: false
+  fonts:
+    - family: DM Sans
+      fonts:
+        - asset: assets/fonts/DMSans-Regular.ttf
+        - asset: assets/fonts/DMSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/DMSans-SemiBold.ttf
+          weight: 600
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/Newsreader-Medium.ttf
+          weight: 500
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500

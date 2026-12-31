@@ -120,11 +120,13 @@ git config core.hooksPath .githooks                  # validação antes do comm
 | `crates/estudy-domain` | Regras puras, sem banco nem tela |
 | `crates/estudy-storage` | SQLite: repositórios, migrações e cópias |
 | `crates/estudy-audio` | Sons de foco gerados na hora |
-| `crates/estudy-app` | Um serviço por módulo: a porta do servidor MCP e do futuro app de celular |
+| `crates/estudy-app` | Um serviço por módulo: a porta do servidor MCP e do app de celular |
+| `crates/estudy-bridge` | Ponte entre o `estudy-app` e o Flutter |
 | `crates/estudy-ui-kit` | Temas, fontes, ícones e desenhos |
 | `crates/estudy-ui` | Telas |
 | `apps/estudy-desktop` | O aplicativo e a captura de telas |
 | `apps/estudy-mcp` | Servidor para agentes de IA |
+| `apps/estudy-phone` | App de celular em Flutter ([como compilar](apps/estudy-phone/README.md)) |
 | `apps/estudy-preview` | Vitrine de telas e componentes |
 
 ### Consumo medido

@@ -48,6 +48,23 @@ class ProjectRulesTest(unittest.TestCase):
         }
         self.assertEqual(rules.fixed_colors(project(allowed)), [])
 
+    def test_phone_colors_only_in_the_tokens(self):
+        lib = "apps/estudy-phone/lib/src/"
+        line = "final a = Color(0xFF000000);\nfinal b = Colors.red;\nfinal c = Colors.transparent;\n"
+        self.assertEqual(len(rules.phone_colors(project({lib + "a.dart": line}))), 2)
+        self.assertEqual(rules.phone_colors(project({lib + "theme/tokens.dart": line})), [])
+
+    def test_phone_asks_for_no_permission(self):
+        name = "apps/estudy-phone/android/app/src/main/AndroidManifest.xml"
+        asks = project({name: '<uses-permission android:name="android.permission.INTERNET"/>'})
+        self.assertEqual(len(rules.phone_permissions(asks)), 1)
+        self.assertEqual(rules.phone_permissions(project({name: "<manifest/>"})), [])
+
+    def test_only_the_bridge_has_its_own_lints(self):
+        own = '[package]\nname = "x"\n[lints.rust]\nunsafe_code = "allow"\n'
+        self.assertEqual(len(rules.unsafe_code(project({"crates/x/Cargo.toml": own}))), 1)
+        self.assertEqual(rules.unsafe_code(project({"crates/estudy-bridge/Cargo.toml": own})), [])
+
     def test_converted_screens_reject_typed_insets(self):
         screen = "crates/estudy-ui/src/features/home/card.rs"
         with tempfile.TemporaryDirectory() as folder:

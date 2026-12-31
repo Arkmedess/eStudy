@@ -124,7 +124,7 @@ fi
 # O pacote publicado sai sem os dados de exemplo; esta é a mesma combinação.
 run_step "clippy sem dados de exemplo" timeout "$CHECK_TIMEOUT" cargo clippy -p estudy-desktop --no-default-features -q --message-format=short -- -D warnings
 # O app de celular compila os serviços sem a ligação com agentes.
-run_step "clippy dos serviços para o celular" timeout "$CHECK_TIMEOUT" cargo clippy -p estudy-app --no-default-features --all-targets -q --message-format=short -- -D warnings
+run_step "clippy dos serviços para o celular" timeout "$CHECK_TIMEOUT" cargo clippy -p estudy-app -p estudy-bridge --no-default-features --all-targets -q --message-format=short -- -D warnings
 
 echo ""
 echo "=================================================================="

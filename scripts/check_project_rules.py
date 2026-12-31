@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 UNSCALED_SIZE = re.compile(r"\.(?:text_)?size\(\s*(FONT_SIZE_\w+|\d+\.\d+)\s*\)|^\s*FONT_SIZE_\w+,\s*$")
+DART_COLOR = re.compile(r"\bColor(?:\.from\w+)?\(|\bColors\.(?!transparent)")
 FIXED_COLOR = re.compile(r"Color::from_rgb|Color::BLACK|Color::WHITE|Color\s*\{\s*r:")
 
 
@@ -92,7 +93,8 @@ def layering(root: Path) -> list[str]:
     forbidden = {
         "crates/estudy-ui": ["estudy-storage", "rusqlite", "estudy-app"],
         "crates/estudy-domain": ["estudy-storage", "rusqlite", "iced"],
-        "crates/estudy-app": ["estudy-ui", "iced"],
+        "crates/estudy-app": ["estudy-ui", "iced", "flutter_rust_bridge"],
+        "crates/estudy-bridge": ["estudy-storage", "rusqlite", "estudy-ui", "iced"],
     }
     return [
         f"{crate}/Cargo.toml: não pode depender de `{name}`"
@@ -102,7 +104,46 @@ def layering(root: Path) -> list[str]:
     ]
 
 
-RULES = (iced_features, toolchain, font_scale, fixed_colors, text_insets, layering)
+def phone_colors(root: Path) -> list[str]:
+    """No app de celular, cor em número só no arquivo de tokens."""
+    tokens = "apps/estudy-phone/lib/src/theme/tokens.dart"
+    return [
+        f"{path.relative_to(root).as_posix()}:{number}: cor fixa; use `StudyColors`"
+        for path in sorted((root / "apps/estudy-phone/lib").rglob("*.dart"))
+        if path != root / tokens
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if DART_COLOR.search(line)
+    ]
+
+
+def phone_permissions(root: Path) -> list[str]:
+    """O app de celular guarda tudo no aparelho e não pede permissão nenhuma."""
+    name = "apps/estudy-phone/android/app/src/main/AndroidManifest.xml"
+    return [f"{name}: o app não pede permissões"] if "<uses-permission" in _read(root, name) else []
+
+
+def unsafe_code(root: Path) -> list[str]:
+    """Todo crate herda a proibição de `unsafe`; só a ponte, com código gerado, tem a sua."""
+    return [
+        f"{path.relative_to(root).as_posix()}: use `[lints] workspace = true`"
+        for folder in ("crates", "apps")
+        for path in sorted((root / folder).glob("*/Cargo.toml"))
+        if path.parent.name != "estudy-bridge"
+        and not re.search(r"^\[lints\]\nworkspace = true", path.read_text(encoding="utf-8"), re.MULTILINE)
+    ]
+
+
+RULES = (
+    iced_features,
+    toolchain,
+    font_scale,
+    fixed_colors,
+    text_insets,
+    layering,
+    phone_colors,
+    phone_permissions,
+    unsafe_code,
+)
 
 
 def check(root: Path) -> list[str]:

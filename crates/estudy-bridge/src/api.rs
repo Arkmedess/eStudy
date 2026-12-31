@@ -1,0 +1,334 @@
+//! O que o app de celular pode pedir ao núcleo.
+//!
+//! `now` é sempre a hora do relógio da pessoa em segundos, sem fuso: o "14:00" de um compromisso
+//! é o que o celular mostra. Quem chama informa a hora, para o núcleo não depender do fuso que o
+//! Android entrega ao código nativo.
+
+// O texto que vem do Dart já chega com dono; `&str` só mudaria a assinatura.
+#![allow(clippy::needless_pass_by_value)]
+
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use chrono::{DateTime, NaiveDate, Utc};
+use estudy_app::{
+    AppError, AppPaths, Connection, FocusTimer, HabitWeek, HabitsService, NewHabit, NewTask,
+    Profile, RunningBlock, StorageError, TaskChange, TasksService, TodayService,
+};
+use estudy_domain::{CalendarOccurrence, Task, TaskPriority, TaskStatus};
+
+/// Por que um pedido não foi atendido.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureKind {
+    /// O pedido veio incompleto ou fora dos limites; a mensagem pode ir para a tela.
+    Invalid,
+    /// O item não existe mais.
+    NotFound,
+    /// O banco recusou.
+    Storage,
+}
+
+/// Erro que o Dart recebe como exceção.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    /// Tipo do erro.
+    pub kind: FailureKind,
+    /// Explicação em português.
+    pub message: String,
+}
+
+impl From<AppError> for Failure {
+    fn from(err: AppError) -> Self {
+        let kind = match err {
+            AppError::Invalid(_) => FailureKind::Invalid,
+            AppError::NotFound(_) => FailureKind::NotFound,
+            AppError::Storage(_) => FailureKind::Storage,
+        };
+        Self {
+            kind,
+            message: err.to_string(),
+        }
+    }
+}
+
+impl From<StorageError> for Failure {
+    fn from(err: StorageError) -> Self {
+        AppError::from(err).into()
+    }
+}
+
+/// Compromisso do dia.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventItem {
+    /// Título.
+    pub title: String,
+    /// Ocupa o dia todo.
+    pub all_day: bool,
+    /// Minuto do dia em que começa.
+    pub start_minute: u16,
+    /// Minuto do dia em que termina.
+    pub end_minute: u16,
+}
+
+/// Tarefa em uma lista.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskItem {
+    /// Identificador.
+    pub id: String,
+    /// Título.
+    pub title: String,
+    /// Concluída.
+    pub done: bool,
+    /// Dias entre hoje e o dia de fazer; negativo já passou, vazio é sem dia.
+    pub days_from_today: Option<i32>,
+}
+
+/// Hábito com a semana corrente.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HabitItem {
+    /// Identificador.
+    pub id: String,
+    /// Nome.
+    pub title: String,
+    /// Quando, onde ou quanto; pode vir vazio.
+    pub detail: String,
+    /// Posição na paleta de categorias.
+    pub color_index: u32,
+    /// Meta de dias por semana.
+    pub weekly_goal: u8,
+    /// Dias marcados, de segunda a domingo.
+    pub days: Vec<bool>,
+    /// Posição de hoje em `days`.
+    pub today_index: u32,
+    /// Marcado hoje.
+    pub done_today: bool,
+}
+
+/// O que a tela Hoje mostra.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodayView {
+    /// Compromissos, em ordem de horário.
+    pub events: Vec<EventItem>,
+    /// Tarefas de dias que já passaram.
+    pub overdue: Vec<TaskItem>,
+    /// Tarefas de hoje.
+    pub tasks: Vec<TaskItem>,
+    /// Hábitos.
+    pub habits: Vec<HabitItem>,
+    /// Minutos focados hoje.
+    pub focus_minutes: u32,
+}
+
+/// Bloco de foco em andamento.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FocusView {
+    /// Duração escolhida, em minutos.
+    pub planned_minutes: u32,
+    /// Segundos que faltavam na hora do pedido.
+    pub remaining_seconds: u32,
+    /// Em pausa.
+    pub paused: bool,
+    /// Tarefa do bloco; vazio em bloco livre.
+    pub title: Option<String>,
+}
+
+/// Bloco que acabou de ser gravado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FocusResult {
+    /// Minutos focados.
+    pub minutes: u32,
+    /// Moedas ganhas.
+    pub coins: i64,
+}
+
+/// O banco aberto e a pessoa dona dele.
+pub struct Core {
+    open: Mutex<(Connection, Profile)>,
+}
+
+impl Core {
+    /// Abre o banco na pasta que o sistema dá ao app, criando o que faltar.
+    pub fn open(root: String, now: i64) -> Result<Core, Failure> {
+        let paths = AppPaths::from_sandbox_root(Path::new(&root));
+        paths.ensure_dirs()?;
+        let open = estudy_app::open(&paths, wall(now)?)?;
+        Ok(Self {
+            open: Mutex::new(open),
+        })
+    }
+
+    /// Agenda, tarefas, hábitos e foco do dia.
+    pub fn today(&self, now: i64) -> Result<TodayView, Failure> {
+        let day = wall(now)?.date_naive();
+        let today = TodayService::load(&self.lock().0, day)?;
+        let task = |task: &Task| task_item(task, day);
+        Ok(TodayView {
+            overdue: today.late.iter().map(task).collect(),
+            tasks: today.tasks.iter().map(task).collect(),
+            events: today.events.into_iter().map(event_item).collect(),
+            habits: today.habits.into_iter().map(habit_item).collect(),
+            focus_minutes: today.focus_minutes,
+        })
+    }
+
+    /// Tarefas abertas.
+    pub fn open_tasks(&self, now: i64) -> Result<Vec<TaskItem>, Failure> {
+        let day = wall(now)?.date_naive();
+        let tasks = TasksService::open(&self.lock().0)?;
+        Ok(tasks.iter().map(|task| task_item(task, day)).collect())
+    }
+
+    /// Cria uma tarefa, daqui a `in_days` dias ou sem dia.
+    pub fn add_task(&self, title: String, in_days: Option<u32>, now: i64) -> Result<(), Failure> {
+        let now = wall(now)?;
+        let day = in_days.map(|days| now.date_naive() + chrono::Days::new(days.into()));
+        let new = NewTask {
+            title,
+            notes_md: String::new(),
+            priority: TaskPriority::Medium,
+            day,
+        };
+        TasksService::create(&mut self.lock().0, &new, now)?;
+        Ok(())
+    }
+
+    /// Conclui ou reabre uma tarefa.
+    pub fn set_task_done(&self, id: String, done: bool, now: i64) -> Result<(), Failure> {
+        let status = if done {
+            TaskStatus::Done
+        } else {
+            TaskStatus::Todo
+        };
+        let change = TaskChange {
+            status: Some(status),
+            ..TaskChange::default()
+        };
+        TasksService::update(&mut self.lock().0, &id, &change, wall(now)?)?;
+        Ok(())
+    }
+
+    /// Hábitos com a semana corrente.
+    pub fn habits(&self, now: i64) -> Result<Vec<HabitItem>, Failure> {
+        let week = HabitsService::week(&self.lock().0, wall(now)?.date_naive())?;
+        Ok(week.into_iter().map(habit_item).collect())
+    }
+
+    /// Cria um hábito.
+    pub fn add_habit(
+        &self,
+        title: String,
+        weekly_goal: u8,
+        color_index: u32,
+        now: i64,
+    ) -> Result<(), Failure> {
+        let new = NewHabit {
+            title,
+            detail: String::new(),
+            weekly_goal,
+            color_index: color_index as usize,
+        };
+        HabitsService::create(&mut self.lock().0, &new, wall(now)?)?;
+        Ok(())
+    }
+
+    /// Marca ou desmarca o hábito hoje.
+    pub fn mark_habit(&self, id: String, done: bool, now: i64) -> Result<(), Failure> {
+        let now = wall(now)?;
+        let mark = (now.date_naive(), done);
+        HabitsService::mark(&mut self.lock().0, &id, mark, now)?;
+        Ok(())
+    }
+
+    /// Bloco de foco em andamento, se houver.
+    pub fn focus(&self, now: i64) -> Result<Option<FocusView>, Failure> {
+        let now = wall(now)?;
+        let running = FocusTimer::running(&self.lock().0)?;
+        Ok(running.map(|block| focus_view(block, now)))
+    }
+
+    /// Começa um bloco, livre ou de uma tarefa.
+    pub fn start_focus(
+        &self,
+        minutes: u32,
+        task_id: Option<String>,
+        now: i64,
+    ) -> Result<FocusView, Failure> {
+        let now = wall(now)?;
+        let block = FocusTimer::start(&self.lock().0, minutes, task_id.as_deref(), now)?;
+        Ok(focus_view(block, now))
+    }
+
+    /// Pausa o bloco.
+    pub fn pause_focus(&self, now: i64) -> Result<(), Failure> {
+        Ok(FocusTimer::pause(&self.lock().0, wall(now)?)?)
+    }
+
+    /// Continua o bloco pausado.
+    pub fn resume_focus(&self, now: i64) -> Result<(), Failure> {
+        Ok(FocusTimer::resume(&self.lock().0, wall(now)?)?)
+    }
+
+    /// Encerra e grava o bloco; vazio quando não chegou a um minuto.
+    pub fn finish_focus(&self, now: i64) -> Result<Option<FocusResult>, Failure> {
+        let now = wall(now)?;
+        let (conn, profile) = &mut *self.lock();
+        let finished = FocusTimer::finish(conn, &profile.id, now)?;
+        Ok(finished.map(|block| FocusResult {
+            minutes: block.minutes,
+            coins: block.coins,
+        }))
+    }
+
+    /// Um pânico em outro pedido não deixa a conexão pela metade: o `SQLite` desfaz a transação.
+    fn lock(&self) -> MutexGuard<'_, (Connection, Profile)> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn wall(seconds: i64) -> Result<DateTime<Utc>, Failure> {
+    DateTime::from_timestamp(seconds, 0).ok_or_else(|| Failure {
+        kind: FailureKind::Invalid,
+        message: "hora: fora dos limites".to_string(),
+    })
+}
+
+fn event_item(event: CalendarOccurrence) -> EventItem {
+    EventItem {
+        title: event.title,
+        all_day: event.all_day,
+        start_minute: event.start_minute,
+        end_minute: event.end_minute,
+    }
+}
+
+fn task_item(task: &Task, today: NaiveDate) -> TaskItem {
+    let day = task.planned_day().or_else(|| task.deadline());
+    TaskItem {
+        id: task.id.to_string(),
+        title: task.title.clone(),
+        done: task.status == TaskStatus::Done,
+        days_from_today: day.and_then(|day| i32::try_from((day - today).num_days()).ok()),
+    }
+}
+
+fn habit_item(week: HabitWeek) -> HabitItem {
+    HabitItem {
+        done_today: week.done_today(),
+        id: week.habit.id.to_string(),
+        title: week.habit.title,
+        detail: week.habit.subtitle,
+        color_index: u32::try_from(week.habit.color_index).unwrap_or(0),
+        weekly_goal: week.habit.weekly_goal,
+        days: week.days.to_vec(),
+        today_index: u32::try_from(week.today_index).unwrap_or(0),
+    }
+}
+
+fn focus_view(block: RunningBlock, now: DateTime<Utc>) -> FocusView {
+    FocusView {
+        planned_minutes: block.planned_minutes,
+        remaining_seconds: block.remaining_seconds(now),
+        paused: block.is_paused(),
+        title: block.title,
+    }
+}

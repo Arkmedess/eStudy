@@ -30,7 +30,7 @@ graph TD
 
 ## 2. Nível 2 — Topologia do Cargo Workspace (`v0.12.2`)
 
-Os nove pacotes ativos no workspace (`Cargo.toml`) respeitam estritamente a inversão de dependências em direção ao núcleo puro **`estudy-domain`**:
+Os dez pacotes ativos no workspace (`Cargo.toml`) respeitam estritamente a inversão de dependências em direção ao núcleo puro **`estudy-domain`**:
 
 ```mermaid
 flowchart TB
@@ -38,6 +38,8 @@ flowchart TB
     Preview["apps/estudy-preview\n(Sandbox de UI Kit + Telas Reais)"]
     McpBin["apps/estudy-mcp\n(Servidor stdio, grava com permissão)"]
     Services["crates/estudy-app\n(Um serviço por módulo)"]
+    Phone["apps/estudy-phone\n(Flutter, Android)"]
+    Bridge["crates/estudy-bridge\n(Converte tipos para o Dart)"]
 
     UI["crates/estudy-ui\n(Shell, Shared, Fatias Donas com API Interna e Element::map)"]
     UIKit["crates/estudy-ui-kit\n(EstudyTheme, 7 Presets WCAG AA, 9 Fontes, 18 IllustratedIcon, 100 Icon, Canvas)"]
@@ -45,6 +47,10 @@ flowchart TB
     Domain["crates/estudy-domain\n(Entidades, ClockPort, EventBusPort, FSRS, Cadeia HMAC)"]
     Storage["crates/estudy-storage\n(rusqlite WAL, FTS5, Migrações v1 a v5, Repositórios)"]
     Audio["crates/estudy-audio\n(Síntese DSP Procedural + Canal Lock-Free)"]
+
+    Phone --> Bridge
+    Bridge --> Services
+    Bridge --> Domain
 
     Desktop --> UI
     Desktop --> UIKit

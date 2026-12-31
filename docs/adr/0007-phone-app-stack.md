@@ -1,8 +1,8 @@
 # ADR-0007: App de celular em Flutter sobre o núcleo em Rust
 
-* **Status:** proposto
+* **Status:** aceito em 2026-12-31
 * **Data:** 2026-12-28
-* **Módulos afetados:** `estudy-app`, `estudy-storage`, `estudy-mcp`, `estudy-desktop`
+* **Módulos afetados:** `estudy-app`, `estudy-bridge`, `estudy-phone`, `estudy-storage`, `estudy-mcp`, `estudy-desktop`
 
 ## Contexto
 
@@ -10,27 +10,54 @@ O eStudy terá um app de celular, primeiro no Android e rodando também em apare
 
 ## Opções
 
-1. **Flutter com o núcleo em Rust, ligados pelo `flutter_rust_bridge` (recomendada).** Uma tela para Android e, se um dia fizer sentido, iOS. O Flutter 3.50 atende do Android 7.0 (API 24) em diante e ainda gera para processadores de 32 bits (`armeabi-v7a`). O custo é aprender Dart e manter a ponte.
+1. **Flutter com o núcleo em Rust, ligados pelo `flutter_rust_bridge` (escolhida).** Uma tela para Android e, se um dia fizer sentido, iOS. O Flutter 3.50 atende do Android 7.0 (API 24) em diante e ainda gera para processadores de 32 bits (`armeabi-v7a`). O custo é aprender Dart e manter a ponte.
 2. **Kotlin com Jetpack Compose e UniFFI.** Integra melhor com widgets e notificações do Android, mas o iOS exigiria outro app. É a troca natural se a ponte do Flutter der trabalho demais.
 3. **Iced no celular.** Aproveitaria as telas, mas o Iced não tem suporte oficial a Android, e as telas foram desenhadas para mouse.
 4. **Página na web.** Alcança qualquer aparelho, mas pede servidor ou nuvem, contra a proposta de guardar tudo com a pessoa.
 
-## Decisão proposta
+## Decisão
 
 * O `estudy-app` é a porta única de quem está fora da interface do computador. Ele devolve os tipos do domínio, com datas e centavos, e cada cliente formata os textos.
 * Os textos para agentes ficam no `estudy-mcp` (`views.rs`), e o formato que eles recebem não muda.
 * Esconder os valores de Finanças vale para os agentes, não para o app de celular da própria pessoa.
 * A ligação com agentes fica na feature `agents`, ligada por padrão. O celular compila o crate com `--no-default-features`.
 * O celular abre o banco com `AppPaths::from_sandbox_root` e a pasta que o Android dá ao app.
-* A ponte será um crate à parte, porque o código gerado usa `unsafe`, proibido no resto do projeto.
+* A ponte é o crate `estudy-bridge`. Só ele pode ter `unsafe`, liberado apenas no arquivo que o `flutter_rust_bridge` gera; `check_project_rules.py` reprova qualquer outro. Ela só converte tipos: regra que falta entra no `estudy-app`, com teste.
+* O Dart informa a hora em todo pedido, do jeito que o relógio do aparelho mostra. O núcleo não depende do fuso que o Android entrega ao código nativo.
+* O bloco de foco em andamento fica no banco (`FocusTimer`). O Android fecha apps em segundo plano, e uma contagem na memória se perderia.
+* O app não pede permissões, nem a de internet, e desliga a cópia automática do Android, que mandaria o banco para a nuvem do Google.
+* Nada de pacote de estado, ícones ou pastas: `ChangeNotifier`, traços desenhados e um canal de poucas linhas no `MainActivity` bastam.
 
-## O que ainda falta decidir ou provar
+## Perfil de compilação
 
-* **Sincronizar computador e celular.** Copiar o banco inteiro perderia mudanças feitas nos dois lados. As moedas são uma corrente assinada em ordem, então dois aparelhos não podem emendar na mesma: cada um precisa da sua.
-* **Fuso.** O app grava a hora do relógio da pessoa como se fosse UTC. Em dois aparelhos com fusos diferentes, isso troca a ordem dos registros.
-* **Aparelho antigo de verdade.** Antes de aceitar esta decisão, um protótipo com uma tela e o banco precisa rodar em um Android 7 ou 8 de 32 bits.
+A biblioteca usa o perfil `phone`: `lto = "fat"`, uma unidade de código e sem símbolos. Medido em 2026-12-31. O tamanho é o do arquivo em arm64; o tempo é a mediana de 200 leituras da tela Hoje com 500 tarefas e 10 hábitos, no computador (o celular será mais lento, mas a ordem entre as opções deve ser a mesma).
+
+| `opt-level` | Tamanho com `abort` | Leitura de Hoje |
+| :--- | ---: | ---: |
+| `z` | 2,04 MiB | 2,4 ms |
+| `s` | 2,13 MiB | 1,9 ms |
+| `3` | 2,80 MiB | 1,5 ms |
+
+* Fica `s`: 0,09 MiB a mais que `z`, 20% mais rápido.
+* `panic = "abort"` pouparia 0,17 MiB, cerca de 1% do APK, e faria uma falha interna fechar o app. Com `unwind`, ela chega ao Dart como erro e a tela oferece tentar de novo.
+
+| APK 0.13.0 | Total | Motor do Flutter | Telas em Dart | Núcleo em Rust |
+| :--- | ---: | ---: | ---: | ---: |
+| `arm64-v8a` | 17,8 MiB | 10,8 | 3,9 | 2,3 |
+| `armeabi-v7a` | 14,9 MiB | 8,1 | 4,3 | 1,9 |
+
+As bibliotecas vão sem compressão, o padrão do Android desde a API 23: o arquivo fica maior, mas o sistema as lê direto do APK, sem guardar uma segunda cópia no aparelho.
+
+## O que ainda falta provar
+
+* **Aparelho antigo de verdade.** Os APKs foram gerados e conferidos, mas não rodaram em nenhum Android. Falta abrir em um Android 7 ou 8 de 32 bits e medir abertura, memória e fluidez.
+* **Sincronizar computador e celular.** Hoje são dois bancos separados. Copiar o banco inteiro perderia mudanças feitas nos dois lados. As moedas são uma corrente assinada em ordem, então dois aparelhos não podem emendar na mesma: cada um precisa da sua.
+* **Fuso.** O app grava a hora do relógio da pessoa como se fosse UTC. Em dois aparelhos com fusos diferentes, isso troca a ordem dos registros. Mudar o relógio durante um bloco de foco também muda o tempo contado.
+* **Aviso no fim do foco.** Com o app fechado, nada toca quando o tempo acaba; o bloco é gravado na próxima abertura. Avisar exige permissão de notificação e alarme.
+* **Cópia de segurança.** Sem a cópia do Android e sem sincronização, perder o aparelho é perder os dados do celular.
 
 ## Consequências
 
 * O computador continua gravando pelos repositórios, com as mesmas regras do domínio.
 * Aparelhos com Android 6 ou anterior ficam de fora em qualquer versão atual do Flutter.
+* O gerador, o crate e o pacote Dart do `flutter_rust_bridge` sobem de versão juntos.

@@ -1,0 +1,40 @@
+[package]
+name = "estudy-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ponte entre os casos de uso do eStudy e o app de celular em Flutter."
+
+[lib]
+# `cdylib` é o que o Android carrega; `rlib` deixa os testes usarem a API no computador.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chrono.workspace = true
+estudy-app = { path = "../estudy-app", default-features = false }
+estudy-domain = { path = "../estudy-domain" }
+# Igual à versão do pacote Dart e do gerador; as três sobem juntas. Só as features que o código
+# gerado exige: ficam de fora os registros no Android, o `anyhow` e a web.
+flutter_rust_bridge = { version = "=2.13.0", default-features = false, features = ["dart-opaque", "rust-async", "thread-pool"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# Lints próprios: o código gerado pelo flutter_rust_bridge usa `unsafe`, proibido no resto do
+# projeto. Aqui ele é negado por padrão e liberado só em `frb_generated` (ver `lib.rs`).
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(frb_expand)"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"

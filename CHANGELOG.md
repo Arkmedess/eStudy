@@ -33,6 +33,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Instalador: ícone também em PNG, em vários tamanhos, para menus que não leem SVG.
 - Ajustes › Seus dados: exportar tudo em planilhas (CSV) e notas (Markdown), para abrir no Excel, LibreOffice, Obsidian ou qualquer editor. Finanças sai com o que entrou e o que saiu em colunas separadas. Também na busca, em `exportar planilhas`.
 - Início: o `Seu dia` abre na hora atual. O que já passou fica recolhido em uma linha, que abre com um clique, e no lugar aparece o começo de amanhã. Em Ajustes › Seu dia dá para trocar por `Próximo` ou `Começo`.
+- Celular: primeira versão do app para Android 7.0 em diante, com Hoje, Tarefas, Hábitos e Foco. Guarda tudo no aparelho, não pede permissões e ainda não conversa com o computador.
 
 ### Corrigido
 

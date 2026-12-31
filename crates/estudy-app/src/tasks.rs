@@ -130,7 +130,7 @@ impl TasksService {
     }
 }
 
-fn find(conn: &Connection, task_id: &str) -> Result<Task, AppError> {
+pub(crate) fn find(conn: &Connection, task_id: &str) -> Result<Task, AppError> {
     let wanted = id(task_id)?;
     TasksService::list(conn)?
         .into_iter()
