@@ -29,6 +29,14 @@ fn answer(conn: &Connection, request: &LockRequest) -> Result<LockAnswer, AppErr
     Ok(LockAnswer::Accepted)
 }
 
+/// Na dúvida, há senha: um erro de leitura não pode abrir o que ela protege.
+pub fn has_password(read: Result<bool, StorageError>) -> bool {
+    read.unwrap_or_else(|err| {
+        tracing::error!(target: "estudy.lock", error = %err, "não deu para saber se há senha");
+        true
+    })
+}
+
 impl DesktopShell {
     pub(crate) fn run_lock_request(&mut self, request: &LockRequest) {
         let answer = match self.conn.as_ref().map(|conn| answer(conn, request)) {
@@ -68,6 +76,12 @@ mod tests {
     use crate::ShellMessage;
     use crate::data_desk::tests::sandbox_shell;
     use estudy_ui::{AppRoute, LockField, Secret, SettingsMessage};
+
+    #[test]
+    fn an_unreadable_password_keeps_the_app_covered() {
+        assert!(has_password(Err(StorageError::UnavailableProjectDirs)));
+        assert!(!has_password(Ok(false)));
+    }
 
     fn send(shell: &mut DesktopShell, message: AppMessage) {
         let _ = shell.update(ShellMessage::App(message));

@@ -317,7 +317,7 @@ impl DesktopShell {
         app_prefs::load(&conn, &app_paths, &mut app);
         app.set_wallet(wallet_desk::read(&conn, &profile_id));
         data_desk::refresh(&mut app, &app_paths);
-        app.lock.has_password = PasswordLock::is_set(&conn).unwrap_or(false);
+        app.lock.has_password = lock_desk::has_password(PasswordLock::is_set(&conn));
         let saved_prefs = screenshot_opts.is_none().then(|| AppPrefs::of(&app));
         // Depois do retrato: medalha entregue agora ainda precisa ser gravada.
         app.start_achievements();
