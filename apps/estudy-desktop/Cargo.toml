@@ -33,5 +33,9 @@ default = ["samples"]
 # Dados de exemplo das capturas. O pacote publicado é compilado sem eles.
 samples = ["estudy-ui/samples"]
 
+[dev-dependencies]
+# Só para o robô de roteiros (`src/flow`): desenho sem janela e busca de widgets.
+iced_test = "=0.14.0"
+
 [lints]
 workspace = true

@@ -1,0 +1,26 @@
+{
+  "about": "Criar uma senha, reabrir trancado e entrar.",
+  "steps": [
+    {"go": "ajustes"},
+    {"click": "Seus dados"},
+    {"click": "Criar senha"},
+    {"shot": "formulario"},
+    {"click": "", "nth": 1},
+    {"type": "girassol 42"},
+    {"click": "", "nth": 1},
+    {"type": "girassol 42"},
+    {"click": "Criar senha", "nth": 3},
+    {"shot": "criada"},
+    {"reopen": true},
+    {"expect_absent": "Boa tarde, Estudante"},
+    {"click": ""},
+    {"type": "errada"},
+    {"click": "Entrar"},
+    {"expect": "eStudy bloqueado"},
+    {"click": ""},
+    {"type": "girassol 42"},
+    {"click": "Entrar"},
+    {"expect_absent": "eStudy bloqueado"},
+    {"expect": "Pomodoro"}
+  ]
+}

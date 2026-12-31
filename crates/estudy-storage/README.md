@@ -11,7 +11,7 @@ Responsável pela persistência local-first do **eStudy** em SQLite (modo WAL), 
 - `SqliteWalletRepository`: grava entradas idempotentes no `wallet_ledger` dentro de transação única e emite evento no `EventBusPort` somente após o commit.
 
 ## Regras e Limites
-- Dados do usuário ficam isolados em `data_dir`, separados de capas e logs descartáveis em `cache_dir`.
+- Dados do usuário ficam isolados em `data_dir`, separados de capas e logs descartáveis em `cache_dir`. Com outra pasta de dados, o cache fica dentro dela, para não mexer no de quem usa o app.
 - O índice de busca `notes_fts` (`FTS5` com `remove_diacritics 2`) é mantido atualizado por triggers em `notes`.
 
 ## Trade-offs Descartados

@@ -85,7 +85,7 @@ O app sai e os seus dados ficam em `~/.local/share/estudy`. Para apagar tudo, re
 
 ### Onde ficam os dados
 
-Na pasta padrão do sistema (no Linux, `~/.local/share/estudy`). Para usar outra, passe `--data-dir PASTA`.
+Na pasta padrão do sistema (no Linux, `~/.local/share/estudy`). Para usar outra, passe `--data-dir PASTA`. O registro de funcionamento fica em `~/.cache/estudy/logs` e não guarda o que você escreve.
 
 ### Compilar do código
 

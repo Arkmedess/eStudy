@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import struct
 import subprocess
 import unittest
 from pathlib import Path
+from typing import Any
 
 import estudy_ui_mcp as mcp
 
@@ -46,6 +48,33 @@ class CaptureTests(unittest.TestCase):
         images = [item for item in result["content"] if item["type"] == "image"]
         self.assertEqual(len(images), len(mcp.PRESETS))
         self.assertEqual(sum(cmd[:2] == ["cargo", "build"] for cmd in self.commands), 1)
+
+
+class FlowTests(unittest.TestCase):
+    def _run(self, _cmd: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+        out = Path(options["env"]["ESTUDY_FLOW_OUT"]) / "roteiro"
+        out.mkdir(parents=True)
+        shot = out / "01.png"
+        shot.write_bytes(_png(10, 10))
+        step = {
+            "index": 1, "action": 'Click { text: "Salvar" }', "ok": False, "detail": "sem efeito",
+            "logs": ["ERROR não gravado (what=tarefa)"], "screenshot": str(shot),
+        }
+        report = {"ok": False, "steps": [step], "database": "inteiro", "log": "app.log"}
+        (out / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        return subprocess.CompletedProcess(_cmd, 0, "", "")
+
+    def test_failure_brings_the_reason_the_log_and_the_picture(self) -> None:
+        result = mcp.run_flow({"steps": [{"click": "Salvar"}]}, run=self._run)
+        self.assertTrue(result["isError"])
+        self.assertIn("sem efeito", result["content"][0]["text"])
+        self.assertIn("não gravado", result["content"][0]["text"])
+        self.assertEqual(result["content"][-1]["type"], "image")
+
+    def test_asks_for_a_known_flow_or_steps(self) -> None:
+        for args in ({}, {"name": "nao-existe"}):
+            with self.subTest(args=args):
+                self.assertTrue(mcp.run_flow(args, run=self._run)["isError"])
 
 
 if __name__ == "__main__":

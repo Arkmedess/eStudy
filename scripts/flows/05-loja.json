@@ -1,0 +1,12 @@
+{
+  "about": "Fazer o check-in, uma vez por dia, e ser avisado quando faltam moedas.",
+  "steps": [
+    {"key": "ctrl+0"},
+    {"click": "Fazer check-in · +5"},
+    {"expect": "Check-in feito. +5 moedas."},
+    {"reopen": true},
+    {"key": "ctrl+0"},
+    {"expect": "Check-in de hoje feito"},
+    {"expect_part": "Faltam"}
+  ]
+}

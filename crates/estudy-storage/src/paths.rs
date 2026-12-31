@@ -44,15 +44,13 @@ impl AppPaths {
     }
 
     fn with_data_override(data_dir: PathBuf) -> Self {
-        let fallback = ProjectDirs::from("io", "estudy", "eStudy");
-        let config_dir = fallback.as_ref().map_or_else(
+        let config_dir = ProjectDirs::from("io", "estudy", "eStudy").map_or_else(
             || data_dir.join("config"),
             |dirs| dirs.config_dir().to_path_buf(),
         );
-        let cache_dir = fallback.as_ref().map_or_else(
-            || data_dir.join("cache"),
-            |dirs| dirs.cache_dir().to_path_buf(),
-        );
+        // Junto dos dados: com o cache de sempre, outro banco apagaria as capas e misturaria os
+        // registros de quem usa o app.
+        let cache_dir = data_dir.join("cache");
 
         Self {
             data_dir,

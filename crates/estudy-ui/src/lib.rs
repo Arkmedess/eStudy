@@ -13,6 +13,7 @@ pub(crate) mod shell;
 
 pub use app::{
     ActiveOverlay, AppEffects, AppMessage, EstudyApp, QuickPopup, ReviewKey, UndoAction,
+    map_shortcut,
 };
 pub use command_palette::{
     AppRoute, CommandPaletteState, PaletteAction, PaletteCommand, PaletteMessage,

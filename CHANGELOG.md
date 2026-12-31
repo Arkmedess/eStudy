@@ -6,6 +6,21 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+### Adicionado
+
+- Registro do app: guarda por onde você passou, o que falhou e o motivo de uma parada inesperada, sem nada do que você escreveu. Ficam os últimos 14 dias.
+- Desenvolvimento: robô que usa o app de verdade, sem abrir janela, e 13 roteiros prontos (`scripts/run_flows.py`). O MCP `estudy-ui` ganhou `run_ui_flow` e `read_app_logs`.
+
+### Corrigido
+
+- Quando o banco recusava uma tarefa, um hábito, uma nota ou outro item, ele se perdia sem aviso. Agora o app avisa e registra o motivo. O mesmo vale para o que não abre.
+- Tarefas: dá para arrastar o cartão segurando pelo título, no Quadro e na Semana. Um clique no título continua abrindo a tarefa.
+- Abrir o app com outra pasta de dados (`--data-dir`) apagava capas da sua estante e escrevia no mesmo registro. Agora capas e registro ficam junto daqueles dados.
+
+### Alterado
+
+- O registro deixou de guardar mensagens repetidas das bibliotecas de desenho, que eram quase todo o arquivo.
+
 ## [0.13.0] - 2026-12-31
 
 ### Adicionado

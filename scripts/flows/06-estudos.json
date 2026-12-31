@@ -1,0 +1,17 @@
+{
+  "about": "Criar uma matéria e registrar tempo de estudo.",
+  "steps": [
+    {"key": "ctrl+6"},
+    {"click": "Ex.: Matemática, Rust, Violão"},
+    {"type": "Cálculo"},
+    {"key": "enter"},
+    {"expect": "Cálculo"},
+    {"click": "Ideia, link ou 40min cálculo"},
+    {"type": "40min cálculo"},
+    {"key": "enter"},
+    {"reopen": true},
+    {"key": "ctrl+6"},
+    {"expect": "Cálculo"},
+    {"expect": "Semana · 40 min de 10h"}
+  ]
+}

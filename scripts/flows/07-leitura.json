@@ -1,0 +1,13 @@
+{
+  "about": "Cadastrar um livro e conferir depois de reabrir.",
+  "steps": [
+    {"key": "ctrl+7"},
+    {"click": "+ “p. 260” ou “Duna — Frank Herbert”"},
+    {"type": "Duna — Frank Herbert"},
+    {"key": "enter"},
+    {"expect": "Na fila 1"},
+    {"reopen": true},
+    {"key": "ctrl+7"},
+    {"expect": "Duna"}
+  ]
+}

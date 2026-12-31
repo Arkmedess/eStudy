@@ -1,0 +1,14 @@
+{
+  "about": "Trocar o tema e guardar uma cópia dos dados.",
+  "steps": [
+    {"go": "ajustes"},
+    {"click": "Escuro"},
+    {"expect": "escuro"},
+    {"click": "Seus dados"},
+    {"click": "Copiar agora"},
+    {"expect_absent": "Nenhuma cópia ainda."},
+    {"reopen": true},
+    {"go": "ajustes"},
+    {"expect": "escuro"}
+  ]
+}

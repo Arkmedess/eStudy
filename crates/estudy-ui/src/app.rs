@@ -2774,7 +2774,10 @@ fn ease_out(progress: f32) -> f32 {
     1.0 - rest * rest
 }
 
-fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
+/// Atalho de uma tecla que nenhum widget usou. Público para o robô de roteiros, que entrega
+/// teclas sem a `Subscription` do Iced.
+#[must_use]
+pub fn map_shortcut(key: &Key, modifiers: Modifiers) -> Option<AppMessage> {
     if modifiers.command()
         && let Key::Character(ch) = key
     {

@@ -57,10 +57,15 @@ python3 -m unittest discover -s scripts -p 'test_*.py'
 - Toda mudança visual é conferida por captura. O MCP `estudy-ui` (`.mcp.json`) compila antes e tem:
   - `capture_ui_screenshot`: um tamanho (`preset` ou `width`/`height`).
   - `capture_ui_responsive`: meia tela, 1366×768, 1440×900, 1536×864, 1920×1080, 2560×1440 e tela cheia.
+  - `run_ui_flow`: usa o app sem janela (clica, digita, reabre) e falha se algo não reage, se o registro acusa problema
+    ou se o banco termina com defeito. Mudou um fluxo? Ajuste ou crie um roteiro em [scripts/flows](scripts/flows/README.md).
+  - `read_app_logs`: resumo do registro do app instalado. Comece por ele ao investigar um defeito contado pelo usuário.
 - Sem o MCP: `target/debug/estudy-desktop --screenshot a.png --route focus --size 1366x768`
   (`--fullscreen`, `--mode dark`, `--subview focus-running`).
 - Os dados de exemplo moram nos `samples.rs`, atrás da feature `samples` (ligada só no desenvolvimento). O pacote
   sai com `--no-default-features`, e `scripts/check_no_samples.py` recusa um programa que os contenha.
+- Registro: falha de banco passa por `saves::Tally` (avisa e registra), nunca `let _ =` nem `unwrap_or_default` calado.
+  Nenhum texto da pessoa vai para o registro. Sem o MCP: `python3 scripts/run_flows.py` e `python3 scripts/app_logs.py`.
 - As capturas usam esses dados e abrem uma janela por um instante.
 
 ## Estado do projeto

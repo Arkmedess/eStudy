@@ -1,0 +1,14 @@
+{
+  "about": "Criar um hábito e conferir depois de reabrir.",
+  "steps": [
+    {"key": "ctrl+3"},
+    {"click": "Academia 3x"},
+    {"type": "Alongar 5x"},
+    {"key": "enter"},
+    {"expect": "5× por semana"},
+    {"expect": "0 de 1 feitos"},
+    {"reopen": true},
+    {"key": "ctrl+3"},
+    {"expect": "Alongar"}
+  ]
+}

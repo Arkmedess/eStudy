@@ -27,6 +27,9 @@ fn should_resolve_override_paths_and_create_directories() {
     assert_eq!(resolved.data_dir, custom_data);
     assert_eq!(resolved.db_path(), custom_data.join("estudy.db"));
     assert_eq!(resolved.backups_dir(), custom_data.join("backups"));
+    // Outro banco não pode mexer nas capas nem no registro de quem usa o app.
+    assert!(resolved.covers_cache_dir().starts_with(&custom_data));
+    assert!(resolved.logs_dir().starts_with(&custom_data));
 
     resolved.ensure_dirs().expect("criação de diretórios");
     assert!(resolved.data_dir.is_dir());

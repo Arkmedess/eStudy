@@ -87,7 +87,7 @@ check_cpu() {
 cpu_of_scenario() {
   local dir="$SANDBOX_DIR/$1" pid used
   mkdir -p "$dir"
-  XDG_CACHE_HOME="$dir/cache" ./target/release/estudy-desktop --data-dir "$dir/data" --medir "$1" >/dev/null 2>&1 &
+  ./target/release/estudy-desktop --data-dir "$dir/data" --medir "$1" >/dev/null 2>&1 &
   pid=$!
   sleep "${SETTLE:-3}"
   used="$(cpu_percent "$pid")"
@@ -189,9 +189,9 @@ if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${
   echo "=================================================================="
   SANDBOX_DIR="$(mktemp -d)"
   trap 'rm -rf "$SANDBOX_DIR"' EXIT
-  mkdir -p "$SANDBOX_DIR/data" "$SANDBOX_DIR/cache"
+  mkdir -p "$SANDBOX_DIR/data"
 
-  XDG_CACHE_HOME="$SANDBOX_DIR/cache" ./target/release/estudy-desktop --data-dir "$SANDBOX_DIR/data" >/dev/null 2>&1 &
+  ./target/release/estudy-desktop --data-dir "$SANDBOX_DIR/data" >/dev/null 2>&1 &
   DESKTOP_PID=$!
   sleep 2
 
@@ -217,7 +217,7 @@ if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${
   fi
 
   BOOT_MS="n/a"
-  LOG_FILES=("$SANDBOX_DIR/cache/estudy/logs"/estudy.log*)
+  LOG_FILES=("$SANDBOX_DIR/data/cache/logs"/estudy.log*)
   if [[ -e "${LOG_FILES[0]}" ]]; then
     BOOT_MS_RAW="$(grep -o '"boot_ms":[0-9]*' "${LOG_FILES[0]}" | head -n 1 | cut -d: -f2 || true)"
     if [[ -n "$BOOT_MS_RAW" ]]; then
@@ -241,11 +241,14 @@ if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${
 
   check_opengl
 
+  echo "Roteiros de uso (cliques, banco e registro):"
+  python3 scripts/run_flows.py --quiet --saida "$SANDBOX_DIR/roteiros"
+
   if [[ -e "${LOG_FILES[0]}" ]]; then
     echo "Log estruturado gerado em: ${LOG_FILES[0]}"
     head -n 3 "${LOG_FILES[0]}"
   else
-    echo "AVISO: arquivo de log JSON não encontrado em $SANDBOX_DIR/cache/estudy/logs"
+    echo "AVISO: arquivo de log JSON não encontrado em $SANDBOX_DIR/data/cache/logs"
   fi
 else
   echo ""
