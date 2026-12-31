@@ -98,6 +98,8 @@ pub enum PaletteAction {
     QuickReadingProgress(u16),
     /// Grava um arquivo único com todos os dados em Documentos.
     ExportData,
+    /// Grava planilhas e notas em Documentos.
+    ExportSheets,
     /// Alterna entre os 5 presets de tema.
     CycleThemePreset,
     /// Alterna entre modo claro e escuro.
@@ -536,6 +538,14 @@ fn action_commands() -> Vec<PaletteCommand> {
             None,
             Icon::Archive,
             PaletteAction::ExportData,
+        ),
+        cmd(
+            "export-sheets",
+            "> exportar planilhas",
+            "Finanças, tarefas, hábitos, leitura e notas em arquivos comuns",
+            None,
+            Icon::Archive,
+            PaletteAction::ExportSheets,
         ),
         cmd(
             "theme-preset",

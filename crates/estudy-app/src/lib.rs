@@ -14,6 +14,7 @@ mod books;
 #[cfg(feature = "agents")]
 mod connect;
 mod error;
+mod export;
 mod finance;
 mod focus;
 mod habits;
@@ -30,6 +31,7 @@ pub use books::BooksService;
 #[cfg(feature = "agents")]
 pub use connect::{Agent, ConnectError, Link, Places, Server};
 pub use error::AppError;
+pub use export::{ExportService, ExportedFile};
 pub use finance::{CategorySpending, FinanceService, MonthSummary};
 pub use focus::FocusService;
 pub use habits::{HabitStatus, HabitsService, NewHabit};

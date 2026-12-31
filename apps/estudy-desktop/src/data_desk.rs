@@ -1,7 +1,7 @@
 //! Cópias, exportação e restauração pedidas em Ajustes.
 
 use chrono::{DateTime, Local, NaiveDate, Utc};
-use estudy_app::PasswordLock;
+use estudy_app::{Connection, ExportService, PasswordLock};
 use estudy_storage::{
     AppPaths, BackupFile, BackupKind, StorageError, auto_backup_due, create_backup, list_backups,
     open_read_only, restore_backup,
@@ -90,6 +90,38 @@ fn export_path(dir: &Path, now: chrono::NaiveDateTime) -> PathBuf {
     }
 }
 
+fn documents() -> Result<PathBuf, String> {
+    let dirs = directories::UserDirs::new().ok_or("Não encontrei a pasta Documentos.")?;
+    Ok(dirs.document_dir().unwrap_or(dirs.home_dir()).to_path_buf())
+}
+
+/// Grava as planilhas e as notas em uma pasta nova dentro de `parent`.
+fn write_sheets(
+    conn: &Connection,
+    parent: &Path,
+    now: chrono::NaiveDateTime,
+) -> Result<PathBuf, String> {
+    let files =
+        ExportService::files(conn).map_err(|err| format!("Não consegui ler os dados: {err}"))?;
+    if files.is_empty() {
+        return Err("Ainda não há nada para exportar.".to_string());
+    }
+    let mut dir = parent.join(format!("eStudy {}", now.date()));
+    if dir.exists() {
+        dir = parent.join(format!("eStudy {}", now.format("%Y-%m-%d %Hh%Mm%S")));
+    }
+    let write = |file: &estudy_app::ExportedFile| {
+        let path = dir.join(&file.path);
+        std::fs::create_dir_all(path.parent().unwrap_or(&dir))?;
+        std::fs::write(path, &file.text)
+    };
+    files
+        .iter()
+        .try_for_each(write)
+        .map_err(|err| format!("Não consegui exportar: {err}"))?;
+    Ok(dir)
+}
+
 /// Abre uma pasta ou um endereço no programa padrão do sistema.
 fn open(target: &OsStr) -> std::io::Result<()> {
     let program = if cfg!(target_os = "windows") {
@@ -114,6 +146,7 @@ impl DesktopShell {
         let outcome = match request {
             DataRequest::CopyNow => self.copy_now(&paths),
             DataRequest::Export => self.export(),
+            DataRequest::ExportSheets => self.export_sheets(),
             DataRequest::Restore(path) => self.restore(Path::new(&path), &paths),
             DataRequest::OpenFolder => open(paths.backups_dir().as_os_str())
                 .map(|()| None)
@@ -157,17 +190,17 @@ impl DesktopShell {
     fn export(&mut self) -> Result<Option<String>, String> {
         self.persist_dirty_changes();
         let conn = self.conn.as_ref().ok_or("O banco não está aberto.")?;
-        let dir = directories::UserDirs::new()
-            .and_then(|dirs| {
-                dirs.document_dir()
-                    .map(Path::to_path_buf)
-                    .or_else(|| Some(dirs.home_dir().to_path_buf()))
-            })
-            .ok_or("Não encontrei a pasta Documentos.")?;
-        let target = export_path(&dir, Local::now().naive_local());
+        let target = export_path(&documents()?, Local::now().naive_local());
         estudy_storage::export_clean_snapshot(conn, &target)
             .map(|path| Some(format!("Exportado para {}", path.display())))
             .map_err(|err| format!("Não consegui exportar: {err}"))
+    }
+
+    fn export_sheets(&mut self) -> Result<Option<String>, String> {
+        self.persist_dirty_changes();
+        let conn = self.conn.as_ref().ok_or("O banco não está aberto.")?;
+        write_sheets(conn, &documents()?, Local::now().naive_local())
+            .map(|dir| Some(format!("Exportado para {}", dir.display())))
     }
 
     /// Troca o banco e remonta o app em cima dele, na mesma aba de Ajustes.
@@ -264,6 +297,29 @@ pub(crate) mod tests {
         assert_eq!(shell.app.projects_state.projects.len(), 0);
         assert_eq!(shell.app.calendar_state.events.len(), 0);
         assert_eq!(shell.app.second_brain_state.notes.len(), 0);
+        drop(shell);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn sheets_go_to_a_new_folder_each_time() {
+        use estudy_app::{NewNote, NotesService};
+        let (dir, shell) = sandbox_shell();
+        let conn = shell.conn.as_ref().unwrap();
+        let now = Local::now().naive_local();
+        assert!(write_sheets(conn, &dir, now).is_err());
+
+        let note = NewNote {
+            title: "Grafos".to_string(),
+            body_md: "texto".to_string(),
+            tags: Vec::new(),
+        };
+        NotesService::create(conn, &note, Utc::now()).unwrap();
+        let first = write_sheets(conn, &dir, now).unwrap();
+        let second = write_sheets(conn, &dir, now).unwrap();
+        assert_ne!(first, second);
+        assert!(first.join("notas/Grafos.md").is_file());
+        assert!(second.join("notas/Grafos.md").is_file());
         drop(shell);
         let _ = std::fs::remove_dir_all(dir);
     }

@@ -81,6 +81,12 @@ fn the_palette_exports_the_data_instead_of_only_opening_settings() {
     assert_eq!(app.route, route);
 
     app.update(AppMessage::Palette(PaletteMessage::QueryChanged(
+        "exportar planilhas".to_string(),
+    )));
+    app.update(AppMessage::Palette(PaletteMessage::ExecuteSelected));
+    assert!(matches!(app.pending_data, Some(DataRequest::ExportSheets)));
+
+    app.update(AppMessage::Palette(PaletteMessage::QueryChanged(
         "nuvem".to_string(),
     )));
     assert_eq!(app.palette.filtered_commands().len(), 0);

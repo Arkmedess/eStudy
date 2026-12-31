@@ -208,6 +208,8 @@ pub enum DataRequest {
     Restore(String),
     /// Gravar um arquivo único em Documentos.
     Export,
+    /// Gravar uma pasta de planilhas e notas em Documentos.
+    ExportSheets,
     /// Abrir a pasta das cópias.
     OpenFolder,
     /// Procurar os agentes instalados.

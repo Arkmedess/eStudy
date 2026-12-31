@@ -94,7 +94,7 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - `v0.12.2`: barra de título única e pacote sem dados de exemplo.
 
 - **Sem versão definida**
-  - Exportação e importação aberta (Markdown + YAML + JSON).
+  - Importação de planilhas e notas.
   - Pacotes para Windows e macOS.
 
 - **v1.0.0**

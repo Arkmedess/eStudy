@@ -25,31 +25,24 @@ pub(super) fn view<'a>(
     props: &SettingsViewProps<'a>,
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
-    let places = column![
-        folder_card(props, theme),
-        privacy_card(props, theme),
-        version_card(props, theme)
-    ]
-    .spacing(SPACE_3)
-    .width(Length::Fill);
+    let places = column![folder_card(props, theme), version_card(props, theme)]
+        .spacing(SPACE_3)
+        .width(Length::Fill);
+    let copies = column![copies_card(props, theme), privacy_card(props, theme)]
+        .spacing(SPACE_3)
+        .width(Length::Fill);
     let summary = column![seal(props, theme), stored_card(props, theme)].spacing(SPACE_3);
     if !props.wide() {
-        return column![summary, copies_card(props, theme), places]
-            .spacing(SPACE_3)
-            .into();
+        return column![summary, copies, places].spacing(SPACE_3).into();
     }
     let side = if props.area.width >= 1600.0 {
         420.0
     } else {
         320.0
     };
-    row![
-        container(copies_card(props, theme)).width(Length::Fill),
-        places,
-        summary.width(Length::Fixed(side)),
-    ]
-    .spacing(SPACE_3)
-    .into()
+    row![copies, places, summary.width(Length::Fixed(side)),]
+        .spacing(SPACE_3)
+        .into()
 }
 
 fn copies_card<'a>(
@@ -133,8 +126,19 @@ fn folder_card<'a>(
                 theme,
             ),
             setting(
+                "Abrir em outros programas",
+                Some("Planilhas e notas soltas, em Documentos".to_string()),
+                pill(
+                    "Exportar",
+                    false,
+                    SettingsMessage::Data(DataRequest::ExportSheets),
+                    theme,
+                ),
+                theme,
+            ),
+            setting(
                 "Trazer de outro computador",
-                Some("Ponha o arquivo na pasta: ele entra na lista de cópias".to_string()),
+                Some("Ponha o arquivo na pasta de cópias".to_string()),
                 pill(
                     "Abrir pasta",
                     false,

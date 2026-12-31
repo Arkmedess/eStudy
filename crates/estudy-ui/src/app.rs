@@ -2135,9 +2135,7 @@ impl EstudyApp {
                 self.projects_state
                     .update(ProjectsMessage::OpenTaskDrawer(task_id), now);
             }
-            PaletteAction::OpenNote(note_id) => {
-                self.open_note_in_notebook(note_id);
-            }
+            PaletteAction::OpenNote(note_id) => self.open_note_in_notebook(note_id),
             PaletteAction::OpenTopic(subject_id, title) => {
                 self.route = AppRoute::Studies;
                 self.studies_state
@@ -2213,7 +2211,8 @@ impl EstudyApp {
             PaletteAction::QuickReadingProgress(pages) => {
                 self.execute_quick_reading_progress(pages);
             }
-            PaletteAction::ExportData => self.pending_data = Some(crate::DataRequest::Export),
+            PaletteAction::ExportData => self.pending_data = Some(DataRequest::Export),
+            PaletteAction::ExportSheets => self.pending_data = Some(DataRequest::ExportSheets),
         }
     }
 
