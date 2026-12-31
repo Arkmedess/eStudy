@@ -14,9 +14,13 @@
     {"click": "Ler capítulo 3"},
     {"shot": "ficha"},
     {"key": "escape"},
-    {"drag": "Ler capítulo 3", "to": "Concluído"},
+    {"drag": "Ler capítulo 3", "to": "Em andamento"},
     {"reopen": true},
     {"key": "ctrl+2"},
-    {"expect": "0 de 0 tarefas feitas"}
+    {"expect": "0 de 0 tarefas feitas"},
+    {"click": "Quadro"},
+    {"expect": "Ler capítulo 3"},
+    {"drag": "Ler capítulo 3", "to": "Concluído"},
+    {"shot": "concluida"}
   ]
 }

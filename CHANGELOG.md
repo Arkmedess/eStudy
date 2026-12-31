@@ -14,7 +14,7 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Celular: uma cópia por dia no aparelho, e botões para levar ou trazer uma cópia pelo Drive, por outro app ou pelo computador.
 - Computador e celular: sincronização pelo Google Drive, com os dados trancados por uma chave sua. Os dois continuam funcionando sem internet. O botão só aparece quando o projeto do Google estiver criado.
 - Registro do app: guarda por onde você passou, o que falhou e o motivo de uma parada inesperada, sem nada do que você escreveu. Ficam os últimos 14 dias.
-- Desenvolvimento: robô que usa o app de verdade, sem abrir janela, e 13 roteiros prontos (`scripts/run_flows.py`). O MCP `estudy-ui` ganhou `run_ui_flow` e `read_app_logs`.
+- Desenvolvimento: robô que usa o app de verdade, sem abrir janela, e 14 roteiros prontos (`scripts/run_flows.py`). O MCP `estudy-ui` ganhou `run_ui_flow` e `read_app_logs`.
 
 ### Corrigido
 
@@ -22,10 +22,19 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Quando o banco recusava uma tarefa, um hábito, uma nota ou outro item, ele se perdia sem aviso. Agora o app avisa e registra o motivo. O mesmo vale para o que não abre.
 - Tarefas: dá para arrastar o cartão segurando pelo título, no Quadro e na Semana. Um clique no título continua abrindo a tarefa.
 - Abrir o app com outra pasta de dados (`--data-dir`) apagava capas da sua estante e escrevia no mesmo registro. Agora capas e registro ficam junto daqueles dados.
+- Computador: a mudança que o banco recusa volta para a fila e é tentada de novo, em vez de ficar só no aviso.
+- Computador: abrir uma anotação já contava como edição e podia passar por cima do que você escreveu em outro aparelho. Agora só uma mudança de verdade grava.
+- Sincronização: um plano de Finanças apagado em um aparelho e mexido no outro volta com as parcelas e os meses.
+- Sincronização: na primeira vez em que os dois se juntam, o que nunca tinha sido enviado não se perde mais.
+- Cópias: o arquivo exportado não leva mais o resumo da senha de abertura, e a limpeza apaga sempre a cópia mais antiga.
+- Celular: a anotação é guardada ao sair do app, e a pausa do Foco continua de onde estava ao reabrir.
+- Celular: o aviso de fim do bloco volta a ser marcado depois que o aparelho reinicia. Se o Android bloquear os avisos, a tela diz.
+- Celular: Hoje vira o dia sozinha à meia-noite.
 
 ### Alterado
 
 - O registro deixou de guardar mensagens repetidas das bibliotecas de desenho, que eram quase todo o arquivo.
+- As etiquetas de Finanças e Ajustes têm o mesmo desenho, e o fundo escurecido das janelas segue o tema.
 
 ## [0.13.0] - 2026-12-31
 

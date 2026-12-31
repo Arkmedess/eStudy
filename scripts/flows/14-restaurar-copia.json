@@ -1,0 +1,26 @@
+{
+  "about": "Guardar uma cópia, mudar algo e voltar para ela.",
+  "steps": [
+    {"key": "ctrl+2"},
+    {"click": "+ Ex.: Lista 3 quinta, prazo sexta"},
+    {"type": "Tarefa guardada hoje"},
+    {"key": "enter"},
+    {"expect": "Tarefa guardada"},
+    {"go": "ajustes"},
+    {"click": "Seus dados"},
+    {"click": "Copiar agora"},
+    {"key": "ctrl+2"},
+    {"click": "+ Ex.: Lista 3 quinta, prazo sexta"},
+    {"type": "Depois da cópia hoje"},
+    {"key": "enter"},
+    {"expect": "Depois da cópia"},
+    {"go": "ajustes"},
+    {"click": "Restaurar"},
+    {"shot": "confirmar"},
+    {"click": "Restaurar", "nth": 2},
+    {"reopen": true},
+    {"key": "ctrl+2"},
+    {"expect": "Tarefa guardada"},
+    {"expect_absent": "Depois da cópia"}
+  ]
+}
