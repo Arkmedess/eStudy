@@ -195,6 +195,19 @@ pub fn refresh(app: &mut EstudyApp, paths: &AppPaths) {
 }
 
 impl DesktopShell {
+    /// Anota a hora do que mudou antes de fechar: sem isso, a próxima abertura daria a hora dela
+    /// a uma edição de dias atrás, que venceria a mais nova feita no celular.
+    pub(crate) fn note_for_cloud(&mut self) {
+        let (Some(paths), Some(conn)) = (&self.app_paths, &mut self.conn) else {
+            return;
+        };
+        let noted = SyncIdentity::load(&Places::of(paths).identity)
+            .and_then(|me| me.map_or(Ok(()), |me| SyncService::note(conn, &me, Utc::now())));
+        if let Err(err) = noted {
+            tracing::warn!(target: "estudy.desktop", error = %err, "mudanças não anotadas ao fechar");
+        }
+    }
+
     fn cloud(&self) -> Option<(Places, Client)> {
         let paths = self.app_paths.as_ref()?;
         Some((Places::of(paths), Client::find(&paths.config_dir)?))

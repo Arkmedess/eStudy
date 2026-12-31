@@ -527,6 +527,13 @@ impl ProjectsState {
             .collect()
     }
 
+    /// Devolve à fila o que o banco recusou, para tentar de novo na próxima gravação.
+    pub fn put_back(&mut self, projects: &[EntityId], tasks: &[EntityId], deleted: &[EntityId]) {
+        self.dirty_project_ids.extend(projects);
+        self.dirty_task_ids.extend(tasks);
+        self.deleted_task_ids.extend(deleted);
+    }
+
     /// Marca os projetos e tarefas atuais como pendentes para gravação inicial (seed).
     pub fn mark_all_dirty(&mut self) {
         for proj in &self.projects {

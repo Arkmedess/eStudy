@@ -39,7 +39,7 @@ use estudy_ui::{
 };
 use estudy_ui_kit::{FONT_SANS, Icon, embedded_fonts};
 use rusqlite::Connection;
-use saves::Tally;
+use saves::{Tally, Unsaved};
 use screenshot_cli::{ScreenshotOptions, parse_screenshot_args, save_screenshot_png};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -112,6 +112,7 @@ impl Drop for DesktopShell {
         }
         self.app.projects_state.flush_deferred();
         self.persist_dirty_changes();
+        self.note_for_cloud();
     }
 }
 
@@ -695,8 +696,7 @@ impl DesktopShell {
         tally: &mut Tally,
         conn: &mut Connection,
         habits: &[estudy_domain::Habit],
-        dirty: &[EntityId],
-        deleted: &[EntityId],
+        (dirty, deleted): &(Vec<EntityId>, Vec<EntityId>),
     ) {
         let now_utc = SystemClock.now();
         for habit in habits.iter().filter(|habit| dirty.contains(&habit.id)) {
@@ -713,8 +713,7 @@ impl DesktopShell {
         tally: &mut Tally,
         conn: &mut Connection,
         notes: &[estudy_domain::KnowledgeNote],
-        dirty: &[EntityId],
-        deleted: &[EntityId],
+        (dirty, deleted): &(Vec<EntityId>, Vec<EntityId>),
     ) {
         for note in notes.iter().filter(|note| dirty.contains(&note.id)) {
             tally.save("nota", SqliteSecondBrainRepository::save_note(conn, note));
@@ -919,11 +918,14 @@ impl DesktopShell {
         }
         match app_prefs::save(conn, profile_id, saved, &current, SystemClock.now()) {
             Ok(()) => self.saved_prefs = Some(current),
-            Err(err) => tracing::warn!(
-                target: "estudy.desktop",
-                error = %err,
-                "falha ao gravar preferências"
-            ),
+            Err(err) => {
+                tracing::warn!(
+                    target: "estudy.desktop",
+                    error = %err,
+                    "falha ao gravar preferências"
+                );
+                self.app.status_banner = Some(NOT_SAVED.to_string());
+            }
         }
     }
 
@@ -933,92 +935,50 @@ impl DesktopShell {
             return;
         };
 
-        let (dirty_projects, dirty_tasks) = self.app.projects_state.take_dirty();
-        let deleted_tasks = self.app.projects_state.take_deleted_tasks();
-        let dirty_events = self.app.calendar_state.take_dirty_events();
-        let deleted_events = self.app.calendar_state.take_deleted_events();
-        let (dirty_habits, deleted_habits) = self.app.habits_state.take_dirty();
-        let (dirty_notes, deleted_notes) = self.app.second_brain_state.take_dirty();
-        let studies_batch = self.app.studies_state.take_dirty();
-        let bookshelf_batch = self.app.bookshelf_state.take_dirty();
-        let pending_focus = self.app.focus_state.take_pending_sessions();
-        let focus_details = std::mem::take(&mut self.app.focus_state.pending_details);
-        if dirty_projects.is_empty()
-            && dirty_tasks.is_empty()
-            && deleted_tasks.is_empty()
-            && dirty_events.is_empty()
-            && deleted_events.is_empty()
-            && dirty_habits.is_empty()
-            && deleted_habits.is_empty()
-            && dirty_notes.is_empty()
-            && deleted_notes.is_empty()
-            && studies_batch.is_empty()
-            && bookshelf_batch.is_empty()
-            && pending_focus.is_empty()
-            && focus_details.is_empty()
-        {
+        let batch = Unsaved::take(&mut self.app);
+        if batch.is_empty() {
             return;
         }
 
         let started = Instant::now();
-        let now_del = SystemClock.now();
+        let now = SystemClock.now();
+        let app = &mut self.app;
         let mut tally = Tally::default();
-        Self::persist_habits(
-            &mut tally,
-            conn,
-            &self.app.habits_state.habits,
-            &dirty_habits,
-            &deleted_habits,
-        );
+        Self::persist_habits(&mut tally, conn, &app.habits_state.habits, &batch.habits);
         Self::persist_notes(
             &mut tally,
             conn,
-            &self.app.second_brain_state.notes,
-            &dirty_notes,
-            &deleted_notes,
+            &app.second_brain_state.notes,
+            &batch.notes,
         );
-        Self::persist_studies_changes(
-            &mut tally,
-            conn,
-            &self.app.studies_state,
-            &studies_batch,
-            now_del,
-        );
-        Self::persist_bookshelf_changes(
-            &mut tally,
-            conn,
-            &self.app.bookshelf_state,
-            &bookshelf_batch,
-            now_del,
-        );
-        Self::persist_project_changes(
-            &mut tally,
-            conn,
-            &self.app.projects_state,
-            &dirty_projects,
-            &dirty_tasks,
-            &deleted_tasks,
-            now_del,
-        );
+        Self::persist_studies_changes(&mut tally, conn, &app.studies_state, &batch.studies, now);
+        Self::persist_bookshelf_changes(&mut tally, conn, &app.bookshelf_state, &batch.books, now);
+        Self::persist_project_changes(&mut tally, conn, &app.projects_state, &batch, now);
         Self::persist_calendar_changes(
             &mut tally,
             conn,
-            &self.app.calendar_state.events,
-            &dirty_events,
-            &deleted_events,
-            now_del,
+            &app.calendar_state.events,
+            &batch.events,
+            now,
         );
+        let refused = tally.failed;
 
         if let Some(profile_id) = &self.profile_id {
-            let worked = !pending_focus.is_empty();
             let credits =
-                Self::persist_focus(&mut tally, conn, profile_id, pending_focus, &focus_details);
+                Self::persist_focus(&mut tally, conn, profile_id, &batch.blocks, &batch.details);
             for (session, coins) in credits {
-                self.app.focus_credited(session, coins);
+                app.focus_credited(session, coins);
             }
-            if worked {
-                self.app.set_wallet(wallet_desk::read(conn, profile_id));
+            if !batch.blocks.is_empty() {
+                app.set_wallet(wallet_desk::read(conn, profile_id));
             }
+        }
+        if tally.failed > refused {
+            let (blocks, details) = (batch.blocks.clone(), batch.details.clone());
+            app.focus_state.put_back(blocks, details);
+        }
+        if refused > 0 {
+            batch.put_back(app);
         }
 
         self.report_saves(&tally, started);
@@ -1045,7 +1005,7 @@ impl DesktopShell {
         tally: &mut Tally,
         conn: &mut Connection,
         profile_id: &EntityId,
-        blocks: Vec<FocusSessionDraft>,
+        blocks: &[FocusSessionDraft],
         details: &[FocusDetails],
     ) -> Vec<(EntityId, i64)> {
         let mut credits = Vec::new();
@@ -1054,7 +1014,7 @@ impl DesktopShell {
                 conn,
                 LOCAL_WALLET_SECRET,
                 profile_id,
-                block,
+                block.clone(),
                 None,
             );
             if let Some(outcome) = tally.save("bloco de foco", saved) {
@@ -1072,12 +1032,10 @@ impl DesktopShell {
         tally: &mut Tally,
         conn: &mut Connection,
         projects_state: &ProjectsState,
-        dirty_projects: &[EntityId],
-        dirty_tasks: &[EntityId],
-        deleted_tasks: &[EntityId],
+        batch: &Unsaved,
         now_del: chrono::DateTime<Utc>,
     ) {
-        for proj_id in dirty_projects {
+        for proj_id in &batch.projects {
             if let Some(project) = projects_state
                 .projects
                 .iter()
@@ -1089,7 +1047,7 @@ impl DesktopShell {
                 );
             }
         }
-        for task_id in dirty_tasks {
+        for task_id in &batch.tasks {
             if let Some(task) = projects_state.tasks.iter().find(|item| item.id == *task_id) {
                 tally.save(
                     "tarefa",
@@ -1097,7 +1055,7 @@ impl DesktopShell {
                 );
             }
         }
-        for task_id in deleted_tasks {
+        for task_id in &batch.deleted_tasks {
             tally.save(
                 "tarefa",
                 SqliteProjectRepository::soft_delete_task(conn, task_id, now_del),
@@ -1109,8 +1067,7 @@ impl DesktopShell {
         tally: &mut Tally,
         conn: &mut Connection,
         events: &[estudy_domain::CalendarEvent],
-        dirty_events: &[EntityId],
-        deleted_events: &[EntityId],
+        (dirty_events, deleted_events): &(Vec<EntityId>, Vec<EntityId>),
         deleted_at: chrono::DateTime<Utc>,
     ) {
         for event_id in dirty_events {
@@ -1141,8 +1098,12 @@ impl DesktopShell {
             return;
         };
 
-        self.last_fts_query = Some(trimmed.to_string());
-        if let Ok(hits) = SqliteSearchRepository::search_all(conn, trimmed, 15) {
+        let found = SqliteSearchRepository::search_all(conn, trimmed, 15);
+        if let Err(err) = &found {
+            tracing::warn!(target: "estudy.desktop", error = %err, "busca não respondeu");
+        }
+        if let Ok(hits) = found {
+            self.last_fts_query = Some(trimmed.to_string());
             let fts_entries: Vec<PaletteCommand> = hits
                 .into_iter()
                 .filter(|hit| {

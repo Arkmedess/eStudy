@@ -102,21 +102,11 @@ fn reload_lists(conn: &Connection, app: &mut EstudyApp) -> Result<(), StorageErr
     let notes = SqliteSecondBrainRepository::list_notes(conn)?;
     let studies = SqliteStudiesRepository::load_all(conn)?;
 
-    // Lista vazia mantém os exemplos de quem ainda não cadastrou nada.
-    if !(projects.is_empty() && tasks.is_empty()) {
-        app.projects_state.projects = projects;
-        app.projects_state.tasks = tasks;
-    }
-    if !events.is_empty() {
-        app.calendar_state.events = events;
-    }
+    app.projects_state.projects = projects;
+    app.projects_state.tasks = tasks;
+    app.calendar_state.events = events;
     app.habits_state.habits = habits;
-    let selected = app.second_brain_state.selected_note_id;
-    if notes.iter().any(|note| Some(note.id) == selected) {
-        app.second_brain_state.notes = notes;
-    } else if !notes.is_empty() {
-        app.second_brain_state.load_notes(notes);
-    }
+    app.second_brain_state.refresh_notes(notes);
     let state = &mut app.studies_state;
     state.subjects = studies.subjects;
     state.reviews = studies.reviews;
@@ -196,7 +186,9 @@ mod tests {
     use chrono::Utc;
     use estudy_domain::{CalendarEvent, EntityId, Task};
     use estudy_storage::open_existing;
-    use estudy_ui::{AppMessage, CalendarState, ProjectsMessage, ProjectsState};
+    use estudy_ui::{
+        AppMessage, CalendarState, ProjectsMessage, ProjectsState, SecondBrainMessage,
+    };
     use iced::futures::StreamExt;
 
     fn action(tool: &str, args: &str, outcome: AgentOutcome) -> AgentAction {
@@ -269,6 +261,47 @@ mod tests {
             Some("Pelo agente · Nova tarefa: Do agente")
         );
         assert_eq!(app.settings_state.agents.log.len(), 1);
+        drop(shell);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_open_note_and_an_emptied_list_follow_the_other_device() {
+        let (dir, mut shell) = sandbox_shell();
+        let send = |shell: &mut DesktopShell, message| {
+            let _ = shell.update(ShellMessage::App(AppMessage::SecondBrain(message)));
+        };
+        send(
+            &mut shell,
+            SecondBrainMessage::QuickCaptureNote("Resumo".to_string()),
+        );
+        let task = sample_task("Única");
+        SqliteProjectRepository::save_task(shell.conn.as_mut().unwrap(), &task, None).unwrap();
+        shell.app.projects_state.tasks = vec![task];
+
+        let path = shell.app_paths.as_ref().unwrap().db_path();
+        let phone = open_existing(&path).unwrap();
+        phone
+            .execute_batch(
+                "UPDATE notes SET body_md = 'do celular';
+                 UPDATE tasks SET deleted_at = '2026-01-01T00:00:00Z';",
+            )
+            .unwrap();
+        let _ = shell.update(ShellMessage::DatabaseTouched);
+        assert_eq!(shell.app.projects_state.tasks.len(), 0);
+
+        // Clicar no texto não pode trazer o antigo de volta.
+        let click =
+            iced::widget::text_editor::Action::Move(iced::widget::text_editor::Motion::DocumentEnd);
+        send(&mut shell, SecondBrainMessage::BodyEditorAction(click));
+        let typed =
+            iced::widget::text_editor::Action::Edit(iced::widget::text_editor::Edit::Insert('!'));
+        send(&mut shell, SecondBrainMessage::BodyEditorAction(typed));
+        shell.persist_dirty_changes();
+        let body: String = phone
+            .query_row("SELECT body_md FROM notes", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(body, "do celular!");
         drop(shell);
         let _ = std::fs::remove_dir_all(dir);
     }

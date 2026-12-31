@@ -126,6 +126,12 @@ impl SecondBrainState {
         (dirty, deleted)
     }
 
+    /// Devolve à fila o que o banco recusou, para tentar de novo na próxima gravação.
+    pub fn put_back(&mut self, dirty: &[EntityId], deleted: &[EntityId]) {
+        self.dirty_note_ids.extend(dirty);
+        self.deleted_note_ids.extend(deleted);
+    }
+
     /// Retorna a nota selecionada atualmente para o painel de edição/leitura.
     #[must_use]
     pub fn selected_note(&self) -> Option<&KnowledgeNote> {
@@ -139,6 +145,27 @@ impl SecondBrainState {
         self.selected_note_id = self.notes.first().map(|n| n.id);
         self.new_tag_input.clear();
         self.sync_body_editor_to_selection();
+    }
+
+    /// Troca as notas pelas do banco sem fechar a que está aberta. O texto dela só é refeito se
+    /// veio diferente, para o cursor não pular.
+    pub fn refresh_notes(&mut self, notes: Vec<KnowledgeNote>) {
+        let open = self
+            .selected_note()
+            .map(|note| (note.id, note.body_md.clone()));
+        let Some((id, body)) = open.filter(|(id, _)| notes.iter().any(|note| note.id == *id))
+        else {
+            self.load_notes(notes);
+            return;
+        };
+        self.notes = notes;
+        self.selected_note_id = Some(id);
+        if self
+            .selected_note()
+            .is_some_and(|note| note.body_md != body)
+        {
+            self.sync_body_editor_to_selection();
+        }
     }
 
     fn sync_body_editor_to_selection(&mut self) {
@@ -166,8 +193,12 @@ impl SecondBrainState {
                 self.note_modal_open = false;
             }
             SecondBrainMessage::BodyEditorAction(action) => {
+                // Clicar, rolar ou andar com o cursor não muda a nota.
+                let edited = action.is_edit();
                 self.body_editor.perform(action);
-                self.save_editor(now_utc);
+                if edited {
+                    self.save_editor(now_utc);
+                }
             }
             SecondBrainMessage::Mark(mark) => {
                 editing::insert_mark(&mut self.body_editor, mark);
