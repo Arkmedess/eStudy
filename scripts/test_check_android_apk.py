@@ -2,7 +2,7 @@
 
 import unittest
 
-from check_android_apk import problems_in
+from check_android_apk import leaked_home, problems_in
 
 GOOD = """package: name='io.github.arkmedess.estudy' versionCode='3300' versionName='0.13.0'
 minSdkVersion:'24'
@@ -28,6 +28,10 @@ class CheckAndroidApkTest(unittest.TestCase):
     def test_missing_core_and_other_processors_are_reported(self) -> None:
         libraries = ["lib/arm64-v8a/libflutter.so", "lib/x86_64/libflutter.so"]
         self.assertEqual(len(problems_in(GOOD, libraries, "arm64-v8a")), 2)
+
+    def test_the_home_folder_of_the_builder_is_noticed(self) -> None:
+        self.assertTrue(leaked_home(b"\0/home/ana/.cargo/lib.rs", "/home/ana"))
+        self.assertFalse(leaked_home(b"\0/estudy/.cargo/lib.rs", "/home/ana"))
 
 
 if __name__ == "__main__":

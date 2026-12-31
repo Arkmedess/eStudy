@@ -36,7 +36,9 @@ build_core() {
     local target="$1" abi="$2" clang="$BIN/$3$MIN_SDK-clang" name upper
     name="${target//-/_}"
     upper="${name^^}"
+    # Sem o remap, as mensagens de erro levariam o caminho da pasta de quem compilou.
     env "CC_$name=$clang" "AR_$name=$BIN/llvm-ar" "CARGO_TARGET_${upper}_LINKER=$clang" \
+        "CARGO_TARGET_${upper}_RUSTFLAGS=--remap-path-prefix=$HOME=/estudy" \
         cargo build --locked --profile phone --lib -p estudy-bridge --target "$target"
     install -Dm644 "target/$target/phone/libestudy_bridge.so" "$JNI/$abi/libestudy_bridge.so"
 }

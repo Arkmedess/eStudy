@@ -40,12 +40,19 @@ def problems_in(badging: str, libraries: list[str], abi: str) -> list[str]:
     return found
 
 
+def leaked_home(content: bytes, home: str) -> bool:
+    """Se o programa leva o caminho da pasta pessoal de quem compilou."""
+    return f"{home}/".encode() in content
+
+
 def check(apk: Path, tools: Path) -> list[str]:
     """Problemas de um APK `estudy-android-<abi>.apk`."""
     abi = apk.stem.removeprefix("estudy-android-")
     with zipfile.ZipFile(apk) as package:
         libraries = [name for name in package.namelist() if name.startswith("lib/")]
+        leaked = [name for name in libraries if leaked_home(package.read(name), str(Path.home()))]
     found = problems_in(_run([str(tools / "aapt2"), "dump", "badging", str(apk)]), libraries, abi)
+    found += [f"{name} mostra a pasta pessoal" for name in leaked]
     signer = _run([str(tools / "apksigner"), "verify", "--print-certs", str(apk)])
     if "CN=Android Debug" in signer:
         found.append("assinado com a chave de depuração")
