@@ -89,7 +89,7 @@ cpu_of_scenario() {
   mkdir -p "$dir"
   XDG_CACHE_HOME="$dir/cache" ./target/release/estudy-desktop --data-dir "$dir/data" --medir "$1" >/dev/null 2>&1 &
   pid=$!
-  sleep 3
+  sleep "${SETTLE:-3}"
   used="$(cpu_percent "$pid")"
   kill -TERM "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
@@ -229,6 +229,10 @@ if [[ "$CI_MODE" == "false" ]] && { [[ -n "${WAYLAND_DISPLAY:-}" ]] || [[ -n "${
   check_cpu "parado" "$CPU_IDLE" "$MAX_CPU_IDLE"
   check_cpu "com foco e som" "$(cpu_of_scenario foco)" "$MAX_CPU_FOCUS"
   check_cpu "com o ponteiro em movimento" "$(cpu_of_scenario movimento)" "$MAX_CPU_POINTER"
+  # A paisagem só se mexe nos 5 segundos depois de abrir: mede dentro deles.
+  for scene in recife carta fliperama aurora; do
+    check_cpu "com a paisagem ${scene}" "$(SETTLE=1.5 CPU_WINDOW=3 cpu_of_scenario "$scene")" "$MAX_CPU_POINTER"
+  done
 
   check_opengl
 
