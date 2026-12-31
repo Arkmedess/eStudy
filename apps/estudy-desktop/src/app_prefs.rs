@@ -39,7 +39,7 @@ const RITUALS: &str = "rituals";
 const ACHIEVEMENTS: &str = "achievements";
 const AUTO_BACKUP: &str = "backup.every";
 
-const THEMES: [(ThemePreset, &str); 7] = [
+const THEMES: [(ThemePreset, &str); 10] = [
     (ThemePreset::OlivaOrganico, "oliva"),
     (ThemePreset::EstudyMenta, "menta"),
     (ThemePreset::CyberMinimalist, "cyber"),
@@ -47,6 +47,9 @@ const THEMES: [(ThemePreset, &str); 7] = [
     (ThemePreset::VelvetSakura, "sakura"),
     (ThemePreset::Lavanda, "lavanda"),
     (ThemePreset::Barro, "barro"),
+    (ThemePreset::Aquario, "aquario"),
+    (ThemePreset::Navegacao, "navegacao"),
+    (ThemePreset::Fliperama, "fliperama"),
 ];
 const MODES: [(ModeChoice, &str); 3] = [
     (ModeChoice::Light, "light"),
@@ -79,7 +82,7 @@ const CLOCKS: [(Option<ClockFace>, &str); 18] = [
     (Some(ClockFace::Compass), "compass"),
     (Some(ClockFace::Coin), "coin"),
 ];
-const SHELVES: [(ShelfWood, &str); 7] = [
+const SHELVES: [(ShelfWood, &str); 9] = [
     (ShelfWood::Theme, "theme"),
     (ShelfWood::Sand, "sand"),
     (ShelfWood::Rose, "rose"),
@@ -87,6 +90,8 @@ const SHELVES: [(ShelfWood, &str); 7] = [
     (ShelfWood::Walnut, "walnut"),
     (ShelfWood::Moss, "moss"),
     (ShelfWood::Ebony, "ebony"),
+    (ShelfWood::Coral, "coral"),
+    (ShelfWood::Neon, "neon"),
 ];
 const SWITCH: [(bool, &str); 2] = [(true, "on"), (false, "off")];
 const STARTS: [(StartIn, &str); 2] = [(StartIn::Home, "home"), (StartIn::LastScreen, "last")];

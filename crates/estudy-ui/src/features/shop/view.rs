@@ -6,8 +6,8 @@ use chrono::NaiveDate;
 use estudy_domain::{CHECKIN_COINS, CheckinStatus, CosmeticSlot, checkin_status, find_item};
 use estudy_ui_kit::widgets::{card, segmented_switch, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_LG, INSET_BLOCK, Icon,
-    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, action_button, view_coin,
+    ActionKind, CategoryColor, EstudyTheme, FONT_SIZE_LG, INSET_BLOCK, Icon, RADIUS_PILL, SPACE_1,
+    SPACE_2, SPACE_3, SPACE_4, action_button, view_coin,
 };
 use iced::widget::{Space, column, container, opaque, row};
 use iced::{Alignment, Element, Length, Padding, Size};
@@ -184,8 +184,8 @@ fn balance_pill<'a>(balance: i64, theme: EstudyTheme) -> View<'a> {
             view_coin(theme.fs(19.0)),
             shaped_text(
                 balance.to_string(),
-                theme.fs(FONT_SIZE_LG),
-                FONT_SANS_SEMIBOLD,
+                theme.heading_size(FONT_SIZE_LG),
+                theme.heading_font(),
                 theme.text_primary,
             ),
         ]

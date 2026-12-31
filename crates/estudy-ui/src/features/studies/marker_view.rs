@@ -92,8 +92,8 @@ where
         let body = column![
             shaped_text(
                 entry.title.clone(),
-                theme.fs(FONT_SIZE_LG),
-                FONT_SANS_SEMIBOLD,
+                theme.heading_size(FONT_SIZE_LG),
+                theme.heading_font(),
                 theme.on_accent,
             ),
             shaped_text(status, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.on_accent),

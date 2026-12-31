@@ -8,9 +8,8 @@ use estudy_ui_kit::widgets::{
     hairline_divider, icon_svg, progress_track, segmented_switch, shaped_text,
 };
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_DISPLAY, FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3,
-    empty_state,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_DISPLAY,
+    FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, empty_state,
 };
 use iced::alignment::Horizontal;
 use iced::widget::{Space, button, column, container, row};
@@ -388,8 +387,8 @@ fn today_card<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> View<'a> {
     let figure = row![
         shaped_text(
             format!("+{earned}"),
-            theme.fs(FONT_SIZE_DISPLAY),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_DISPLAY),
+            theme.title_font(),
             theme.text_primary,
         ),
         muted(format!("de {DAILY_COIN_CAP}"), theme),

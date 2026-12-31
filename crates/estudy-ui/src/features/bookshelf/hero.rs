@@ -57,7 +57,9 @@ pub(super) fn view_hero<'a>(
             .width(Length::FillPortion(46)),
     ];
     let content = container(line).padding([SPACE_5, SPACE_6]);
-    container(stack![band, content])
+    // Nos temas com moldura, o desenho para antes dela.
+    let rim = theme.card_style().border.width.ceil();
+    container(stack![container(band).padding(rim), content])
         .width(Length::Fill)
         .height(Length::Fixed(tall))
         .style(move |_| theme.card_style())

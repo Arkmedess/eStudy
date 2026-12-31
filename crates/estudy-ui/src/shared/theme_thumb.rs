@@ -264,8 +264,12 @@ fn draw_window(
         Size::new(size.width * 0.835, size.height * 0.3),
     );
     draw_wall(frame, banner, (round, theme.bg), (wall, theme));
-    pen.fill(frame, [16.5, 11.0, 27.0, 4.2], 2.0, theme.text_primary);
-    pen.fill(frame, [16.5, 18.5, 16.0, 3.0], 2.0, theme.text_muted);
+    let over = match wall {
+        WallArt::Scene(scene) => theme.over_scene(Some(scene)),
+        _ => theme,
+    };
+    pen.fill(frame, [16.5, 11.0, 27.0, 4.2], 2.0, over.text_primary);
+    pen.fill(frame, [16.5, 18.5, 16.0, 3.0], 2.0, over.text_muted);
     pen.fill(frame, [13.0, 41.0, 51.0, 53.0], round, theme.card);
     pen.fill(frame, [16.5, 46.0, 19.0, 4.0], 2.0, theme.text_primary);
     for (y, width) in [(55.0, 27.0), (67.5, 20.0), (80.0, 24.0)] {

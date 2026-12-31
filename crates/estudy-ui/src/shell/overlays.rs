@@ -6,9 +6,9 @@ use estudy_ui_kit::widgets::{
     section_header, shaped_text,
 };
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
-    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, INSET_CHIP, Icon, PetLook, PetPose,
-    RADIUS_PILL, SIDEBAR_COMPACT_WIDTH, SPACE_2, SPACE_3, SPACE_4, SPACE_5, view_pet,
+    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_2XL,
+    FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, INSET_CHIP, Icon, PetLook, PetPose, RADIUS_PILL,
+    SIDEBAR_COMPACT_WIDTH, SPACE_2, SPACE_3, SPACE_4, SPACE_5, view_pet,
 };
 use iced::widget::{button, column, container, mouse_area, opaque, row, stack, text};
 use iced::{Alignment, Border, Element, Length};
@@ -153,8 +153,8 @@ pub(crate) fn view_quick_popup<'a>(
                 column![
                     shaped_text(
                         title,
-                        theme.fs(FONT_SIZE_2XL),
-                        FONT_SERIF_MEDIUM,
+                        theme.title_size(FONT_SIZE_2XL),
+                        theme.title_font(),
                         theme.text_primary
                     ),
                     button(shaped_text(
@@ -183,8 +183,8 @@ pub(crate) fn view_quick_popup<'a>(
                     category_pill(status_label, CategoryColor::Ochre, theme),
                     shaped_text(
                         title,
-                        theme.fs(FONT_SIZE_2XL),
-                        FONT_SERIF_MEDIUM,
+                        theme.title_size(FONT_SIZE_2XL),
+                        theme.title_font(),
                         theme.text_primary
                     ),
                     button(shaped_text(

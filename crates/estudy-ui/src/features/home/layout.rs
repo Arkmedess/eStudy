@@ -24,6 +24,14 @@ pub enum Wallpaper {
     Forest,
     /// Cabana na neve.
     Snow,
+    /// Aurora boreal sobre um lago.
+    Aurora,
+    /// Fundo do mar.
+    Reef,
+    /// Carta náutica.
+    Chart,
+    /// Tela de fliperama.
+    Arcade,
     /// Papel pautado.
     Paper,
     /// Sem fundo.
@@ -60,7 +68,7 @@ pub enum HomeColumn {
 
 impl Wallpaper {
     /// Opções na ordem do painel.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 14] = [
         Self::Theme,
         Self::Hills,
         Self::Sea,
@@ -69,6 +77,10 @@ impl Wallpaper {
         Self::Cherry,
         Self::Forest,
         Self::Snow,
+        Self::Aurora,
+        Self::Reef,
+        Self::Chart,
+        Self::Arcade,
         Self::Paper,
         Self::Plain,
     ];
@@ -86,6 +98,10 @@ impl Wallpaper {
             Self::Cherry => "cherry",
             Self::Forest => "forest",
             Self::Snow => "snow",
+            Self::Aurora => "aurora",
+            Self::Reef => "reef",
+            Self::Chart => "chart",
+            Self::Arcade => "arcade",
             Self::Paper => "paper",
             Self::Plain => "plain",
         }
@@ -103,6 +119,10 @@ impl Wallpaper {
             Self::Cherry => "Cerejeiras",
             Self::Forest => "Floresta",
             Self::Snow => "Neve",
+            Self::Aurora => "Aurora",
+            Self::Reef => "Recife",
+            Self::Chart => "Carta náutica",
+            Self::Arcade => "Fliperama",
             Self::Paper => "Papel",
             Self::Plain => "Sem fundo",
         }
@@ -119,6 +139,10 @@ impl Wallpaper {
             Self::Cherry => Some(Scene::Cherry),
             Self::Forest => Some(Scene::Forest),
             Self::Snow => Some(Scene::Snow),
+            Self::Aurora => Some(Scene::Aurora),
+            Self::Reef => Some(Scene::Reef),
+            Self::Chart => Some(Scene::Chart),
+            Self::Arcade => Some(Scene::Arcade),
             Self::Hills | Self::Paper | Self::Plain => None,
         }
     }

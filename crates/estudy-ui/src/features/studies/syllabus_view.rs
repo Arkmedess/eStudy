@@ -352,8 +352,8 @@ where
             self.heading("Sumário"),
             shaped_text(
                 subject.name.clone(),
-                theme.fs(FONT_SIZE_XL),
-                FONT_SERIF_MEDIUM,
+                theme.title_size(FONT_SIZE_XL),
+                theme.title_font(),
                 theme.text_primary,
             ),
             self.label(facts.join(" · ")),

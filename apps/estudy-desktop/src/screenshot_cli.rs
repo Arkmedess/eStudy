@@ -175,6 +175,9 @@ fn parse_theme(raw: &str) -> Option<ThemePreset> {
         "sakura" | "velvet-sakura" | "velvet_sakura" => Some(ThemePreset::VelvetSakura),
         "lavanda" => Some(ThemePreset::Lavanda),
         "barro" => Some(ThemePreset::Barro),
+        "aquario" => Some(ThemePreset::Aquario),
+        "navegacao" => Some(ThemePreset::Navegacao),
+        "fliperama" => Some(ThemePreset::Fliperama),
         _ => None,
     }
 }

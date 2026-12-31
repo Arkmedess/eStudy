@@ -4,9 +4,8 @@ use chrono::Datelike;
 use estudy_domain::{GardenBlock, GardenStats, PlantKind, Progress, Rarity, Species, Stage};
 use estudy_ui_kit::widgets::{progress_track, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_BASE, FONT_SIZE_SM, FloraMood, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3,
-    SPACE_4, view_plant_portrait,
+    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM,
+    FloraMood, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, view_plant_portrait,
 };
 use iced::widget::{Column, Row, Space, button, column, container, row};
 use iced::{Alignment, Length, Padding};
@@ -281,8 +280,8 @@ fn sheet<'a>(props: &GardenProps<'a>, stats: &GardenStats, theme: EstudyTheme) -
     let earned = progress.earned();
     let name = shaped_text(
         species.label(),
-        theme.fs(FONT_SIZE_2XL),
-        FONT_SERIF_MEDIUM,
+        theme.title_size(FONT_SIZE_2XL),
+        theme.title_font(),
         theme.text_primary,
     );
     let height = if props.is_small() { 58.0 } else { 88.0 };

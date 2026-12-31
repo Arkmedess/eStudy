@@ -14,6 +14,7 @@ use iced::{Color, Element, Length, Point, Radians, Rectangle, Renderer, Size, Th
 
 use crate::motif::{blend as mix, draw_motif};
 use crate::motion::Breeze;
+use crate::scene::Scene;
 use crate::theme::{ClockFace, EstudyTheme, ThemeMode, ThemePreset, rgb};
 
 const MINUTES: u16 = 60;
@@ -522,9 +523,25 @@ impl EstudyTheme {
     /// O tema para escrever no miolo do relógio: o do eclipse é escuro também no modo claro.
     #[must_use]
     pub const fn within_clock(self) -> Self {
-        if !matches!(self.clock, ClockFace::Eclipse) {
-            return self;
+        if matches!(self.clock, ClockFace::Eclipse) {
+            self.at_night()
+        } else {
+            self
         }
+    }
+
+    /// O tema para escrever por cima da cena dada.
+    #[must_use]
+    pub fn over_scene(self, scene: Option<Scene>) -> Self {
+        if scene.is_some_and(Scene::is_night) {
+            self.at_night()
+        } else {
+            self
+        }
+    }
+
+    /// As mesmas escolhas com a paleta escura.
+    const fn at_night(self) -> Self {
         Self {
             font_scale: self.font_scale,
             clock: self.clock,

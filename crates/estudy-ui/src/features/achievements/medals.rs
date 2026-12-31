@@ -3,9 +3,9 @@
 use estudy_domain::{Medal, Prize};
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_BASE, FONT_SIZE_SM, Icon, RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL, SPACE_1,
-    SPACE_2, SPACE_3, SPACE_4, SPACE_5, action_button, empty_state, view_medal,
+    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM,
+    Icon, RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    action_button, empty_state, view_medal,
 };
 use iced::widget::{Column, Row, Space, button, column, container, responsive, row, stack};
 use iced::{Alignment, Length};
@@ -153,8 +153,8 @@ fn detail(props: AchievementsProps<'_>, theme: EstudyTheme) -> View<'_> {
         Space::new().height(SPACE_2),
         shaped_text(
             medal.label(),
-            theme.fs(FONT_SIZE_2XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_2XL),
+            theme.title_font(),
             theme.text_primary,
         )
         .center(),

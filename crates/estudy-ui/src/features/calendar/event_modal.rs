@@ -100,8 +100,8 @@ pub fn view_create_event_modal<'a, Message: Clone + 'a>(
                     state.cursor_date.month(),
                     state.cursor_date.year()
                 ),
-                theme.fs(FONT_SIZE_LG),
-                FONT_SANS_SEMIBOLD,
+                theme.heading_size(FONT_SIZE_LG),
+                theme.heading_font(),
                 theme.text_primary,
             ),
             container(close_btn)

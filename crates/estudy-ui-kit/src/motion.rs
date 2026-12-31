@@ -116,6 +116,16 @@ pub(crate) enum Motion {
     Rise,
     /// Pétala que cai e volta por cima, na altura dada.
     Fall(f32),
+    /// Parada: entra na fila só para ficar na frente de uma peça que se mexe.
+    Still,
+    /// Cortina de luz: ondula devagar e respira.
+    Curtain(f32),
+    /// Bolha que sobe e volta por baixo, na altura dada.
+    Float(f32),
+    /// Navio que vai e volta pela rota, balançando.
+    Sail(f32),
+    /// Pulo seco, como nos jogos antigos.
+    Hop(f32),
 }
 
 /// Deslocamento, giro e opacidade em um instante.
@@ -173,6 +183,27 @@ impl Motion {
                 y: (home + 10.0 + time * 15.0).rem_euclid(height + 20.0) - 10.0 - home,
                 turn: 0.8 * time,
                 opacity: 1.0,
+            },
+            Self::Still => still,
+            Self::Curtain(reach) => Offset {
+                x: reach * wave(0.42),
+                opacity: 0.78 + 0.22 * (time * 0.75).cos(),
+                ..still
+            },
+            Self::Float(height) => Offset {
+                x: 5.0 * wave(1.6),
+                y: (home + 10.0 - time * 22.0).rem_euclid(height + 20.0) - 10.0 - home,
+                ..still
+            },
+            Self::Sail(reach) => Offset {
+                x: reach * wave(0.3),
+                y: 2.4 * wave(1.5),
+                turn: 0.06 * wave(1.1),
+                ..still
+            },
+            Self::Hop(height) => Offset {
+                y: -height * (wave(2.6).max(0.0) * 6.0).round() / 6.0,
+                ..still
             },
         }
     }
@@ -250,7 +281,7 @@ impl Sprite {
 mod tests {
     use super::*;
 
-    const ALL: [Motion; 8] = [
+    const ALL: [Motion; 13] = [
         Motion::Wander(60.0),
         Motion::Fly(60.0),
         Motion::Bob,
@@ -259,6 +290,11 @@ mod tests {
         Motion::Sway(1.4),
         Motion::Rise,
         Motion::Fall(200.0),
+        Motion::Still,
+        Motion::Curtain(30.0),
+        Motion::Float(200.0),
+        Motion::Sail(34.0),
+        Motion::Hop(26.0),
     ];
 
     /// Sopra de `from` a `to` segundos; diz se o último quadro ainda pediu outro.

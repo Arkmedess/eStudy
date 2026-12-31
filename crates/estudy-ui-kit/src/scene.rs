@@ -13,7 +13,9 @@ use iced::widget::svg;
 use iced::{Color, Element, Length, Rectangle, Renderer, Theme, mouse};
 
 use crate::motion::{Actor, Breeze, Motion, Sprite};
-use crate::theme::{EstudyTheme, RADIUS_CARD, ThemeMode};
+use crate::theme::{EstudyTheme, ThemeMode};
+
+mod legendary;
 
 /// Onde fica o sol ou a lua, em fração da largura: à esquerda do cartão do clima.
 const ORB_X: f32 = 0.56;
@@ -38,6 +40,22 @@ pub enum Scene {
     Forest,
     /// Cabana na neve.
     Snow,
+    /// Aurora boreal sobre um lago; é noite também no tema claro.
+    Aurora,
+    /// Fundo do mar com corais.
+    Reef,
+    /// Carta náutica com um navio na rota.
+    Chart,
+    /// Tela de fliperama; é noite também no tema claro.
+    Arcade,
+}
+
+impl Scene {
+    /// Se a cena é sempre escura, e o texto por cima dela precisa ser claro.
+    #[must_use]
+    pub const fn is_night(self) -> bool {
+        matches!(self, Self::Aurora | Self::Arcade)
+    }
 }
 
 /// Valor entre `0` e `1` que parece aleatório e não muda entre quadros.
@@ -757,6 +775,10 @@ fn paint((scene, mode): (Scene, ThemeMode), (width, height): (f32, f32)) -> (Bru
         Scene::Cherry => draw_cherry(&mut brush),
         Scene::Forest => draw_forest(&mut brush),
         Scene::Snow => draw_snow(&mut brush),
+        Scene::Aurora => legendary::draw_aurora(&mut brush),
+        Scene::Reef => legendary::draw_reef(&mut brush),
+        Scene::Chart => legendary::draw_chart(&mut brush),
+        Scene::Arcade => legendary::draw_arcade(&mut brush),
     }
     (brush, scale)
 }
@@ -837,21 +859,25 @@ struct Staged {
     corners: svg::Handle,
 }
 
-type StageKey = (Scene, ThemeMode, [u32; 2]);
+type StageKey = (Scene, ThemeMode, [u32; 3]);
 
 static STAGED: LazyLock<Mutex<HashMap<StageKey, Arc<Staged>>>> = LazyLock::new(Mutex::default);
 
 /// A cena pronta para mexer no tamanho dado, reaproveitada entre quadros.
-fn staged(look: (Scene, ThemeMode), (width, height): (f32, f32)) -> Arc<Staged> {
+fn staged(look: (Scene, ThemeMode), (width, height): (f32, f32), radius: f32) -> Arc<Staged> {
     let (width, height) = (width.round(), height.round());
-    let key = (look.0, look.1, [width.to_bits(), height.to_bits()]);
+    let key = (
+        look.0,
+        look.1,
+        [width.to_bits(), height.to_bits(), radius.to_bits()],
+    );
     let mut kept = STAGED.lock().unwrap_or_else(PoisonError::into_inner);
     if kept.len() >= KEPT && !kept.contains_key(&key) {
         kept.clear();
     }
     let stage = kept.entry(key).or_insert_with(|| {
         let (brush, scale) = paint(look, (width, height));
-        let corners = covered_corners((brush.width, H), RADIUS_CARD * scale, Color::BLACK);
+        let corners = covered_corners((brush.width, H), radius * scale, Color::BLACK);
         Arc::new(Staged {
             backdrop: svg::Handle::from_memory(document(brush.width, &brush.art).into_bytes()),
             sprites: brush.actors.into_iter().map(Sprite::new).collect(),
@@ -912,7 +938,7 @@ pub fn view_scene<'a, Message: 'a>(
     (width, height): (f32, f32),
 ) -> Element<'a, Message> {
     canvas::Canvas::new(Banner {
-        stage: staged((scene, theme.mode), (width, height)),
+        stage: staged((scene, theme.mode), (width, height), theme.card_radius()),
         behind: theme.bg,
         breeze,
     })
@@ -925,13 +951,17 @@ pub fn view_scene<'a, Message: 'a>(
 mod tests {
     use super::*;
 
-    const SCENES: [Scene; 6] = [
+    const SCENES: [Scene; 10] = [
         Scene::Sea,
         Scene::City,
         Scene::Cafe,
         Scene::Cherry,
         Scene::Forest,
         Scene::Snow,
+        Scene::Aurora,
+        Scene::Reef,
+        Scene::Chart,
+        Scene::Arcade,
     ];
 
     #[test]

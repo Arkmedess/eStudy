@@ -7,6 +7,7 @@ use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM,
     FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XS, FontScale, INSET_BLOCK, INSET_CARD,
     INSET_CHIP, Icon, RADIUS_CARD, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_5, ThemeMode,
+    ThemePreset,
 };
 use iced::widget::{Space, button, column, container, row, tooltip};
 use iced::{Alignment, Border, Element, Length};
@@ -25,6 +26,11 @@ const START: [(StartIn, &str); 2] = [
 /// Altura das outras duas faixas da aba, para a última completar a tela.
 const ABOVE_HOME: f32 = 500.0;
 const WALLS_PER_ROW: usize = 4;
+/// Com mais fundos que isto, eles encolhem e o nome só aparece com o ponteiro em cima.
+const NAMED_WALLS: usize = 10;
+const SMALL_WALLS_PER_ROW: usize = 5;
+/// Com mais temas que isto, eles se dividem em duas linhas.
+const THEMES_PER_ROW: usize = 7;
 const CLOCKS_PER_ROW: usize = 3;
 /// Com mais relógios que isto, eles encolhem e o nome só aparece com o ponteiro em cima.
 const NAMED_CLOCKS: usize = 9;
@@ -45,9 +51,14 @@ pub(super) fn view<'a>(
         props.area.width - 44.0
     };
     #[allow(clippy::cast_precision_loss)]
-    let shown = props.themes.len().max(1) as f32;
+    let shown = themes_per_row(props.themes.len()) as f32;
+    let tallest = if props.themes.len() > THEMES_PER_ROW {
+        72.0
+    } else {
+        150.0
+    };
     let thumb_height =
-        ((left - SPACE_5 * 2.0 - SPACE_3 * (shown - 1.0)) / shown * 0.54).clamp(56.0, 150.0);
+        ((left - SPACE_5 * 2.0 - SPACE_3 * (shown - 1.0)) / shown * 0.54).clamp(56.0, tallest);
     let home_height =
         ((props.body_height() - ABOVE_HOME - thumb_height - 34.0) / 2.0).clamp(44.0, 96.0);
     let bottom: Element<'a, SettingsMessage> = if left >= 700.0 {
@@ -87,6 +98,15 @@ pub(super) fn view<'a>(
     .into()
 }
 
+/// Quantos temas cabem em cada linha.
+fn themes_per_row(count: usize) -> usize {
+    if count > THEMES_PER_ROW {
+        count.div_ceil(2)
+    } else {
+        count.max(1)
+    }
+}
+
 fn theme_card<'a>(
     props: &SettingsViewProps<'a>,
     height: f32,
@@ -98,8 +118,28 @@ fn theme_card<'a>(
         SettingsMessage::SetMode,
         theme,
     );
+    let per_row = themes_per_row(props.themes.len());
+    let mut lines = column![].spacing(SPACE_2);
+    for presets in props.themes.chunks(per_row) {
+        lines = lines.push(theme_line(presets, per_row, height, theme));
+    }
+    block(
+        (Icon::Palette, CategoryColor::Coral, "Tema"),
+        Some(modes),
+        lines,
+        theme,
+    )
+    .into()
+}
+
+fn theme_line<'a>(
+    presets: &[ThemePreset],
+    per_row: usize,
+    height: f32,
+    theme: EstudyTheme,
+) -> Element<'a, SettingsMessage> {
     let mut line = row![].spacing(SPACE_3);
-    for &preset in &props.themes {
+    for &preset in presets {
         let look = EstudyTheme::resolve(preset, theme.mode);
         let content = column![
             thumb(Drawing::Window, height, look),
@@ -120,13 +160,10 @@ fn theme_card<'a>(
             theme,
         ));
     }
-    block(
-        (Icon::Palette, CategoryColor::Coral, "Tema"),
-        Some(modes),
-        line,
-        theme,
-    )
-    .into()
+    for _ in presets.len()..per_row {
+        line = line.push(Space::new().width(Length::Fill));
+    }
+    line.into()
 }
 
 fn letter_card<'a>(active: FontScale, theme: EstudyTheme) -> Element<'a, SettingsMessage> {
@@ -177,17 +214,26 @@ fn home_card<'a>(
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
     let mut scenes = column![].spacing(SPACE_2);
-    for (line, walls) in props.wallpapers.chunks(WALLS_PER_ROW).enumerate() {
+    let named = props.wallpapers.len() <= NAMED_WALLS;
+    let per_row = if named {
+        WALLS_PER_ROW
+    } else {
+        SMALL_WALLS_PER_ROW
+    };
+    for (line, walls) in props.wallpapers.chunks(per_row).enumerate() {
         let mut cells = row![].spacing(SPACE_2);
         for (index, wall) in walls.iter().enumerate() {
             let WallOption { label, active, art } = *wall;
-            cells = cells.push(captioned(
-                thumb(Drawing::Wall(art), height, theme),
-                label,
-                active,
-                SettingsMessage::PickWallpaper(line * WALLS_PER_ROW + index),
-                theme,
-            ));
+            let message = SettingsMessage::PickWallpaper(line * per_row + index);
+            let drawing = thumb(Drawing::Wall(art), height, theme);
+            cells = cells.push(if named {
+                captioned(drawing, label, active, message, theme)
+            } else {
+                named_on_hover(option(drawing, active, false, message, theme), label, theme)
+            });
+        }
+        for _ in walls.len()..per_row {
+            cells = cells.push(Space::new().width(Length::Fill));
         }
         scenes = scenes.push(cells);
     }
@@ -396,8 +442,8 @@ fn sample_card<'a>(
     let mut body = column![
         shaped_text(
             props.preview.greeting.clone(),
-            theme.fs(FONT_SIZE_2XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_2XL),
+            theme.title_font(),
             theme.text_primary,
         ),
         mini(sample_tasks(&props.preview.tasks, theme), theme),

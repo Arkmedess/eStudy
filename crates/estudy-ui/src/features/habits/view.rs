@@ -4,9 +4,9 @@ use chrono::NaiveDate;
 use estudy_domain::{HabitActivity, parse_habit_entry};
 use estudy_ui_kit::widgets::{card, icon_svg, segmented_switch, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_PANEL, RADIUS_PILL,
-    SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_MD,
+    FONT_SIZE_SM, FONT_SIZE_XS, Icon, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
+    SPACE_4, SPACE_5,
 };
 use iced::widget::{button, column, container, row, space};
 use iced::{Alignment, Border, Element, Length, Size};
@@ -236,8 +236,8 @@ fn empty_page<'a>(room: Room, theme: EstudyTheme) -> View<'a> {
     }
     let question = shaped_text(
         "O que você quer repetir?",
-        theme.fs(FONT_SIZE_2XL),
-        FONT_SERIF_MEDIUM,
+        theme.title_size(FONT_SIZE_2XL),
+        theme.title_font(),
         theme.text_primary,
     );
     let about = shaped_text(
@@ -255,8 +255,8 @@ fn idea_tile<'a>(index: usize, idea: &Idea, height: f32, theme: EstudyTheme) -> 
     let mut text = column![
         shaped_text(
             idea.title,
-            theme.fs(FONT_SIZE_MD),
-            FONT_SANS_SEMIBOLD,
+            theme.heading_size(FONT_SIZE_MD),
+            theme.heading_font(),
             theme.text_primary,
         ),
         shaped_text(

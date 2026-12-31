@@ -7,9 +7,8 @@ use estudy_ui_kit::widgets::{
 };
 use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_SEMIBOLD,
-    FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS,
-    INSET_CHIP, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6,
-    action_button,
+    FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, INSET_CHIP, Icon,
+    RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, SPACE_6, action_button,
 };
 use iced::border::Radius;
 use iced::widget::{
@@ -166,8 +165,8 @@ fn view_today<'a>(props: &CloseDayProps<'a>, theme: EstudyTheme) -> Element<'a, 
         small(date, theme.text_muted, theme),
         shaped_text(
             "Fechar o dia",
-            theme.fs(FONT_SIZE_2XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_2XL),
+            theme.title_font(),
             theme.text_primary
         ),
     ]
@@ -278,8 +277,8 @@ fn view_numbers<'a>(numbers: &[DayNumber], theme: EstudyTheme) -> Element<'a, Ri
     for number in numbers {
         let value = shaped_text(
             number.value.clone(),
-            theme.fs(FONT_SIZE_LG),
-            FONT_SANS_SEMIBOLD,
+            theme.heading_size(FONT_SIZE_LG),
+            theme.heading_font(),
             theme.text_primary,
         );
         line = line.push(
@@ -430,8 +429,8 @@ fn view_tomorrow<'a>(props: CloseDayProps<'a>, theme: EstudyTheme) -> Element<'a
                     weekday_full_pt(tomorrow.weekday()),
                     tomorrow.day()
                 ),
-                theme.fs(FONT_SIZE_2XL),
-                FONT_SERIF_MEDIUM,
+                theme.title_size(FONT_SIZE_2XL),
+                theme.title_font(),
                 ink
             ),
         ]

@@ -117,6 +117,9 @@ pub const CATALOG: &[ShopItem] = {
         item("tema_sakura", "Cerejeira", Theme, Free),
         item("tema_lavanda", "Lavanda", Theme, Coins(200)),
         item("tema_barro", "Barro", Theme, Coins(200)),
+        item("tema_aquario", "Aquário", Theme, Coins(1400)).of(Legendary),
+        item("tema_navegacao", "Carta náutica", Theme, Coins(1400)).of(Legendary),
+        item("tema_fliperama", "Fliperama", Theme, Coins(1400)).of(Legendary),
         item("fundo_tema", "Do tema", Banner, Free),
         item("fundo_colinas", "Colinas", Banner, Free),
         item("fundo_mar", "Mar", Banner, Free),
@@ -127,6 +130,10 @@ pub const CATALOG: &[ShopItem] = {
         item("fundo_liso", "Sem fundo", Banner, Free),
         item("fundo_floresta", "Floresta", Banner, Coins(120)),
         item("fundo_neve", "Neve", Banner, Coins(120)),
+        item("fundo_recife", "Recife", Banner, Coins(300)).of(Rare),
+        item("fundo_carta", "Carta náutica", Banner, Coins(300)).of(Rare),
+        item("fundo_fliperama", "Fliperama", Banner, Coins(300)).of(Rare),
+        item("fundo_aurora", "Aurora", Banner, Coins(900)).of(Legendary),
         item("relogio_marcas", "Marcas", Clock, Free),
         item("relogio_anel", "Anel liso", Clock, Free),
         item("relogio_orbita", "Órbita", Clock, Free),
@@ -167,6 +174,13 @@ pub const CATALOG: &[ShopItem] = {
         item("acessorio_oculos", "Óculos", Accessory, Free),
         item("acessorio_bandana", "Bandana", Accessory, Coins(40)),
         item("acessorio_flores", "Colar de flores", Accessory, Coins(60)),
+        item("acessorio_lua", "Pingente de lua", Accessory, Coins(60)),
+        item(
+            "acessorio_marinheiro",
+            "Gola de marinheiro",
+            Accessory,
+            Coins(60),
+        ),
         item(
             "acessorio_coroa",
             "Coroa de vaga-lumes",
@@ -181,11 +195,50 @@ pub const CATALOG: &[ShopItem] = {
         item("tabua_nogueira", "Nogueira", Shelf, Coins(80)),
         item("tabua_musgo", "Musgo", Shelf, Coins(80)),
         item("tabua_ebano", "Ébano", Shelf, Coins(80)),
+        item("tabua_coral", "Coral", Shelf, Coins(80)),
+        item("tabua_neon", "Violeta néon", Shelf, Coins(80)),
     ]
 };
 
 /// Conjuntos à venda.
 pub const SETS: &[ShopSet] = &[
+    ShopSet {
+        key: "conjunto_aquario",
+        name: "Fundo do mar",
+        note: "Tema de vidro e bolhas, lago de carpas, tábua coral e o axolote",
+        items: &["tema_aquario", "relogio_carpas", "tabua_coral", "axolote"],
+    },
+    ShopSet {
+        key: "conjunto_navegacao",
+        name: "Grande viagem",
+        note: "Mapa antigo, ampulheta, gola de marinheiro, nogueira e a calopsita",
+        items: &[
+            "tema_navegacao",
+            "relogio_ampulheta",
+            "acessorio_marinheiro",
+            "tabua_nogueira",
+            "calopsita",
+        ],
+    },
+    ShopSet {
+        key: "conjunto_fliperama",
+        name: "Fase final",
+        note: "Tema de néon, ficha, tábua violeta e a Nébula",
+        items: &["tema_fliperama", "relogio_ficha", "tabua_neon", "nebula"],
+    },
+    ShopSet {
+        key: "conjunto_boreal",
+        name: "Noite boreal",
+        note: "Aurora sobre o lago, eclipse, pingente de lua, ébano e o Cometa",
+        items: &[
+            "tema_lavanda",
+            "fundo_aurora",
+            "relogio_eclipse",
+            "acessorio_lua",
+            "tabua_ebano",
+            "cometa",
+        ],
+    },
     ShopSet {
         key: "conjunto_cerejeira",
         name: "Cerejeira",

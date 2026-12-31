@@ -23,8 +23,8 @@ pub(crate) fn tile_heading<'a, Message: 'a>(
         emblem,
         container(shaped_text(
             title,
-            theme.fs(FONT_SIZE_MD),
-            FONT_SANS_SEMIBOLD,
+            theme.heading_size(FONT_SIZE_MD),
+            theme.heading_font(),
             theme.text_primary,
         ))
         .width(Length::Fill),

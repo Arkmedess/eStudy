@@ -8,8 +8,8 @@ use estudy_domain::{
 };
 use estudy_ui_kit::widgets::{card, pill_chip, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_DISPLAY, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, Icon, SPACE_1, SPACE_2, SPACE_3,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF, FONT_SIZE_BASE, FONT_SIZE_DISPLAY,
+    FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, Icon, SPACE_1, SPACE_2, SPACE_3,
 };
 use iced::widget::{column, container, row, text_input};
 use iced::{Alignment, Color, Length};
@@ -50,8 +50,8 @@ pub(super) fn view_today<'a>(
             row![
                 shaped_text(
                     now.to_string(),
-                    theme.fs(FONT_SIZE_DISPLAY),
-                    FONT_SERIF_MEDIUM,
+                    theme.title_size(FONT_SIZE_DISPLAY),
+                    theme.title_font(),
                     ink,
                 ),
                 container(small(

@@ -3,9 +3,8 @@
 use estudy_domain::CalendarEvent;
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_PILL, SPACE_2, SPACE_3,
-    SPACE_4, action_button,
+    ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_XL,
+    FONT_SIZE_XS, Icon, RADIUS_CARD, RADIUS_PILL, SPACE_2, SPACE_3, SPACE_4, action_button,
 };
 use iced::widget::{Space, button, column, container, mouse_area, opaque, row, stack, text_input};
 use iced::{Alignment, Border, Color, Element, Length, Shadow, Vector};
@@ -132,8 +131,8 @@ fn header(
         column![
             shaped_text(
                 title,
-                theme.fs(FONT_SIZE_XL),
-                FONT_SERIF_MEDIUM,
+                theme.title_size(FONT_SIZE_XL),
+                theme.title_font(),
                 theme.text_primary,
             ),
             shaped_text(

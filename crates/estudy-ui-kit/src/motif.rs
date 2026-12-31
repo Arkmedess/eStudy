@@ -30,6 +30,12 @@ pub enum Motif {
     Bean,
     /// Pétala de cerejeira.
     Petal,
+    /// Bolha.
+    Bubble,
+    /// Rosa dos ventos.
+    Rose,
+    /// Coração de pontos.
+    Pixel,
 }
 
 impl ThemePreset {
@@ -42,6 +48,9 @@ impl ThemePreset {
             Self::CyberMinimalist => Motif::Star,
             Self::SolarAmber => Motif::Bean,
             Self::VelvetSakura | Self::Lavanda => Motif::Petal,
+            Self::Aquario => Motif::Bubble,
+            Self::Navegacao => Motif::Rose,
+            Self::Fliperama => Motif::Pixel,
         }
     }
 }
@@ -138,6 +147,69 @@ pub fn draw_motif(
             });
             frame.fill(&petal, ink);
         }
+        Motif::Bubble | Motif::Rose | Motif::Pixel => {
+            draw_legendary(frame, motif, center, (r, turn), (ink, paper));
+        }
+    }
+}
+
+/// Os enfeites dos temas lendários.
+fn draw_legendary(
+    frame: &mut Frame,
+    motif: Motif,
+    center: Point,
+    (r, turn): (f32, f32),
+    (ink, paper): (Color, Color),
+) {
+    match motif {
+        Motif::Bubble => {
+            frame.fill(&Path::circle(center, r), blend_like(ink, paper, 0.55));
+            frame.stroke(
+                &Path::circle(center, r * 0.88),
+                Stroke::default()
+                    .with_color(ink)
+                    .with_width((r * 0.22).clamp(0.8, 2.0)),
+            );
+            let gleam = Point::new(center.x - r * 0.34, center.y - r * 0.34);
+            frame.fill(&Path::circle(gleam, r * 0.2), paper);
+        }
+        Motif::Rose => {
+            for (quarter, long) in [(0.0, 1.15), (0.25, 1.15), (0.5, 1.15), (0.75, 1.15)] {
+                let tip = placed(center, turn + quarter * TAU, r * long, 0.0);
+                for (side, tint) in [(0.125, ink), (-0.125, blend_like(ink, paper, 0.5))] {
+                    let elbow = placed(center, turn + (quarter + side) * TAU, r * 0.34, 0.0);
+                    let blade = Path::new(|path| {
+                        path.move_to(center);
+                        path.line_to(tip);
+                        path.line_to(elbow);
+                        path.close();
+                    });
+                    frame.fill(&blade, tint);
+                }
+            }
+        }
+        // Os pontos não giram: sairiam da grade.
+        Motif::Pixel => {
+            let side = r * 0.4;
+            for (row, dots) in (0_u8..).zip([".X.X.", "XXXXX", "XXXXX", ".XXX.", "..X.."]) {
+                for (column, _) in (0_u8..).zip(dots.chars()).filter(|(_, dot)| *dot == 'X') {
+                    let corner = Point::new(
+                        center.x + (f32::from(column) - 2.5) * side,
+                        center.y + (f32::from(row) - 2.5) * side,
+                    );
+                    frame.fill_rectangle(corner, Size::new(side + 0.2, side + 0.2), ink);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `ink` puxado para `paper`, com a transparência de `ink`.
+fn blend_like(ink: Color, paper: Color, amount: f32) -> Color {
+    Color {
+        a: ink.a,
+        ..blend(ink, paper, amount)
     }
 }
 
@@ -196,6 +268,49 @@ impl<Message> canvas::Program<Message> for Garnish {
     }
 }
 
+/// Lugar, tamanho e giro de cada forma do enfeite; a última coluna diz se ela é forte.
+const fn pieces_of(motif: Motif) -> &'static [(f32, f32, f32, f32, bool)] {
+    match motif {
+        Motif::Leaf => &[
+            (10.0, 16.0, 6.5, 2.7, true),
+            (22.0, 7.5, 6.0, -2.3, false),
+            (28.0, 17.0, 6.0, 2.1, true),
+            (40.0, 5.0, 5.0, -2.5, true),
+            (45.0, 13.5, 5.0, 1.9, false),
+        ],
+        Motif::Petal => &[
+            (9.0, 18.0, 4.0, 0.6, false),
+            (27.0, 20.0, 3.4, 2.4, false),
+            (56.0, 17.0, 3.4, 1.1, false),
+        ],
+        Motif::Wave => &[],
+        Motif::Bubble => &[
+            (7.0, 17.0, 3.4, 0.0, false),
+            (18.0, 9.0, 5.6, 0.0, true),
+            (31.0, 17.0, 4.0, 0.0, false),
+            (42.0, 7.0, 3.0, 0.0, true),
+            (51.0, 15.0, 5.0, 0.0, true),
+        ],
+        Motif::Rose => &[(48.0, 11.0, 9.0, 0.0, true)],
+        Motif::Pixel => &[
+            (10.0, 12.0, 6.0, 0.0, true),
+            (29.0, 12.0, 6.0, 0.0, true),
+            (48.0, 12.0, 6.0, 0.0, false),
+        ],
+        Motif::Star => &[
+            (10.0, 15.0, 4.0, 0.0, false),
+            (24.0, 7.0, 6.0, 0.0, true),
+            (36.0, 18.0, 3.2, 0.0, false),
+            (49.0, 10.0, 7.5, 0.0, true),
+        ],
+        Motif::Bean => &[
+            (10.0, 14.0, 6.0, 0.5, true),
+            (25.0, 9.0, 5.0, -0.7, false),
+            (26.0, 19.0, 4.4, 0.2, true),
+        ],
+    }
+}
+
 fn draw_garnish(frame: &mut Frame, theme: EstudyTheme) {
     let motif = theme.preset.motif();
     let strong = blend(theme.card, theme.vivid(), 0.62);
@@ -235,35 +350,30 @@ fn draw_garnish(frame: &mut Frame, theme: EstudyTheme) {
                 frame.stroke(&steam, line);
             }
         }
-        Motif::Star => {}
+        Motif::Rose => {
+            let route = Path::new(|path| {
+                path.move_to(Point::new(4.0, 19.0));
+                path.bezier_curve_to(
+                    Point::new(14.0, 2.0),
+                    Point::new(26.0, 26.0),
+                    Point::new(38.0, 12.0),
+                );
+            });
+            let dashes = canvas::LineDash {
+                segments: &[3.0, 3.4],
+                offset: 0,
+            };
+            frame.stroke(
+                &route,
+                Stroke {
+                    line_dash: dashes,
+                    ..line.with_color(strong)
+                },
+            );
+        }
+        Motif::Star | Motif::Bubble | Motif::Pixel => {}
     }
-    let pieces: &[(f32, f32, f32, f32, bool)] = match motif {
-        Motif::Leaf => &[
-            (10.0, 16.0, 6.5, 2.7, true),
-            (22.0, 7.5, 6.0, -2.3, false),
-            (28.0, 17.0, 6.0, 2.1, true),
-            (40.0, 5.0, 5.0, -2.5, true),
-            (45.0, 13.5, 5.0, 1.9, false),
-        ],
-        Motif::Petal => &[
-            (9.0, 18.0, 4.0, 0.6, false),
-            (27.0, 20.0, 3.4, 2.4, false),
-            (56.0, 17.0, 3.4, 1.1, false),
-        ],
-        Motif::Wave => &[],
-        Motif::Star => &[
-            (10.0, 15.0, 4.0, 0.0, false),
-            (24.0, 7.0, 6.0, 0.0, true),
-            (36.0, 18.0, 3.2, 0.0, false),
-            (49.0, 10.0, 7.5, 0.0, true),
-        ],
-        Motif::Bean => &[
-            (10.0, 14.0, 6.0, 0.5, true),
-            (25.0, 9.0, 5.0, -0.7, false),
-            (26.0, 19.0, 4.4, 0.2, true),
-        ],
-    };
-    for &(x, y, r, turn, bold) in pieces {
+    for &(x, y, r, turn, bold) in pieces_of(motif) {
         let ink = if bold { strong } else { soft };
         draw_motif(frame, motif, Point::new(x, y), r, turn, (ink, theme.card));
     }

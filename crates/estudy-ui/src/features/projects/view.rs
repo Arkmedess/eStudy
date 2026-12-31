@@ -700,8 +700,8 @@ fn view_kanban_board<'a, Message: Clone + 'a>(
                     color_dot(status_tint),
                     shaped_text(
                         status.label(),
-                        theme.fs(FONT_SIZE_MD),
-                        FONT_SANS_SEMIBOLD,
+                        theme.heading_size(FONT_SIZE_MD),
+                        theme.heading_font(),
                         theme.text_primary,
                     ),
                     container(shaped_text(

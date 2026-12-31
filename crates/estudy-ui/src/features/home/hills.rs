@@ -1,6 +1,6 @@
 //! Paisagem da faixa superior: céu, duas serras, mata, lago, colinas e arvoredo.
 
-use estudy_ui_kit::{CategoryColor, EstudyTheme, RADIUS_CARD, ThemeMode};
+use estudy_ui_kit::{CategoryColor, EstudyTheme, ThemeMode};
 use iced::widget::canvas::{Frame, Path, Stroke, gradient};
 use iced::{Color, Point, Size};
 
@@ -170,7 +170,7 @@ fn vertical(from: f32, to: f32, top: Color, bottom: Color) -> gradient::Linear {
 /// Desenha a paisagem completa da faixa.
 pub(super) fn draw_hills(frame: &mut Frame, size: Size, theme: EstudyTheme) {
     let (w, h) = (size.width, size.height);
-    let radius = clamped_corner_radius(w, h, RADIUS_CARD);
+    let radius = clamped_corner_radius(w, h, theme.card_radius());
     let card = Path::rounded_rectangle(Point::ORIGIN, size, radius.into());
     draw_sky(frame, size, &card, theme);
     draw_ranges(frame, size, radius, theme);

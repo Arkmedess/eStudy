@@ -26,6 +26,10 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Jardim: plantas raras e lendárias, com retrato e movimento próprios. As raras são glicínia, bordo-japonês e flor-da-lua; as lendárias, Árvore de Natal, Guardiã da mata, Flor-coroa, Árvore-constelação e Árvore cósmica. Todas se conquistam estudando.
 - Jardim: a Árvore-constelação tem duas formas. Um bloco de 25 minutos dá o chorão e um de 50, a árvore florida. As estrelas acendem com os dias seguidos.
 - Loja: raridades. Pinguim, panda, calopsita e leão são raros; axolote, Cometa e Nébula são lendários, cada um com um movimento só dele. A Coroa de vaga-lumes é um acessório raro.
+- Loja: três temas lendários, que mudam cores, letra dos títulos, moldura dos cartões, fundo, relógio e paisagem. Aquário tem vidro e bolhas; Carta náutica, papel antigo e um navio na rota; Fliperama, néon e desenho em pontos.
+- Loja: dez relógios. Velas, Vinil e Fases da lua são comuns; Bolhas, Rosa dos ventos, Ficha, Trenzinho, Carpas e Ampulheta são raros; Eclipse é lendário.
+- Loja: fundo lendário Aurora e fundos raros Recife, Carta náutica e Fliperama, todos com movimento.
+- Loja: pingente de lua, gola de marinheiro, tábuas Coral e Violeta néon, e os conjuntos Fundo do mar, Grande viagem, Fase final e Noite boreal.
 - Instalador: ícone também em PNG, em vários tamanhos, para menus que não leem SVG.
 
 ### Corrigido
@@ -34,11 +38,13 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Na busca (`Ctrl+K`), o comando de backup na nuvem só abria os Ajustes, e essa nuvem não existe. Agora ele se chama `exportar dados` e grava um arquivo com tudo na pasta Documentos.
 - No tema escuro, a neve das montanhas do banner saía preta e a sombra dos canteiros do Jardim clareava a grama.
 - Hábitos e Finanças ganhavam uma rolagem pequena em janelas com a barra de tarefas à vista.
+- Alguns horários e contagens saíam em outra letra, porque o app não encontrava a fonte certa.
 - O cachorro e o coelho dormiam com a língua e os dentes à mostra.
 
 ### Alterado
 
 - Pets: patas e corpo redesenhados. De quatro, cada bicho tem a própria fisionomia: o gato é esguio, o cachorro tem o peito fundo, a raposa é baixa e comprida, o leão é forte na frente e o panda e a capivara são barris. O coelho pula, as aves gingam, a Nébula flutua e o axolote nada dentro da bolha. Barriga, coleira, capa e asas aparecem também em quem dorme, anda ou comemora. As aves dormem em pé, com a cabeça baixa.
+- Ajustes › Aparência: com muitos temas, fundos e relógios, as miniaturas encolhem e o nome aparece com o ponteiro em cima.
 - Hábitos: a semana virou uma lista do dia. Escolha o dia no topo e marque só nele; as letras da semana mostram o que já foi feito.
 - Finanças: verde é só o que entra e vermelho só o que sai. Os temas usam outras cores, e Saúde deixou de ser verde.
 - Finanças: a meta tem ficha própria: quanto falta, quanto guardar por mês e quando chega lá, sem digitar nada com vírgula.

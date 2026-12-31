@@ -51,8 +51,8 @@ pub fn view_task_modal<'a, Message: Clone + 'a>(
     let header = row![
         shaped_text(
             header_title,
-            theme.fs(FONT_SIZE_LG),
-            FONT_SANS_SEMIBOLD,
+            theme.heading_size(FONT_SIZE_LG),
+            theme.heading_font(),
             theme.text_primary
         ),
         container(close_btn)
@@ -184,8 +184,8 @@ pub fn view_create_project_modal<'a, Message: Clone + 'a>(
     let header = row![
         shaped_text(
             "Novo projeto",
-            theme.fs(FONT_SIZE_LG),
-            FONT_SANS_SEMIBOLD,
+            theme.heading_size(FONT_SIZE_LG),
+            theme.heading_font(),
             theme.text_primary,
         ),
         container(close_btn)

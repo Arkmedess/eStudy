@@ -100,8 +100,8 @@ pub(super) fn heading<'a>(
         icon_tile(icon, category, TILE, theme),
         shaped_text(
             title,
-            theme.fs(FONT_SIZE_LG),
-            FONT_SANS_SEMIBOLD,
+            theme.heading_size(FONT_SIZE_LG),
+            theme.heading_font(),
             theme.text_primary,
         ),
     ]

@@ -3,9 +3,8 @@
 use chrono::Datelike;
 use estudy_ui_kit::widgets::{icon_svg, radio_check_circle, segmented_switch, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_BASE, FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, Icon, RADIUS_CARD, SPACE_1,
-    SPACE_2, SPACE_3, SPACE_4,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_2XL, FONT_SIZE_BASE,
+    FONT_SIZE_SM, FONT_SIZE_TIMER, FONT_SIZE_XS, Icon, SPACE_1, SPACE_2, SPACE_3, SPACE_4,
 };
 use iced::widget::{Row, Space, column, container, row, stack, text_input, tooltip};
 use iced::{Alignment, Border, Color, Element, Length};
@@ -29,9 +28,15 @@ pub(in crate::features::home) fn view_banner<'a>(
     narrow: bool,
     theme: EstudyTheme,
 ) -> Element<'a, HomeDeskEvent> {
-    let greeting = view_greeting(data, props, theme);
-    let capture = view_capture(data, theme);
-    let tools = view_weather(props, theme);
+    // Sem a faixa, os blocos ficam sobre o fundo do app.
+    let over = if narrow {
+        theme
+    } else {
+        theme.over_scene(props.prefs.wallpaper.scene(theme.preset))
+    };
+    let greeting = view_greeting(data, props, over);
+    let capture = view_capture(data, over);
+    let tools = view_weather(props, over);
 
     if narrow {
         return column![
@@ -127,8 +132,8 @@ fn view_greeting<'a>(
     column![
         shaped_text(
             format!("{}, {}", props.greeting, data.profile.display_name),
-            theme.fs(FONT_SIZE_TIMER),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_TIMER),
+            theme.title_font(),
             theme.text_primary,
         ),
         container(agenda)
@@ -151,7 +156,7 @@ fn view_capture(data: &HomeDashboardData, theme: EstudyTheme) -> Element<'_, Hom
             let mut style = theme.soft_input_style(status);
             style.background = glass(theme).background.unwrap_or(style.background);
             style.border.color = Color::TRANSPARENT;
-            style.border.radius = RADIUS_CARD.into();
+            style.border.radius = theme.card_radius().into();
             style
         });
 
@@ -178,7 +183,7 @@ fn glass(theme: EstudyTheme) -> container::Style {
             .into(),
         ),
         border: Border {
-            radius: RADIUS_CARD.into(),
+            radius: theme.card_radius().into(),
             ..Border::default()
         },
         shadow: theme.card_style().shadow,
@@ -200,8 +205,8 @@ fn view_weather<'a>(props: &HomeViewProps<'a>, theme: EstudyTheme) -> Element<'a
                 column![
                     shaped_text(
                         format!("{}°", snapshot.temp_c),
-                        theme.fs(FONT_SIZE_2XL),
-                        FONT_SERIF_MEDIUM,
+                        theme.title_size(FONT_SIZE_2XL),
+                        theme.title_font(),
                         theme.text_primary,
                     ),
                     message(format!("{} · {}", snapshot.label(), props.prefs.city)),

@@ -3,8 +3,8 @@
 use estudy_domain::DspTrack;
 use estudy_ui_kit::widgets::{modal_surface, segmented_switch, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, ClockFace, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_XL, FontScale, Icon, Neckwear, PetCoat, SPACE_2, SPACE_3, SPACE_4, ThemePreset,
+    CategoryColor, ClockFace, EstudyTheme, FONT_SANS, FONT_SIZE_BASE, FONT_SIZE_XL, FontScale,
+    Icon, Neckwear, PetCoat, SPACE_2, SPACE_3, SPACE_4, ThemePreset,
 };
 use iced::widget::{column, row, space, stack};
 use iced::{Element, Length, Padding, Size};
@@ -192,8 +192,8 @@ fn restore_dialog<'a>(when: &str, theme: EstudyTheme) -> Element<'a, SettingsMes
     let body = column![
         shaped_text(
             format!("Voltar para {}?", when.to_lowercase()),
-            theme.fs(FONT_SIZE_XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_XL),
+            theme.title_font(),
             theme.text_primary,
         ),
         shaped_text(

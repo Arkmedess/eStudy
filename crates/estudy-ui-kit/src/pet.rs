@@ -88,6 +88,10 @@ pub enum Neckwear {
     Bandana,
     /// Colar de flores.
     Flowers,
+    /// Corrente com uma lua e uma estrela.
+    Moon,
+    /// Gola de marinheiro com âncora.
+    Sailor,
 }
 
 /// Aparência completa do pet.
@@ -373,13 +377,15 @@ impl PetCoat {
 
 impl Neckwear {
     /// Todas as opções.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Bare,
         Self::Collar,
         Self::Bow,
         Self::Scarf,
         Self::Bandana,
         Self::Flowers,
+        Self::Moon,
+        Self::Sailor,
     ];
 
     /// Chave gravada nas preferências.
@@ -392,6 +398,8 @@ impl Neckwear {
             Self::Scarf => "scarf",
             Self::Bandana => "bandana",
             Self::Flowers => "flores",
+            Self::Moon => "moon",
+            Self::Sailor => "sailor",
         }
     }
 
@@ -405,6 +413,8 @@ impl Neckwear {
             Self::Scarf => "Cachecol",
             Self::Bandana => "Bandana",
             Self::Flowers => "Flores",
+            Self::Moon => "Lua",
+            Self::Sailor => "Marinheiro",
         }
     }
 }

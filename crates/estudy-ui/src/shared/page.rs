@@ -2,8 +2,8 @@
 
 use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_BASE, Icon, SPACE_2, SPACE_3, SPACE_4,
+    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_2XL, FONT_SIZE_BASE, Icon, SPACE_2,
+    SPACE_3, SPACE_4,
 };
 use iced::widget::{Row, button, column, container, row, scrollable, text_input};
 use iced::{Alignment, Element, Length, Padding};
@@ -25,8 +25,8 @@ pub(crate) fn page_title<'a, Message: 'a>(
         icon_tile(icon, category, TILE, theme),
         shaped_text(
             title,
-            theme.fs(FONT_SIZE_2XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_2XL),
+            theme.title_font(),
             theme.text_primary,
         ),
     ]

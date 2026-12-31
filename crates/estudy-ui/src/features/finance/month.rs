@@ -7,9 +7,9 @@ use estudy_domain::{
 };
 use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_DISPLAY,
-    FONT_SIZE_SM, INSET_BLOCK, INSET_CARD, Icon, RADIUS_CHIP, RADIUS_CONTROL, SPACE_1, SPACE_2,
-    SPACE_3, SPACE_5, SPACE_6,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SIZE_2XL, FONT_SIZE_DISPLAY, FONT_SIZE_SM,
+    INSET_BLOCK, INSET_CARD, Icon, RADIUS_CHIP, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_5,
+    SPACE_6,
 };
 use iced::widget::{Row, Space, button, column, container, row};
 use iced::{Alignment, Border, Color, Length};
@@ -126,8 +126,8 @@ pub(super) fn view_first_steps(state: &FinanceState, area: Area, theme: EstudyTh
     let question = column![
         shaped_text(
             "Quanto dá para gastar até o fim do mês?",
-            theme.fs(FONT_SIZE_2XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_2XL),
+            theme.title_font(),
             theme.text_primary,
         ),
         quiet(
@@ -239,8 +239,8 @@ fn hero<'a>(
         quiet(label, theme),
         shaped_text(
             state.money(free),
-            theme.fs(FONT_SIZE_DISPLAY),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_DISPLAY),
+            theme.title_font(),
             ink,
         ),
         quiet(note, theme),

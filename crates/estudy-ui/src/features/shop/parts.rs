@@ -3,10 +3,9 @@
 use estudy_domain::{CosmeticSlot, Rarity, ShopItem, ShopSet, find_item, find_set};
 use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, ClockFace, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, Icon, Neckwear, PetLook, PetPlace, PetPose,
-    RADIUS_CONTROL, RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, view_clock,
-    view_coin, view_pet,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_SM,
+    FONT_SIZE_XS, INSET_BLOCK, Icon, Neckwear, PetLook, PetPlace, PetPose, RADIUS_CONTROL,
+    RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, view_clock, view_coin, view_pet,
 };
 use iced::gradient::Linear;
 use iced::widget::{Column, Space, button, column, container, row, stack};
@@ -354,18 +353,22 @@ fn on_paper(art: View<'_>, rarity: Rarity, height: f32, theme: EstudyTheme) -> V
 /// Fundo, mostrador e pet do conjunto, nas cores do tema dele.
 fn set_portrait(set: &ShopSet, height: f32, theme: EstudyTheme) -> View<'static> {
     let mut look = theme;
-    let mut wall = WallArt::Hills;
-    let mut face = ClockFace::Marks;
+    // Sem fundo ou relógio no conjunto, valem os do tema dele.
+    let mut wall = None;
+    let mut face = None;
     let mut pet = still(theme);
     for piece in set.items.iter().filter_map(|key| piece_of(key)) {
         match piece {
             Piece::Theme(preset) => look = EstudyTheme::resolve(preset, theme.mode),
-            Piece::Wall(Some(art)) => wall = art,
-            Piece::Clock(clock) => face = clock,
+            Piece::Wall(Some(art)) => wall = Some(art),
+            Piece::Clock(clock) => face = Some(clock),
             Piece::Pet(coat) => pet.coat = coat,
+            Piece::Neck(neck) => pet.neck = neck,
             _ => {}
         }
     }
+    let own = look.preset.scene().map_or(WallArt::Hills, WallArt::Scene);
+    let (wall, face) = (wall.unwrap_or(own), face.unwrap_or(look.preset.clock()));
     let pet = container(view_pet(pet, PetPose::Sit, height * 0.62))
         .align_bottom(Length::Fixed(height))
         .padding(Padding::ZERO.left(height * 0.06));

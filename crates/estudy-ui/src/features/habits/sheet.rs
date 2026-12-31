@@ -4,9 +4,9 @@ use chrono::{Datelike, Duration, NaiveDate};
 use estudy_domain::{Habit, Streak};
 use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, INSET_CHIP, Icon, RADIUS_CHIP,
-    RADIUS_PANEL, RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_2XL, FONT_SIZE_BASE,
+    FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, INSET_CHIP, Icon, RADIUS_CHIP, RADIUS_PANEL,
+    RADIUS_PILL, SPACE_1, SPACE_2, SPACE_3,
 };
 use iced::widget::{Space, button, column, container, row, space, text_input};
 use iced::{Alignment, Border, Color, Length};
@@ -152,8 +152,8 @@ fn numbers<'a>(habit: &Habit, today: NaiveDate, theme: EstudyTheme) -> View<'a> 
         column![
             shaped_text(
                 value,
-                theme.fs(FONT_SIZE_2XL),
-                FONT_SERIF_MEDIUM,
+                theme.title_size(FONT_SIZE_2XL),
+                theme.title_font(),
                 theme.text_primary,
             )
             .line_height(1.1),

@@ -4,9 +4,8 @@ use chrono::{Datelike, Days, NaiveDate};
 use estudy_domain::{DAYS_PER_SHIELD, MAX_SHIELDS};
 use estudy_ui_kit::widgets::{icon_svg, progress_track, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_HERO_TIMER, Icon, PetPose, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_6,
-    view_pet, view_shield,
+    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_HERO_TIMER, Icon,
+    PetPose, RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_6, view_pet, view_shield,
 };
 use iced::widget::{Column, Space, column, container, row};
 use iced::{Alignment, Color, Length};
@@ -162,8 +161,8 @@ fn total(props: AchievementsProps<'_>, theme: EstudyTheme) -> View<'_> {
         quiet("Dias seguidos", theme),
         shaped_text(
             streak.current.to_string(),
-            theme.fs(FONT_SIZE_HERO_TIMER),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_HERO_TIMER),
+            theme.title_font(),
             theme.text_primary,
         )
         .line_height(1.1),

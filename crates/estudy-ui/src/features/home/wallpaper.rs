@@ -2,9 +2,7 @@
 
 use std::cell::Cell;
 
-use estudy_ui_kit::{
-    Breeze, CategoryColor, EstudyTheme, RADIUS_CARD, ThemeMode, ThemePreset, view_scene,
-};
+use estudy_ui_kit::{Breeze, CategoryColor, EstudyTheme, ThemeMode, ThemePreset, view_scene};
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{Canvas, Space};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
@@ -175,7 +173,7 @@ pub(crate) fn view_wallpaper<'a, Message: 'a>(
 fn draw_paper(frame: &mut Frame, size: Size, theme: EstudyTheme) {
     let w = size.width;
     let h = size.height;
-    let r = clamped_corner_radius(w, h, RADIUS_CARD);
+    let r = clamped_corner_radius(w, h, theme.card_radius());
     let is_dark = theme.mode == ThemeMode::Dark;
 
     let paper_bg = if is_dark {

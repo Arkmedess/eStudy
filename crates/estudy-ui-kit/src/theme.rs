@@ -3,8 +3,9 @@
 use iced::gradient::Linear;
 use iced::overlay::menu;
 use iced::widget::{button, container, pick_list, scrollable, slider, text_input};
-use iced::{Background, Border, Color, Gradient, Radians, Shadow, Vector, border};
+use iced::{Background, Border, Color, Font, Gradient, Radians, Shadow, Vector, border};
 
+use crate::fonts::{FONT_MONO_MEDIUM, FONT_SANS_BOLD, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM};
 use crate::pet::Companion;
 use crate::scene::Scene;
 
@@ -155,6 +156,12 @@ pub enum ThemePreset {
     Lavanda,
     /// Barro, vendido na loja.
     Barro,
+    /// Aquário: vidro, bolhas e um recife no topo.
+    Aquario,
+    /// Carta náutica: pergaminho, serifa e tinta.
+    Navegacao,
+    /// Fliperama: néon, pontos e letra de máquina.
+    Fliperama,
 }
 
 impl ThemePreset {
@@ -168,7 +175,13 @@ impl ThemePreset {
     ];
 
     /// Presets que só entram depois de comprados na loja.
-    pub const PAID: [Self; 2] = [Self::Lavanda, Self::Barro];
+    pub const PAID: [Self; 5] = [
+        Self::Lavanda,
+        Self::Barro,
+        Self::Aquario,
+        Self::Navegacao,
+        Self::Fliperama,
+    ];
 
     /// Nome legível exibido na interface.
     #[must_use]
@@ -181,6 +194,9 @@ impl ThemePreset {
             Self::VelvetSakura => "Cerejeira",
             Self::Lavanda => "Lavanda",
             Self::Barro => "Barro",
+            Self::Aquario => "Aquário",
+            Self::Navegacao => "Carta náutica",
+            Self::Fliperama => "Fliperama",
         }
     }
 
@@ -193,6 +209,9 @@ impl ThemePreset {
             Self::CyberMinimalist => ClockFace::Orbit,
             Self::SolarAmber => ClockFace::Kitchen,
             Self::VelvetSakura => ClockFace::Flower,
+            Self::Aquario => ClockFace::Bubbles,
+            Self::Navegacao => ClockFace::Compass,
+            Self::Fliperama => ClockFace::Coin,
         }
     }
 
@@ -205,6 +224,9 @@ impl ThemePreset {
             Self::CyberMinimalist => Some(Scene::City),
             Self::SolarAmber => Some(Scene::Cafe),
             Self::VelvetSakura => Some(Scene::Cherry),
+            Self::Aquario => Some(Scene::Reef),
+            Self::Navegacao => Some(Scene::Chart),
+            Self::Fliperama => Some(Scene::Arcade),
         }
     }
 
@@ -270,6 +292,10 @@ pub enum ShelfWood {
     Moss,
     /// Ébano, quase preta.
     Ebony,
+    /// Pintada de coral.
+    Coral,
+    /// Pintada de violeta de néon.
+    Neon,
 }
 
 /// Estilos de moldura disponíveis para o Quadro Personalizável da Home.
@@ -487,6 +513,9 @@ impl EstudyTheme {
             ThemePreset::VelvetSakura => Self::velvet_sakura(mode),
             ThemePreset::Lavanda => Self::lavanda(mode),
             ThemePreset::Barro => Self::barro(mode),
+            ThemePreset::Aquario => Self::aquario(mode),
+            ThemePreset::Navegacao => Self::navegacao(mode),
+            ThemePreset::Fliperama => Self::fliperama(mode),
         };
         resolved.font_scale = scale.multiplier();
         resolved
@@ -743,6 +772,111 @@ impl EstudyTheme {
         }
     }
 
+    const fn aquario(mode: ThemeMode) -> Self {
+        match mode {
+            ThemeMode::Light => Self::make(
+                ThemePreset::Aquario,
+                mode,
+                rgb(0x00E0_F3F6),
+                rgb(0x00CF_EAEF),
+                rgb(0x00D6_EEF2),
+                rgb(0x00FB_FEFF),
+                rgb(0x00E4_F4F7),
+                rgba(0x000A_4A5E, 0.12),
+                rgb(0x0006_222C),
+                rgb(0x0021_4855),
+                rgb(0x000B_5A75),
+                rgb(0x00FF_FFFF),
+                rgba(0x000B_5A75, 0.14),
+            ),
+            ThemeMode::Dark => Self::make(
+                ThemePreset::Aquario,
+                mode,
+                rgb(0x0006_1A27),
+                rgb(0x000C_2534),
+                rgb(0x0009_1F2C),
+                rgb(0x000F_2C3C),
+                rgb(0x0015_394B),
+                rgba(0x009F_EAF5, 0.14),
+                rgb(0x00F1_FBFE),
+                rgb(0x00B7_D8E2),
+                rgb(0x006F_DFE8),
+                rgb(0x0004_161F),
+                rgba(0x006F_DFE8, 0.18),
+            ),
+        }
+    }
+
+    const fn navegacao(mode: ThemeMode) -> Self {
+        match mode {
+            ThemeMode::Light => Self::make(
+                ThemePreset::Navegacao,
+                mode,
+                rgb(0x00F2_E4C3),
+                rgb(0x00F1_E3C3),
+                rgb(0x00ED_DDB8),
+                rgb(0x00FD_F6E3),
+                rgb(0x00F4_E8CB),
+                rgba(0x005E_4022, 0.16),
+                rgb(0x0027_180A),
+                rgb(0x004D_361C),
+                rgb(0x008C_2F20),
+                rgb(0x00FF_FFFF),
+                rgba(0x008C_2F20, 0.13),
+            ),
+            ThemeMode::Dark => Self::make(
+                ThemePreset::Navegacao,
+                mode,
+                rgb(0x0017_110A),
+                rgb(0x0025_1B11),
+                rgb(0x001D_150D),
+                rgb(0x002C_2116),
+                rgb(0x0038_2B1D),
+                rgba(0x00E9_CF9C, 0.16),
+                rgb(0x00FC_F3DF),
+                rgb(0x00DA_C59F),
+                rgb(0x00E8_B76A),
+                rgb(0x001B_1207),
+                rgba(0x00E8_B76A, 0.18),
+            ),
+        }
+    }
+
+    const fn fliperama(mode: ThemeMode) -> Self {
+        match mode {
+            ThemeMode::Light => Self::make(
+                ThemePreset::Fliperama,
+                mode,
+                rgb(0x00EF_E9FB),
+                rgb(0x00E2_D8F6),
+                rgb(0x00E6_DDF8),
+                rgb(0x00FF_FFFF),
+                rgb(0x00EC_E4FA),
+                rgba(0x002A_1656, 0.14),
+                rgb(0x0016_0C33),
+                rgb(0x0040_326A),
+                rgb(0x008A_1C78),
+                rgb(0x00FF_FFFF),
+                rgba(0x008A_1C78, 0.13),
+            ),
+            ThemeMode::Dark => Self::make(
+                ThemePreset::Fliperama,
+                mode,
+                rgb(0x000E_0924),
+                rgb(0x001C_1444),
+                rgb(0x0015_0E35),
+                rgb(0x0020_174F),
+                rgb(0x002A_2063),
+                rgba(0x007D_E8FF, 0.16),
+                rgb(0x00F8_F5FF),
+                rgb(0x00C6_BCEE),
+                rgb(0x007D_E8FF),
+                rgb(0x000B_0720),
+                rgba(0x007D_E8FF, 0.18),
+            ),
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     const fn make(
         preset: ThemePreset,
@@ -799,6 +933,9 @@ impl EstudyTheme {
             ThemePreset::VelvetSakura => 24.0,
             ThemePreset::Lavanda => 18.0,
             ThemePreset::Barro => 14.0,
+            ThemePreset::Aquario => 26.0,
+            ThemePreset::Navegacao => 5.0,
+            ThemePreset::Fliperama => 2.0,
         }
     }
 
@@ -813,6 +950,9 @@ impl EstudyTheme {
             ThemePreset::VelvetSakura => 16.0,
             ThemePreset::Lavanda => 12.0,
             ThemePreset::Barro => 9.0,
+            ThemePreset::Aquario => 18.0,
+            ThemePreset::Navegacao => 4.0,
+            ThemePreset::Fliperama => 2.0,
         }
     }
 
@@ -823,11 +963,13 @@ impl EstudyTheme {
         match self.preset {
             ThemePreset::OlivaOrganico => RADIUS_CONTROL.into(),
             ThemePreset::EstudyMenta => border::Radius::new(round).bottom_left(tip),
-            ThemePreset::CyberMinimalist => round.into(),
+            ThemePreset::CyberMinimalist | ThemePreset::Aquario => round.into(),
             ThemePreset::SolarAmber => border::top(tip).bottom(side * 0.46),
             ThemePreset::VelvetSakura => border::Radius::new(round).top_right(tip).bottom_left(tip),
             ThemePreset::Lavanda => border::Radius::new(round).top_left(tip),
             ThemePreset::Barro => border::top(side * 0.24).bottom(side * 0.4),
+            ThemePreset::Navegacao => border::top(3.0).bottom(round),
+            ThemePreset::Fliperama => 2.0.into(),
         }
     }
 
@@ -850,6 +992,12 @@ impl EstudyTheme {
             (ThemePreset::Lavanda, false) => 0x00B7_9DF0,
             (ThemePreset::Barro, true) => 0x00BE_6240,
             (ThemePreset::Barro, false) => 0x00EE_9C76,
+            (ThemePreset::Aquario, true) => 0x001F_93B0,
+            (ThemePreset::Aquario, false) => 0x005F_D3E0,
+            (ThemePreset::Navegacao, true) => 0x00A8_442F,
+            (ThemePreset::Navegacao, false) => 0x00E0_8A5A,
+            (ThemePreset::Fliperama, true) => 0x00C9_308F,
+            (ThemePreset::Fliperama, false) => 0x00FF_6FB0,
         })
     }
 
@@ -902,19 +1050,112 @@ impl EstudyTheme {
         }
     }
 
-    /// Cartão: superfície com sombra suave, sem borda.
+    /// Cartão: superfície com sombra suave e sem borda; os temas lendários têm moldura própria.
     #[must_use]
     pub fn card_style(&self) -> container::Style {
+        let light = matches!(self.mode, ThemeMode::Light);
+        let (color, width, shadow) = match self.preset {
+            // Borda de vidro com a luz da água em volta.
+            ThemePreset::Aquario => (
+                if light {
+                    rgb(0x00B5_E3EC)
+                } else {
+                    rgb(0x0024_5A70)
+                },
+                1.5,
+                Shadow {
+                    color: rgba(0x000B_5A75, if light { 0.16 } else { 0.30 }),
+                    offset: Vector::new(0.0, 5.0),
+                    blur_radius: 16.0,
+                },
+            ),
+            // Folha de papel com a borda a tinta.
+            ThemePreset::Navegacao => (
+                if light {
+                    rgb(0x00B8_935A)
+                } else {
+                    rgb(0x0072_5636)
+                },
+                1.2,
+                Shadow {
+                    color: rgba(0x005E_4022, if light { 0.28 } else { 0.45 }),
+                    offset: Vector::new(2.0, 3.0),
+                    blur_radius: 4.0,
+                },
+            ),
+            // Caixa de jogo: contorno grosso e sombra dura.
+            ThemePreset::Fliperama => (
+                if light {
+                    rgb(0x005B_3FA8)
+                } else {
+                    rgb(0x0048_B4D6)
+                },
+                2.0,
+                Shadow {
+                    color: rgba(0x0016_0C33, if light { 0.28 } else { 0.70 }),
+                    offset: Vector::new(4.0, 4.0),
+                    blur_radius: 0.5,
+                },
+            ),
+            _ => (Color::TRANSPARENT, 0.0, self.card_shadow()),
+        };
         container::Style {
             background: Some(self.card.into()),
             text_color: Some(self.text_primary),
             border: Border {
-                color: Color::TRANSPARENT,
-                width: 0.0,
+                color,
+                width,
                 radius: self.card_radius().into(),
             },
-            shadow: self.card_shadow(),
+            shadow,
             snap: true,
+        }
+    }
+
+    /// Letra dos títulos de tela e dos números grandes.
+    #[must_use]
+    pub const fn title_font(&self) -> Font {
+        match self.preset {
+            ThemePreset::Aquario => FONT_SANS_BOLD,
+            ThemePreset::Fliperama => FONT_MONO_MEDIUM,
+            _ => FONT_SERIF_MEDIUM,
+        }
+    }
+
+    /// Quanto a letra de [`Self::title_font`] encolhe: a de máquina é mais larga.
+    #[must_use]
+    pub const fn title_ratio(&self) -> f32 {
+        match self.preset {
+            ThemePreset::Aquario => 0.76,
+            ThemePreset::Fliperama => 0.68,
+            _ => 1.0,
+        }
+    }
+
+    /// Tamanho para usar com [`Self::title_font`].
+    #[must_use]
+    pub fn title_size(&self, base_px: f32) -> f32 {
+        self.fs(base_px * self.title_ratio())
+    }
+
+    /// Tamanho para usar com [`Self::heading_font`]: a serifa parece menor que as outras.
+    #[must_use]
+    pub fn heading_size(&self, base_px: f32) -> f32 {
+        self.fs(base_px
+            * match self.preset {
+                ThemePreset::Navegacao => 1.16,
+                ThemePreset::Fliperama => 0.94,
+                _ => 1.0,
+            })
+    }
+
+    /// Letra dos títulos de cartão.
+    #[must_use]
+    pub const fn heading_font(&self) -> Font {
+        match self.preset {
+            ThemePreset::Navegacao => FONT_SERIF_MEDIUM,
+            ThemePreset::Fliperama => FONT_MONO_MEDIUM,
+            _ => FONT_SANS_SEMIBOLD,
         }
     }
 
@@ -1566,6 +1807,48 @@ impl EstudyTheme {
                 0x009F_AA66,
                 0x007C_5538,
             ],
+            (ThemePreset::Aquario, true) => [
+                0x00C4_F1F2,
+                0x0083_D3E0,
+                0x00EC_D9A4,
+                0x003F_AE7A,
+                0x00B9_9A66,
+            ],
+            (ThemePreset::Aquario, false) => [
+                0x000F_4260,
+                0x000F_3A55,
+                0x005D_5A55,
+                0x004F_B08C,
+                0x006E_6552,
+            ],
+            (ThemePreset::Navegacao, true) => [
+                0x00FB_EECB,
+                0x00E3_C98F,
+                0x00D2_B276,
+                0x007A_8A4A,
+                0x008A_5A30,
+            ],
+            (ThemePreset::Navegacao, false) => [
+                0x003A_2B1C,
+                0x004A_3823,
+                0x0057_4329,
+                0x009A_A35E,
+                0x007E_5A36,
+            ],
+            (ThemePreset::Fliperama, true) => [
+                0x00DC_CCF8,
+                0x00B9_9BE6,
+                0x00F2_A8D0,
+                0x0024_9A62,
+                0x006B_4FB0,
+            ],
+            (ThemePreset::Fliperama, false) => [
+                0x002A_1656,
+                0x0050_287F,
+                0x006B_3A9C,
+                0x006F_E08A,
+                0x0050_3C8E,
+            ],
         };
         Landscape {
             sky: rgb(sky),
@@ -1594,6 +1877,10 @@ impl EstudyTheme {
             (ShelfWood::Moss, false) => 0x0061_7249,
             (ShelfWood::Ebony, true) => 0x0048_3F3A,
             (ShelfWood::Ebony, false) => 0x0056_4C46,
+            (ShelfWood::Coral, true) => 0x00DE_8C78,
+            (ShelfWood::Coral, false) => 0x00A5_6354,
+            (ShelfWood::Neon, true) => 0x0074_55C4,
+            (ShelfWood::Neon, false) => 0x0062_46B0,
         })
     }
 

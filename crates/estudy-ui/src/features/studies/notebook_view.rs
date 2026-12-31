@@ -3,9 +3,8 @@
 use estudy_domain::{EntityId, StudySubject, SyllabusEntry, same_topic};
 use estudy_ui_kit::widgets::{card, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, CategoryColor, Density, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_SM,
-    FONT_SIZE_XL, FONT_SIZE_XS, INSET_CARD, INSET_CHIP, Icon, RADIUS_CARD, SPACE_1, SPACE_2,
-    SPACE_3, ThemeMode,
+    ActionKind, CategoryColor, Density, FONT_SANS_SEMIBOLD, FONT_SIZE_SM, FONT_SIZE_XL,
+    FONT_SIZE_XS, INSET_CARD, INSET_CHIP, Icon, RADIUS_CARD, SPACE_1, SPACE_2, SPACE_3, ThemeMode,
 };
 use iced::widget::{button, canvas, column, container, mouse_area, row, scrollable, space};
 use iced::{Alignment, Color, Element, Length, Padding, mouse};
@@ -185,8 +184,8 @@ where
         let mut list = column![
             shaped_text(
                 "Soltas",
-                theme.fs(FONT_SIZE_XL),
-                FONT_SERIF_MEDIUM,
+                theme.title_size(FONT_SIZE_XL),
+                theme.title_font(),
                 theme.text_primary,
             ),
             self.label("O que você anotou sem assunto. Guarde quando quiser."),
@@ -349,8 +348,8 @@ where
             column![
                 shaped_text(
                     title.to_string(),
-                    theme.fs(FONT_SIZE_XL),
-                    FONT_SERIF_MEDIUM,
+                    theme.title_size(FONT_SIZE_XL),
+                    theme.title_font(),
                     theme.text_primary,
                 ),
                 self.label(hint),

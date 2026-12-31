@@ -3,8 +3,8 @@
 use estudy_domain::Prize;
 use estudy_ui_kit::widgets::shaped_text;
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SERIF_MEDIUM, FONT_SIZE_SM, FONT_SIZE_XL, Icon, PetPose,
-    RADIUS_PANEL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, view_ornament_scene, view_pet,
+    CategoryColor, EstudyTheme, FONT_SIZE_SM, FONT_SIZE_XL, Icon, PetPose, RADIUS_PANEL, SPACE_1,
+    SPACE_2, SPACE_3, SPACE_4, SPACE_5, view_ornament_scene, view_pet,
 };
 use iced::widget::{Column, Row, Space, button, column, container, row, stack};
 use iced::{Alignment, Length};
@@ -51,8 +51,8 @@ fn section<'a>(
     let head = row![
         shaped_text(
             title,
-            theme.fs(FONT_SIZE_XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_XL),
+            theme.title_font(),
             theme.text_primary,
         ),
         quiet(format!("{} de {}", owned.count(), prizes.len()), theme),

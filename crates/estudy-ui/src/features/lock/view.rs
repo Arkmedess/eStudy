@@ -2,8 +2,8 @@
 
 use estudy_ui_kit::widgets::{card, modal_surface, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_XL, FONT_SIZE_XS, Icon, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_XL,
+    FONT_SIZE_XS, Icon, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
 };
 use iced::widget::{Column, button, column, container, row, space, text_input};
 use iced::{Alignment, Element, Length};
@@ -118,8 +118,8 @@ fn fields(lock: &LockState, prompt: LockPrompt, theme: EstudyTheme) -> Column<'_
 fn heading<'a>(title: &'static str, theme: EstudyTheme) -> Element<'a, LockMessage> {
     shaped_text(
         title,
-        theme.fs(FONT_SIZE_XL),
-        FONT_SERIF_MEDIUM,
+        theme.title_size(FONT_SIZE_XL),
+        theme.title_font(),
         theme.text_primary,
     )
     .into()

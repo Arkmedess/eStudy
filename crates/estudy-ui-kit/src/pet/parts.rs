@@ -417,6 +417,19 @@ fn neckwear(wear: Neckwear) -> String {
             outline(INK),
         ),
         Neckwear::Flowers => garland(),
+        Neckwear::Moon => format!(
+            "<path d=\"M39 69q21 13 42 0\" fill=\"none\" {chain}/><path d=\"M39 69q21 13 42 0\" fill=\"none\" {gold}/><path d=\"M63.500 75.500a7 7 0 1 0 4 9.500a5.600 5.600 0 0 1-4-9.500Z\" fill=\"#f6d27a\" {thin}/>{star}",
+            chain = line(3.4, INK),
+            gold = line(1.6, "#f2c355"),
+            thin = line(1.6, INK),
+            star = spark((68.0, 79.5), 3.6, "#fff3c4"),
+        ),
+        Neckwear::Sailor => format!(
+            "<path d=\"M37 68q23 12 46 0l3 9q-10 9-19 9l-7-6l-7 6q-9 0-19-9Z\" fill=\"#35557e\" {o}/><path d=\"M38.500 76q8 6 14.500 6l7-6l7 6q6.500 0 14.500-6\" fill=\"none\" {trim}/><path d=\"M60 80l-7 11l7-3l7 3Z\" fill=\"#c9574f\" {o}/><circle cx=\"60\" cy=\"81\" r=\"3.200\" fill=\"#c9574f\" {thin}/>",
+            o = outline(INK),
+            trim = line(1.6, "#fdf6ea"),
+            thin = line(1.6, INK),
+        ),
     }
 }
 

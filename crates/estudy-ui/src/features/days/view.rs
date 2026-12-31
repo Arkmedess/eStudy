@@ -5,8 +5,8 @@ use estudy_domain::{EntityId, note_lines, plain_text};
 use estudy_ui_kit::widgets::{card, color_dot, hairline_divider, icon_svg, shaped_text};
 use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM,
-    FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_2XL, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS,
-    INSET_BLOCK, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_6, action_button,
+    FONT_SANS_SEMIBOLD, FONT_SIZE_2XL, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XS, INSET_BLOCK, Icon,
+    RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_6, action_button,
 };
 use iced::widget::{Column, button, column, container, row, space};
 use iced::{Alignment, Border, Element, Length};
@@ -144,8 +144,8 @@ pub fn view_days<'a, Message: Clone + 'a>(
         ),
         shaped_text(
             long_day(desk.day, props.today),
-            theme.fs(FONT_SIZE_2XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_2XL),
+            theme.title_font(),
             theme.text_primary,
         ),
         container(props.body).height(Length::Fill),
@@ -287,8 +287,8 @@ where
         let title = row![
             container(shaped_text(
                 name,
-                theme.fs(FONT_SIZE_MD),
-                FONT_SANS_SEMIBOLD,
+                theme.heading_size(FONT_SIZE_MD),
+                theme.heading_font(),
                 theme.text_primary,
             ))
             .width(Length::Fill),

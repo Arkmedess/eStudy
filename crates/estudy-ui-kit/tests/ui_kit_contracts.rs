@@ -210,7 +210,7 @@ fn should_expose_soft_geometry_tonal_surfaces_and_clamped_progress() {
     assert!((clamp_progress(0.45) - 0.45).abs() < f32::EPSILON);
     assert!((clamp_progress(1.8) - 1.0).abs() < f32::EPSILON);
 
-    for preset in ThemePreset::ALL {
+    for preset in ThemePreset::ALL.into_iter().chain(ThemePreset::PAID) {
         for mode in ThemeMode::ALL {
             let theme = EstudyTheme::resolve(preset, mode);
             let tonal = theme.tonal_card_style();
@@ -272,7 +272,7 @@ fn should_resolve_seven_category_colors_and_drawer_sidebar_metrics() {
         assert!(SIDEBAR_WIDTH >= 200.0 && SIDEBAR_WIDTH <= 260.0);
     }
 
-    for preset in ThemePreset::ALL {
+    for preset in ThemePreset::ALL.into_iter().chain(ThemePreset::PAID) {
         for mode in ThemeMode::ALL {
             let theme = EstudyTheme::resolve(preset, mode);
             assert!(theme.sidebar_style().background.is_some());
@@ -342,7 +342,7 @@ fn the_shelf_follows_the_theme_until_another_wood_is_chosen() {
 #[test]
 fn should_expose_polished_interactive_gradient_and_slider_styles() {
     use iced::widget::{button, slider};
-    for preset in ThemePreset::ALL {
+    for preset in ThemePreset::ALL.into_iter().chain(ThemePreset::PAID) {
         for mode in ThemeMode::ALL {
             let theme = EstudyTheme::resolve(preset, mode);
             let hovered = theme.interactive_card_style(button::Status::Hovered);

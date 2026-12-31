@@ -3,8 +3,8 @@
 use estudy_ui_kit::widgets::{card, segmented_switch, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SERIF_MEDIUM, FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_XL, FONT_SIZE_XS, INSET_BLOCK,
-    INSET_CARD, Icon, RADIUS_CARD, RADIUS_CONTROL, SPACE_1, SPACE_3, SPACE_5,
+    FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_XL, FONT_SIZE_XS, INSET_BLOCK, INSET_CARD, Icon,
+    RADIUS_CARD, RADIUS_CONTROL, SPACE_1, SPACE_3, SPACE_5,
 };
 use iced::widget::{column, container, row};
 use iced::{Alignment, Element, Length};
@@ -275,8 +275,8 @@ fn seal<'a>(props: &SettingsViewProps<'a>, theme: EstudyTheme) -> Element<'a, Se
             shaped_text("Seus dados", theme.fs(FONT_SIZE_XS), FONT_SANS, ink),
             shaped_text(
                 "Só neste computador",
-                theme.fs(FONT_SIZE_XL),
-                FONT_SERIF_MEDIUM,
+                theme.title_size(FONT_SIZE_XL),
+                theme.title_font(),
                 ink,
             ),
             shaped_text(last, theme.fs(FONT_SIZE_XS), FONT_SANS, ink),
@@ -322,8 +322,8 @@ fn stored_card<'a>(
         column![
             shaped_text(
                 "O que está guardado",
-                theme.fs(FONT_SIZE_MD),
-                FONT_SANS_SEMIBOLD,
+                theme.heading_size(FONT_SIZE_MD),
+                theme.heading_font(),
                 theme.text_primary,
             ),
             rows(list, theme),

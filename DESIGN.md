@@ -61,7 +61,7 @@ Texto nunca encosta na borda nem no limite de um fundo colorido. Use os recuos n
 
 > Para arquitetura de software, fluxo MVU, SQLite WAL e áudio DSP, consulte [docs/architecture/system-design.md](./docs/architecture/system-design.md).
 
-### 2.4 Os 7 Presets de Tema (14 Variações Verificadas em WCAG 2.2 AA)
+### 2.4 Os 10 Presets de Tema (20 Variações Verificadas em WCAG 2.2 AA)
 
 Todas as combinações preservam contraste mínimo `>= 4.5:1` verificado por `crates/estudy-ui-kit/tests/ui_kit_contracts.rs`.
 
@@ -81,6 +81,12 @@ Todas as combinações preservam contraste mínimo `>= 4.5:1` verificado por `cr
 | **6. Lavanda** | Dark | `#bfa9f0` | `#120e1f` | `#0f0d15` | `#15121e` | `#221e30` | `8.92:1` |
 | **7. Barro** *(Loja)* | Light | `#8a3f26` | `#ffffff` | `#f7f1ea` | `#eadccd` | `#fffdfb` | `5.54:1` |
 | **7. Barro** | Dark | `#eea383` | `#170d08` | `#130e0b` | `#19130f` | `#271e18` | `8.94:1` |
+| **8. Aquário** *(Loja, lendário)* | Light | `#0b5a75` | `#ffffff` | `#e0f3f6` | `#d6eef2` | `#fbfeff` | `6.35:1` |
+| **8. Aquário** | Dark | `#6fdfe8` | `#04161f` | `#061a27` | `#091f2c` | `#0f2c3c` | `10.77:1` |
+| **9. Carta náutica** *(Loja, lendário)* | Light | `#8c2f20` | `#ffffff` | `#f2e4c3` | `#edddb8` | `#fdf6e3` | `6.15:1` |
+| **9. Carta náutica** | Dark | `#e8b76a` | `#1b1207` | `#17110a` | `#1d150d` | `#2c2116` | `9.79:1` |
+| **10. Fliperama** *(Loja, lendário)* | Light | `#8a1c78` | `#ffffff` | `#efe9fb` | `#e6ddf8` | `#ffffff` | `6.38:1` |
+| **10. Fliperama** | Dark | `#7de8ff` | `#0b0720` | `#0e0924` | `#150e35` | `#20174f` | `12.96:1` |
 
 ---
 
@@ -95,9 +101,15 @@ Cada tema também muda as peças abaixo. Nenhuma troca texto, posição ou área
 | Cerejeira | Pétala | Cerejeiras em flor | Flor |
 | Lavanda | Pétala | Colinas | Anel liso |
 | Barro | Folha | Colinas | Marcas |
+| Aquário | Bolha | Recife com peixes | Bolhas |
+| Carta náutica | Rosa dos ventos | Mapa com navio na rota | Rosa dos ventos |
+| Fliperama | Coração de pontos | Cidade de néon | Ficha |
 
 - O enfeite entra no fundo da janela, ao lado dos títulos (`view_garnish`) e na ponta das barras (`progress_track`).
 - Também seguem o tema: a forma dos ícones de área (`tile_radius`) e o raio de cartões e botões.
+- Os três lendários têm moldura de cartão própria (`card_style`), textura de fundo própria (`shell/backdrop.rs`) e letra de título própria: use `title_font` com `title_size` e `heading_font` com `heading_size`, nunca a fonte direto.
+- Aurora e Fliperama são cenas noturnas também no tema claro (`Scene::is_night`). O texto por cima usa `theme.over_scene`; o miolo do relógio, `theme.within_clock` e `clock_core`.
+- Cada cena lendária tem um movimento só dela em `motion.rs`: `Curtain`, `Sail` e `Hop`. Parada, nenhuma pede quadros.
 - Cena e relógio podem ser trocados à parte em Ajustes › Aparência.
 - As tábuas da estante (Início e Leitura) seguem o tema ou uma cor própria (`ShelfWood`), vinda da Loja.
 - `ThemePreset::ALL` são os temas do app; `PAID`, os da Loja. O botão de trocar tema só passa pelos primeiros.
@@ -119,7 +131,7 @@ Toda visualização de dados no eStudy é desenhada em `iced::widget::canvas` co
 | **Sparkline de Constância** | `SparklineCanvas` (`estudy-ui-kit/src/sparkline.rs`) | `Estudos` (`Ritmo`) | Curva Bézier cúbica suave com preenchimento em gradiente vertical (`0.14` de opacidade), guias horizontais tracejadas (`0.25 / 0.5 / 0.75`), ponto final destacado e cache de geometria invalidado por hash de valores, cor e dimensões. |
 | **Anel de Foco / Pomodoro** | `PomodoroDial` (`focus/dial.rs`) | Mini anel (`78px`) e `Modo Foco` (`34%` da altura da janela, entre `260px` e `420px`) | Anel contínuo com trilha em `text_muted` translúcido; ponteiro visível mesmo em 0%. Foco enche em `accent`, pausado congela em `warning`, pausa curta esvazia em `success`. Uma marca por minuto do bloco (maior a cada 5) quando o diâmetro passa de `240px`. |
 | **Onda Sonora DSP** | `DspWaveformProgram` (`focus/view.rs`) | Card `Foco` em rotas secundárias / popup (`22px` altura) | Forma de onda acústica minimalista refletindo a trilha DSP selecionada (`Silêncio`, `Chuva`, `Vento`, `Mar`, `Lareira`, `Ruído marrom`), em `accent` quando tocando e neutra em repouso. |
-| **Relógio da Início** | `home/dial.rs` | `Início` → `Relógio` (`260px` a `324px`) | Mostrador com 60 marcas, arco de progresso com ponta arredondada e halo enquanto o foco corre. A planta escolhida, o tempo e o alvo ficam no miolo. |
+| **Relógio da Início** | `home/dial.rs`; os ilustrados, `estudy-ui-kit/src/clock_face.rs` | `Início` → `Relógio` (`260px` a `324px`) | Mostrador com 60 marcas, arco de progresso com ponta arredondada e halo enquanto o foco corre. A planta escolhida, o tempo e o alvo ficam no miolo. |
 | **Canteiros** | `estudy-ui-kit/src/garden_view.rs`, `garden_art.rs` e `plants.rs` | `Jardim`, cartão da `Início` e relógio do Foco | Cena em perspectiva montada em SVG e guardada em cache por tamanho, luz e plantas. 13 espécies em 4 tamanhos, conforme os minutos do bloco. A luz segue a hora e o mês; no tema escuro é sempre noite. |
 | **Papel de parede** | `home/wallpaper.rs` | Faixa superior da `Início` | `Colinas` (`home/hills.rs`) com sol (lua, estrelas e vaga-lumes no escuro), nuvens, pássaros, duas serras, mata, lago, arvoredo e flores, ou `Papel` pautado, só com cores do tema. |
 | **Heatmap Anual (365d)** | `HeatmapGrid` (`estudy-ui-kit/src/heatmap.rs`) | Resumo anual de atividade (`53 × 7`) | Grade vetorial em lote com 5 níveis de intensidade (`0..=4`), cantos suaves e `canvas::Cache` por hash de dias, preset, modo e tamanho para manter renderização em 60–144 FPS. |
@@ -131,7 +143,7 @@ Toda visualização de dados no eStudy é desenhada em `iced::widget::canvas` co
 
 Faixa superior e três colunas, até `1800px` de largura:
 
-1. **Faixa (`192px`):** saudação, um cartão com a data por extenso (`22 de dezembro de 2026, Terça-feira`) sobre os hábitos do dia, captura de `420px` no centro exato da faixa (as laterais têm a mesma largura) e clima. Fundo do tema por padrão, ou `Colinas`, `Mar`, `Cidade`, `Café`, `Cerejeiras`, `Papel` e `Sem fundo`. O pet senta na borda de baixo quando sobra espaço (`home/pet_perch.rs`). O clima só é buscado depois que o usuário informa uma cidade.
+1. **Faixa (`192px`):** saudação, um cartão com a data por extenso (`22 de dezembro de 2026, Terça-feira`) sobre os hábitos do dia, captura de `420px` no centro exato da faixa (as laterais têm a mesma largura) e clima. Fundo do tema por padrão, ou `Colinas`, `Mar`, `Cidade`, `Café`, `Cerejeiras`, `Papel` e `Sem fundo`, mais os da Loja. O pet senta na borda de baixo quando sobra espaço (`home/pet_perch.rs`). O clima só é buscado depois que o usuário informa uma cidade.
 2. **Colunas (proporção `200/112/104`):**
    - `Tarefas`: kanban `A fazer`, `Fazendo` e `Feito`, com cartões que se arrastam (mão aberta/fechada, cartão erguido e espaço `Solte aqui`). Abaixo, `Leitura` e `Finanças` lado a lado.
    - `Seu dia`: `Ficou para trás` (tarefas vencidas e compromissos de ontem por confirmar) e a agenda de hoje.

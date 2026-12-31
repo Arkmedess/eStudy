@@ -9,10 +9,10 @@ use estudy_ui_kit::widgets::{
     segmented_switch, shaped_text, soft_pill_chip, status_badge,
 };
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SERIF_MEDIUM,
-    FONT_SIZE_BASE, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, INSET_BLOCK,
-    INSET_CHIP, Icon, PetPlace, PetPose, RADIUS_CHIP, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5,
-    view_garnish, view_pet, view_plant,
+    CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SIZE_BASE,
+    FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, INSET_BLOCK, INSET_CHIP, Icon,
+    PetPlace, PetPose, RADIUS_CHIP, SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5, view_garnish,
+    view_pet, view_plant,
 };
 use iced::widget::{
     button, checkbox, column, container, row, slider, space, stack, text, text_input,
@@ -193,8 +193,8 @@ fn center<'a>(state: &'a FocusState, desk: &FocusDesk, theme: EstudyTheme) -> Vi
     if running && let Some(now) = &desk.now {
         items = items.push(shaped_text(
             now.title.clone(),
-            theme.fs(FONT_SIZE_XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_XL),
+            theme.title_font(),
             theme.text_primary,
         ));
     }
@@ -266,8 +266,8 @@ fn clock_face(state: &FocusState, dial: f32, theme: EstudyTheme) -> View<'_> {
         digits = digits.push(
             container(
                 text(glyph.to_string())
-                    .size(size)
-                    .font(FONT_SERIF_MEDIUM)
+                    .size(size * theme.title_ratio())
+                    .font(theme.title_font())
                     .color(theme.text_primary),
             )
             .center_x(Length::Fixed(size * width)),
@@ -363,8 +363,8 @@ fn now_card<'a>(state: &FocusState, now: Option<&NowItem>, theme: EstudyTheme) -
             column![
                 shaped_text(
                     FREE_BLOCK,
-                    theme.fs(FONT_SIZE_XL),
-                    FONT_SERIF_MEDIUM,
+                    theme.title_size(FONT_SIZE_XL),
+                    theme.title_font(),
                     theme.text_primary,
                 ),
                 muted(hint.to_string(), theme),
@@ -375,8 +375,8 @@ fn now_card<'a>(state: &FocusState, now: Option<&NowItem>, theme: EstudyTheme) -
     };
     let mut body = column![shaped_text(
         now.title.clone(),
-        theme.fs(FONT_SIZE_XL),
-        FONT_SERIF_MEDIUM,
+        theme.title_size(FONT_SIZE_XL),
+        theme.title_font(),
         theme.text_primary,
     )]
     .spacing(SPACE_1);

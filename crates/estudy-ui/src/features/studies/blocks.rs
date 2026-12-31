@@ -4,9 +4,9 @@ use chrono::NaiveDate;
 use estudy_domain::{StudyModality, StudySessionRecord, due_forecast};
 use estudy_ui_kit::widgets::{card, color_dot, icon_svg, shaped_text};
 use estudy_ui_kit::{
-    ActionKind, CategoryColor, Density, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM,
-    FONT_SANS_SEMIBOLD, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XS, INSET_CHIP, Icon, SPACE_1,
-    SPACE_2, SectionHeading, action_button, section_card,
+    ActionKind, CategoryColor, Density, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SIZE_LG,
+    FONT_SIZE_SM, FONT_SIZE_XS, INSET_CHIP, Icon, SPACE_1, SPACE_2, SectionHeading, action_button,
+    section_card,
 };
 use iced::widget::{button, column, container, row, space, text_input};
 use iced::{Alignment, Border, Color, Element, Length};
@@ -162,8 +162,8 @@ impl<F> Kit<F> {
             let face = column![
                 shaped_text(
                     value,
-                    theme.fs(FONT_SIZE_LG),
-                    FONT_SANS_SEMIBOLD,
+                    theme.heading_size(FONT_SIZE_LG),
+                    theme.heading_font(),
                     theme.text_primary,
                 ),
                 self.muted(label),

@@ -33,6 +33,9 @@ const PIECES: &[(&str, Piece)] = &[
     ("tema_sakura", Piece::Theme(ThemePreset::VelvetSakura)),
     ("tema_lavanda", Piece::Theme(ThemePreset::Lavanda)),
     ("tema_barro", Piece::Theme(ThemePreset::Barro)),
+    ("tema_aquario", Piece::Theme(ThemePreset::Aquario)),
+    ("tema_navegacao", Piece::Theme(ThemePreset::Navegacao)),
+    ("tema_fliperama", Piece::Theme(ThemePreset::Fliperama)),
     ("fundo_tema", Piece::Wall(None)),
     ("fundo_colinas", Piece::Wall(Some(WallArt::Hills))),
     ("fundo_mar", Piece::Wall(Some(WallArt::Scene(Scene::Sea)))),
@@ -52,6 +55,22 @@ const PIECES: &[(&str, Piece)] = &[
         Piece::Wall(Some(WallArt::Scene(Scene::Forest))),
     ),
     ("fundo_neve", Piece::Wall(Some(WallArt::Scene(Scene::Snow)))),
+    (
+        "fundo_aurora",
+        Piece::Wall(Some(WallArt::Scene(Scene::Aurora))),
+    ),
+    (
+        "fundo_recife",
+        Piece::Wall(Some(WallArt::Scene(Scene::Reef))),
+    ),
+    (
+        "fundo_carta",
+        Piece::Wall(Some(WallArt::Scene(Scene::Chart))),
+    ),
+    (
+        "fundo_fliperama",
+        Piece::Wall(Some(WallArt::Scene(Scene::Arcade))),
+    ),
     ("relogio_marcas", Piece::Clock(ClockFace::Marks)),
     ("relogio_anel", Piece::Clock(ClockFace::Ring)),
     ("relogio_orbita", Piece::Clock(ClockFace::Orbit)),
@@ -91,6 +110,8 @@ const PIECES: &[(&str, Piece)] = &[
     ("acessorio_cachecol", Piece::Neck(Neckwear::Scarf)),
     ("acessorio_bandana", Piece::Neck(Neckwear::Bandana)),
     ("acessorio_flores", Piece::Neck(Neckwear::Flowers)),
+    ("acessorio_lua", Piece::Neck(Neckwear::Moon)),
+    ("acessorio_marinheiro", Piece::Neck(Neckwear::Sailor)),
     ("acessorio_oculos", Piece::Glasses),
     ("acessorio_coroa", Piece::Wreath),
     ("tabua_madeira", Piece::Shelf(ShelfWood::Theme)),
@@ -100,6 +121,8 @@ const PIECES: &[(&str, Piece)] = &[
     ("tabua_nogueira", Piece::Shelf(ShelfWood::Walnut)),
     ("tabua_musgo", Piece::Shelf(ShelfWood::Moss)),
     ("tabua_ebano", Piece::Shelf(ShelfWood::Ebony)),
+    ("tabua_coral", Piece::Shelf(ShelfWood::Coral)),
+    ("tabua_neon", Piece::Shelf(ShelfWood::Neon)),
 ];
 
 /// Peça do item; `None` para conjunto ou item que saiu do app.

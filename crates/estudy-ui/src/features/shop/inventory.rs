@@ -3,8 +3,7 @@
 use estudy_domain::{CATALOG, CosmeticSlot, find_item};
 use estudy_ui_kit::widgets::{card, hairline_divider, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_MD, INSET_BLOCK, Icon, SPACE_1,
-    SPACE_2, SPACE_3,
+    CategoryColor, EstudyTheme, FONT_SIZE_MD, INSET_BLOCK, Icon, SPACE_1, SPACE_2, SPACE_3,
 };
 use iced::widget::{button, column, container, row};
 use iced::{Alignment, Length};
@@ -80,8 +79,8 @@ fn group<'a>(props: &ShopProps<'a>, slot: CosmeticSlot, theme: EstudyTheme) -> V
     column![
         shaped_text(
             slot_label(slot).0,
-            theme.fs(FONT_SIZE_MD),
-            FONT_SANS_SEMIBOLD,
+            theme.heading_size(FONT_SIZE_MD),
+            theme.heading_font(),
             theme.text_primary,
         ),
         grid(cards, columns),

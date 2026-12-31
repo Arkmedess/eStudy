@@ -4,9 +4,9 @@ use chrono::{Datelike, NaiveDate};
 use estudy_domain::{ReadingLog, pages_by_day, reading_streaks, split_reading_comment};
 use estudy_ui_kit::widgets::{card, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM, FONT_SIZE_BASE,
-    FONT_SIZE_DISPLAY, FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, SPACE_1,
-    SPACE_2, SPACE_3, SPACE_5,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SERIF_ITALIC, FONT_SIZE_BASE, FONT_SIZE_DISPLAY,
+    FONT_SIZE_MD, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS, Icon, SPACE_1, SPACE_2, SPACE_3,
+    SPACE_5,
 };
 use iced::widget::{column, container, responsive, row};
 use iced::{Alignment, Length, Size};
@@ -171,8 +171,8 @@ fn entry<'a>(
     let date = column![
         shaped_text(
             day.day().to_string(),
-            theme.fs(FONT_SIZE_XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_XL),
+            theme.title_font(),
             theme.text_primary,
         ),
         faint(weekday.to_lowercase(), theme),
@@ -265,8 +265,8 @@ fn side(
             small("Neste mês".to_string()),
             shaped_text(
                 format!("{total} páginas"),
-                theme.fs(FONT_SIZE_DISPLAY * 0.86),
-                FONT_SERIF_MEDIUM,
+                theme.title_size(FONT_SIZE_DISPLAY * 0.86),
+                theme.title_font(),
                 ink,
             ),
             small(match read_days {

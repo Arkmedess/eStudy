@@ -4,14 +4,13 @@ use estudy_domain::EntityId;
 use estudy_ui_kit::widgets::{radio_check_circle, shaped_text, strikethrough_text};
 use estudy_ui_kit::{
     ActionKind, CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
-    FONT_SIZE_SM, Icon, RADIUS_CARD, SPACE_1, SPACE_2, SPACE_4, action_button,
+    FONT_SIZE_SM, Icon, SPACE_1, SPACE_2, SPACE_4, action_button,
 };
 use iced::widget::{Space, button, container, row};
 use iced::{Alignment, Element, Length};
 
 use super::{HomeDeskEvent, icon_tile, truncate_card_label};
 use crate::features::projects::ProjectsMessage;
-use crate::shared::cards::filled;
 
 pub(in crate::features::home) const STRIP: f32 = 48.0;
 /// Letras de uma prioridade antes das reticências.
@@ -129,7 +128,7 @@ pub(in crate::features::home) fn view_strip<'a>(
         .padding([0.0, SPACE_4])
         .width(Length::Fill)
         .center_y(Length::Fixed(STRIP))
-        .style(move |_| filled(theme.card, RADIUS_CARD))
+        .style(move |_| theme.card_style())
         .into()
 }
 

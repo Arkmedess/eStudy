@@ -72,8 +72,8 @@ pub(in crate::features::home) fn view_clock<'a>(
         ),
         shaped_text(
             format!("{:02}:{:02}", remaining / 60, remaining % 60),
-            theme.fs(FONT_SIZE_TIMER * core),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_TIMER * core),
+            theme.title_font(),
             within.text_primary,
         ),
         shaped_text(
@@ -433,8 +433,8 @@ fn view_money<'a>(money: &HomeMoney, theme: EstudyTheme) -> Element<'a, HomeDesk
     let figure = row![
         shaped_text(
             money.free.clone(),
-            theme.fs(FONT_SIZE_2XL),
-            FONT_SERIF_MEDIUM,
+            theme.title_size(FONT_SIZE_2XL),
+            theme.title_font(),
             theme.text_primary,
         ),
         name_tip(eye, hint, tooltip::Position::Top, theme),

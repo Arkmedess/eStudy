@@ -4,9 +4,9 @@ use chrono::NaiveDate;
 use estudy_domain::{Book, BookQuote};
 use estudy_ui_kit::widgets::{book_art_band, card, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SERIF, FONT_SERIF_MEDIUM, FONT_SIZE_2XL,
-    FONT_SIZE_BASE, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XL, Icon, RADIUS_CARD, RADIUS_CONTROL,
-    SPACE_2, SPACE_3, SPACE_5, SPACE_6,
+    CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SERIF, FONT_SIZE_2XL, FONT_SIZE_BASE,
+    FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XL, Icon, RADIUS_CARD, RADIUS_CONTROL, SPACE_2, SPACE_3,
+    SPACE_5, SPACE_6,
 };
 use iced::widget::{button, column, container, row, space, stack, text_input};
 use iced::{Alignment, Border, Length, Padding};
@@ -144,8 +144,8 @@ fn reread<'a>(
     let face = if roomy { 106.0 } else { 80.0 };
     let phrase = shaped_text(
         format!("“{}”", quote.quote_text),
-        theme.fs(if roomy { FONT_SIZE_2XL } else { FONT_SIZE_XL }),
-        FONT_SERIF_MEDIUM,
+        theme.title_size(if roomy { FONT_SIZE_2XL } else { FONT_SIZE_XL }),
+        theme.title_font(),
         theme.text_primary,
     );
     let mut source = format!("{}, {}", book.author, book.title);

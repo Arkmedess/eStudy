@@ -621,8 +621,8 @@ fn view_sidebar_focus_card<'a>(
         column![
             shaped_text(
                 format!("{:02}:{:02}", seconds / 60, seconds % 60),
-                theme.fs(FONT_SIZE_XL),
-                FONT_SERIF_MEDIUM,
+                theme.title_size(FONT_SIZE_XL),
+                theme.title_font(),
                 theme.text_primary,
             ),
             shaped_text(status, theme.fs(FONT_SIZE_XS), FONT_SANS, theme.text_muted),
