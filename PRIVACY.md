@@ -1,6 +1,6 @@
 # Política de privacidade do eStudy
 
-Atualizada em 31 de dezembro de 2026.
+Atualizada em 2 de janeiro de 2027.
 
 O eStudy guarda seus dados no seu computador e no seu celular. Ele não tem servidor próprio, anúncios nem medição de uso, e quem o desenvolve não recebe nem vê o que você escreve nele.
 
@@ -9,9 +9,10 @@ O eStudy guarda seus dados no seu computador e no seu celular. Ele não tem serv
 A sincronização é opcional e só começa quando você toca em "Entrar com o Google".
 
 - **O que o app pede:** a permissão `drive.appdata`, que alcança só a pasta escondida do próprio eStudy no seu Drive. Ele não vê seus outros arquivos, seu e-mail nem seus contatos.
-- **O que ele guarda lá:** um arquivo por aparelho, com os dados que você registrou no app: seu perfil e preferências, tarefas, agenda, estudos, leituras, finanças, anotações, hábitos, humor do dia e o progresso no jardim, na loja e nas conquistas.
+- **O que ele guarda lá:** um arquivo por aparelho, com os dados que você registrou no app: seu perfil e preferências, tarefas, agenda, estudos, leituras, finanças, anotações, hábitos, humor do dia e o progresso no jardim, na loja e nas conquistas. Ao lado deles fica um arquivo pequeno com a chave que abre esses dados.
 - **Para que serve:** manter uma cópia de segurança e deixar os seus aparelhos iguais. Nada mais.
-- **Como fica protegido:** o conteúdo é cifrado no aparelho antes de subir. A chave fica nos seus aparelhos. Sem ela, nem o Google nem quem desenvolve o eStudy consegue abrir a cópia.
+- **Como fica protegido:** o conteúdo é cifrado no aparelho antes de subir, e a pasta só abre para o eStudy com a sua Conta do Google. A chave fica guardada nessa mesma pasta, para os seus outros aparelhos entrarem sem você digitar nada. Por isso, quem consegue entrar na sua conta também consegue abrir a cópia, e o Google, que guarda a chave e os dados, em tese também. A sua Conta do Google é a proteção: use senha forte e verificação em duas etapas.
+- **Quem desenvolve o eStudy** não tem acesso à pasta, à chave nem à cópia.
 - **Com quem é compartilhado:** com ninguém. Os dados não são vendidos, não vão para anúncios e não treinam inteligência artificial.
 
 O uso das informações recebidas das APIs do Google segue a [Política de dados do usuário dos serviços de API do Google](https://developers.google.com/terms/api-services-user-data-policy), inclusive os requisitos de uso limitado.

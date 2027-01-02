@@ -44,7 +44,7 @@ class _SeedArtState extends State<SeedArt> {
       final svg = await widget.study.core.plant(
         key: seed.key,
         minutes: _grown,
-        ghost: seed.earned ? null : hexOf(Color.alphaBlend(c.border, c.card)),
+        ghost: seed.earned ? null : hexOf(Color.lerp(c.card, c.muted, 0.35)!),
         dark: Theme.of(context).brightness == Brightness.dark,
         now: widget.study.now,
       );

@@ -4,40 +4,48 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/api/medals.dart';
+import '../../bridge/api/profile.dart';
 import '../../shared/art.dart';
 import '../../shared/dates.dart';
 import '../../shared/loaded.dart';
 import '../../shared/panel.dart';
 import '../../shared/study.dart';
+import '../../theme/icons.dart';
 import '../../theme/tokens.dart';
 import 'medal_view.dart';
+import 'profile_card.dart';
+import 'rename_sheet.dart';
 
-/// Conquistas: a sequência, as medalhas e os itens que elas rendem.
-class MedalsScreen extends StatelessWidget {
-  const MedalsScreen({required this.study, super.key});
+/// A pessoa: nome, pet, números e as conquistas.
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({required this.study, super.key});
 
   final Study study;
 
   @override
   Widget build(BuildContext context) => Loaded(
     study: study,
-    load: () => study.core.medals(now: study.now),
-    builder: (context, page) {
-      final earned = page.medals.where((medal) => medal.daysAgo != null).length;
+    load: () async =>
+        (await study.core.profile(now: study.now), await study.core.medals(now: study.now)),
+    builder: (context, data) {
+      final (me, page) = data;
       return StudyPage(
-        title: 'Conquistas',
-        subtitle: '$earned de ${page.medals.length} medalhas',
-        children: [
-          _streak(context, page),
-          Panel(
-            title: 'Medalhas',
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Space.s3, Space.s2, Space.s3, Space.s1),
-                child: _Grid(children: [for (final medal in page.medals) _medal(context, medal)]),
-              ),
-            ],
+        title: 'Perfil',
+        action: IconButton(
+          tooltip: 'Trocar o nome',
+          onPressed: () => unawaited(
+            showSheet<void>(context, (context) => RenameSheet(study: study, name: me.name)),
           ),
+          icon: const StudyIcon(Glyph.pencil),
+        ),
+        children: [
+          Panel(
+            children: [ProfileSummary(study: study, me: me, pet: 92)],
+          ),
+          _numbers(context, me),
+          const SizedBox(height: Space.s3),
+          _streak(context, page),
+          _medals(context, page),
           Panel(
             title: 'Itens que elas rendem',
             children: [for (final prize in page.prizes) _prize(context, prize)],
@@ -46,6 +54,39 @@ class MedalsScreen extends StatelessWidget {
       );
     },
   );
+
+  Widget _numbers(BuildContext context, ProfileView me) => TileGrid(
+    least: 96,
+    most: 3,
+    children: [
+      _Number(Glyph.timer, 2, duration(me.minutes), 'em foco'),
+      _Number(Glyph.garden, 0, '${me.plants}', me.plants == 1 ? 'planta' : 'plantas'),
+      _Number(Glyph.medal, 3, '${me.medals}', me.medals == 1 ? 'medalha' : 'medalhas'),
+    ],
+  );
+
+  /// As ganhas na frente e, das outras, as que faltam menos.
+  Widget _medals(BuildContext context, MedalsPage page) {
+    final earned = page.medals.where((medal) => medal.daysAgo != null).toList()
+      ..sort((a, b) => a.daysAgo!.compareTo(b.daysAgo!));
+    final missing = page.medals.where((medal) => medal.daysAgo == null).toList()
+      ..sort((a, b) => (b.done / b.needed).compareTo(a.done / a.needed));
+    return Panel(
+      title: 'Conquistas',
+      trailing: '${earned.length} de ${page.medals.length} medalhas',
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.s3, Space.s2, Space.s3, Space.s1),
+          child: TileGrid(
+            least: 88,
+            children: [
+              for (final medal in [...earned, ...missing]) _medal(context, medal),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _streak(BuildContext context, MedalsPage page) => Panel(
     title: switch (page.streak) {
@@ -111,31 +152,36 @@ class MedalsScreen extends StatelessWidget {
   );
 }
 
-/// Três medalhas por linha, ou menos com letra grande.
-class _Grid extends StatelessWidget {
-  const _Grid({required this.children});
+/// Um número da pessoa desde o começo.
+class _Number extends StatelessWidget {
+  const _Number(this.glyph, this.color, this.value, this.label);
 
-  final List<Widget> children;
+  final Glyph glyph;
+
+  /// Posição na paleta de categorias.
+  final int color;
+  final String value;
+  final String label;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final least = MediaQuery.textScalerOf(context).scale(92);
-      final across = (box.maxWidth ~/ least).clamp(1, 5);
-      return Column(
-        children: [
-          for (var first = 0; first < children.length; first += across)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var n = first; n < first + across; n++)
-                  Expanded(child: n < children.length ? children[n] : const SizedBox()),
-              ],
-            ),
-        ],
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final c = StudyColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.all(Space.s3),
+        decoration: BoxDecoration(color: c.card, borderRadius: BorderRadius.circular(c.cardRadius)),
+        child: Column(
+          children: [
+            StudyIcon(glyph, size: 20, color: c.category(color).solid),
+            const SizedBox(height: Space.s1),
+            Text(value, style: text.titleMedium, textAlign: TextAlign.center),
+            Text(label, style: text.bodySmall, textAlign: TextAlign.center),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Cinco semanas, uma por linha, com hoje no fim: cheio é dia ativo, contorno é dia protegido.

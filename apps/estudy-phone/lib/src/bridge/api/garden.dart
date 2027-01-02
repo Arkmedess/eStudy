@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `count`, `drawn`, `frame`, `light`, `millis`, `mode`, `monday`, `scene_of`, `seed_item`, `species`, `still_pet`, `week`
+// These functions are ignored because they are not marked as `pub`: `drawn`, `frame`, `light`, `millis`, `mode`, `monday`, `scene_of`, `seed_item`, `species`, `still_pet`, `week`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// O que a tela Jardim mostra.
@@ -142,6 +142,15 @@ class SeedItem {
   /// Já pode ser plantada.
   final bool earned;
 
+  /// 0 comum, 1 rara, 2 lendária.
+  final int rarity;
+
+  /// Família, no singular.
+  final String kind;
+
+  /// Quantas a pessoa já cultivou.
+  final int grown;
+
   const SeedItem({
     required this.key,
     required this.name,
@@ -149,6 +158,9 @@ class SeedItem {
     required this.done,
     required this.needed,
     required this.earned,
+    required this.rarity,
+    required this.kind,
+    required this.grown,
   });
 
   @override
@@ -158,7 +170,10 @@ class SeedItem {
       rule.hashCode ^
       done.hashCode ^
       needed.hashCode ^
-      earned.hashCode;
+      earned.hashCode ^
+      rarity.hashCode ^
+      kind.hashCode ^
+      grown.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -170,5 +185,8 @@ class SeedItem {
           rule == other.rule &&
           done == other.done &&
           needed == other.needed &&
-          earned == other.earned;
+          earned == other.earned &&
+          rarity == other.rarity &&
+          kind == other.kind &&
+          grown == other.grown;
 }

@@ -9,8 +9,8 @@ import '../../theme/icons.dart';
 import '../../theme/tokens.dart';
 
 /// Hábitos em botões redondos; o anel mostra quanto da meta da semana já foi.
-class TodayHabits extends StatelessWidget {
-  const TodayHabits({required this.habits, required this.onChanged, super.key});
+class HomeHabits extends StatelessWidget {
+  const HomeHabits({required this.habits, required this.onChanged, super.key});
 
   final List<HabitItem> habits;
   final void Function(HabitItem habit, {required bool done}) onChanged;

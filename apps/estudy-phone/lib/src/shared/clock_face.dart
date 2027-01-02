@@ -40,8 +40,27 @@ enum ClockFace {
   /// Se o mostrador se mexe: os raros e o lendário.
   bool get moves => index >= train.index;
 
-  /// Quanto o que vai dentro encolhe: os mostradores ilustrados têm miolo menor.
-  double get coreScale => index <= snowflake.index ? 1 : 0.84;
+  /// Raio livre para o tempo, como parte da metade do lado: até onde nenhum traço chega.
+  double get core => switch (this) {
+    marks => 0.6,
+    ring => 0.77,
+    orbit => 0.71,
+    kitchen => 0.65,
+    flower => 0.61,
+    leaves => 0.65,
+    snowflake => 0.58,
+    candles => 0.64,
+    vinyl => 0.61,
+    moons => 0.65,
+    train => 0.66,
+    koi => 0.64,
+    hourglass => 0.58,
+    // O brilho do anel de diamante entra no miolo pelo alto, à direita.
+    eclipse => 0.58,
+    bubbles => 0.64,
+    compass => 0.6,
+    coin => 0.62,
+  };
 
   /// Se o miolo é escuro também no modo claro, e pede o texto do tema escuro.
   bool get hasNightCore => this == eclipse;

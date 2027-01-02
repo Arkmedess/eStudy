@@ -2,11 +2,11 @@
 
 use estudy_app::{Look, ShopService, Standing, WalletService, Wardrobe};
 use estudy_domain::{
-    Availability, CATALOG, CosmeticSlot, MONTH_BONUSES, Rarity, SETS, charm, checkin_days,
+    Availability, CATALOG, CosmeticSlot, MONTH_BONUSES, SETS, charm, checkin_days,
     checkins_in_month,
 };
 
-use super::{Core, Failure, wall};
+use super::{Core, Failure, count, rank, wall};
 
 /// Prateleira da Loja.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -253,18 +253,6 @@ const fn offering(standing: Standing) -> Option<(Offering, i64)> {
         Standing::ForSale(price) => Some((Offering::ForSale, price)),
         Standing::Closed => None,
     }
-}
-
-const fn rank(rarity: Rarity) -> u32 {
-    match rarity {
-        Rarity::Common => 0,
-        Rarity::Rare => 1,
-        Rarity::Legendary => 2,
-    }
-}
-
-fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 /// A recusa da carteira em palavras de quem usa o app.

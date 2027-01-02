@@ -207,7 +207,7 @@ pub enum CloudStage {
     Off,
     /// A pessoa está escolhendo a conta no navegador.
     Waiting,
-    /// A conta já tem dados de outro aparelho: falta a chave.
+    /// A conta tem dados de um aparelho com o eStudy antigo, que ainda não publicou a chave.
     NeedsCode,
     /// Trocando dados.
     Working,

@@ -8,18 +8,19 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ### Adicionado
 
-- Celular: abas Hoje, Tarefas, Foco, Estudos e Mais. Hoje abre com a paisagem do seu tema, o pet, as moedas, o próximo compromisso e os hábitos em um toque.
+- Celular: abas Início, Tarefas, Foco, Estudos e Mais. O Início traz a paisagem do seu tema, o pet, as moedas, o próximo passo do dia, os hábitos em um toque, a agenda e o jardim.
 - Celular: Estudos com cartões, revisões e matérias; Jardim com a semente do próximo bloco; Agenda, Leitura, Finanças e Anotações. Compromissos, tarefas e lançamentos entendem frases como no computador.
 - Celular: no Foco a planta cresce com o bloco, dá para escolher uma matéria e contar a pausa. A contagem aparece na barra de avisos, e o fim avisa com o app fechado.
 - Celular: uma cópia por dia no aparelho, e botões para levar ou trazer uma cópia pelo Drive, por outro app ou pelo computador.
 - Celular: Loja com check-in, temas, fundos, relógios, pets, acessórios e conjuntos. Cada oferta mostra como fica antes da compra, e o app inteiro muda de cor, cantos e letra com o tema.
-- Celular: Conquistas, com medalhas, sequência das últimas cinco semanas e os itens que elas rendem. Uma medalha nova é avisada na hora.
+- Celular: Perfil com nome, pet, números e conquistas: medalhas, sequência das últimas cinco semanas e os itens que elas rendem. Uma medalha nova é avisada na hora.
 - Celular: os 17 relógios do computador no Foco e seis sons que continuam com a tela apagada. O fone retirado ou uma ligação param o som.
 - Celular: ao fim do bloco, um cartão mostra a planta que cresceu e oferece a pausa.
 - Celular: o registro do app sai em um arquivo por Mais › Nuvem e cópias, para investigar defeitos. Não leva nada do que você escreveu.
-- Computador e celular: sincronização pelo Google Drive, com os dados trancados por uma chave sua. Os dois continuam funcionando sem internet. O botão só aparece quando o projeto do Google estiver criado.
+- Computador e celular: sincronização pelo Google Drive. Basta entrar na mesma conta Google nos dois, sem digitar chave, e o que muda em um aparece no outro em segundos. Os dois continuam funcionando sem internet. Quem tem acesso à sua conta Google consegue abrir a cópia; a política de privacidade explica.
 - Estudos: a aba `Hoje` mostra o que fazer agora em três passos: revisar, estudar a matéria da vez e guardar o que ficou. Traz também a fila do dia, as matérias e as revisões da semana.
 - Perfil: seu nome, seu pet, seus números, os dias ativos do último ano e as medalhas em uma tela só. Abre pelo rosto do pet, no pé da barra lateral.
+- Celular: herbário e Loja separados por raridade, com a silhueta do que falta conquistar.
 - Jardim: cada planta do herbário tem a própria paisagem.
 - Finanças: dá para dizer quantos dias antes do vencimento a fatura do cartão fecha.
 - Registro do app: guarda por onde você passou, o que falhou e o motivo de uma parada inesperada, sem nada do que você escreveu. Ficam os últimos 14 dias.
@@ -38,12 +39,13 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Cópias: o arquivo exportado não leva mais o resumo da senha de abertura, e a limpeza apaga sempre a cópia mais antiga.
 - Celular: a anotação é guardada ao sair do app, e a pausa do Foco continua de onde estava ao reabrir.
 - Celular: o aviso de fim do bloco volta a ser marcado depois que o aparelho reinicia. Se o Android bloquear os avisos, a tela diz.
-- Celular: Hoje vira o dia sozinha à meia-noite.
+- Celular: o Início vira o dia sozinho à meia-noite.
+- Celular: o tempo fica no centro em todos os relógios de foco, também na pausa.
 
 ### Alterado
 
 - Celular: apagar um compromisso ou lançamento é imediato e tem `Desfazer`, no lugar da pergunta antes.
-- Celular: em tela curta, a paisagem de Hoje ocupa menos espaço.
+- Celular: em tela curta, a paisagem do Início ocupa menos espaço.
 - O registro deixou de guardar mensagens repetidas das bibliotecas de desenho, que eram quase todo o arquivo.
 - Tarefas: Semana, Quadro e Mês viraram um seletor de visão ao lado dos filtros, e a tela lembra a última escolha. No alto ficam só Tarefas, Rotina e Revisão.
 - Estudos: Cartões e Erros ficam juntos em `Praticar`, `Dias` virou `Diário` e `Desempenho` virou `Progresso`.

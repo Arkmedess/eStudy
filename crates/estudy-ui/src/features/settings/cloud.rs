@@ -16,11 +16,14 @@ pub(super) fn card(cloud: &CloudState, theme: EstudyTheme) -> Element<'_, Settin
     let nothing = || iced::widget::space().into();
     let (hint, action): (String, Element<'_, SettingsMessage>) = match &cloud.stage {
         CloudStage::Off => (
-            "Cópia na nuvem e o celular em dia".to_string(),
-            ask("Vincular", true, DataRequest::CloudConnect),
+            "Entre com a sua conta nos dois aparelhos e pronto".to_string(),
+            ask("Entrar", true, DataRequest::CloudConnect),
         ),
         CloudStage::Waiting => ("Escolha a conta no navegador".to_string(), nothing()),
-        CloudStage::NeedsCode => ("Já há dados seus lá".to_string(), nothing()),
+        CloudStage::NeedsCode => (
+            "Abra o eStudy atualizado no outro aparelho; aqui continua sozinho".to_string(),
+            nothing(),
+        ),
         CloudStage::Working => ("Sincronizando…".to_string(), nothing()),
         CloudStage::On(when) => (
             when.clone(),
@@ -33,8 +36,11 @@ pub(super) fn card(cloud: &CloudState, theme: EstudyTheme) -> Element<'_, Settin
     };
     let mut list = vec![setting("Google Drive", Some(hint), action, theme)];
     if cloud.stage == CloudStage::NeedsCode {
+        list.push(muted(
+            "Não dá para atualizar o outro? Digite a chave que ele mostra em Ajustes.",
+            theme,
+        ));
         list.push(typed_code(cloud, theme));
-        list.push(muted("A chave está no outro aparelho, em Ajustes.", theme));
     }
     if cloud.linked {
         let label = if cloud.code.is_some() {
@@ -43,8 +49,8 @@ pub(super) fn card(cloud: &CloudState, theme: EstudyTheme) -> Element<'_, Settin
             "Mostrar"
         };
         list.push(setting(
-            "Chave de recuperação",
-            Some("Abre os dados em outro aparelho. Anote e guarde".to_string()),
+            "Chave da conta",
+            Some("Só para um aparelho com o eStudy antigo".to_string()),
             ask(label, false, DataRequest::CloudShowCode),
             theme,
         ));
@@ -68,7 +74,7 @@ pub(super) fn card(cloud: &CloudState, theme: EstudyTheme) -> Element<'_, Settin
 }
 
 fn typed_code(cloud: &CloudState, theme: EstudyTheme) -> Element<'_, SettingsMessage> {
-    let field = text_input("Chave de recuperação", &cloud.code_draft)
+    let field = text_input("Chave do outro aparelho", &cloud.code_draft)
         .on_input(SettingsMessage::CloudCodeTyped)
         .on_submit(SettingsMessage::Data(DataRequest::CloudUseCode))
         .font(FONT_MONO)

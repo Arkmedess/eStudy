@@ -5,6 +5,7 @@ import '../../shared/dates.dart';
 import '../../shared/loaded.dart';
 import '../../shared/panel.dart';
 import '../../shared/study.dart';
+import '../../theme/icons.dart';
 
 /// Tarefas abertas, com criação em uma linha.
 class TasksScreen extends StatefulWidget {
@@ -65,7 +66,11 @@ class _TasksScreenState extends State<TasksScreen> {
           ),
         ),
         if (tasks.isEmpty)
-          const Notice(title: 'Tudo em dia', hint: 'Escreva acima o que você precisa fazer.'),
+          const Notice(
+            glyph: Glyph.tasks,
+            title: 'Tudo em dia',
+            hint: 'Escreva acima o que você precisa fazer.',
+          ),
         ..._group('Ficou para trás', tasks, (days) => days != null && days < 0),
         ..._group('Hoje', tasks, (days) => days == 0),
         ..._group('Próximos dias', tasks, (days) => days != null && days > 0),

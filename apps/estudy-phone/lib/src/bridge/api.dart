@@ -7,6 +7,7 @@ import 'api/cloud.dart';
 import 'api/garden.dart';
 import 'api/library.dart';
 import 'api/medals.dart';
+import 'api/profile.dart';
 import 'api/shop.dart';
 import 'api/sound.dart';
 import 'api/studies.dart';
@@ -14,7 +15,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `days_from`, `deleted`, `event_item`, `focus_view`, `habit_item`, `lock`, `task_item`, `wall`
+// These functions are ignored because they are not marked as `pub`: `count`, `days_from`, `deleted`, `event_item`, `focus_view`, `habit_item`, `lock`, `rank`, `task_item`, `wall`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Deleted`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
@@ -82,11 +83,14 @@ abstract class Core implements RustOpaqueInterface {
   /// Escolhe o som e o volume.
   Future<void> chooseSound({required String key, required int volume, required int now});
 
-  /// Chave de recuperação; vazia antes de vincular.
+  /// Chave da conta; vazia antes de vincular.
   Future<String?> cloudCode();
 
   /// Nome do arquivo deste aparelho na nuvem; vazio antes de vincular.
   Future<String?> cloudFileName();
+
+  /// Próximo passo para usar a chave da conta, pela listagem da pasta.
+  Future<CloudKeyPlan> cloudKeyStep({required List<CloudFile> files});
 
   /// Esquece o vínculo; os dados continuam aqui e na nuvem.
   Future<void> cloudLeave();
@@ -100,17 +104,20 @@ abstract class Core implements RustOpaqueInterface {
   /// Arquivo para enviar; vazio se nada mudou. Passe `missing` quando ele não está na nuvem.
   Future<CloudPackage?> cloudOutgoing({required bool missing});
 
-  /// Junta o arquivo de outro aparelho; diz se algo mudou aqui.
-  Future<bool> cloudReceive({required CloudFile file, required List<int> content});
+  /// Junta o arquivo de outro aparelho.
+  Future<CloudNews> cloudReceive({required CloudFile file, required List<int> content});
 
   /// Lembra que o envio chegou.
   Future<void> cloudSent({required String digest});
 
-  /// Vincula este aparelho.
-  ///
-  /// Na primeira vez da conta, sem `sample`, cria a chave. Depois, `code` precisa abrir
-  /// `sample`, um arquivo que já está na nuvem.
-  Future<void> cloudStart({String? code, Uint8List? sample});
+  /// Vincula com a chave digitada, que precisa abrir `sample`, o arquivo de outro aparelho.
+  Future<void> cloudStart({required String code, required List<int> sample});
+
+  /// Passa a usar a chave lida da conta, vinculando o aparelho. Diz se ela mudou.
+  Future<bool> cloudTakeKey({required CloudFile file, required List<int> content});
+
+  /// Segundos até a próxima consulta com o app na tela.
+  int cloudWait({required int idleSeconds, required int failures});
 
   /// Cópias guardadas neste aparelho, da mais nova para a mais antiga.
   Future<List<CopyItem>> copies();
@@ -219,11 +226,17 @@ abstract class Core implements RustOpaqueInterface {
   /// Desenho do item: o enfeite, ou o pet com o chapéu.
   Future<String> prizeArt({required String key});
 
+  /// O resumo da pessoa.
+  Future<ProfileView> profile({required int now});
+
   /// Reagenda um cartão.
   Future<void> rateCard({required String id, required Recall recall, required int now});
 
   /// Reagenda um assunto.
   Future<void> rateReview({required String id, required Recall recall, required int now});
+
+  /// Troca o nome da pessoa, aqui e no computador.
+  Future<void> rename({required String name, required int now});
 
   /// Volta para uma cópia; o que está aqui agora vira outra cópia antes.
   Future<void> restore({required String path, required int now});

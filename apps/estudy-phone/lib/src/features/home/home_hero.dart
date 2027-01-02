@@ -9,8 +9,8 @@ import '../../shared/study.dart';
 import '../../theme/tokens.dart';
 
 /// A paisagem do tema, com a saudação, as moedas e o pet.
-class TodayHero extends StatelessWidget {
-  const TodayHero({
+class HomeHero extends StatelessWidget {
+  const HomeHero({
     required this.study,
     required this.scene,
     required this.size,

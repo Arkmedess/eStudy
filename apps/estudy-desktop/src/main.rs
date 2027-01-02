@@ -83,6 +83,10 @@ enum ShellMessage {
     DatabaseTouched,
     /// Hora de trocar dados com o celular.
     CloudTick,
+    /// Terminou a pausa depois da gravação de número dado.
+    CloudEdited(u64),
+    /// A pessoa usou a janela, ou foi para outra.
+    CloudPresence(cloud::Presence),
     /// Resposta da nuvem.
     Cloud(cloud::Outcome),
 }
@@ -102,6 +106,8 @@ struct DesktopShell {
     saved_prefs: Option<AppPrefs>,
     /// Última versão do banco já mostrada na tela.
     seen_version: Option<i64>,
+    /// Andamento da sincronização com o celular.
+    cloud: cloud::Link,
 }
 
 impl Drop for DesktopShell {
@@ -149,6 +155,7 @@ impl DesktopShell {
             screenshot_opts: None,
             saved_prefs: None,
             seen_version: None,
+            cloud: cloud::Link::default(),
         }
     }
 
@@ -356,6 +363,7 @@ impl DesktopShell {
             screenshot_opts,
             saved_prefs,
             seen_version,
+            cloud: cloud::Link::default(),
         }
     }
 
@@ -435,6 +443,8 @@ impl DesktopShell {
             .settings_state
             .cloud
             .clone_from(&self.app.settings_state.cloud);
+        fresh.cloud = std::mem::take(&mut self.cloud);
+        fresh.cloud.touched();
         *self = fresh;
         Ok(())
     }
@@ -460,10 +470,13 @@ impl DesktopShell {
             ShellMessage::VersionInstalled(result) => {
                 self.version_installed(result);
             }
-            ShellMessage::CloudTick => return self.cloud_sync(),
+            ShellMessage::CloudTick => return self.cloud_look(),
+            ShellMessage::CloudEdited(edit) => return self.cloud_edited(edit),
+            ShellMessage::CloudPresence(seen) => return self.cloud_presence(seen),
             ShellMessage::Cloud(outcome) => self.cloud_answered(outcome),
             ShellMessage::DatabaseTouched => {
                 self.show_outside_changes();
+                return self.cloud_touched();
             }
             ShellMessage::AutoCopied(result) => {
                 if let Err(error) = result {
@@ -1154,9 +1167,7 @@ impl DesktopShell {
         }
         if let Some(paths) = self.app_paths.as_ref().filter(|_| self.conn.is_some()) {
             subs.push(outside::watch(paths.db_path()));
-            if self.app.settings_state.cloud.linked {
-                subs.push(iced::time::every(cloud::EVERY).map(|_| ShellMessage::CloudTick));
-            }
+            subs.push(self.cloud_subscription());
         }
         subs.extend(load::LOAD.map(load::Load::subscription));
         iced::Subscription::batch(subs)

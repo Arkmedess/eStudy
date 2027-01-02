@@ -8,6 +8,7 @@ import 'api/cloud.dart';
 import 'api/garden.dart';
 import 'api/library.dart';
 import 'api/medals.dart';
+import 'api/profile.dart';
 import 'api/shop.dart';
 import 'api/sound.dart';
 import 'api/studies.dart';
@@ -100,6 +101,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CloudFile dco_decode_cloud_file(dynamic raw);
+
+  @protected
+  CloudKeyPlan dco_decode_cloud_key_plan(dynamic raw);
+
+  @protected
+  CloudKeyStep dco_decode_cloud_key_step(dynamic raw);
+
+  @protected
+  CloudNews dco_decode_cloud_news(dynamic raw);
 
   @protected
   CloudPackage dco_decode_cloud_package(dynamic raw);
@@ -234,6 +244,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Bonus? dco_decode_opt_box_autoadd_bonus(dynamic raw);
 
   @protected
+  CloudFile? dco_decode_opt_box_autoadd_cloud_file(dynamic raw);
+
+  @protected
   CloudPackage? dco_decode_opt_box_autoadd_cloud_package(dynamic raw);
 
   @protected
@@ -258,9 +271,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
-  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
-
-  @protected
   PetFrame dco_decode_pet_frame(dynamic raw);
 
   @protected
@@ -271,6 +281,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PrizeItem dco_decode_prize_item(dynamic raw);
+
+  @protected
+  ProfileView dco_decode_profile_view(dynamic raw);
 
   @protected
   Recall dco_decode_recall(dynamic raw);
@@ -400,6 +413,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CloudFile sse_decode_cloud_file(SseDeserializer deserializer);
+
+  @protected
+  CloudKeyPlan sse_decode_cloud_key_plan(SseDeserializer deserializer);
+
+  @protected
+  CloudKeyStep sse_decode_cloud_key_step(SseDeserializer deserializer);
+
+  @protected
+  CloudNews sse_decode_cloud_news(SseDeserializer deserializer);
 
   @protected
   CloudPackage sse_decode_cloud_package(SseDeserializer deserializer);
@@ -534,6 +556,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Bonus? sse_decode_opt_box_autoadd_bonus(SseDeserializer deserializer);
 
   @protected
+  CloudFile? sse_decode_opt_box_autoadd_cloud_file(SseDeserializer deserializer);
+
+  @protected
   CloudPackage? sse_decode_opt_box_autoadd_cloud_package(SseDeserializer deserializer);
 
   @protected
@@ -558,9 +583,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
-  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
-
-  @protected
   PetFrame sse_decode_pet_frame(SseDeserializer deserializer);
 
   @protected
@@ -571,6 +593,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PrizeItem sse_decode_prize_item(SseDeserializer deserializer);
+
+  @protected
+  ProfileView sse_decode_profile_view(SseDeserializer deserializer);
 
   @protected
   Recall sse_decode_recall(SseDeserializer deserializer);
@@ -705,6 +730,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_cloud_file(CloudFile self, SseSerializer serializer);
 
   @protected
+  void sse_encode_cloud_key_plan(CloudKeyPlan self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_key_step(CloudKeyStep self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_news(CloudNews self, SseSerializer serializer);
+
+  @protected
   void sse_encode_cloud_package(CloudPackage self, SseSerializer serializer);
 
   @protected
@@ -837,6 +871,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_bonus(Bonus? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_cloud_file(CloudFile? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_cloud_package(CloudPackage? self, SseSerializer serializer);
 
   @protected
@@ -861,9 +898,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
-  void sse_encode_opt_list_prim_u_8_strict(Uint8List? self, SseSerializer serializer);
-
-  @protected
   void sse_encode_pet_frame(PetFrame self, SseSerializer serializer);
 
   @protected
@@ -874,6 +908,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_prize_item(PrizeItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_profile_view(ProfileView self, SseSerializer serializer);
 
   @protected
   void sse_encode_recall(Recall self, SseSerializer serializer);

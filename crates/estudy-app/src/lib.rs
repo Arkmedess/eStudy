@@ -55,7 +55,10 @@ pub use profile::{Profile, open};
 pub use shop::{ShopService, Standing, Wardrobe};
 pub use sound::SoundService;
 pub use studies::{DueReview, StudiesService, StudiesSummary, SubjectProgress, SubjectSummary};
-pub use sync::{Outgoing, RecoveryCode, RemoteFile, SyncIdentity, SyncService, write_private};
+pub use sync::{
+    KEY_FILE, KeyStep, Outgoing, RecoveryCode, RemoteFile, SyncIdentity, SyncPace, SyncService,
+    write_private,
+};
 pub use tasks::{NewTask, TaskChange, TasksService};
 pub use today::{Today, TodayService};
 pub use wallet::{LOCAL_WALLET_SECRET, WalletService};

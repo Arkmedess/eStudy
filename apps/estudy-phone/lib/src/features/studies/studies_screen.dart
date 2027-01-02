@@ -133,7 +133,11 @@ class _StudiesScreenState extends State<StudiesScreen> {
       onSubmit: (name) => _change((now) => _study.core.addSubject(name: name, now: now)),
     ),
     if (view.subjects.isEmpty)
-      const Notice(title: 'Sem matérias ainda', hint: 'Escreva acima o nome da primeira.')
+      const Notice(
+        glyph: Glyph.study,
+        title: 'Sem matérias ainda',
+        hint: 'Escreva acima o nome da primeira.',
+      )
     else
       Panel(children: [for (final subject in view.subjects) _subject(context, subject)]),
   ];

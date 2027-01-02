@@ -26,7 +26,11 @@ class NotesScreen extends StatelessWidget {
       ),
       children: [
         if (notes.isEmpty)
-          const Notice(title: 'Nada anotado ainda', hint: 'Toque em + para guardar uma ideia.')
+          const Notice(
+            glyph: Glyph.pencil,
+            title: 'Nada anotado ainda',
+            hint: 'Toque em + para guardar uma ideia.',
+          )
         else
           Panel(children: [for (final note in notes) _row(context, note)]),
       ],

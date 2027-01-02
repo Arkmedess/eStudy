@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
+use super::session::Token;
 use super::web::{Refusal, Request, send};
 
 const SIGN_IN: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -69,8 +70,8 @@ impl Account {
         write_private(file, &raw).map_err(|err| err.to_string())
     }
 
-    /// Token de uma hora para falar com o Drive.
-    pub fn token(&self, client: &Client) -> Result<String, Refusal> {
+    /// Acesso ao Drive, que costuma valer uma hora.
+    pub fn token(&self, client: &Client) -> Result<Token, Refusal> {
         let answer = tokens(&[
             ("grant_type", "refresh_token"),
             ("refresh_token", &self.refresh_token),
@@ -82,7 +83,10 @@ impl Account {
             Refusal::Status(400) => Refusal::SignedOut,
             other => other,
         })?;
-        text(&answer, "access_token").ok_or(Refusal::Offline)
+        Ok(Token {
+            text: text(&answer, "access_token").ok_or(Refusal::Offline)?,
+            lasts: Duration::from_secs(answer["expires_in"].as_u64().unwrap_or(0)),
+        })
     }
 }
 

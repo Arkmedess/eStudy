@@ -1,7 +1,7 @@
 //! A API que o Dart usa, chamada direto de Rust.
 #![allow(clippy::unwrap_used)]
 
-use estudy_bridge::api::cloud::CloudFile;
+use estudy_bridge::api::cloud::{CloudFile, CloudKeyStep};
 use estudy_bridge::api::garden::PetMood;
 use estudy_bridge::api::shop::Offering;
 use estudy_bridge::api::studies::Recall;
@@ -204,8 +204,17 @@ fn notes_events_and_money_come_back_as_written() {
     assert_eq!(core.shelf(NOW).unwrap().reading.len(), 0);
 }
 
+fn cloud_file(name: &str) -> CloudFile {
+    CloudFile {
+        id: format!("id-{name}"),
+        name: name.to_string(),
+        version: "a".to_string(),
+        created: "2026-12-31T10:00:00.000Z".to_string(),
+    }
+}
+
 #[test]
-fn two_devices_with_the_same_code_end_up_equal() {
+fn two_devices_of_the_same_account_end_up_equal() {
     let (_a, first) = core();
     let (_b, second) = core();
     first
@@ -214,30 +223,70 @@ fn two_devices_with_the_same_code_end_up_equal() {
     second
         .add_task("Do segundo".to_string(), Some(0), NOW)
         .unwrap();
-    first.cloud_start(None, None).unwrap();
-    let code = first.cloud_code().unwrap().unwrap();
+    let plan = first.cloud_key_step(Vec::new()).unwrap();
+    assert_eq!(plan.step, CloudKeyStep::Publish);
+    let (key, content) = (cloud_file(&plan.name), plan.content);
+    assert!(first.cloud_take_key(key.clone(), content.clone()).unwrap());
     let sent = first.cloud_outgoing(true).unwrap().unwrap();
     first.cloud_sent(sent.digest.clone()).unwrap();
     assert!(first.cloud_outgoing(false).unwrap().is_none());
 
-    let refused = second.cloud_start(None, Some(sent.content.clone()));
-    assert_eq!(refused.unwrap_err().kind, FailureKind::Invalid);
-    second
-        .cloud_start(Some(code), Some(sent.content.clone()))
-        .unwrap();
-    let file = CloudFile {
-        id: "1".to_string(),
-        name: first.cloud_file_name().unwrap().unwrap(),
-        version: "a".to_string(),
-    };
-    assert_eq!(second.cloud_news(vec![file.clone()]).unwrap().len(), 1);
-    assert!(second.cloud_receive(file.clone(), sent.content).unwrap());
-    assert_eq!(second.cloud_news(vec![file]).unwrap().len(), 0);
+    let data = cloud_file(&first.cloud_file_name().unwrap().unwrap());
+    let waiting = second.cloud_key_step(vec![data.clone()]).unwrap();
+    assert_eq!(
+        (waiting.step, waiting.file),
+        (CloudKeyStep::Ask, Some(data.clone()))
+    );
+    let files = vec![data.clone(), key.clone()];
+    let plan = second.cloud_key_step(files.clone()).unwrap();
+    assert_eq!(
+        (plan.step, plan.file),
+        (CloudKeyStep::Read, Some(key.clone()))
+    );
+    assert!(second.cloud_take_key(key, content).unwrap());
+    let plan = second.cloud_key_step(files.clone()).unwrap();
+    assert_eq!((plan.step, plan.others), (CloudKeyStep::Settled, 1));
+
+    assert_eq!(
+        second.cloud_news(files.clone()).unwrap(),
+        std::slice::from_ref(&data)
+    );
+    let news = second.cloud_receive(data, sent.content).unwrap();
+    assert!(news.changed && news.complete);
+    assert_eq!(second.cloud_news(files).unwrap().len(), 0);
     assert_eq!(second.open_tasks(NOW).unwrap().len(), 2);
 
     second.cloud_leave().unwrap();
     assert!(second.cloud_code().unwrap().is_none());
     assert_eq!(second.cloud_note().unwrap_err().kind, FailureKind::NotFound);
+}
+
+#[test]
+fn a_typed_code_links_only_when_it_opens_the_data() {
+    let (_a, first) = core();
+    let (_b, second) = core();
+    let plan = first.cloud_key_step(Vec::new()).unwrap();
+    first
+        .cloud_take_key(cloud_file(&plan.name), plan.content)
+        .unwrap();
+    let sent = first.cloud_outgoing(true).unwrap().unwrap();
+    let code = first.cloud_code().unwrap().unwrap();
+    let other = code.replace(&code[..1], if code.starts_with('7') { "8" } else { "7" });
+    let refused = second.cloud_start(other, sent.content.clone());
+    assert_eq!(refused.unwrap_err().kind, FailureKind::Invalid);
+    assert!(second.cloud_file_name().unwrap().is_none());
+    second
+        .cloud_start(code.to_lowercase(), sent.content)
+        .unwrap();
+    assert!(second.cloud_file_name().unwrap().is_some());
+}
+
+#[test]
+fn the_phone_asks_often_in_use_and_rarely_when_it_fails() {
+    let (_root, core) = core();
+    assert!(core.cloud_wait(0, 0) <= 10);
+    assert!(core.cloud_wait(600, 0) > core.cloud_wait(0, 0));
+    assert_eq!(core.cloud_wait(0, 20), 300);
 }
 
 #[test]
@@ -366,4 +415,31 @@ fn the_journal_never_carries_what_the_person_wrote() {
     core.note_failure("StateError".into(), "today_screen.dart:12".into());
     let file = core.journal_file().unwrap();
     assert!(!std::fs::read_to_string(file).unwrap().contains("segredo"));
+}
+
+#[test]
+fn the_profile_sums_up_the_person() {
+    let (_root, core) = core();
+    core.rename("Bia".to_string(), NOW).unwrap();
+    let me = core.profile(NOW).unwrap();
+    assert_eq!((me.name.as_str(), me.coins, me.medals), ("Bia", Some(0), 0));
+    assert!(!me.pet.is_empty() && me.medals_total > 0);
+    assert_eq!(
+        core.rename(String::new(), NOW).unwrap_err().kind,
+        FailureKind::Invalid
+    );
+}
+
+#[test]
+fn the_herbarium_says_how_rare_each_plant_is() {
+    let (_root, core) = core();
+    let seeds = core.garden(300.0, 200.0, false, NOW).unwrap().seeds;
+    for rarity in 0..3 {
+        assert!(seeds.iter().any(|seed| seed.rarity == rarity));
+    }
+    assert!(
+        seeds
+            .iter()
+            .all(|seed| !seed.kind.is_empty() && seed.grown == 0)
+    );
 }
