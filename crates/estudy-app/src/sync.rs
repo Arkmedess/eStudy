@@ -1,13 +1,15 @@
 //! Cópia na nuvem e sincronização, sem saber por onde os arquivos viajam.
 //!
-//! Cada aparelho grava um arquivo só seu, trancado com a chave de recuperação, e lê os dos
-//! outros. Quem chama lista, baixa e envia; aqui se decide o que baixar, o que muda no banco e se
+//! Cada aparelho grava um arquivo só seu, trancado com a chave da conta, e lê os dos outros. A
+//! chave mora em outro arquivo da mesma pasta: entrar na conta basta para um aparelho novo.
+//! Quem chama lista, baixa e envia; aqui se decide o que baixar, o que muda no banco e se
 //! há algo novo para enviar. Sem internet, o banco do aparelho continua completo.
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::Write as _;
 use std::path::Path;
+use std::time::Duration;
 
 use argon2::password_hash::rand_core::{OsRng, RngCore as _};
 use chacha20poly1305::aead::{Aead as _, KeyInit as _};
@@ -33,10 +35,16 @@ const MAX_OPEN: usize = 256 * 1024 * 1024;
 const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CODE_LENGTH: usize = 24;
 
+/// Arquivo da pasta com a chave que abre os dos aparelhos.
+pub const KEY_FILE: &str = "chave-da-conta.json";
+
+const DEVICE_PREFIX: &str = "estudy-";
+const DEVICE_SUFFIX: &str = ".bin";
+
 const SEEN: &str = "sync.seen";
 const SENT: &str = "sync.sent";
 
-/// Chave que abre os dados em qualquer aparelho. Sem ela, nem o serviço de nuvem os lê.
+/// Chave que abre os dados em qualquer aparelho. Fica na pasta do eStudy, na conta da pessoa.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecoveryCode(String);
 
@@ -72,6 +80,25 @@ impl RecoveryCode {
                 "a chave tem 24 letras e números; confira se falta alguma".to_string(),
             ))
         }
+    }
+
+    /// Conteúdo de [`KEY_FILE`].
+    #[must_use]
+    pub fn to_key_file(&self) -> Vec<u8> {
+        serde_json::json!({ "versao": 1, "chave": self.0 })
+            .to_string()
+            .into_bytes()
+    }
+
+    fn from_key_file(content: &[u8]) -> Result<Self, AppError> {
+        serde_json::from_slice::<serde_json::Value>(content)
+            .ok()
+            .and_then(|raw| Self::parse(raw["chave"].as_str()?).ok())
+            .ok_or_else(|| {
+                AppError::Invalid(
+                    "não entendi a chave guardada na sua conta; atualize o eStudy".to_string(),
+                )
+            })
     }
 
     fn cipher(&self) -> XChaCha20Poly1305 {
@@ -140,7 +167,7 @@ impl SyncIdentity {
     /// Nome do arquivo deste aparelho na nuvem.
     #[must_use]
     pub fn file_name(&self) -> String {
-        format!("estudy-{}.bin", self.device)
+        format!("{DEVICE_PREFIX}{}{DEVICE_SUFFIX}", self.device)
     }
 
     fn here(&self, now: DateTime<Utc>) -> Here<'_> {
@@ -181,19 +208,156 @@ pub struct RemoteFile {
     pub name: String,
     /// Muda a cada gravação.
     pub version: String,
+    /// Quando nasceu, no formato do Drive (`2026-12-31T10:00:00.000Z`).
+    pub created: String,
+}
+
+impl RemoteFile {
+    fn is_device(&self) -> bool {
+        self.name.starts_with(DEVICE_PREFIX) && self.name.ends_with(DEVICE_SUFFIX)
+    }
+}
+
+/// O que falta para este aparelho usar a chave da conta.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyStep {
+    /// Nada: a chave daqui é a da conta.
+    Settled,
+    /// Baixar este arquivo e entregar a [`SyncService::take_key`].
+    Read(RemoteFile),
+    /// Gravar esta chave em [`KEY_FILE`] e listar de novo: outro aparelho pode ter feito o mesmo.
+    Publish(RecoveryCode),
+    /// Há dados, mas só um aparelho com a versão anterior tem a chave.
+    Ask,
+}
+
+/// De quanto em quanto tempo olhar a nuvem com o app aberto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SyncPace {
+    /// A janela está em primeiro plano.
+    pub in_use: bool,
+    /// Tempo desde o último toque, clique ou tecla.
+    pub idle: Duration,
+    /// Trocas seguidas que não deram certo.
+    pub failures: u32,
+}
+
+impl SyncPace {
+    /// Junta várias gravações seguidas em um envio só.
+    pub const AFTER_EDIT: Duration = Duration::from_secs(3);
+
+    const IN_USE: Duration = Duration::from_secs(8);
+    const RESTING: Duration = Duration::from_secs(30);
+    const FORGOTTEN: Duration = Duration::from_secs(120);
+    const SLOWEST: Duration = Duration::from_secs(300);
+
+    /// Espera até a próxima consulta.
+    #[must_use]
+    pub fn wait(self) -> Duration {
+        let calm = match self.idle.as_secs() {
+            0..180 if self.in_use => Self::IN_USE,
+            0..1_800 => Self::RESTING,
+            _ => Self::FORGOTTEN,
+        };
+        if self.failures == 0 {
+            return calm;
+        }
+        // 16 s, 32 s, 64 s…
+        let doubled = Self::IN_USE.saturating_mul(2u32.saturating_pow(self.failures));
+        doubled.clamp(calm, Self::SLOWEST)
+    }
 }
 
 /// Casos de uso da sincronização.
 pub struct SyncService;
 
 impl SyncService {
-    /// Anota a hora do que mudou aqui. Funciona sem internet.
+    /// Anota a hora do que mudou aqui e diz quantas linhas foram. Funciona sem internet.
     pub fn note(
         conn: &mut Connection,
         me: &SyncIdentity,
         now: DateTime<Utc>,
+    ) -> Result<usize, StorageError> {
+        SyncStore::note(conn, me.here(now))
+    }
+
+    /// Próximo passo para usar a chave da conta. `me` é nulo antes de vincular.
+    ///
+    /// Com mais de um arquivo de chave vale o mais antigo; todos os aparelhos usam a mesma regra.
+    pub fn key_step(
+        conn: &Connection,
+        me: Option<&SyncIdentity>,
+        files: &[RemoteFile],
+    ) -> Result<KeyStep, StorageError> {
+        let oldest = files
+            .iter()
+            .filter(|file| file.name == KEY_FILE)
+            .min_by_key(|file| (&file.created, &file.id));
+        Ok(match (oldest, me) {
+            (Some(key), Some(_)) if seen(conn)?.get(&key.id) == Some(&key.version) => {
+                KeyStep::Settled
+            }
+            (Some(key), _) => KeyStep::Read(key.clone()),
+            (None, Some(me)) => KeyStep::Publish(me.code.clone()),
+            (None, None) if files.iter().any(RemoteFile::is_device) => KeyStep::Ask,
+            (None, None) => KeyStep::Publish(RecoveryCode::generate()),
+        })
+    }
+
+    /// Passa a usar a chave da conta, vinculando o aparelho se ainda não estava.
+    ///
+    /// Diz se a chave mudou: nesse caso o arquivo deste aparelho precisa subir de novo.
+    pub fn take_key(
+        conn: &Connection,
+        identity: &Path,
+        name: &str,
+        file: &RemoteFile,
+        content: &[u8],
+        now: DateTime<Utc>,
+    ) -> Result<bool, AppError> {
+        let known = SyncIdentity::load(identity)?;
+        let code = match (RecoveryCode::from_key_file(content), &known) {
+            (Ok(code), _) => code,
+            (Err(err), None) => return Err(err),
+            // Uma versão futura pode gravar de outro jeito: a chave daqui continua valendo.
+            (Err(_), Some(me)) => me.code.clone(),
+        };
+        let changed = known.as_ref().is_none_or(|me| me.code != code);
+        if let (true, Some(me)) = (changed, known) {
+            SyncIdentity { code, ..me }.save(identity)?;
+            Prefs::set(conn, SENT, "", now)?;
+        } else if changed {
+            Self::link(conn, identity, name, code, now)?;
+        }
+        remember(conn, file, now)?;
+        Ok(changed)
+    }
+
+    /// Vincula este aparelho com uma chave já conferida.
+    pub fn link(
+        conn: &Connection,
+        identity: &Path,
+        name: &str,
+        code: RecoveryCode,
+        now: DateTime<Utc>,
     ) -> Result<(), StorageError> {
-        SyncStore::note(conn, me.here(now)).map(|_| ())
+        Self::forget(conn, now)?;
+        SyncIdentity::new(name, code).save(identity)
+    }
+
+    /// Um arquivo de aparelho, para conferir a chave digitada.
+    #[must_use]
+    pub fn sample(files: &[RemoteFile]) -> Option<&RemoteFile> {
+        files.iter().find(|file| file.is_device())
+    }
+
+    /// Quantos outros aparelhos têm arquivo na pasta.
+    #[must_use]
+    pub fn others(me: &SyncIdentity, files: &[RemoteFile]) -> usize {
+        files
+            .iter()
+            .filter(|file| file.is_device() && file.name != me.file_name())
+            .count()
     }
 
     /// Dos arquivos da nuvem, os de outros aparelhos que mudaram desde a última leitura.
@@ -205,7 +369,7 @@ impl SyncService {
         let seen = seen(conn)?;
         Ok(files
             .iter()
-            .filter(|file| file.name != me.file_name())
+            .filter(|file| file.is_device() && file.name != me.file_name())
             .filter(|file| seen.get(&file.id) != Some(&file.version))
             .cloned()
             .collect())
@@ -223,10 +387,7 @@ impl SyncService {
         let merged = SyncStore::merge(conn, LOCAL_WALLET_SECRET, me.here(now), snapshot)?;
         // O que ficou de fora precisa ser baixado de novo na próxima vez.
         if merged.skipped == 0 {
-            let mut seen = seen(conn)?;
-            seen.insert(file.id.clone(), file.version.clone());
-            let text = serde_json::to_string(&seen).map_err(StorageError::from)?;
-            Prefs::set(conn, SEEN, &text, now)?;
+            remember(conn, file, now)?;
         }
         Ok(merged)
     }
@@ -276,7 +437,7 @@ impl SyncService {
     }
 
     /// Esquece o que já foi lido e enviado, ao vincular outra conta.
-    pub fn forget(conn: &Connection, now: DateTime<Utc>) -> Result<(), StorageError> {
+    fn forget(conn: &Connection, now: DateTime<Utc>) -> Result<(), StorageError> {
         Prefs::set(conn, SEEN, "{}", now)?;
         Prefs::set(conn, SENT, "", now)
     }
@@ -294,6 +455,12 @@ pub struct Outgoing {
 fn seen(conn: &Connection) -> Result<BTreeMap<String, String>, StorageError> {
     let raw = Prefs::get(conn, SEEN)?.unwrap_or_else(|| "{}".to_string());
     Ok(serde_json::from_str(&raw)?)
+}
+
+fn remember(conn: &Connection, file: &RemoteFile, now: DateTime<Utc>) -> Result<(), StorageError> {
+    let mut seen = seen(conn)?;
+    seen.insert(file.id.clone(), file.version.clone());
+    Prefs::set(conn, SEEN, &serde_json::to_string(&seen)?, now)
 }
 
 fn pack(

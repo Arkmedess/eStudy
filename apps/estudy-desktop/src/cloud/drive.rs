@@ -29,10 +29,10 @@ impl<'a> Drive<'a> {
         }
     }
 
-    /// Arquivos dos aparelhos. Um envio interrompido deixa arquivo vazio, que não conta.
+    /// Arquivos da pasta. Um envio interrompido deixa arquivo vazio, que não conta.
     pub fn list(&self) -> Result<Vec<RemoteFile>, Refusal> {
         let url = format!(
-            "{}?spaces=appDataFolder&pageSize=100&fields=files(id,name,size,md5Checksum)",
+            "{}?spaces=appDataFolder&pageSize=100&fields=files(id,name,size,md5Checksum,createdTime)",
             self.files
         );
         let answer = self.get(&url)?;
@@ -106,6 +106,7 @@ fn remote_file(raw: &Value) -> Option<RemoteFile> {
         id: text("id")?,
         name: text("name")?,
         version: text("md5Checksum")?,
+        created: text("createdTime").unwrap_or_default(),
     })
 }
 
@@ -122,11 +123,14 @@ pub(super) mod fake {
 
     use super::Drive;
 
+    /// Nome e conteúdo por identificador.
     type Files = Arc<Mutex<BTreeMap<String, (String, Vec<u8>)>>>;
 
     pub struct Server {
         address: String,
         pub files: Files,
+        /// Pedidos atendidos, como `GET` e `PATCH`.
+        pub asked: Arc<Mutex<Vec<String>>>,
     }
 
     impl Server {
@@ -134,13 +138,18 @@ pub(super) mod fake {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = format!("http://{}", listener.local_addr().unwrap());
             let files = Files::default();
-            let shared = Arc::clone(&files);
+            let asked = Arc::<Mutex<Vec<String>>>::default();
+            let (shared, noted) = (Arc::clone(&files), Arc::clone(&asked));
             std::thread::spawn(move || {
                 for stream in listener.incoming().flatten() {
-                    answer(stream, &shared);
+                    answer(stream, &shared, &noted);
                 }
             });
-            Self { address, files }
+            Self {
+                address,
+                files,
+                asked,
+            }
         }
 
         pub fn drive<'a>(&self, scratch: &'a std::path::Path) -> Drive<'a> {
@@ -153,7 +162,7 @@ pub(super) mod fake {
         }
     }
 
-    fn answer(mut stream: TcpStream, files: &Files) {
+    fn answer(mut stream: TcpStream, files: &Files, asked: &Mutex<Vec<String>>) {
         let mut reader = BufReader::new(stream.try_clone().unwrap());
         let (mut head, mut length, mut allowed) = (String::new(), 0, false);
         reader.read_line(&mut head).unwrap();
@@ -173,6 +182,7 @@ pub(super) mod fake {
         reader.read_exact(&mut body).unwrap();
         let mut parts = head.split(' ');
         let (method, path) = (parts.next().unwrap(), parts.next().unwrap());
+        asked.lock().unwrap().push(method.to_string());
         let id = path
             .strip_prefix("/files/")
             .map(|rest| rest.split('?').next().unwrap().to_string());
@@ -184,7 +194,10 @@ pub(super) mod fake {
             ("POST", None) => {
                 let about: serde_json::Value = serde_json::from_slice(&body).unwrap();
                 assert_eq!(about["parents"][0], "appDataFolder");
-                let id = format!("id{}", files.len());
+                // Cresce sempre: também é a hora de nascimento na listagem.
+                let last = files.keys().next_back();
+                let last = last.map_or(0, |id| id[2..].parse::<u32>().unwrap());
+                let id = format!("id{:03}", last + 1);
                 let name = about["name"].as_str().unwrap().to_string();
                 files.insert(id.clone(), (name, Vec::new()));
                 (200, format!("{{\"id\":\"{id}\"}}").into_bytes())
@@ -212,6 +225,7 @@ pub(super) mod fake {
                     "name": name,
                     "size": content.len().to_string(),
                     "md5Checksum": hex::encode(Sha256::digest(content)),
+                    "createdTime": id,
                 })
             })
             .collect();

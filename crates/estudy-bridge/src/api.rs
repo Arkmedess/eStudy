@@ -12,6 +12,7 @@ pub mod garden;
 pub mod journal;
 pub mod library;
 pub mod medals;
+pub mod profile;
 pub mod shop;
 pub mod sound;
 pub mod studies;
@@ -26,8 +27,8 @@ use estudy_app::{
     RunningBlock, ShopService, StorageError, TaskChange, TasksService, TodayService, WalletService,
 };
 use estudy_domain::{
-    CalendarEvent, CalendarOccurrence, EntityId, MoneyChange, MoneyEntry, Task, TaskPriority,
-    TaskStatus, parse_quick_entry,
+    CalendarEvent, CalendarOccurrence, EntityId, MoneyChange, MoneyEntry, Rarity, Task,
+    TaskPriority, TaskStatus, parse_quick_entry,
 };
 
 /// Por que um pedido não foi atendido.
@@ -436,5 +437,18 @@ fn focus_view(block: RunningBlock, now: DateTime<Utc>) -> FocusView {
         remaining_seconds: block.remaining_seconds(now),
         paused: block.is_paused(),
         title: block.title,
+    }
+}
+
+fn count(items: usize) -> u32 {
+    u32::try_from(items).unwrap_or(u32::MAX)
+}
+
+/// Raridade como as telas a recebem.
+const fn rank(rarity: Rarity) -> u32 {
+    match rarity {
+        Rarity::Common => 0,
+        Rarity::Rare => 1,
+        Rarity::Legendary => 2,
     }
 }

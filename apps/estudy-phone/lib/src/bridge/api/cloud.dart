@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `identity_file`, `identity`, `linked`, `remote`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `identity_file`, `identity`, `linked`, `listed`, `remote`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Arquivo de um aparelho na nuvem.
 class CloudFile {
@@ -21,10 +21,18 @@ class CloudFile {
   /// Muda a cada gravação.
   final String version;
 
-  const CloudFile({required this.id, required this.name, required this.version});
+  /// Quando nasceu, como o Drive informa.
+  final String created;
+
+  const CloudFile({
+    required this.id,
+    required this.name,
+    required this.version,
+    required this.created,
+  });
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ version.hashCode;
+  int get hashCode => id.hashCode ^ name.hashCode ^ version.hashCode ^ created.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -33,7 +41,86 @@ class CloudFile {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name &&
-          version == other.version;
+          version == other.version &&
+          created == other.created;
+}
+
+/// Passo da chave e o que ele usa.
+class CloudKeyPlan {
+  /// O que fazer.
+  final CloudKeyStep step;
+
+  /// Arquivo para baixar; em `Ask`, um que a chave digitada precisa abrir.
+  final CloudFile? file;
+
+  /// Nome do arquivo para gravar.
+  final String name;
+
+  /// Conteúdo para gravar.
+  final Uint8List content;
+
+  /// Quantos outros aparelhos têm arquivo na pasta.
+  final int others;
+
+  const CloudKeyPlan({
+    required this.step,
+    this.file,
+    required this.name,
+    required this.content,
+    required this.others,
+  });
+
+  @override
+  int get hashCode =>
+      step.hashCode ^ file.hashCode ^ name.hashCode ^ content.hashCode ^ others.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudKeyPlan &&
+          runtimeType == other.runtimeType &&
+          step == other.step &&
+          file == other.file &&
+          name == other.name &&
+          content == other.content &&
+          others == other.others;
+}
+
+/// O que falta para usar a chave da conta.
+enum CloudKeyStep {
+  /// Nada.
+  settled,
+
+  /// Baixar `file` e chamar [`Core::cloud_take_key`].
+  read,
+
+  /// Gravar `content` em um arquivo novo chamado `name` e listar de novo.
+  publish,
+
+  /// Há dados, mas a chave só está em um aparelho com a versão anterior.
+  ask,
+}
+
+/// O que um arquivo recebido mudou.
+class CloudNews {
+  /// Algo mudou neste aparelho.
+  final bool changed;
+
+  /// Tudo o que veio coube; senão, ele será lido de novo.
+  final bool complete;
+
+  const CloudNews({required this.changed, required this.complete});
+
+  @override
+  int get hashCode => changed.hashCode ^ complete.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudNews &&
+          runtimeType == other.runtimeType &&
+          changed == other.changed &&
+          complete == other.complete;
 }
 
 /// Arquivo deste aparelho, pronto para enviar.

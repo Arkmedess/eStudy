@@ -6,6 +6,7 @@ import 'package:estudy_phone/src/bridge/api/cloud.dart';
 import 'package:estudy_phone/src/bridge/api/garden.dart';
 import 'package:estudy_phone/src/bridge/api/library.dart';
 import 'package:estudy_phone/src/bridge/api/medals.dart';
+import 'package:estudy_phone/src/bridge/api/profile.dart';
 import 'package:estudy_phone/src/bridge/api/shop.dart';
 import 'package:estudy_phone/src/bridge/api/sound.dart';
 import 'package:estudy_phone/src/bridge/api/studies.dart';
@@ -40,7 +41,7 @@ class FakeCore implements Core {
     week: Uint32List(7),
     todayIndex: 2,
     seed: 'margarida',
-    seeds: const [_daisy],
+    seeds: [_seeds.first],
   );
   List<AgendaDay> days = [];
   ShelfView books = const ShelfView(reading: [], waiting: [], finished: 0, goal: 0);
@@ -271,8 +272,52 @@ class FakeCore implements Core {
       _answer('cloudCode', () => cloudName == null ? null : 'ABCD-EFGH');
 
   @override
-  Future<void> cloudStart({String? code, Uint8List? sample}) async =>
-      _answer('cloudStart $code ${sample?.length}', () => cloudName = 'estudy-celular.bin');
+  Future<void> cloudStart({required String code, required List<int> sample}) async =>
+      _answer('cloudStart $code ${sample.length}', () {
+        if (wrongCode) {
+          throw const Failure(kind: FailureKind.invalid, message: 'a chave não abre estes dados');
+        }
+        cloudName = 'estudy-celular.bin';
+      });
+
+  static const keyFile = 'chave-da-conta.json';
+  bool wrongCode = false;
+  String? _keyRead;
+
+  @override
+  Future<CloudKeyPlan> cloudKeyStep({required List<CloudFile> files}) async {
+    final key = files.where((file) => file.name == keyFile).firstOrNull;
+    final device = files.where((file) => file.name.startsWith('estudy-')).firstOrNull;
+    final (step, file) = switch (key) {
+      final key? => key.id == _keyRead ? (CloudKeyStep.settled, null) : (CloudKeyStep.read, key),
+      null when cloudName == null && device != null => (CloudKeyStep.ask, device),
+      null => (CloudKeyStep.publish, null),
+    };
+    return _answer(
+      'cloudKeyStep ${step.name}',
+      () => CloudKeyPlan(
+        step: step,
+        file: file,
+        name: keyFile,
+        content: Uint8List.fromList([9]),
+        others: files
+            .where((file) => file.name.startsWith('estudy-') && file.name != cloudName)
+            .length,
+      ),
+    );
+  }
+
+  @override
+  Future<bool> cloudTakeKey({required CloudFile file, required List<int> content}) async =>
+      _answer('cloudTakeKey ${file.id}', () {
+        _keyRead = file.id;
+        cloudName = 'estudy-celular.bin';
+        return true;
+      });
+
+  @override
+  int cloudWait({required int idleSeconds, required int failures}) =>
+      failures > 0 ? 16 * failures : (idleSeconds < 180 ? 8 : 30);
 
   @override
   Future<void> cloudLeave() async => _answer('cloudLeave', () => cloudName = null);
@@ -280,13 +325,44 @@ class FakeCore implements Core {
   @override
   Future<void> cloudNote() async => _answer('cloudNote', () {});
 
-  @override
-  Future<List<CloudFile>> cloudNews({required List<CloudFile> files}) async =>
-      _answer('cloudNews', () => [...files.where((file) => file.name != cloudName)]);
+  final _read = <String, String>{};
 
   @override
-  Future<bool> cloudReceive({required CloudFile file, required List<int> content}) async =>
-      _answer('cloudReceive ${file.name} ${content.length}', () => newsChange);
+  Future<List<CloudFile>> cloudNews({required List<CloudFile> files}) async => _answer(
+    'cloudNews',
+    () => [
+      for (final file in files)
+        if (file.name.startsWith('estudy-') &&
+            file.name != cloudName &&
+            _read[file.id] != file.version)
+          file,
+    ],
+  );
+
+  @override
+  Future<CloudNews> cloudReceive({required CloudFile file, required List<int> content}) async =>
+      _answer('cloudReceive ${file.name} ${content.length}', () {
+        _read[file.id] = file.version;
+        return CloudNews(changed: newsChange, complete: true);
+      });
+
+  ProfileView me = const ProfileView(
+    name: 'Estudante',
+    pet: 'Mochi',
+    coins: 0,
+    streak: 0,
+    medals: 0,
+    medalsTotal: 20,
+    minutes: 0,
+    plants: 0,
+  );
+
+  @override
+  Future<ProfileView> profile({required int now}) async => _answer('profile', () => me);
+
+  @override
+  Future<void> rename({required String name, required int now}) async =>
+      _answer('rename $name', () {});
 
   @override
   Future<CloudPackage?> cloudOutgoing({required bool missing}) async =>
@@ -510,7 +586,7 @@ FakeCore sampleCore({bool dark = false}) {
       todayIndex: 2,
       seed: 'margarida',
       almost: _tulip,
-      seeds: const [_daisy, _tulip],
+      seeds: _seeds,
     )
     ..days = const [
       AgendaDay(daysFromToday: 0, events: [_lecture]),
@@ -608,6 +684,16 @@ FakeCore sampleCore({bool dark = false}) {
           daysFromToday: -4,
         ),
       ],
+    )
+    ..me = const ProfileView(
+      name: 'Estudante',
+      pet: 'Mochi',
+      coins: 320,
+      streak: 4,
+      medals: 2,
+      medalsTotal: 6,
+      minutes: 1240,
+      plants: 38,
     )
     ..store = ShopPage(
       balance: 320,
@@ -797,29 +883,61 @@ const _lecture = EventItem(
   endMinute: 850,
 );
 
-const _daisy = SeedItem(
-  key: 'margarida',
-  name: 'Margarida',
-  rule: 'primeira semente',
-  done: 1,
-  needed: 1,
-  earned: true,
+SeedItem _seed(
+  String key,
+  String name,
+  String kind, {
+  int rarity = 0,
+  int done = 1,
+  int needed = 1,
+  int grown = 0,
+  String rule = 'primeira semente',
+}) => SeedItem(
+  key: key,
+  name: name,
+  rule: rule,
+  done: done,
+  needed: needed,
+  earned: done >= needed,
+  rarity: rarity,
+  kind: kind,
+  grown: grown,
 );
 
-const _tulip = SeedItem(
-  key: 'tulipa',
-  name: 'Tulipa',
-  rule: '10 blocos concluídos',
-  done: 8,
-  needed: 10,
-  earned: false,
-);
+final _tulip = _seed('tulipa', 'Tulipa', 'Flor', done: 8, needed: 10, rule: '10 blocos concluídos');
+
+final _seeds = [
+  _seed('margarida', 'Margarida', 'Flor', grown: 21),
+  _seed('girassol', 'Girassol', 'Flor', grown: 9),
+  _seed('pinheiro', 'Pinheiro', 'Árvore', grown: 8),
+  _tulip,
+  _seed('ipe', 'Ipê-amarelo', 'Árvore', rarity: 1, grown: 2),
+  _seed(
+    'vitoria',
+    'Vitória-régia',
+    'Flor',
+    rarity: 1,
+    done: 3,
+    needed: 7,
+    rule: '7 dias seguidos de foco',
+  ),
+  _seed(
+    'boreal',
+    'Árvore boreal',
+    'Árvore',
+    rarity: 2,
+    done: 20,
+    needed: 100,
+    rule: '100 horas de foco',
+  ),
+];
 
 /// Android de mentira.
 class FakeDevice implements Device {
   final calls = <String>[];
   final flags = <String, bool>{};
   bool onPlan = false;
+  int get tokens => calls.where((call) => call.startsWith('driveToken')).length;
   String? picked;
   Exception? refusal;
 
