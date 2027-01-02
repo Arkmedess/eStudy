@@ -80,18 +80,18 @@ class FocusScreen extends StatelessWidget {
   Widget _dialAndPet(BoxConstraints box) {
     final side = (box.maxHeight * 0.48).clamp(210.0, box.maxWidth - Space.s6 * 2);
     final block = _focus.block;
-    final pet = side * 0.34;
+    final pet = side * 0.3;
     return Stack(
       clipBehavior: Clip.none,
       alignment: Alignment.center,
       children: [
         SizedBox.square(
           dimension: side,
-          child: RepaintBoundary(child: _dial(side)),
+          child: RepaintBoundary(child: _dial()),
         ),
         Positioned(
           right: -Space.s6,
-          bottom: -Space.s2,
+          bottom: -Space.s5,
           child: PetView(
             study: study,
             size: pet,
@@ -102,7 +102,7 @@ class FocusScreen extends StatelessWidget {
     );
   }
 
-  Widget _dial(double side) {
+  Widget _dial() {
     final block = _focus.block;
     final idle = block == null && !_focus.resting;
     final planned = block?.plannedMinutes ?? (idle ? _focus.plan.minutes : _focus.plan.rest);
@@ -119,9 +119,9 @@ class FocusScreen extends StatelessWidget {
           (_, true) => 'pausa',
           _ => null,
         },
-        plant: FocusPlant(
+        plant: (size) => FocusPlant(
           study: study,
-          size: side * 0.3,
+          size: size,
           ghost: idle,
           minutes: block == null ? _focus.plan.minutes : planned - (left / 60).ceil(),
         ),
