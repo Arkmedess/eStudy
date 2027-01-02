@@ -197,3 +197,15 @@ fn only_real_durations_start_and_a_second_start_is_refused() {
     FocusTimer::start(&conn, 25, FocusOn::Free, now()).unwrap();
     assert!(FocusTimer::start(&conn, 50, FocusOn::Free, after(60)).is_err());
 }
+
+#[test]
+fn the_person_changes_their_name_but_not_to_nothing() {
+    let (_root, conn, mut profile) = phone();
+    profile.rename(&conn, "  Bia ", now()).unwrap();
+    assert_eq!(profile.name, "Bia");
+    assert_eq!(Profile::load(&conn, now()).unwrap(), profile);
+    for refused in ["   ".to_string(), "a".repeat(41)] {
+        assert!(profile.rename(&conn, &refused, now()).is_err());
+    }
+    assert_eq!(Profile::load(&conn, now()).unwrap().name, "Bia");
+}
