@@ -2,8 +2,8 @@
 
 use chrono::NaiveDate;
 use estudy_domain::{
-    AccountKind, EntityId, MoneyAccount, MoneyCategory, MoneyChange, MoneyEntry, MoneyGoal,
-    MoneyPlace, MoneyTheme, format_cents, monthly_to_save, months_to_save, parse_cents,
+    AccountKind, EntityId, MAX_CLOSES_BEFORE, MoneyAccount, MoneyCategory, MoneyChange, MoneyEntry,
+    MoneyGoal, MoneyPlace, MoneyTheme, format_cents, monthly_to_save, months_to_save, parse_cents,
 };
 
 use super::{FinanceState, FinanceTab, Removed};
@@ -60,6 +60,8 @@ pub enum OwnMessage {
     AccountKind(AccountKind),
     /// Dia da fatura, um a mais ou a menos.
     AccountDay(i8),
+    /// Dias entre o fechamento e o vencimento da fatura.
+    AccountCloses(i8),
     /// Saldo digitado.
     AccountBalance(String),
     /// Grava a conta.
@@ -175,6 +177,13 @@ impl FinanceState {
                 OwnMessage::AccountDay(step) => {
                     let day = edit.account.card_day.saturating_add_signed(step.into());
                     edit.account.card_day = day.clamp(1, 31);
+                }
+                OwnMessage::AccountCloses(step) => {
+                    let days = edit
+                        .account
+                        .closes_before
+                        .saturating_add_signed(step.into());
+                    edit.account.closes_before = days.min(MAX_CLOSES_BEFORE);
                 }
                 _ => {}
             }

@@ -225,8 +225,13 @@ fn hero<'a>(
     let note = if !running {
         format!("Gastou {}", state.money(numbers.out))
     } else if waiting > 0 {
-        let sure = state.money(free - waiting);
-        format!("{sure} sem o que falta entrar")
+        // De onde sai o número grande: o que há, o que entra e o que se paga.
+        format!(
+            "{} hoje\n+ {} a receber\n− {} a pagar",
+            state.money(numbers.in_hand()),
+            state.money(waiting),
+            state.money(numbers.to_pay())
+        )
     } else {
         state.pace(free, area.today)
     };
@@ -378,7 +383,7 @@ fn middle(
     let month = state.month(area.today);
     let paired = main >= PAIR_FROM;
     let tall = fits && paired;
-    let mut first = column![limits_card(state, month, tall, theme)].spacing(SPACE_3);
+    let mut first = column![limits_card(state, (month, area.today), tall, theme)].spacing(SPACE_3);
     let mut second = column![flow_card(state, month, (area.today, tall), theme)].spacing(SPACE_3);
     if !state.book.goals.is_empty() {
         second = second.push(goals_card(state, area.today, theme));
@@ -458,24 +463,31 @@ fn markers(state: &FinanceState, month: NaiveDate, today: NaiveDate) -> Vec<Mark
 /// Uma barra por categoria com limite ou gasto; o clique mostra os lançamentos dela.
 fn limits_card<'a>(
     state: &FinanceState,
-    month: NaiveDate,
+    (month, today): (NaiveDate, NaiveDate),
     tall: bool,
     theme: EstudyTheme,
 ) -> View<'a> {
     let used = state.book.spending().into_iter().map(|category| {
         let spent = state.book.spent(category, month);
         let limit = state.book.limits.get(&category).copied().unwrap_or(0);
-        (category, spent, limit)
+        let planned = if state.months_back == 0 {
+            state.book.planned(category, today)
+        } else {
+            0
+        };
+        (category, [spent, planned, limit])
     });
-    let used: Vec<_> = used.filter(|(_, spent, limit)| spent + limit > 0).collect();
+    let used: Vec<_> = used
+        .filter(|(_, cents)| cents.iter().sum::<i64>() > 0)
+        .collect();
     // Poucas linhas espalhadas pareceriam soltas; elas ficam juntas no alto.
     let spread = tall && used.len() >= SPREAD_FROM;
     let mut list = column![].spacing(SPACE_1);
     if used.is_empty() {
         list = list.push(quiet("Os gastos do mês aparecem aqui, por tema.", theme));
     }
-    for (category, spent, limit) in used {
-        let line = limit_line(state, category, (spent, limit), theme);
+    for (category, cents) in used {
+        let line = limit_line(state, category, cents, theme);
         list = list.push(if spread {
             container(line).center_y(Length::Fill).into()
         } else {
@@ -498,10 +510,11 @@ fn limits_card<'a>(
 fn limit_line<'a>(
     state: &FinanceState,
     category: MoneyCategory,
-    (spent, limit): (i64, i64),
+    [spent, planned, limit]: [i64; 3],
     theme: EstudyTheme,
 ) -> View<'a> {
-    let over = limit > 0 && spent > limit;
+    // Passar do limite com uma conta já marcada é aviso para agora, não para o dia dela.
+    let over = limit > 0 && spent + planned > limit;
     let said = if limit == 0 {
         state.money(spent)
     } else {
@@ -513,11 +526,15 @@ fn limit_line<'a>(
     } else {
         color_of(&state.book, category).solid(theme)
     };
-    let words = row![
-        container(plain(state.book.category_name(category), theme)).width(Length::Fill),
-        shaped_text(said, theme.fs(FONT_SIZE_SM), FONT_SANS, ink),
-    ]
-    .align_y(Alignment::Center);
+    let mut words =
+        row![container(plain(state.book.category_name(category), theme)).width(Length::Fill)];
+    if planned > 0 {
+        words = words.push(quiet(format!("+ {} a pagar", state.money(planned)), theme));
+    }
+    let words = words
+        .push(shaped_text(said, theme.fs(FONT_SIZE_SM), FONT_SANS, ink))
+        .spacing(SPACE_3)
+        .align_y(Alignment::Center);
     let mut facts = column![words].spacing(SPACE_1).width(Length::Fill);
     if limit > 0 {
         facts = facts.push(progress_track(ratio(spent, limit), color, theme));
@@ -658,6 +675,14 @@ fn dues_card<'a>(
         let label = if income { "Recebi" } else { "Paguei" };
         let money = state.money(due.cents);
         let money = way_amount(income, &money, theme);
+        let money: View<'_> =
+            if state.book.is_card(due.place) && due.category != MoneyCategory::CardBill {
+                row![money, quiet("no cartão", theme)]
+                    .spacing(SPACE_2)
+                    .into()
+            } else {
+                money
+            };
         let late = due.day < today;
         let words = column![plain(due.title.as_str(), theme), money].width(Length::Fill);
         row![
@@ -695,11 +720,9 @@ fn account_line<'a>(
     } else {
         theme.text_primary
     };
-    let mut name = row![plain(account.name.as_str(), theme)]
-        .spacing(SPACE_2)
-        .align_y(Alignment::Center);
+    let mut name = column![plain(account.name.as_str(), theme)];
     if account.kind == AccountKind::Card {
-        name = name.push(quiet(format!("dia {}", account.card_day), theme));
+        name = name.push(quiet(format!("vence dia {}", account.card_day), theme));
     }
     let mut body = row![
         icon_tile(icon, color, 30.0, theme),
