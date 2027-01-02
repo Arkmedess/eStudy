@@ -158,6 +158,10 @@ Na `v0.12.0`, compilada em modo release, em um notebook com Linux:
 - [DESIGN.md](DESIGN.md): guia visual
 - [Arquitetura](docs/architecture/c4-overview.md) e [decisões](docs/adr/)
 
+## Privacidade
+
+Seus dados ficam nos seus aparelhos. O que o app envia, e para onde, está na [política de privacidade](PRIVACY.md).
+
 ## Licença
 
 [MIT](LICENSE). O pacote traz também as licenças das bibliotecas, fontes e ícones que o app usa.
