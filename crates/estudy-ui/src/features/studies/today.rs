@@ -151,7 +151,9 @@ impl StudiesState {
             StudiesMessage::SubmitQuickEntry => self.submit_entry(today),
             StudiesMessage::ToggleDetails => {
                 self.details_open = !self.details_open;
-                self.active_tab = StudiesTab::CycleAndReviews;
+                if self.active_tab != StudiesTab::CycleAndReviews {
+                    self.active_tab = StudiesTab::Today;
+                }
             }
             StudiesMessage::StartReview => {
                 let queue = self.due_queue(today);

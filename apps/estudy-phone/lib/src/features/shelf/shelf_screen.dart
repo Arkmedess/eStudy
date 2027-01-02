@@ -24,6 +24,7 @@ class ShelfScreen extends StatelessWidget {
       children: [
         if (shelf.reading.isEmpty && shelf.waiting.isEmpty)
           const Notice(
+            glyph: Glyph.book,
             title: 'Estante vazia',
             hint: 'Cadastre os livros no computador; eles aparecem aqui ao sincronizar.',
           ),

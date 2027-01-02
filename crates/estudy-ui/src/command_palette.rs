@@ -56,7 +56,7 @@ impl AppRoute {
             Self::Finance => "Finanças",
             Self::Focus => "Pomodoro",
             Self::GardenAndPets => "Jardim",
-            Self::Achievements => "Conquistas",
+            Self::Achievements => "Perfil",
             Self::Shop => "Loja",
             Self::Settings => "Ajustes",
         }
@@ -667,10 +667,10 @@ fn navigation_commands() -> Vec<PaletteCommand> {
         ),
         cmd(
             "nav-achievements",
-            "Ir para Conquistas",
-            "Medalhas, dias seguidos e itens do pet e do Jardim",
+            "Ir para Perfil",
+            "Conquistas: medalhas, dias seguidos e itens do pet e do Jardim",
             None,
-            Icon::Trophy,
+            Icon::User,
             PaletteAction::Navigate(AppRoute::Achievements),
         ),
         cmd(

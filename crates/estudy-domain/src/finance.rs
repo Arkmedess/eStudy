@@ -11,7 +11,7 @@ use crate::quick_entry::normalize;
 
 mod custom;
 
-pub use custom::{AccountKind, MoneyAccount, MoneyTheme};
+pub use custom::{AccountKind, MAX_CLOSES_BEFORE, MoneyAccount, MoneyTheme};
 
 /// Começo do nome gravado do que a pessoa cadastrou; depois vem o identificador.
 const OWN: &str = "own:";
@@ -428,6 +428,10 @@ pub struct MoneyDue {
     pub cents: i64,
     /// Parte e total de partes, quando a conta cai em mais de um dia.
     pub part: Option<(u8, u8)>,
+    /// Por onde passa.
+    pub place: MoneyPlace,
+    /// Se mexe no dinheiro que dá para gastar. Uma assinatura no cartão só pesa pela fatura.
+    pub weighs: bool,
 }
 
 /// Compra parcelada ainda em andamento.
@@ -473,14 +477,23 @@ impl MoneyMonth {
         self.dues_where(MoneyCategory::is_income)
     }
 
+    /// O que há agora em conta e dinheiro.
+    #[must_use]
+    pub const fn in_hand(&self) -> i64 {
+        self.opening + self.income - self.out
+    }
+
     /// O que sobra depois de tudo o que falta.
     #[must_use]
     pub fn free(&self) -> i64 {
-        self.opening + self.income - self.out + self.to_receive() - self.to_pay()
+        self.in_hand() + self.to_receive() - self.to_pay()
     }
 
     fn dues_where(&self, wanted: impl Fn(MoneyCategory) -> bool) -> i64 {
-        let chosen = self.dues.iter().filter(|due| wanted(due.category));
+        let chosen = self
+            .dues
+            .iter()
+            .filter(|due| due.weighs && wanted(due.category));
         chosen.map(|due| due.cents).sum()
     }
 }
@@ -639,14 +652,18 @@ impl MoneyBook {
             .map_or(category.label(), |theme| theme.name.as_str())
     }
 
+    fn is_spendable(&self, place: MoneyPlace) -> bool {
+        let account = self.account(place);
+        account.is_some_and(|account| account.kind.is_spendable())
+    }
+
     /// O que o lançamento muda no dinheiro que dá para gastar.
     fn flow(&self, entry: &MoneyEntry) -> i64 {
-        let spendable = |place: MoneyPlace| {
-            let account = self.account(place);
-            account.is_some_and(|account| account.kind.is_spendable())
-        };
         let ends = [Some(entry.place), entry.destination()];
-        let ends = ends.into_iter().flatten().filter(|place| spendable(*place));
+        let ends = ends
+            .into_iter()
+            .flatten()
+            .filter(|place| self.is_spendable(*place));
         ends.map(|place| effect(entry, place)).sum()
     }
 
@@ -675,6 +692,8 @@ impl MoneyBook {
                 day: day_in(month, part.day),
                 cents,
                 part: (total > 1).then_some((slice, total)),
+                place: plan.place,
+                weighs: self.is_spendable(plan.place),
             })
             .filter(|due| due.cents > 0 && due.day >= plan.since)
             .filter(|due| {
@@ -716,24 +735,40 @@ impl MoneyBook {
             day: entry.day,
             cents: entry.cents,
             part: None,
+            place: entry.place,
+            weighs: true,
         }));
         let cards = self.accounts.iter().filter(|a| a.kind == AccountKind::Card);
-        dues.extend(cards.filter_map(|card| self.card_bill(card, today)));
+        let bills: Vec<_> = cards
+            .filter_map(|card| self.card_bill(card, &dues, today))
+            .collect();
+        dues.extend(bills);
         dues.sort_by_key(|due| due.day);
         dues
     }
 
-    /// Compras até o vencimento deste mês que ainda não foram pagas.
-    fn card_bill(&self, card: &MoneyAccount, today: NaiveDate) -> Option<MoneyDue> {
+    /// A fatura que vence neste mês: o comprado antes de ela fechar, menos tudo o que já foi pago,
+    /// mais as assinaturas do cartão que ainda vão cair nela.
+    fn card_bill(
+        &self,
+        card: &MoneyAccount,
+        dues: &[MoneyDue],
+        today: NaiveDate,
+    ) -> Option<MoneyDue> {
         let day = day_in(today, card.card_day);
-        let bought = self.balance(card.place, day);
-        let later: i64 = self
+        let closing = card.closing(day);
+        let start = self.starts.get(&card.place).copied().unwrap_or(0);
+        let counted = self
             .entries
             .iter()
-            .filter(|entry| entry.day > day && entry.destination() == Some(card.place))
-            .map(|entry| entry.cents)
+            .filter(|entry| entry.day < closing || entry.destination() == Some(card.place));
+        let bought: i64 = counted.map(|entry| effect(entry, card.place)).sum();
+        let to_come: i64 = dues
+            .iter()
+            .filter(|due| due.place == card.place && due.day < closing)
+            .map(signed)
             .sum();
-        let cents = -(bought + later);
+        let cents = -(start + bought + to_come);
         (cents > 0).then(|| MoneyDue {
             kind: DueKind::CardBill(card.place),
             title: if card.name == MoneyPlace::Card.label() {
@@ -745,6 +780,8 @@ impl MoneyBook {
             day,
             cents,
             part: None,
+            place: card.place,
+            weighs: true,
         })
     }
 
@@ -786,7 +823,7 @@ impl MoneyBook {
         let dues = self.dues(today);
         let planned = days(today, to).map(|day| {
             // Conta vencida e não paga pesa a partir de hoje.
-            let until = dues.iter().filter(|due| due.day <= day);
+            let until = dues.iter().filter(|due| due.weighs && due.day <= day);
             now + until.map(signed).sum::<i64>()
         });
         (lived, planned.collect())
@@ -801,6 +838,17 @@ impl MoneyBook {
             .filter(|entry| entry.category.belongs_to(category) && (from..=to).contains(&entry.day))
             .map(|entry| entry.cents)
             .sum()
+    }
+
+    /// O que ainda vai sair de uma categoria no mês de `today`, no cartão ou fora dele.
+    #[must_use]
+    pub fn planned(&self, category: MoneyCategory, today: NaiveDate) -> i64 {
+        let dues = self.dues(today);
+        // O que já tem data adiante está em `spent`.
+        let open = dues.iter().filter(|due| {
+            matches!(due.kind, DueKind::Plan { .. }) && due.category.belongs_to(category)
+        });
+        open.map(|due| due.cents).sum()
     }
 
     /// Média de uma categoria nos três meses anteriores; sem histórico, zero.
@@ -1253,6 +1301,7 @@ mod tests {
     fn card(card_day: u32) -> MoneyAccount {
         MoneyAccount {
             card_day,
+            closes_before: 5,
             ..MoneyAccount::standard().remove(2)
         }
     }
@@ -1638,7 +1687,7 @@ mod tests {
             9_000,
             MoneyCategory::Other,
             second.place,
-            on,
+            day(11, 20),
         )));
         let bills = |book: &MoneyBook| -> Vec<_> {
             let dues = book.dues(on);
@@ -1664,6 +1713,82 @@ mod tests {
         paid.to = Some(second.place);
         book.apply(MoneyChange::SaveEntry(paid));
         assert_eq!(bills(&book).len(), 1);
+    }
+
+    #[test]
+    fn what_is_bought_after_the_bill_closes_goes_to_the_next_one() {
+        let mut book = december();
+        let bill = |book: &MoneyBook, on| {
+            let dues = book.dues(on);
+            let bill = dues
+                .iter()
+                .find(|due| matches!(due.kind, DueKind::CardBill(_)));
+            bill.map_or(0, |due| due.cents)
+        };
+        // Vence no dia 28 e fecha no 23: a compra do próprio dia já é da próxima.
+        for (title, at) in [("Livro", 23), ("Tênis", 27)] {
+            let bought = entry(
+                title,
+                5_000,
+                MoneyCategory::Other,
+                MoneyPlace::Card,
+                day(12, at),
+            );
+            book.apply(MoneyChange::SaveEntry(bought));
+        }
+        assert_eq!(bill(&book, day(12, 27)), 3_200);
+        let paid = entry(
+            "Fatura",
+            3_200,
+            MoneyCategory::CardBill,
+            MoneyPlace::Bank,
+            day(12, 28),
+        );
+        book.apply(MoneyChange::SaveEntry(paid));
+        assert_eq!(bill(&book, day(12, 28)), 0);
+        let january = NaiveDate::from_ymd_opt(2027, 1, 3).unwrap();
+        assert_eq!(bill(&book, january), 10_000);
+    }
+
+    #[test]
+    fn a_subscription_on_the_card_weighs_once_through_the_bill() {
+        for (at, in_this_bill) in [(22, true), (26, false)] {
+            let mut book = december();
+            let today = day(12, 20);
+            let before = book.month(today, today).free();
+            let mut music = plan("Música", 2_190, MoneyCategory::Fun, day(12, at));
+            music.place = MoneyPlace::Card;
+            let id = music.id;
+            book.apply(MoneyChange::SavePlan(music));
+            let waiting = book.month(today, today);
+            let weight = if in_this_bill { 2_190 } else { 0 };
+            assert_eq!(waiting.free(), before - weight);
+            // Continua na lista, para a pessoa lançar.
+            assert!(waiting.dues.iter().any(|due| due.title == "Música"));
+            assert_eq!(
+                book.daily(today, today).1.last(),
+                Some(&waiting.free()),
+                "o gráfico termina no mesmo número"
+            );
+            let mut bought = entry(
+                "Música",
+                2_190,
+                MoneyCategory::Fun,
+                MoneyPlace::Card,
+                day(12, at),
+            );
+            (bought.group, bought.due) = (Some(id), Some((day(12, 1), 1)));
+            book.apply(MoneyChange::SaveEntry(bought));
+            assert_eq!(book.month(today, today).free(), waiting.free());
+        }
+    }
+
+    #[test]
+    fn what_a_theme_still_has_to_pay_is_known_before_the_day() {
+        let book = december();
+        let on = day(12, 23);
+        assert_eq!(book.planned(MoneyCategory::Housing, on), 4_990);
+        assert_eq!(book.planned(MoneyCategory::Food, on), 0);
     }
 
     #[test]

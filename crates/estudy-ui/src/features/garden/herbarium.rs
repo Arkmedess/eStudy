@@ -1,25 +1,26 @@
 //! Aba Herbário: as espécies, a regra de cada uma e a ficha da escolhida.
 
 use chrono::Datelike;
-use estudy_domain::{GardenBlock, GardenStats, PlantKind, Progress, Rarity, Species, Stage};
-use estudy_ui_kit::widgets::{progress_track, shaped_text};
+use estudy_domain::{GardenBlock, GardenStats, Progress, Rarity, Species, Stage};
+use estudy_ui_kit::widgets::{pill_chip, progress_track, shaped_text};
 use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_SANS_SEMIBOLD, FONT_SIZE_2XL, FONT_SIZE_BASE, FONT_SIZE_SM,
-    FloraMood, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, view_plant_portrait,
+    FloraMood, GardenLight, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2, SPACE_3, SPACE_4, ThemeMode,
+    view_plant_portrait,
 };
 use iced::widget::{Column, Row, Space, button, column, container, row};
-use iced::{Alignment, Length, Padding};
+use iced::{Alignment, Color, Length, Padding};
 
 use super::parts::{View, headed, one_line, quiet, ratio, sprite, strong, tile, wide_action};
-use super::state::{GardenMessage, HerbariumShelf, capital, duration, short_month};
+use super::state::{GardenMessage, capital, duration, short_month};
 use super::strip::{choice_style, missing};
 use super::view::GardenProps;
-use crate::shared::cards::filled;
+use crate::shared::cards::{filled, rarity_heading, rarity_ink};
 use crate::shared::page::thin_scroll;
 
-/// Altura de cada cartão quando a aba rola.
-const STACKED_CARD: f32 = 210.0;
 const STACKED_SHEET: f32 = 620.0;
+/// Ordem das prateleiras.
+const BY_RARITY: [Rarity; 3] = [Rarity::Legendary, Rarity::Rare, Rarity::Common];
 
 pub(super) fn view<'a>(
     props: &GardenProps<'a>,
@@ -28,126 +29,178 @@ pub(super) fn view<'a>(
 ) -> View<'a> {
     if props.is_stacked() {
         let body = column![
+            filters(props, stats, theme),
             shelves(props, stats, theme),
-            grid(props, stats, 3, STACKED_CARD.into(), theme),
             container(sheet(props, stats, theme)).height(STACKED_SHEET),
         ]
         .spacing(SPACE_3);
         return thin_scroll(body, theme);
     }
-    // Menos plantas na prateleira especial: cada retrato fica maior.
-    let columns = match shelf_of(props) {
-        HerbariumShelf::Common => 5,
-        HerbariumShelf::Special => 4,
-    };
     row![
         column![
-            shelves(props, stats, theme),
-            grid(props, stats, columns, Length::Fill, theme)
+            filters(props, stats, theme),
+            thin_scroll(shelves(props, stats, theme), theme)
         ]
-        .spacing(SPACE_2),
+        .spacing(SPACE_3)
+        .width(Length::Fill),
         container(sheet(props, stats, theme)).width(props.side_width()),
     ]
     .spacing(SPACE_3)
     .into()
 }
 
-fn shelf_of(props: &GardenProps<'_>) -> HerbariumShelf {
-    let state = props.state;
-    state
-        .shelf
-        .unwrap_or_else(|| HerbariumShelf::of(chosen(props)))
+/// As espécies de uma raridade e quantas delas já são da pessoa.
+fn of_rarity(rarity: Rarity, stats: &GardenStats) -> (Vec<(Species, Progress)>, usize) {
+    let mut species: Vec<_> = Species::ALL
+        .into_iter()
+        .filter(|species| species.rarity() == rarity)
+        .map(|species| (species, stats.progress(species)))
+        .collect();
+    species.sort_by_key(|(_, progress)| !progress.earned());
+    let mine = species.iter().filter(|(_, p)| p.earned()).count();
+    (species, mine)
 }
 
-/// Duas prateleiras, com quantas de cada já são da pessoa.
+/// Todas ou uma raridade só, com o tamanho da coleção no fim da linha.
+fn filters<'a>(props: &GardenProps<'a>, stats: &GardenStats, theme: EstudyTheme) -> View<'a> {
+    let open = props.state.shelf;
+    let chip = |label, rarity: Option<Rarity>| {
+        let message = GardenMessage::OpenShelf(rarity);
+        pill_chip(label, None, None, open == rarity, message, theme)
+    };
+    let mut line = row![chip("Todas", None)]
+        .spacing(SPACE_1)
+        .align_y(Alignment::Center);
+    for rarity in BY_RARITY {
+        line = line.push(chip(rarity.plural(), Some(rarity)));
+    }
+    let mine = Species::ALL
+        .iter()
+        .filter(|species| stats.progress(**species).earned())
+        .count();
+    line.push(Space::new().width(Length::Fill))
+        .push(strong(
+            format!("{mine} de {} sementes", Species::ALL.len()),
+            theme,
+        ))
+        .into()
+}
+
+/// Uma prateleira por raridade, das mais raras às comuns.
 fn shelves<'a>(props: &GardenProps<'a>, stats: &GardenStats, theme: EstudyTheme) -> View<'a> {
-    let open = shelf_of(props);
-    let mut line = Row::new().spacing(SPACE_4);
-    for shelf in HerbariumShelf::ALL {
-        let of_shelf = Species::ALL
-            .into_iter()
-            .filter(|species| HerbariumShelf::of(*species) == shelf);
-        let all = of_shelf.clone().count();
-        let mine = of_shelf.filter(|s| stats.progress(*s).earned()).count();
-        let ink = if shelf == open {
-            theme.text_primary
-        } else {
-            theme.text_muted
-        };
-        let line_ink = if shelf == open {
-            theme.accent
-        } else {
-            theme.bg
-        };
-        let name = shaped_text(
-            format!("{} · {mine} de {all}", shelf.label()),
-            theme.fs(FONT_SIZE_BASE),
-            FONT_SANS_SEMIBOLD,
-            ink,
-        );
-        let mark = container(Space::new().width(Length::Fill).height(2.0))
-            .style(move |_| filled(line_ink, 1.0));
-        line = line.push(
-            button(column![name, mark].spacing(2.0).width(Length::Shrink))
-                .on_press(GardenMessage::OpenShelf(shelf))
-                .padding(0.0)
-                .style(move |_, _| button::Style::default()),
+    let mut body = Column::new().spacing(SPACE_4).width(Length::Fill);
+    for rarity in BY_RARITY {
+        if props.state.shelf.is_some_and(|open| open != rarity) {
+            continue;
+        }
+        let (species, mine) = of_rarity(rarity, stats);
+        let spare = (rarity == Rarity::Rare)
+            .then(|| nearest_card(props, stats, theme))
+            .flatten();
+        body = body.push(
+            column![
+                rarity_heading(rarity, (mine, species.len()), theme),
+                grid(props, &species, layout(props, rarity), spare, theme),
+            ]
+            .spacing(SPACE_2),
         );
     }
-    line.into()
+    body.into()
+}
+
+/// Colunas e altura dos cartões: quanto mais rara, mais alto o retrato.
+fn layout(props: &GardenProps<'_>, rarity: Rarity) -> (usize, f32) {
+    let small = props.is_small();
+    match rarity {
+        _ if props.is_stacked() => (3, 230.0),
+        Rarity::Common => (5, if small { 196.0 } else { 236.0 }),
+        Rarity::Rare => (5, if small { 246.0 } else { 300.0 }),
+        Rarity::Legendary => (5, if small { 268.0 } else { 330.0 }),
+    }
 }
 
 fn chosen(props: &GardenProps<'_>) -> Species {
     props.state.species.unwrap_or(props.seed)
 }
 
-/// Conquistadas primeiro, e o resumo da coleção no espaço que sobra na última fileira.
+/// Cartões em fileiras; nas raras, a sobra da fileira mostra a semente mais perto.
 fn grid<'a>(
     props: &GardenProps<'a>,
-    stats: &GardenStats,
-    columns: usize,
-    height: Length,
+    species: &[(Species, Progress)],
+    (columns, height): (usize, f32),
+    spare: Option<View<'a>>,
     theme: EstudyTheme,
 ) -> View<'a> {
-    // Largura exata de um cartão, para a última fileira alinhar com as de cima.
     let side = if props.is_stacked() {
         0.0
     } else {
         props.side_width() + SPACE_3
     };
-    let gaps = SPACE_3 * f32::from(u16::try_from(columns - 1).unwrap_or(0));
-    let all = f32::from(u16::try_from(columns).unwrap_or(1));
-    let width = (props.area.width - 2.0 * SPACE_4 - side - gaps) / all;
-    let shelf = shelf_of(props);
-    let mut species: Vec<_> = Species::ALL
-        .into_iter()
-        .filter(|species| HerbariumShelf::of(*species) == shelf)
-        .map(|species| (species, stats.progress(species)))
-        .collect();
-    if shelf == HerbariumShelf::Common {
-        species.sort_by_key(|(_, progress)| !progress.earned());
-    }
+    let count = |n: usize| f32::from(u16::try_from(n).unwrap_or(1));
+    let wide = props.area.width - 2.0 * SPACE_4 - side - SPACE_3;
+    let width = (wide - SPACE_3 * count(columns - 1)) / count(columns);
     let mut rows = Column::new().spacing(SPACE_3).width(Length::Fill);
+    let mut spare = spare;
     for group in species.chunks(columns) {
         let mut line = Row::new().spacing(SPACE_3).height(height);
         for (species, progress) in group {
-            line = line.push(species_card(
-                props,
-                (*species, *progress),
-                width - 2.0 * SPACE_2,
-                theme,
-            ));
+            let room = width - 2.0 * SPACE_2;
+            let card = species_card(props, (*species, *progress), room, theme);
+            line = line.push(container(card).width(width));
         }
-        let free = columns - group.len();
-        if let Some(portion) = u16::try_from(free).ok().filter(|free| *free > 0) {
-            line = line.push(
-                container(collection(stats, props.is_small(), theme))
-                    .width((width + SPACE_3).mul_add(f32::from(portion), -SPACE_3)),
-            );
+        if group.len() < columns
+            && let Some(extra) = spare.take()
+        {
+            line = line.push(extra);
         }
         rows = rows.push(line);
     }
     rows.into()
+}
+
+/// A semente que falta com a maior parte do caminho andada.
+fn nearest(stats: &GardenStats) -> Option<(Species, Progress)> {
+    Species::ALL
+        .into_iter()
+        .map(|species| (species, stats.progress(species)))
+        .filter(|(_, progress)| !progress.earned())
+        .max_by(|a, b| {
+            let walked = |p: &Progress| ratio(p.done, p.needed);
+            walked(&a.1).total_cmp(&walked(&b.1))
+        })
+}
+
+fn nearest_card<'a>(
+    props: &GardenProps<'a>,
+    stats: &GardenStats,
+    theme: EstudyTheme,
+) -> Option<View<'a>> {
+    let (species, progress) = nearest(stats)?;
+    let height = if props.is_small() { 92.0 } else { 130.0 };
+    let body = column![
+        headed(
+            (Icon::Star, CategoryColor::Lavender, "A mais perto"),
+            None,
+            theme
+        ),
+        container(sprite((species, Stage::Full), true, height, theme))
+            .center_x(Length::Fill)
+            .center_y(Length::Fill),
+        strong(species.label(), theme),
+        quiet(missing(species, progress.needed - progress.done), theme),
+        progress_track(
+            ratio(progress.done, progress.needed),
+            CategoryColor::Lavender.solid(theme),
+            theme
+        ),
+    ]
+    .spacing(SPACE_1);
+    Some(tile(body, Length::Fill, theme).into())
+}
+
+/// Na vitrine é sempre dia: à noite as cores das comuns sumiriam ao lado das raras.
+fn daylight() -> GardenLight {
+    GardenLight::at(12, 1, ThemeMode::Light)
 }
 
 fn species_card<'a>(
@@ -163,7 +216,7 @@ fn species_card<'a>(
         let look = (species, Stage::Full);
         // O retrato recorta os cantos na cor em volta: aqui, a do cartão.
         view_plant_portrait(
-            props.light(theme),
+            daylight(),
             look,
             // O cartão é vitrine: tudo aceso. A contagem real aparece na ficha.
             FloraMood {
@@ -185,13 +238,11 @@ fn species_card<'a>(
     let aside = if earned {
         let grown = props.state.blocks.iter();
         let count = grown.filter(|b| b.species == species && b.grew()).count();
-        if props.is_small() {
-            format!("×{count}")
-        } else {
-            format!("{count} no jardim")
+        match count {
+            0 => "nova".to_string(),
+            _ if props.is_small() => format!("×{count}"),
+            _ => format!("{count} no jardim"),
         }
-    } else if special {
-        species.rarity().label().to_string()
     } else {
         species.kind().label().to_string()
     };
@@ -224,6 +275,7 @@ fn species_card<'a>(
         ));
     }
     let is_open = chosen(props) == species;
+    let ring = rarity_ink(species.rarity(), theme);
     button(body)
         .on_press(GardenMessage::OpenSpecies(species))
         .padding(SPACE_2)
@@ -233,45 +285,16 @@ fn species_card<'a>(
             let mut style = choice_style(is_open, status, theme);
             if matches!(status, button::Status::Active) {
                 style.background = Some(theme.card.into());
+                if let Some(ink) = ring.filter(|_| !is_open) {
+                    style.border.color = Color { a: 0.45, ..ink };
+                    style.border.width = 1.0;
+                }
             }
             style.border.radius = theme.card_radius().into();
             style.shadow = theme.card_style().shadow;
             style
         })
         .into()
-}
-
-fn collection<'a>(stats: &GardenStats, small: bool, theme: EstudyTheme) -> View<'a> {
-    let is_earned = |species: &Species| stats.progress(*species).earned();
-    let total = Species::ALL.iter().filter(|s| is_earned(s)).count();
-    let mut body = column![headed(
-        (Icon::Star, CategoryColor::Lavender, "Sua coleção"),
-        Some(format!("{total} de {}", Species::ALL.len())),
-        theme
-    )]
-    .spacing(if small { SPACE_1 } else { SPACE_3 });
-    for kind in PlantKind::ALL {
-        let of_kind = Species::ALL.into_iter().filter(|s| s.kind() == kind);
-        let all = of_kind.clone().count();
-        let mine = of_kind.filter(is_earned).count();
-        let count = |n: usize| u32::try_from(n).unwrap_or(0);
-        body = body.push(
-            row![
-                container(quiet(kind.plural(), theme)).width(84.0),
-                progress_track(ratio(count(mine), count(all)), theme.accent, theme),
-                quiet(format!("{mine}/{all}"), theme),
-            ]
-            .spacing(SPACE_2)
-            .align_y(Alignment::Center),
-        );
-    }
-    if !small {
-        body = body.push(quiet(
-            "Semente se conquista estudando. Nada é comprado.",
-            theme,
-        ));
-    }
-    tile(container(body).center_y(Length::Fill), Length::Fill, theme).into()
 }
 
 fn sheet<'a>(props: &GardenProps<'a>, stats: &GardenStats, theme: EstudyTheme) -> View<'a> {

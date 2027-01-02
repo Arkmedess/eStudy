@@ -159,7 +159,7 @@ pub fn parse_route(raw: &str) -> Option<AppRoute> {
         "finance" | "financas" => Some(AppRoute::Finance),
         "focus" | "foco" => Some(AppRoute::Focus),
         "garden" | "jardim" => Some(AppRoute::GardenAndPets),
-        "achievements" | "conquistas" => Some(AppRoute::Achievements),
+        "achievements" | "conquistas" | "perfil" => Some(AppRoute::Achievements),
         "shop" | "loja" => Some(AppRoute::Shop),
         "settings" | "ajustes" => Some(AppRoute::Settings),
         _ => None,

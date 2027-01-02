@@ -14,7 +14,7 @@ pub use focus_request::view_focus_request;
 pub use routine::RoutineMessage;
 pub use state::{
     ContextSubmenu, DRAFT_FIELD, DescriptionTab, DragTarget, ProjectsMessage, ProjectsState,
-    TaskContextMenu, TaskDrawerState, TaskModalMode, TaskModalState, TasksViewMode,
+    TaskContextMenu, TaskDrawerState, TaskModalMode, TaskModalState, TasksScreen, TasksViewMode,
     UpcomingEventItem, project_color_index,
 };
 pub use view::{CONTEXT_SIDEBAR_WIDTH, ProjectsSlot, view_projects};

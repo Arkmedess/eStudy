@@ -14,6 +14,9 @@ const STEM: &str = "#4f7a45";
 const BARK: &str = "#8a6446";
 const PETAL: &str = "#f7cd63";
 
+/// Marcas do miolo no desenho em andamento; nunca chegam ao SVG pronto.
+const INNER: (char, char) = ('\u{2}', '\u{3}');
+
 fn channels(hex: &str) -> [f32; 3] {
     let value = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0);
     let [_, r, g, b] = value.to_be_bytes();
@@ -45,12 +48,24 @@ pub fn at(index: usize) -> f32 {
 
 /// Traço de desenho: junta as formas num texto SVG.
 #[derive(Default)]
-pub struct Pen(pub String);
+pub struct Pen(
+    pub String,
+    /// Rascunho de planta: guarda as marcas do miolo para o contorno.
+    pub(crate) bool,
+);
 
 impl Pen {
     /// Forma cheia.
     pub fn fill(&mut self, path: &str, color: &str) {
         let _ = write!(self.0, "<path d=\"{path}\" fill=\"{color}\"/>");
+    }
+
+    /// Forma cheia com um fio na borda.
+    fn edged(&mut self, path: &str, color: &str, edge: &str) {
+        let _ = write!(
+            self.0,
+            "<path d=\"{path}\" fill=\"{color}\" stroke=\"{edge}\" stroke-width=\"0.7\"/>"
+        );
     }
 
     /// Traço de pontas redondas.
@@ -67,6 +82,16 @@ impl Pen {
             self.0,
             "<circle cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"{r:.1}\" fill=\"{color}\"/>"
         );
+    }
+
+    /// Detalhes que ficam dentro da silhueta: não entram no contorno, que assim pesa menos.
+    fn inner(&mut self, draw: impl FnOnce(&mut Self)) {
+        if !self.1 {
+            return draw(self);
+        }
+        self.0.push(INNER.0);
+        draw(self);
+        self.0.push(INNER.1);
     }
 
     /// Elipse cheia.
@@ -116,7 +141,7 @@ impl Pen {
             );
         }
         let vein = mix(color, "#ffffff", 0.35);
-        self.line(&format!("M1 0L{:.1} 0", len * 0.7), &vein, 0.7);
+        self.inner(|pen| pen.line(&format!("M1 0L{:.1} 0", len * 0.7), &vein, 0.7));
         self.0.push_str("</g>");
     }
 
@@ -171,27 +196,42 @@ impl Pen {
     }
 
     fn daisy(&mut self, (x, y): (f32, f32), r: f32) {
-        self.petals(
-            (x, y),
-            10,
-            (r, r * 0.27),
-            (&mix("#fffaf0", "#8a7f6a", 0.18), 18.0),
-        );
-        self.petals((x, y), 10, (r * 0.94, r * 0.25), ("#fffaf0", 0.0));
-        self.dot(x, y, r * 0.36, "#efb24e");
-        self.dot(x - r * 0.1, y - r * 0.1, r * 0.15, "#f6d59e");
+        self.petals((x, y), 9, (r * 1.04, r * 0.2), ("#d8cfb9", 20.0));
+        self.petals((x, y), 9, (r * 1.08, r * 0.21), ("#fffdf6", 0.0));
+        self.inner(|pen| {
+            pen.dot(x, y + r * 0.05, r * 0.38, "#c98a2e");
+            pen.dot(x, y, r * 0.35, "#f2b948");
+            pen.dot(x - r * 0.1, y - r * 0.12, r * 0.14, "#fbe3a4");
+        });
     }
 
+    /// Rosa aberta: cinco pétalas em volta e o miolo enrolado.
     fn rose(&mut self, (x, y): (f32, f32), r: f32, color: &str) {
-        self.dot(x, y, r, &mix(color, "#5a1f18", 0.25));
-        self.dot(x - r * 0.08, y - r * 0.12, r * 0.82, color);
-        self.group((x, y), r, |pen| {
-            pen.line(
-                "M-.55 0C-.4 .7 .6 .5 .5 -.1C.4 -.65 -.35 -.6 -.25 -.05C-.15 .3 .25 .2 .15 -.1",
-                &mix(color, "#ffffff", 0.35),
-                0.16,
-            );
-        });
+        let (deep, light) = (mix(color, "#6a1f24", 0.34), mix(color, "#fff1e6", 0.34));
+        for i in 0..5_u8 {
+            let (sin, cos) = f32::from(i).mul_add(72.0, -90.0).to_radians().sin_cos();
+            let (dx, dy) = (cos * r * 0.52, sin * r * 0.52);
+            self.dot(x + dx, y + dy, r * 0.6, &deep);
+            self.dot(x + dx * 0.9, y + dy * 0.9 - r * 0.07, r * 0.54, color);
+        }
+        self.dot(x, y, r * 0.56, &deep);
+        self.dot(x, y - r * 0.06, r * 0.48, color);
+        self.line(
+            &format!(
+                "M{:.1} {y:.1}q{:.1} {:.1} {:.1} 0q{:.1} {:.1} {:.1} {:.1}",
+                x - r * 0.34,
+                r * 0.3,
+                r * 0.5,
+                r * 0.64,
+                r * -0.1,
+                r * -0.5,
+                r * -0.52,
+                r * -0.16
+            ),
+            &deep,
+            r * 0.13,
+        );
+        self.dot(x - r * 0.34, y - r * 0.5, r * 0.15, &light);
     }
 
     pub(crate) fn floret(&mut self, (x, y): (f32, f32), r: f32, color: &str) {
@@ -209,44 +249,89 @@ impl Pen {
         self.dot(x, y, r * 0.38, "#e9a94b");
     }
 
-    /// Copa em três passadas: sombra, massa e luz.
+    /// Copa em camadas: sombra, massa, tufos de folhas e luz.
     pub(crate) fn canopy(&mut self, puffs: &[(f32, f32, f32)], color: &str) {
-        let (dark, light) = (mix(color, "#2a3d2a", 0.2), mix(color, "#ffffff", 0.22));
+        let (dark, soft) = (mix(color, "#21382c", 0.3), mix(color, "#21382c", 0.13));
+        let (light, glow) = (mix(color, "#fff8dc", 0.24), mix(color, "#fff8dc", 0.46));
         for (x, y, r) in puffs {
-            self.dot(x + 2.0, y + 4.0, *r, &dark);
+            self.dot(x + 1.0, y + 4.0, *r, &dark);
         }
         for (x, y, r) in puffs {
-            self.dot(*x, *y, *r, color);
+            self.dot(x + 0.6, y + 1.0, *r, &soft);
+            self.dot(x - 0.6, y - 0.8, r * 0.93, color);
         }
-        for (x, y, r) in puffs {
-            self.dot(x - r * 0.24, y - r * 0.28, r * 0.55, &light);
+        self.inner(|pen| {
+            for (x, y, r) in puffs {
+                pen.dot(x - r * 0.2, y - r * 0.28, r * 0.62, &light);
+                pen.dot(x - r * 0.3, y - r * 0.42, r * 0.32, &glow);
+                pen.tufts((*x, *y), *r, &soft);
+            }
+        });
+    }
+
+    /// Arquinhos de folhas do lado da sombra.
+    fn tufts(&mut self, (x, y): (f32, f32), r: f32, color: &str) {
+        let mut path = String::new();
+        for (dx, dy) in [(0.08, 0.46), (0.52, 0.1), (-0.44, 0.3)] {
+            let w = r * 0.17;
+            let _ = write!(
+                path,
+                "M{:.1} {:.1}q{w:.1} {w:.1} {:.1} 0q{w:.1} {w:.1} {:.1} 0",
+                x + dx * r - 2.0 * w,
+                y + dy * r,
+                2.0 * w,
+                2.0 * w,
+            );
         }
+        self.line(&path, color, (r * 0.09).clamp(0.7, 1.5));
     }
 
     pub(crate) fn trunk(&mut self, height: f32, wide: f32) {
         let (low, high) = (height * 0.4, height);
+        let flare = wide * 1.5;
         self.fill(
             &format!(
-                "M{:.1} 2Q{:.1} -{low:.1} {:.1} -{high:.1}L{:.1} -{high:.1}Q{:.1} -{low:.1} {wide:.1} 2Z",
-                -wide,
-                wide * -0.45,
-                wide * -0.4,
-                wide * 0.4,
-                wide * 0.45
+                "M{:.1} 3.4Q{:.1} 0 {:.1} -{low:.1}L{:.1} -{high:.1}L{:.1} -{high:.1}L{:.1} -{low:.1}Q{:.1} 0 {flare:.1} 3.4Q{:.1} 1.4 0 3Q{:.1} 1.4 {:.1} 3.4Z",
+                -flare,
+                wide * -0.7,
+                wide * -0.56,
+                wide * -0.42,
+                wide * 0.42,
+                wide * 0.56,
+                wide * 0.7,
+                wide * 0.6,
+                wide * -0.6,
+                -flare,
             ),
             BARK,
         );
         self.fill(
             &format!(
-                "M{:.1} 2Q{:.1} -{:.1} {:.1} -{high:.1}L{:.1} -{high:.1}Q{:.1} -{low:.1} {wide:.1} 2Z",
+                "M{:.1} 2.4Q{:.1} -{:.1} {:.1} -{high:.1}L{:.1} -{high:.1}L{:.1} -{low:.1}Q{:.1} 0 {flare:.1} 3.4Q{:.1} 1.4 {:.1} 2.4Z",
                 wide * 0.1,
-                wide * 0.05,
+                wide * 0.02,
                 height * 0.5,
-                wide * 0.15,
-                wide * 0.4,
-                wide * 0.45
+                wide * 0.12,
+                wide * 0.42,
+                wide * 0.56,
+                wide * 0.7,
+                wide * 0.6,
+                wide * 0.1,
             ),
-            &mix(BARK, "#2b1d12", 0.28),
+            &mix(BARK, "#2b1d12", 0.26),
+        );
+        self.line(
+            &format!(
+                "M{:.1} -{:.1}v-{:.1}M{:.1} -{:.1}v-{:.1}",
+                wide * -0.28,
+                height * 0.12,
+                height * 0.24,
+                wide * -0.16,
+                height * 0.48,
+                height * 0.18
+            ),
+            &mix(BARK, "#f6dfb8", 0.4),
+            (wide * 0.16).max(0.6),
         );
     }
 
@@ -274,6 +359,14 @@ impl Pen {
     /// A planta como ela fica de dia ou de noite; só a flor-da-lua muda.
     /// A planta; à noite as raras acendem.
     pub fn plant_at(&mut self, species: Species, stage: Stage, night: bool) {
+        let mut art = Self(String::new(), true);
+        art.parts(species, stage, night);
+        self.0
+            .push_str(&outline(&silhouette(&art.0), ink_of(species)));
+        self.0.push_str(&art.0.replace([INNER.0, INNER.1], ""));
+    }
+
+    fn parts(&mut self, species: Species, stage: Stage, night: bool) {
         match species {
             Species::Daisy => daisy(self, stage),
             Species::Tulip => tulip(self, stage),
@@ -291,6 +384,69 @@ impl Pen {
             _ => rare_plants::draw(self, species, stage, night),
         }
     }
+}
+
+/// O desenho sem o miolo, que o contorno não precisa repetir.
+fn silhouette(art: &str) -> String {
+    let mut out = String::with_capacity(art.len());
+    let mut depth = 0_u8;
+    for piece in art.split_inclusive([INNER.0, INNER.1]) {
+        let body = piece.trim_end_matches([INNER.0, INNER.1]);
+        if depth == 0 {
+            out.push_str(body);
+        }
+        if piece.ends_with(INNER.0) {
+            depth += 1;
+        } else if piece.ends_with(INNER.1) {
+            depth = depth.saturating_sub(1);
+        }
+    }
+    out
+}
+
+/// Cor do contorno: escura, mas da família da planta.
+const fn ink_of(species: Species) -> &'static str {
+    match species {
+        Species::Ipe | Species::Sunflower => "#6b4a1c",
+        Species::Cherry => "#7a4350",
+        Species::Maple => "#5e2418",
+        Species::Lavender | Species::Wisteria => "#4a3f66",
+        Species::Cosmic => "#241f52",
+        Species::Constellation => "#5a6aa0",
+        Species::Crown => "#4f5a2c",
+        Species::Christmas => "#17402f",
+        _ => "#2c4a35",
+    }
+}
+
+/// O mesmo desenho numa cor só e um pouco maior, para ficar atrás e virar contorno.
+fn outline(art: &str, ink: &str) -> String {
+    const EXTRA: f32 = 2.0;
+    let mut out =
+        format!("<g stroke=\"{ink}\" stroke-width=\"{EXTRA}\" stroke-linejoin=\"round\">");
+    let mut rest = art;
+    loop {
+        let color = rest.find("\"#");
+        let width = rest.find("stroke-width=\"");
+        match (color, width) {
+            (Some(c), w) if w.is_none_or(|w| c < w) => {
+                out.push_str(&rest[..=c]);
+                out.push_str(ink);
+                rest = &rest[c + 8..];
+            }
+            (_, Some(w)) => {
+                let start = w + "stroke-width=\"".len();
+                let end = start + rest[start..].find('"').unwrap_or(0);
+                let thick = rest[start..end].parse::<f32>().unwrap_or(0.0) + EXTRA;
+                let _ = write!(out, "{}{thick:.1}", &rest[..start]);
+                rest = &rest[end..];
+            }
+            _ => break,
+        }
+    }
+    out.push_str(rest);
+    out.push_str("</g>");
+    out
 }
 
 struct Crown {
@@ -364,11 +520,13 @@ fn tree(pen: &mut Pen, stage: Stage, crown: &Crown) {
     pen.canopy(&puffs, crown.leaves);
     for (i, (x, y, r)) in puffs.iter().enumerate() {
         if let Some(bloom) = crown.bloom {
-            pen.blossom((x - r * 0.35, y + r * 0.1), 3.4 * k, bloom);
-            pen.blossom((x + r * 0.4, y - r * 0.35), 3.0 * k, bloom);
-            if i % 2 == 1 {
-                pen.blossom((x + r * 0.1, y + r * 0.5), 2.8 * k, bloom);
-            }
+            pen.inner(|pen| {
+                pen.blossom((x - r * 0.35, y + r * 0.1), 3.4 * k, bloom);
+                pen.blossom((x + r * 0.4, y - r * 0.35), 3.0 * k, bloom);
+                if i % 2 == 1 {
+                    pen.blossom((x + r * 0.1, y + r * 0.5), 2.8 * k, bloom);
+                }
+            });
         }
         if let Some(fruit) = crown.fruit.filter(|_| i % 2 == 0) {
             let spot = (x + r * 0.2, y + r * 0.25);
@@ -474,8 +632,8 @@ fn lavender(pen: &mut Pen, stage: Stage) {
     let (tier, spikes, height) = match stage {
         Stage::Sprout => return pen.sprout("#9bb59a"),
         Stage::Young => (2_u8, 3_u8, 38.0),
-        Stage::Formed => (3, 7, 54.0),
-        Stage::Full => (4, 11, 66.0),
+        Stage::Formed => (3, 5, 54.0),
+        Stage::Full => (4, 7, 68.0),
     };
     let grown = f32::from(tier);
     let blades = tier * 5 + 3;
@@ -495,12 +653,14 @@ fn lavender(pen: &mut Pen, stage: Stage) {
     for i in 0..spikes {
         let t = f32::from(i) / f32::from(spikes - 1) * 2.0 - 1.0;
         let x = t * (8.0 + grown * 6.0);
-        let y = -height + t.abs() * 16.0 + f32::from(i % 2) * 6.0;
+        let y = -height + t.abs() * 17.0 + f32::from(i % 2) * 9.0;
         pen.stem((t * 4.0, -6.0), (x, y), t * 6.0, 1.3, "#6f8f62");
         for j in 0..if young { 3_u8 } else { 6 } {
             let (xx, yy) = (x - t * f32::from(j) * 0.7, y + f32::from(j) * 3.4);
-            pen.turned((xx - 1.7, yy), (2.6, 2.0), dark, -30.0);
-            pen.turned((xx + 1.7, yy + 1.4), (2.6, 2.0), light, 30.0);
+            // A espiga afina na ponta.
+            let plump = 0.72 + f32::from(j.min(3)) * 0.1;
+            pen.turned((xx - 1.6, yy), (2.6 * plump, 1.9), dark, -30.0);
+            pen.turned((xx + 1.6, yy + 1.4), (2.6 * plump, 1.9), light, 30.0);
         }
         pen.dot(x, y - 2.0, 1.8, tip);
     }
@@ -509,12 +669,14 @@ fn lavender(pen: &mut Pen, stage: Stage) {
 fn sunflower_head(pen: &mut Pen, (x, y): (f32, f32), r: f32) {
     pen.petals((x, y), 14, (r * 1.65, r * 0.34), ("#eaa93f", 13.0));
     pen.petals((x, y), 14, (r * 1.45, r * 0.32), (PETAL, 0.0));
-    pen.dot(x, y, r * 0.74, "#8a5a32");
-    pen.dot(x, y, r * 0.5, "#6e4326");
-    for i in 0..7_u8 {
-        let (sin, cos) = (f32::from(i) * 0.9).sin_cos();
-        pen.dot(x + cos * r * 0.34, y + sin * r * 0.34, 1.1, "#b98a52");
-    }
+    pen.inner(|pen| {
+        pen.dot(x, y, r * 0.74, "#8a5a32");
+        pen.dot(x, y, r * 0.5, "#6e4326");
+        for i in 0..7_u8 {
+            let (sin, cos) = (f32::from(i) * 0.9).sin_cos();
+            pen.dot(x + cos * r * 0.34, y + sin * r * 0.34, 1.1, "#b98a52");
+        }
+    });
 }
 
 fn sunflower(pen: &mut Pen, stage: Stage) {
@@ -588,6 +750,7 @@ fn hydrangea(pen: &mut Pen, stage: Stage) {
     } else {
         pen.canopy(&FULL_SHRUB, LEAF);
     }
+    let near = if stage == Stage::Young { 0.62 } else { 1.0 };
     for (turn, x, y) in [
         (-160.0, -26.0, -8.0),
         (-20.0, 26.0, -8.0),
@@ -597,7 +760,7 @@ fn hydrangea(pen: &mut Pen, stage: Stage) {
     .into_iter()
     .take(leaves)
     {
-        pen.leaf((x, y), 13.0, turn, "#86b473", 0.4);
+        pen.leaf((x * near, y), 13.0, turn, "#86b473", 0.4);
     }
     for (x, y, r, color) in heads {
         pen.dot(x + 1.0, y + 2.0, *r, &mix(color, "#22304a", 0.28));
@@ -678,6 +841,9 @@ fn pine(pen: &mut Pen, stage: Stage) {
             y - 3.0,
             y + 4.0
         );
+        if i > 0.0 {
+            pen.oval((0.0, y + 4.0), (w * 0.62, 4.6 * k), "#35593f");
+        }
         pen.fill(
             &format!(
                 "{right}Q0 {:.1} {:.1} {:.1}Q{:.1} {:.1} {:.1} {y:.1}C{:.1} {low:.1} {:.1} {high:.1} 0 {top:.1}Z",
@@ -797,6 +963,7 @@ fn rosette(pen: &mut Pen, (cx, cy): (f32, f32), size: f32) {
     ] {
         let (len, wide, lift) = (len * size, wide * size, lift * size);
         let near = mix(color, "#2f4f4a", 0.14);
+        let edge = mix(color, "#24483f", 0.42);
         for i in 0..count {
             let turn = f32::from(i).mul_add(360.0 / f32::from(count), offset);
             let (sin, cos) = turn.to_radians().sin_cos();
@@ -812,13 +979,15 @@ fn rosette(pen: &mut Pen, (cx, cy): (f32, f32), size: f32) {
                 cx + x * 0.6 - px,
                 cy + y * 0.6 - py,
             );
-            pen.fill(&leaf, if sin > 0.0 { &near } else { color });
-            pen.dot(
-                cx + x * 0.93,
-                cy + y * 0.93 - lift * 0.03,
-                wide * 0.13,
-                "#d98c8a",
-            );
+            pen.edged(&leaf, if sin > 0.0 { &near } else { color }, &edge);
+            pen.inner(|pen| {
+                pen.dot(
+                    cx + x * 0.93,
+                    cy + y * 0.93 - lift * 0.03,
+                    wide * 0.13,
+                    "#d98c8a",
+                );
+            });
         }
     }
 }
@@ -890,6 +1059,24 @@ mod tests {
         assert_eq!(mix("#000000", "#ffffff", 0.0), "#000000");
         assert_eq!(mix("#000000", "#ffffff", 1.0), "#ffffff");
         assert_eq!(mix("#204060", "#406080", 0.5), "#305070");
+    }
+
+    #[test]
+    fn the_contour_leaves_out_what_is_inside_the_shape() {
+        let mut pen = Pen(String::new(), true);
+        pen.dot(0.0, 0.0, 9.0, "#111111");
+        pen.inner(|pen| {
+            pen.dot(0.0, 0.0, 3.0, "#222222");
+            pen.inner(|pen| pen.dot(0.0, 0.0, 1.0, "#333333"));
+        });
+        pen.dot(4.0, 0.0, 9.0, "#444444");
+        let outer = silhouette(&pen.0);
+        assert!(outer.contains("#111111") && outer.contains("#444444"));
+        assert!(!outer.contains("#222222") && !outer.contains("#333333"));
+
+        let mut plant = Pen::default();
+        plant.plant(Species::Rose, Stage::Full);
+        assert!(!plant.0.contains([INNER.0, INNER.1]));
     }
 
     #[test]

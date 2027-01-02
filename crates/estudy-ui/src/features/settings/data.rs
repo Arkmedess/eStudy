@@ -25,16 +25,18 @@ pub(super) fn view<'a>(
     props: &SettingsViewProps<'a>,
     theme: EstudyTheme,
 ) -> Element<'a, SettingsMessage> {
-    let places = column![folder_card(props, theme), version_card(props, theme)]
-        .spacing(SPACE_3)
-        .width(Length::Fill);
+    let places = column![
+        folder_card(props, theme),
+        privacy_card(props, theme),
+        version_card(props, theme)
+    ]
+    .spacing(SPACE_3)
+    .width(Length::Fill);
     let mut copies = column![].spacing(SPACE_3).width(Length::Fill);
     if props.state.cloud.available {
         copies = copies.push(super::cloud::card(&props.state.cloud, theme));
     }
-    let copies = copies
-        .push(copies_card(props, theme))
-        .push(privacy_card(props, theme));
+    let copies = copies.push(copies_card(props, theme));
     let summary = column![seal(props, theme), stored_card(props, theme)].spacing(SPACE_3);
     if !props.wide() {
         return column![summary, copies, places].spacing(SPACE_3).into();

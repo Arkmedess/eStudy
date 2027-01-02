@@ -329,6 +329,26 @@ fn every_tab_builds_with_data_and_empty() {
 }
 
 #[test]
+fn today_opens_first_and_a_subject_leads_to_its_notebook() {
+    use estudy_ui::features::studies::StudiesTab;
+    let mut app = app();
+    app.update(AppMessage::Navigate(AppRoute::Studies));
+    assert_eq!(app.studies_state.active_tab, StudiesTab::Today);
+
+    send(&mut app, StudiesMessage::ToggleDetails);
+    assert_eq!(app.studies_state.active_tab, StudiesTab::Today);
+
+    let subject = app.studies_state.subjects[1].id;
+    send(&mut app, StudiesMessage::SelectSubject(subject));
+    assert_eq!(app.studies_state.active_tab, StudiesTab::CycleAndReviews);
+
+    // Nos cartões, a matéria só filtra: a tela continua a mesma.
+    send(&mut app, StudiesMessage::SetTab(StudiesTab::Flashcards));
+    send(&mut app, StudiesMessage::SelectSubject(subject));
+    assert_eq!(app.studies_state.active_tab, StudiesTab::Flashcards);
+}
+
+#[test]
 fn a_pasted_syllabus_becomes_parts_without_repeating_topics() {
     let mut app = app();
     let subject = app.studies_state.active_subject().expect("matéria").id;

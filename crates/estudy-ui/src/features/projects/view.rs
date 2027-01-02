@@ -27,7 +27,8 @@ use super::modals::{
 use super::month::view_month;
 use super::routine::{RoutineMessage, view_routine};
 use super::state::{
-    DRAFT_FIELD, DragTarget, ProjectsMessage, ProjectsState, TasksViewMode, project_color_index,
+    DRAFT_FIELD, DragTarget, ProjectsMessage, ProjectsState, TasksScreen, TasksViewMode,
+    project_color_index,
 };
 use super::week::{label, mini_progress, view_week};
 use crate::shared::page::{entry_field, main_action, page_frame, page_title};
@@ -72,10 +73,7 @@ pub fn view_projects<'a, Message: Clone + 'a>(
 
     let mut header = column![page_header].spacing(SPACE_3);
     // Rotina e revisão não têm projeto: os filtros não valeriam para nada.
-    if !matches!(
-        state.view_mode,
-        TasksViewMode::Routine | TasksViewMode::Review
-    ) {
+    if state.view_mode.screen() == TasksScreen::List {
         header = header.push(view_controls_bar(state, theme, map_msg.clone()));
     }
     let page = page_frame(header, main_body);
@@ -133,9 +131,9 @@ fn view_page_header<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     let on_mode = map_msg.clone();
     let mode_switch = segmented_switch(
-        &TasksViewMode::ALL,
-        state.view_mode,
-        move |mode| on_mode(ProjectsMessage::SetTasksViewMode(mode)),
+        &TasksScreen::ALL,
+        state.view_mode.screen(),
+        move |screen| on_mode(ProjectsMessage::OpenScreen(screen)),
         theme,
     );
     let on_quick = map_msg.clone();
@@ -231,8 +229,62 @@ fn view_controls_bar<'a, Message: Clone + 'a>(
         .style(move |_, status| theme.ghost_button_style(status)),
     );
 
-    let filters = filters.wrap().vertical_spacing(SPACE_1);
-    filters.into()
+    let filters = container(filters.wrap().vertical_spacing(SPACE_1)).width(Length::Fill);
+    row![filters, layout_switch(state, theme, &map_msg)]
+        .spacing(SPACE_3)
+        .align_y(Alignment::Start)
+        .into()
+}
+
+/// Tipo de visão das tarefas, no fim da linha dos filtros.
+fn layout_switch<'a, Message: Clone + 'a>(
+    state: &ProjectsState,
+    theme: EstudyTheme,
+    map_msg: &impl Fn(ProjectsMessage) -> Message,
+) -> Element<'a, Message> {
+    let mut options = row![].spacing(2.0).align_y(Alignment::Center);
+    for (mode, icon, name) in TasksViewMode::LAYOUTS {
+        let active = state.view_mode == mode;
+        let ink = if active {
+            theme.accent
+        } else {
+            theme.text_muted
+        };
+        let size = theme.fs(FONT_SIZE_SM);
+        options = options.push(
+            button(
+                row![
+                    icon_svg(icon, 15.0, ink),
+                    shaped_text(name, size, FONT_SANS_MEDIUM, ink)
+                ]
+                .spacing(SPACE_1)
+                .align_y(Alignment::Center),
+            )
+            .on_press_maybe((!active).then(|| map_msg(ProjectsMessage::SetTasksViewMode(mode))))
+            .padding([5.0, 10.0])
+            .style(move |_, status| layout_style(active, status, theme)),
+        );
+    }
+    options.into()
+}
+
+/// Quadradinhos com ícone em vez de bandeja, para não se confundir com o seletor de telas.
+fn layout_style(active: bool, status: button::Status, theme: EstudyTheme) -> button::Style {
+    let background = if active {
+        Some(theme.accent_subtle.into())
+    } else if status == button::Status::Hovered {
+        Some(theme.card_hover.into())
+    } else {
+        None
+    };
+    button::Style {
+        background,
+        border: Border {
+            radius: RADIUS_CONTROL.into(),
+            ..Border::default()
+        },
+        ..button::Style::default()
+    }
 }
 
 /// Chip do projeto: cor, nome, barra e contagem `feitas/total`.
@@ -296,12 +348,7 @@ fn view_period_navigation<'a, Message: Clone + 'a>(
     match state.view_mode {
         TasksViewMode::Week => {
             let end = state.week_start + Duration::days(6);
-            let label = format!(
-                "{} a {} de {}",
-                state.week_start.day(),
-                end.day(),
-                month_name_pt(end.month())
-            );
+            let label = day_range(state.week_start, end);
             let away_from_current = today < state.week_start || today > end;
             let mut items = row![
                 nav_arrow_btn(

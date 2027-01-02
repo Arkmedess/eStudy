@@ -8,7 +8,7 @@ use estudy_art::{
 };
 use estudy_domain::{GardenBlock, GardenStats, Species, Stage};
 
-use super::{Core, Failure, FailureKind, wall};
+use super::{Core, Failure, FailureKind, count, rank, wall};
 
 /// Canteiros mostrados de uma vez.
 const BEDS: usize = 12;
@@ -28,6 +28,12 @@ pub struct SeedItem {
     pub needed: u32,
     /// Já pode ser plantada.
     pub earned: bool,
+    /// 0 comum, 1 rara, 2 lendária.
+    pub rarity: u32,
+    /// Família, no singular.
+    pub kind: String,
+    /// Quantas a pessoa já cultivou.
+    pub grown: u32,
 }
 
 /// O que a tela Jardim mostra.
@@ -117,10 +123,10 @@ impl Core {
             seed: seed.key().to_string(),
             almost: stats
                 .almost()
-                .map(|(species, _)| seed_item(&stats, species)),
+                .map(|(species, _)| seed_item(&stats, &blocks, species)),
             seeds: Species::ALL
                 .into_iter()
-                .map(|species| seed_item(&stats, species))
+                .map(|species| seed_item(&stats, &blocks, species))
                 .collect(),
         })
     }
@@ -294,8 +300,11 @@ fn monday(day: NaiveDate) -> NaiveDate {
     day - chrono::Days::new(day.weekday().num_days_from_monday().into())
 }
 
-fn seed_item(stats: &GardenStats, species: Species) -> SeedItem {
+fn seed_item(stats: &GardenStats, blocks: &[GardenBlock], species: Species) -> SeedItem {
     let progress = stats.progress(species);
+    let grown = blocks
+        .iter()
+        .filter(|block| block.species == species && block.grew());
     SeedItem {
         key: species.key().to_string(),
         name: species.label().to_string(),
@@ -303,6 +312,9 @@ fn seed_item(stats: &GardenStats, species: Species) -> SeedItem {
         done: progress.done.min(progress.needed),
         needed: progress.needed,
         earned: progress.earned(),
+        rarity: rank(species.rarity()),
+        kind: species.kind().label().to_string(),
+        grown: count(grown.count()),
     }
 }
 
@@ -323,10 +335,6 @@ const fn mode(dark: bool) -> ThemeMode {
 
 fn light(now: DateTime<Utc>, dark: bool) -> GardenLight {
     GardenLight::at(now.hour(), now.month(), mode(dark))
-}
-
-fn count(items: usize) -> u32 {
-    u32::try_from(items).unwrap_or(u32::MAX)
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

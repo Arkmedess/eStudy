@@ -1,4 +1,4 @@
-//! Moldura das Conquistas: cabeçalho, abas e a divisão em duas colunas.
+//! Moldura do Perfil: cabeçalho, abas e a divisão em duas colunas.
 
 use chrono::NaiveDate;
 use estudy_domain::Medal;
@@ -8,11 +8,14 @@ use iced::widget::{Space, column, container, row};
 use iced::{Element, Length, Size};
 
 use super::parts::{View, quiet};
+use super::profile::Built;
 use super::state::{AchievementsMessage, AchievementsState, AchievementsTab, MedalFilter};
-use super::{items, medals, streak};
+use super::{items, medals, profile, streak};
 use crate::shared::page::{page_frame, page_title, thin_scroll};
+use crate::shared::theme_thumb::WallArt;
 
-const TABS: [(AchievementsTab, &str); 3] = [
+const TABS: [(AchievementsTab, &str); 4] = [
+    (AchievementsTab::Profile, "Resumo"),
     (AchievementsTab::Medals, "Medalhas"),
     (AchievementsTab::Streak, "Sequência"),
     (AchievementsTab::Items, "Itens"),
@@ -32,6 +35,12 @@ const ROOMY_HEIGHT: f32 = 880.0;
 pub struct AchievementsProps<'a> {
     /// Estado da fatia.
     pub state: &'a AchievementsState,
+    /// Nome da pessoa.
+    pub name: &'a str,
+    /// O que já foi construído.
+    pub built: Built,
+    /// Paisagem da Início.
+    pub wall: WallArt,
     /// O pet como ele está agora.
     pub look: PetLook,
     /// Luz da cena.
@@ -66,7 +75,7 @@ impl AchievementsProps<'_> {
     }
 }
 
-/// Renderiza a tela de Conquistas.
+/// Renderiza a tela de Perfil.
 #[must_use]
 pub fn view_achievements<'a, Message: 'a>(
     props: AchievementsProps<'a>,
@@ -74,6 +83,7 @@ pub fn view_achievements<'a, Message: 'a>(
     map_msg: impl Fn(AchievementsMessage) -> Message + 'a,
 ) -> Element<'a, Message> {
     let body = match props.state.tab {
+        AchievementsTab::Profile => profile::view(props, theme),
         AchievementsTab::Medals => medals::view(props, theme),
         AchievementsTab::Streak => streak::view(props, theme),
         AchievementsTab::Items => items::view(props, theme),
@@ -88,9 +98,12 @@ fn header(props: AchievementsProps<'_>, theme: EstudyTheme) -> View<'_> {
         state.log.earned.len(),
         Medal::ALL.len()
     );
-    let line = page_title(Icon::Trophy, CategoryColor::Ochre, "Conquistas", theme).push(
+    let line = page_title(Icon::User, CategoryColor::Ochre, "Perfil", theme).push(
         segmented_switch(&TABS, state.tab, AchievementsMessage::SetTab, theme),
     );
+    if state.tab == AchievementsTab::Profile {
+        return line.into();
+    }
     if state.tab != AchievementsTab::Medals {
         return line.push(quiet(count, theme)).into();
     }

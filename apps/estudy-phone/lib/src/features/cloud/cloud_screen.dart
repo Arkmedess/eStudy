@@ -101,7 +101,7 @@ class _Status extends StatelessWidget {
               Text(_more(stage), style: text.bodySmall, textAlign: TextAlign.center),
               const SizedBox(height: Space.s3),
               if (stage is CloudNeedsCode)
-                _CodeField(controller: controller)
+                _OldDevice(controller: controller, open: stage.problem != null)
               else
                 FilledButton(
                   onPressed: switch (stage) {
@@ -128,7 +128,7 @@ class _Status extends StatelessWidget {
     CloudOff() => 'Use os mesmos dados no computador',
     CloudWorking() => 'Trocando os dados',
     CloudNeedsCode(:final problem?) => problem,
-    CloudNeedsCode() => 'Digite a chave do outro aparelho',
+    CloudNeedsCode() => 'Abra o eStudy no outro aparelho',
     CloudWaitsWifi() => 'Esperando o Wi-Fi',
     CloudOn(at: null) => 'Vinculado',
     CloudOn(:final at?) => 'Tudo em dia · ${ago(at, controller.study.clock())}',
@@ -137,10 +137,13 @@ class _Status extends StatelessWidget {
 
   static String _more(CloudStage stage) => switch (stage) {
     CloudOff() =>
-      'Os dados ficam inteiros aqui e no computador, e uma cópia trancada vai para o seu Drive.',
-    CloudNeedsCode() => 'No computador: Ajustes, Dados, Celular e nuvem, Ver a chave.',
+      'Entre com a mesma conta Google nos dois e pronto. Os dados ficam inteiros em cada um, '
+          'e uma cópia vai para uma pasta do eStudy no seu Drive.',
+    CloudNeedsCode() =>
+      'Ele precisa da versão nova, aberta por um instante com internet. '
+          'Aqui continua sozinho.',
     CloudFailed() => 'Seus dados estão guardados neste aparelho.',
-    _ => 'Funciona sem internet; a troca acontece quando ela volta.',
+    _ => 'O que muda em um aparelho aparece no outro em segundos.',
   };
 }
 
@@ -182,6 +185,30 @@ class _Path extends StatelessWidget {
   }
 }
 
+/// A chave digitada, para quem não consegue atualizar o outro aparelho.
+class _OldDevice extends StatefulWidget {
+  const _OldDevice({required this.controller, required this.open});
+
+  final CloudController controller;
+  final bool open;
+
+  @override
+  State<_OldDevice> createState() => _OldDeviceState();
+}
+
+class _OldDeviceState extends State<_OldDevice> {
+  late bool _open = widget.open;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_open) return _CodeField(controller: widget.controller);
+    return TextButton(
+      onPressed: () => setState(() => _open = true),
+      child: const Text('Não consigo atualizar o outro'),
+    );
+  }
+}
+
 class _CodeField extends StatefulWidget {
   const _CodeField({required this.controller});
 
@@ -210,7 +237,12 @@ class _CodeFieldState extends State<_CodeField> {
         textCapitalization: TextCapitalization.characters,
         autocorrect: false,
         enableSuggestions: false,
-        decoration: const InputDecoration(labelText: 'Chave de recuperação'),
+        decoration: const InputDecoration(labelText: 'Chave do outro aparelho'),
+      ),
+      const SizedBox(height: Space.s1),
+      Text(
+        'No computador: Ajustes, Dados, Celular e nuvem, Mostrar.',
+        style: Theme.of(context).textTheme.bodySmall,
       ),
       const SizedBox(height: Space.s2),
       FilledButton(
@@ -235,8 +267,10 @@ class _Options extends StatelessWidget {
     await showSheet<void>(
       context,
       (context) => SheetBody(
-        title: 'Chave de recuperação',
-        hint: 'Os dados sobem trancados. Sem um dos aparelhos ou esta chave, ninguém abre.',
+        title: 'Chave da conta',
+        hint:
+            'Digite-a em um aparelho com o eStudy antigo. Nos atualizados ela vai sozinha: '
+            'fica na sua conta Google, e quem entra na conta consegue abrir a cópia.',
         children: [
           SelectableText(
             code,
@@ -285,8 +319,8 @@ class _Options extends StatelessWidget {
           ),
         ),
         ItemRow(
-          title: 'Chave de recuperação',
-          detail: 'para outro aparelho ou se você perder este',
+          title: 'Chave da conta',
+          detail: 'só para um aparelho com o eStudy antigo',
           leading: IconBadge(Glyph.key, tone: c.category(3)),
           trailing: next,
           onTap: () => _showCode(context),

@@ -33,12 +33,12 @@ class Drive {
 
   void close() => _client.close(force: true);
 
-  /// Arquivos dos aparelhos. Um envio interrompido deixa arquivo vazio, que não conta.
+  /// Arquivos da pasta. Um envio interrompido deixa arquivo vazio, que não conta.
   Future<List<CloudFile>> list() async {
     final answer = await _json('GET', '/drive/v3/files', {
       'spaces': 'appDataFolder',
       'pageSize': '100',
-      'fields': 'files(id,name,size,md5Checksum)',
+      'fields': 'files(id,name,size,md5Checksum,createdTime)',
     });
     return [
       for (final raw in answer['files'] as List<Object?>? ?? const [])
@@ -50,7 +50,12 @@ class Drive {
               'md5Checksum': final String version,
             }
             when size != '0')
-          CloudFile(id: id, name: name, version: version),
+          CloudFile(
+            id: id,
+            name: name,
+            version: version,
+            created: raw['createdTime'] as String? ?? '',
+          ),
     ];
   }
 

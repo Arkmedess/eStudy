@@ -169,10 +169,7 @@ impl DesktopShell {
                 self.cloud_show_code();
                 return iced::Task::none();
             }
-            DataRequest::CloudLeave => {
-                self.cloud_leave();
-                return iced::Task::none();
-            }
+            DataRequest::CloudLeave => return self.cloud_leave(),
             DataRequest::CheckVersion => return self.check_version(),
             DataRequest::InstallVersion => return self.install_version(),
             DataRequest::Reopen => {

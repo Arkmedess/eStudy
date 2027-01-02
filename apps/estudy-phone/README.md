@@ -1,8 +1,8 @@
 # eStudy no celular
 
-App Android (7.0 em diante, 32 e 64 bits) com cinco abas: **Hoje**, **Tarefas**, **Foco**, **Estudos** e **Mais**, que abre Jardim, Agenda, Leitura, Finanças, Anotações, Hábitos, Conquistas, Loja e as cópias. As telas são em Flutter; as regras e o banco são os mesmos do computador, em Rust, chamados por [`crates/estudy-bridge`](../../crates/estudy-bridge). O porquê das escolhas está no [ADR-0007](../../docs/adr/0007-phone-app-stack.md).
+App Android (7.0 em diante, 32 e 64 bits) com cinco abas: **Início**, **Tarefas**, **Foco**, **Estudos** e **Mais**. Em Mais ficam o Perfil, com a sequência e as conquistas, o Jardim, a Loja, Agenda, Hábitos, Finanças, Leitura, Anotações e as cópias. As telas são em Flutter; as regras e o banco são os mesmos do computador, em Rust, chamados por [`crates/estudy-bridge`](../../crates/estudy-bridge). O porquê das escolhas está no [ADR-0007](../../docs/adr/0007-phone-app-stack.md).
 
-Os dados ficam inteiros no aparelho. A troca com o computador passa pelo Drive da pessoa ([ADR-0008](../../docs/adr/0008-sync-through-drive.md)) e só aparece no app depois dos passos de [Ligar o Google Drive](#ligar-o-google-drive).
+Os dados ficam inteiros no aparelho. A troca com o computador passa pelo Drive da pessoa ([ADR-0008](../../docs/adr/0008-sync-through-drive.md)): basta entrar na mesma Conta do Google nos dois, sem digitar chave. O botão só aparece no app depois dos passos de [Ligar o Google Drive](#ligar-o-google-drive).
 
 ## Preparar
 
@@ -51,7 +51,7 @@ cargo build -p estudy-bridge            # para o teste que usa o núcleo de verd
 cd apps/estudy-phone
 flutter analyze
 flutter test
-flutter test --update-goldens test/golden_test.dart   # refaz as imagens de referência
+flutter test --update-goldens test/golden_test.dart test/focus_dial_test.dart   # refaz as imagens de referência
 ```
 
 Mudou `crates/estudy-bridge/src/api.rs`? Rode `bash scripts/phone_bridge.sh`, que reescreve os arquivos gerados dos dois lados.
@@ -61,6 +61,6 @@ Mudou `crates/estudy-bridge/src/api.rs`? Rode `bash scripts/phone_bridge.sh`, qu
 - `test/art/`: desenhos tirados do núcleo, para as imagens de referência.
 - `lib/src/theme/`: espaços e tamanhos do [DESIGN.md](../../DESIGN.md), e as cores. É a única pasta com cor em número.
 - `lib/src/theme/palettes.dart`: gerado dos temas do computador. Mudou `theme.rs`? Rode `UPDATE_PHONE_PALETTES=1 cargo test -p estudy-ui-kit --test phone_palettes`; sem a variável, o teste acusa a diferença.
-- `lib/src/shared/clock_face/`: os relógios de `estudy-ui-kit/src/clock_face.rs` refeitos em Dart. Um relógio novo na Loja precisa ser desenhado nos dois.
+- `lib/src/shared/clock_face/`: os relógios de `estudy-ui-kit/src/clock_face.rs` refeitos em Dart. Um relógio novo na Loja precisa ser desenhado nos dois e dizer em `ClockFace.core` até onde o miolo é livre; `test/focus_dial_test.dart` confere que o tempo cabe ali.
 - `lib/src/bridge/`: gerado, não edite.
 - Regra de negócio não entra aqui nem na ponte: vai para `estudy-app`, com teste.

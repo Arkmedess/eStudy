@@ -118,7 +118,15 @@ pub(super) fn account_editor(edit: &AccountEdit, theme: EstudyTheme) -> View<'_>
     body = body.push(if is_card {
         let day = format!("dia {}", account.card_day);
         let day = capsule(day, 52.0, |step| own(OwnMessage::AccountDay(step)), theme);
-        labeled("A fatura vence", day, theme)
+        let closes = format!("{} dias antes", account.closes_before);
+        let step = |step| own(OwnMessage::AccountCloses(step));
+        column![
+            labeled("A fatura vence", day, theme),
+            labeled("E fecha", capsule(closes, 92.0, step, theme), theme),
+            quiet("O que você compra depois de fechar cai na próxima.", theme),
+        ]
+        .spacing(SPACE_3)
+        .into()
     } else {
         let value = value_field(
             &edit.balance,

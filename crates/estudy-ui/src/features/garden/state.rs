@@ -28,39 +28,6 @@ pub enum GardenTab {
     Rhythm,
 }
 
-/// Prateleira do Herbário.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HerbariumShelf {
-    /// As comuns.
-    Common,
-    /// As raras e as lendárias.
-    Special,
-}
-
-impl HerbariumShelf {
-    /// As duas, na ordem da tela.
-    pub const ALL: [Self; 2] = [Self::Common, Self::Special];
-
-    /// Onde a espécie fica.
-    #[must_use]
-    pub fn of(species: Species) -> Self {
-        if species.rarity() == Rarity::Common {
-            Self::Common
-        } else {
-            Self::Special
-        }
-    }
-
-    /// Nome exibido.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Common => "Comuns",
-            Self::Special => "Raras e lendárias",
-        }
-    }
-}
-
 /// Mensagens da fatia.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GardenMessage {
@@ -82,8 +49,8 @@ pub enum GardenMessage {
     OpenSpecies(Species),
     /// Mostra outra forma da espécie aberta no Herbário.
     ShowForm(Stage),
-    /// Troca a prateleira do Herbário.
-    OpenShelf(HerbariumShelf),
+    /// Mostra no Herbário só uma raridade; `None` mostra todas.
+    OpenShelf(Option<Rarity>),
     /// Texto de "No que você vai focar?".
     DraftChanged(String),
     /// Começa um bloco com o texto digitado.
@@ -142,8 +109,8 @@ pub struct GardenState {
     pub follow: bool,
     /// Espécie aberta no Herbário; sem escolha, vale a próxima semente.
     pub species: Option<Species>,
-    /// Prateleira aberta no Herbário; sem escolha, a da ficha.
-    pub shelf: Option<HerbariumShelf>,
+    /// Raridade filtrada no Herbário; sem escolha, todas.
+    pub shelf: Option<Rarity>,
     /// Forma mostrada na ficha; sem escolha, a plena.
     pub form: Option<Stage>,
     /// Texto de "No que você vai focar?".
@@ -205,12 +172,12 @@ impl GardenState {
                     .earned();
                 return earned.then_some(GardenRequest::Seed(species));
             }
-            GardenMessage::OpenShelf(row) => self.shelf = Some(row),
+            GardenMessage::OpenShelf(rarity) => self.shelf = rarity,
             GardenMessage::ShowForm(stage) => self.form = Some(stage),
             GardenMessage::OpenSpecies(species) => {
                 self.form = None;
                 self.species = Some(species);
-                self.shelf = Some(HerbariumShelf::of(species));
+                self.shelf = self.shelf.filter(|rarity| *rarity == species.rarity());
                 self.tab = GardenTab::Herbarium;
             }
             GardenMessage::DraftChanged(text) => self.draft = text,
@@ -720,16 +687,17 @@ mod tests {
     }
 
     #[test]
-    fn opening_a_plant_opens_its_shelf() {
+    fn a_plant_is_never_opened_behind_a_filter() {
         let mut state = GardenState::default();
-        state.update(GardenMessage::OpenSpecies(Species::Guardian), day(12, 23));
-        assert_eq!(state.shelf, Some(HerbariumShelf::Special));
-        state.update(
-            GardenMessage::OpenShelf(HerbariumShelf::Common),
-            day(12, 23),
-        );
-        assert_eq!(state.shelf, Some(HerbariumShelf::Common));
-        assert_eq!(state.species, Some(Species::Guardian));
+        let mut open = |message| {
+            state.update(message, day(12, 23));
+            state.shelf
+        };
+        assert_eq!(open(GardenMessage::OpenSpecies(Species::Guardian)), None);
+        let legendary = Some(Rarity::Legendary);
+        assert_eq!(open(GardenMessage::OpenShelf(legendary)), legendary);
+        assert_eq!(open(GardenMessage::OpenSpecies(Species::Cosmic)), legendary);
+        assert_eq!(open(GardenMessage::OpenSpecies(Species::Daisy)), None);
     }
 
     #[test]

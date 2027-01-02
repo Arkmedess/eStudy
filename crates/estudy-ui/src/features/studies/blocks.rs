@@ -204,11 +204,25 @@ impl<F> Kit<F> {
         values: &[u32],
         labels: Vec<String>,
     ) -> Element<'a, Message> {
+        self.counted_columns(values, labels, |_| String::new())
+    }
+
+    /// Barras com o valor escrito em cima; texto vazio não ocupa a linha.
+    pub(super) fn counted_columns<'a, Message: 'a>(
+        &self,
+        values: &[u32],
+        labels: Vec<String>,
+        name: impl Fn(u32) -> String,
+    ) -> Element<'a, Message> {
+        let above = |value: u32| Some(name(value)).filter(|text| !text.is_empty());
         let peak = values.iter().copied().max().unwrap_or(0).max(1);
         let mut line = row![].spacing(SPACE_2).align_y(Alignment::End);
         for (value, label) in values.iter().zip(labels) {
             line = line.push(
-                column![bar(*value, peak, self.theme), self.muted(label)]
+                column![]
+                    .push(above(*value).map(|text| self.muted(text)))
+                    .push(bar(*value, peak, self.theme))
+                    .push(self.muted(label))
                     .spacing(SPACE_1)
                     .align_x(Alignment::Center)
                     .width(Length::Fill),
@@ -233,16 +247,15 @@ impl<F> Kit<F> {
             .iter_days()
             .zip(&counts)
             .enumerate()
-            .map(|(index, (day, count))| {
-                let name = if index == 0 {
+            .map(|(index, (day, _))| {
+                if index == 0 {
                     "hoje".to_string()
                 } else {
-                    day.format("%d/%m").to_string()
-                };
-                format!("{name} · {count}")
+                    day.format("%-d").to_string()
+                }
             })
             .collect();
-        let body = self.columns(&counts, labels);
+        let body = self.counted_columns(&counts, labels, |count| count.to_string());
         self.section(Icon::Calendar, "Próximos 7 dias", Vec::new(), body)
     }
 

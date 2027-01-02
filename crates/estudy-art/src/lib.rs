@@ -11,12 +11,13 @@ mod ornaments;
 mod pet;
 mod pet_prefs;
 mod plants;
+mod portrait;
 mod rare_plants;
 mod scene;
 
 pub use garden::{
     GardenLight, Iso, PLANT_FRAME, Plot, Soil, airborne, bed, horizon, lone_ornament, lone_plant,
-    next_spot, nursery_center, ornament_scene, patio, portrait, scenery, tag,
+    next_spot, nursery_center, ornament_scene, patio, scenery, tag,
 };
 pub use mode::ThemeMode;
 pub use moment::{Lids, Moment, alone, flair, petted};
@@ -24,4 +25,5 @@ pub use motion::{Actor, Motion, Offset};
 pub use pet::{Companion, Neckwear, PetCoat, PetLook, PetPlace, PetPose, pet_svg};
 pub use pet_prefs::{PetMessage, PetPrefs};
 pub use plants::{Pen, at, mix};
+pub use portrait::portrait;
 pub use scene::{SCENE_HEIGHT, Scene, StagedScene, covered_corners, scene_svg, staged_scene};

@@ -194,6 +194,9 @@ Toda tela usa `shared/page.rs`: emblema e nome (`page_title`), abas ao lado, cam
 ### Altura que sobra
 Janela alta não vira vazio: blocos principais crescem até um limite (linhas de Hábitos até `84px`, estante até `1,85×`) e mostram mais histórico. O que não tem o que mostrar fica do tamanho do conteúdo.
 
+### Telas e visões
+As abas da pílula são telas diferentes. Quando os mesmos dados só mudam de arranjo (Semana, Quadro e Mês nas Tarefas), o seletor de visão fica à direita, na linha dos filtros, e a tela lembra a última escolha.
+
 ### Estados de um item clicável
 | Estado | Aparência | Onde |
 | :--- | :--- | :--- |
@@ -211,22 +214,23 @@ Botão nunca ignora o `status`: estilo que não muda ao passar o mouse é erro.
 `RADIUS_CARD`, sem borda, sombra suave, `SPACE_4` de recuo. Todo bloco tem título com ícone pastel da área (`heading`), inclusive o `Pomodoro`.
 
 ### Barra lateral
-Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18px`, intervalo `4px`) e o mesmo eixo de ícone (`29px`): abrir não move nenhum ícone. Rodapé: `Painel`, claro/escuro e `Ajustes`.
+Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18px`, intervalo `4px`) e o mesmo eixo de ícone (`29px`): abrir não move nenhum ícone. Rodapé: `Painel`, claro/escuro, `Ajustes` e, por último, o rosto do pet, que abre o `Perfil`.
 
 ---
 
 ## 4.2 Estudos
 
-- **Caderno**, o módulo que reúne Estudos e Segundo Cérebro: estante de matérias, `Soltas`,
-  `Para hoje` e semana (`210px`); o caderno aberto, com o sumário na folha esquerda (`300px`) e a
+- **Hoje**, a aba que abre: três passos lado a lado (`1. Relembrar`, `2. Estudar`, `3. Guardar`), com o próximo em `accent`. Abaixo, a fila única do dia, do mais atrasado ao de hoje, e as matérias. A semana e as revisões dos próximos 7 dias ficam ao lado (`320px`). O tempo da fila é estimado: 2 min por assunto, meio por cartão.
+- **Caderno**, o módulo que reúne Estudos e Segundo Cérebro: estante de matérias e `Soltas`
+  (`210px`); o caderno aberto, com o sumário na folha esquerda (`300px`) e a
   anotação do assunto na direita; ação, assunto, placar, mapa e últimas anotações (`248px`).
   Cada coluna rola sozinha. Abaixo de `1080px` as folhas empilham e o lado desce.
 - O campo do topo guarda em `Soltas` o que não tiver tempo, questões nem nome de matéria.
   Uma anotação solta vai para um assunto em `Guardar em`.
 - A anotação abre formatada e um clique nela vira escrita; `Pronto` ou `Esc` volta à leitura. Citação tem barra na lateral, não fundo.
-- **Dias**, aba dos Estudos: calendário e últimos dias (`276px`), a folha do dia no meio e, a partir de `1080px`, `O que aconteceu` e `Notas mexidas` ao lado (`330px`); em telas menores esses blocos descem para a coluna do calendário. A folha é uma anotação com data: não aparece em `Soltas` e só é gravada quando tem texto.
+- **Diário**, aba dos Estudos: calendário e últimos dias (`276px`), a folha do dia no meio e, a partir de `1080px`, `O que aconteceu` e `Notas mexidas` ao lado (`330px`); em telas menores esses blocos descem para a coluna do calendário. A folha é uma anotação com data: não aparece em `Soltas` e só é gravada quando tem texto.
 - A rota `Segundo Cérebro` (`Ctrl+4`) abre o caderno em `Soltas`.
-- Mesmas peças das outras telas: cada cartão lateral tem ícone em quadrado pastel, título e contador; `Para hoje` usa blocos pastel na cor da matéria; a próxima ação é um destaque em `accent`, como o `Focar` das Tarefas.
+- Mesmas peças das outras telas: cada cartão lateral tem ícone em quadrado pastel, título e contador; a próxima ação é um destaque em `accent`, como o `Focar` das Tarefas.
 - A página é um índice de livro: título serifado centrado, partes, e em cada linha o nome, o pontilhado, cinco pontos de memória e a próxima revisão. A cor da matéria marca as partes, os pontos e a linha escolhida, sempre em tom pastel; `hoje` é uma etiqueta terracota.
 - Os pontos seguem o intervalo da revisão: menos de 7 dias `1`, depois 7, 14, 30 e 60. Assunto sem revisão é `não visto`.
 - Cadastro no alto do sumário: campo `Novo assunto` (Enter adiciona e o campo segue aberto) e
@@ -238,7 +242,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - Placar é uma barra dividida: `success` para acerto, `danger` para erro, sempre com os números escritos ao lado.
 - Registro em uma linha, com a frase abaixo do campo dizendo o que o `Enter` vai gravar. Detalhes só sob pedido.
 - A revisão ocupa a aba sozinha, um item por vez, e cada avaliação mostra quando o item volta.
-- `Cartões`, `Erros` e `Desempenho` usam duas colunas `7:5`: à esquerda o trabalho da aba, à direita números e cadastro.
+- **Praticar** reúne `Cartões` e `Erros`, com um seletor no alto. As duas e `Progresso` usam duas colunas `7:5`: à esquerda o trabalho da aba, à direita números e cadastro.
 - Sem matérias, a aba mostra só a pergunta `O que você está estudando?`.
 - Nenhum tempo de estudo é presumido: só conta o que a pessoa registrou ou o que o foco mediu.
 
@@ -317,15 +321,17 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - Cada bloco de foco vira uma planta; os minutos definem o tamanho (`Broto` até 14, `Jovem` até 24, `Formada` até 49, `Plena` de 50 em diante).
 - Bloco interrompido com 5 minutos ou mais fica no viveiro. O próximo bloco concluído leva a muda para o canteiro. Nada murcha nem se perde.
 - `Jardim`: cena por dia, semana, mês e ano, a planta escolhida à direita e, embaixo, hoje, últimos 7 dias, próxima semente e a conquista mais perto.
-- `Herbário`: 21 espécies em duas prateleiras, `Comuns` e `Raras e lendárias`, cada uma conquistada por uma regra de estudo. Semente não se compra.
+- `Herbário`: 21 espécies em três prateleiras (`Lendárias`, `Raras` e `Comuns`), com filtro e a contagem de cada uma. Quanto mais rara, mais alto o cartão. Cada espécie tem a própria paisagem (`estudy-art/src/portrait.rs`) e é conquistada por uma regra de estudo. Semente não se compra.
+- **Traço das plantas (`estudy-art/src/plants.rs`):** contorno escuro tirado da cor da própria peça, copa em camadas de luz e sombra. Peça dentro de um grupo ampliado não leva contorno: ele engrossa junto.
 - **Raras e lendárias (`flora.rs`):** retrato próprio, com um fundo parado e camadas que se mexem por cima (`assets/flora`). No canteiro, a versão pequena vem de `rare_plants.rs`. A Árvore-constelação tem duas formas, pelo estágio (`Species::form`); clicar em uma na ficha troca o retrato. O cartão mostra tudo aceso e a ficha, a contagem real.
 - `Ritmo`: melhores horários, tempo por assunto, o ano dia a dia, as mais plantadas e a maior.
 - Abaixo de `1060px` as colunas empilham com rolagem. Nome que não cabe termina em reticências (`garden/parts.rs::one_line`).
 
 ---
 
-## 4.9 Conquistas
+## 4.9 Perfil e conquistas
 
+- **Resumo:** a paisagem com o nome e o pet, quatro números, o mapa dos dias, as últimas medalhas e o que está em uso. `Medalhas`, `Sequência` e `Itens` são as outras abas. Abre pelo rosto do pet, no pé da barra lateral.
 - **Medalha (`estudy-ui-kit/src/medal.rs`):** anel de andamento na cor da área, flor de doze pétalas e o ícone. Cinza enquanto falta, colorida quando ganha. O desenho leva a cor do cartão no fundo, senão a borda suavizada escurece; por isso o cartão não muda de cor sob o ponteiro.
 - **Cores por área:** foco `Slate`, estudos `Ochre`, leitura `Lavender`, tarefas `Terracotta`, constância `Coral`, Jardim `Sage`.
 - **Sequência:** dia ativo em `Sage` com broto, dia protegido em `Slate` com escudo, hoje com contorno. Dia protegido não soma nem quebra. O recorde nunca some.
@@ -351,7 +357,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 ## 4.11 Loja
 
 - Três abas: `Vitrine`, `Inventário` e `Extrato e check-in`. Saldo e check-in ficam no cabeçalho.
-- `Vitrine`: em `Tudo`, o catálogo inteiro numa rolagem, por tipo e com o que está à venda na frente. Ao lado, a prévia do item clicado: tema e conjunto na janela inteira, as demais peças grandes e o pet vivo na paisagem da pessoa.
+- `Vitrine`: em `Tudo`, o catálogo inteiro numa rolagem, por tipo, com uma amostra de cada e `Ver os N`. Dentro do tipo, as peças se separam por raridade, com o que está à venda na frente. Ao lado, a prévia do item clicado: tema e conjunto na janela inteira, as demais peças grandes e o pet vivo na paisagem da pessoa.
 - Gastar sempre pede confirmação e mostra quanto sobra. Quando falta, diz quanto falta e em quantos dias chega no ritmo atual, sem contagem regressiva nem oferta por tempo.
 - `Provar no app` veste a tela inteira e não grava nada. Uma faixa embaixo diz o que está sendo provado e traz o caminho de volta. Fechar o app ou mexer na aparência encerra a prova.
 - As seções são abas de texto com um traço embaixo da atual, sem cápsulas: os cartões já trazem cor.
@@ -369,7 +375,7 @@ Aberta e recolhida usam as mesmas alturas (marca `42px`, item `40px`, grupo `18p
 - Cabeçalho padrão com o olho ao lado do nome, as abas `O mês`, `Lançamentos` e `Planejar`, o mês com setas, o campo `Mercado 84,90 ontem` e os botões `Saiu` (vermelho) e `Entrou` (verde).
 - **Verde é só o que entra e vermelho só o que sai** (`success` e `danger`). Temas de gasto usam as outras cores, nunca verde; o mesmo vale para os que a pessoa cria.
 - **Contas e temas próprios:** a lista é da pessoa. Poupança fica fora do `Livre`; passar de uma conta para outra não é gasto nem ganho.
-- **O mês:** valor livre em serifa e duas faixas de ícones na mesma escala, `Entra` e `Sai`. O que ainda falta é listrado; o que veio do mês anterior, cinza. À direita, `Próximos dias` com `Paguei` ou `Recebi` (vencido usa `danger`), os lugares do dinheiro e os últimos lançamentos, na quantidade que couber.
+- **O mês:** valor livre em serifa, com a conta que leva a ele embaixo (hoje, a receber, a pagar), e duas faixas de ícones na mesma escala, `Entra` e `Sai`. O que ainda falta é listrado; o que veio do mês anterior, cinza. À direita, `Próximos dias` com `Paguei` ou `Recebi` (vencido usa `danger`), os lugares do dinheiro e os últimos lançamentos, na quantidade que couber.
 - A partir de `560px` de corpo os cartões preenchem a altura, sem rolagem; abaixo disso a página rola.
 - **Saldo dia a dia** (`flow.rs`, em `Canvas`): degraus, porque o saldo só muda quando algo acontece. Cheio até hoje, tracejado e claro no que está previsto, com o ícone das quatro maiores mudanças.
 - **Lançamentos:** agrupados por dia, com a soma quando há mais de um, e a ficha sempre ao lado. Assuntos são uma grade de quatro ícones; escolhas curtas usam `wide_switch` na largura toda.

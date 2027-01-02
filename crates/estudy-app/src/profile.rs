@@ -2,11 +2,16 @@
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use estudy_domain::EntityId;
-use estudy_storage::{AppPaths, StorageError, apply_migrations, open_connection};
+use estudy_storage::{
+    AppPaths, SqlitePreferencesRepository, StorageError, apply_migrations, open_connection,
+};
 use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::error::AppError;
 
 /// Nome de quem ainda não escolheu um.
 const DEFAULT_NAME: &str = "Estudante";
+const MAX_NAME: usize = 40;
 
 /// A pessoa dona deste banco.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +48,22 @@ impl Profile {
             params![fresh.id.to_string(), fresh.name, at],
         )?;
         Ok(fresh)
+    }
+
+    /// Troca o nome mostrado no app.
+    pub fn rename(
+        &mut self,
+        conn: &Connection,
+        name: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), AppError> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME {
+            return Err(AppError::Invalid(format!("nome: de 1 a {MAX_NAME} letras")));
+        }
+        SqlitePreferencesRepository::rename_profile(conn, self.id, name, now)?;
+        self.name = name.to_string();
+        Ok(())
     }
 }
 

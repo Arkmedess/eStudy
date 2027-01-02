@@ -159,6 +159,74 @@ class _PanelTitle extends StatelessWidget {
   }
 }
 
+/// Peças lado a lado, com a mesma altura na linha; menos por linha quando a letra cresce.
+class TileGrid extends StatelessWidget {
+  const TileGrid({required this.least, required this.children, this.most = 5, super.key});
+
+  /// Menor largura de cada peça com a letra no tamanho normal.
+  final double least;
+  final int most;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final width = MediaQuery.textScalerOf(context).scale(least);
+      final across = ((box.maxWidth + Space.s2) ~/ (width + Space.s2)).clamp(1, most);
+      return Column(
+        spacing: Space.s2,
+        children: [
+          for (var first = 0; first < children.length; first += across)
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.s2,
+                children: [
+                  for (var n = first; n < first + across; n++)
+                    Expanded(child: n < children.length ? children[n] : const SizedBox()),
+                ],
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// Cartão que se toca inteiro.
+class TapCard extends StatelessWidget {
+  const TapCard({required this.child, required this.onTap, this.color, this.border, super.key});
+
+  final Widget child;
+  final VoidCallback onTap;
+  final Color? color;
+
+  /// Cor do contorno, quando há um.
+  final Color? border;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = StudyColors.of(context);
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: Material(
+          color: color ?? c.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(c.cardRadius),
+            side: switch (border) {
+              final border? => BorderSide(color: border, width: 1.5),
+              null => BorderSide.none,
+            },
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(onTap: onTap, child: child),
+        ),
+      ),
+    );
+  }
+}
+
 /// Linha de texto dentro de um [Panel].
 class PanelText extends StatelessWidget {
   const PanelText(this.message, {super.key});
@@ -174,7 +242,10 @@ class PanelText extends StatelessWidget {
 
 /// Recado curto de lista vazia ou erro, com uma ação opcional.
 class Notice extends StatelessWidget {
-  const Notice({required this.title, required this.hint, this.action, super.key});
+  const Notice({required this.title, required this.hint, this.glyph, this.action, super.key});
+
+  /// Do que é a lista que está vazia.
+  final Glyph? glyph;
 
   final String title;
   final String hint;
@@ -188,6 +259,10 @@ class Notice extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (glyph case final glyph?) ...[
+            IconBadge(glyph, tone: StudyColors.of(context).category(0), size: 56),
+            const SizedBox(height: Space.s3),
+          ],
           Text(title, style: text.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: Space.s1),
           Text(hint, style: text.bodySmall, textAlign: TextAlign.center),

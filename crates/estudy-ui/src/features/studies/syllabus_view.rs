@@ -6,8 +6,7 @@ use estudy_domain::{
 use estudy_ui_kit::widgets::{card, progress_track, shaped_text};
 use estudy_ui_kit::{
     ActionKind, CategoryColor, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SERIF_MEDIUM, FONT_SIZE_SM,
-    FONT_SIZE_XL, FONT_SIZE_XS, INSET_CARD, INSET_CHIP, Icon, RADIUS_CONTROL, SPACE_1, SPACE_2,
-    SPACE_3, SPACE_4,
+    FONT_SIZE_XL, FONT_SIZE_XS, INSET_CARD, INSET_CHIP, Icon, SPACE_1, SPACE_2, SPACE_3,
 };
 use iced::widget::{button, column, container, row, space, text_editor};
 use iced::{Alignment, Border, Color, Element, Length};
@@ -15,15 +14,14 @@ use iced::{Alignment, Border, Color, Element, Length};
 use super::blocks::{badge, filled, hours, tile_heading};
 use super::notebook_view::spine;
 use super::state::{PartChoice, StudiesMessage};
-use super::today::ReviewItem;
 use super::today_view::{Today, exam_label, short};
 use super::topics::TopicMessage;
 use crate::shared::editor_soft_style;
 
-/// Quantos assuntos vencidos aparecem em "Para hoje".
-const TODAY_PREVIEW: usize = 6;
+/// Quantos assuntos a busca mostra.
+const MOST_FOUND: usize = 12;
 /// Memória a partir da qual o assunto conta como firme.
-const FIRM: u8 = 3;
+pub(super) const FIRM: u8 = 3;
 
 impl<'a, Message, F> Today<'a, F>
 where
@@ -55,7 +53,7 @@ where
         for subject in &self.state.subjects {
             let chosen = active == Some(subject.id);
             let color = CategoryColor::from_index(subject.color_index).solid(theme);
-            let mut face = row![
+            let face = row![
                 spine(color),
                 container(shaped_text(
                     subject.name.clone(),
@@ -71,16 +69,11 @@ where
             ]
             .spacing(SPACE_2)
             .align_y(Alignment::Center);
-            if turn == Some(subject.id) {
-                face = face.push(badge(
-                    "da vez".to_string(),
-                    theme.on_accent,
-                    theme.accent,
-                    theme,
-                ));
-            }
             let ratio = f32::from(subject.progress_pct()) / 100.0;
-            let face = column![face, progress_track(ratio, color, theme)].spacing(SPACE_2);
+            let mut face = column![face, progress_track(ratio, color, theme)].spacing(SPACE_2);
+            if turn == Some(subject.id) {
+                face = face.push(self.label("É a vez dela"));
+            }
             list = list.push(
                 button(face)
                     .on_press(self.send(StudiesMessage::SelectSubject(subject.id)))
@@ -99,10 +92,7 @@ where
         list = list.push(self.new_subject_input("+ Matéria"));
         let found = self.found();
         let list = column![self.search(), found.unwrap_or_else(|| list.into())].spacing(SPACE_3);
-        let day = column![self.due_today(), self.week()].spacing(SPACE_4);
-        column![self.panel(list), self.panel(day)]
-            .spacing(SPACE_3)
-            .into()
+        self.panel(list)
     }
 
     /// Fundo das peças ao lado da página.
@@ -132,7 +122,7 @@ where
         if matches.is_empty() {
             list = list.push(self.label("Nenhum assunto com esse nome."));
         }
-        for (subject, entry) in matches.into_iter().take(TODAY_PREVIEW * 2) {
+        for (subject, entry) in matches.into_iter().take(MOST_FOUND) {
             let message = StudiesMessage::SelectTopic(subject.id, entry.title.clone());
             list = list
                 .push(self.flat_row(short(&entry.title), message))
@@ -141,95 +131,9 @@ where
         Some(list.into())
     }
 
-    /// Vencidos de todas as matérias, para nada sumir atrás da página aberta.
-    fn due_today(&self) -> Element<'a, Message> {
-        let queue = self.state.due_queue(self.date);
-        let head = tile_heading(
-            Icon::RotateCcw,
-            CategoryColor::Terracotta,
-            "Para hoje",
-            Some(queue.len()),
-            self.theme,
-        );
-        let mut list = column![head].spacing(SPACE_2);
-        if queue.is_empty() {
-            return list.push(self.label("Nada para revisar.")).into();
-        }
-        let topics = queue.iter().filter_map(|item| match item {
-            ReviewItem::Topic(id) => self.state.review_by_id(*id),
-            ReviewItem::Card(_) => None,
-        });
-        for review in topics.take(TODAY_PREVIEW) {
-            let message =
-                StudiesMessage::SelectTopic(review.subject_id, review.topic_title.clone());
-            let subject = self.state.subject_name(&review.subject_id).to_string();
-            let category = self.category_of(review.subject_id);
-            list = list.push(self.tinted(short(&review.topic_title), subject, category, message));
-        }
-        let cards = queue
-            .iter()
-            .filter(|item| matches!(item, ReviewItem::Card(_)))
-            .count();
-        if cards > 0 {
-            let word = if cards == 1 { "cartão" } else { "cartões" };
-            list = list.push(self.label(format!("+ {cards} {word}")));
-        }
-        list.push(self.button(
-            "Começar revisão",
-            ActionKind::Primary,
-            StudiesMessage::StartReview,
-        ))
-        .into()
-    }
-
-    fn category_of(&self, subject_id: EntityId) -> CategoryColor {
+    pub(super) fn category_of(&self, subject_id: EntityId) -> CategoryColor {
         let subject = self.state.subjects.iter().find(|s| s.id == subject_id);
         CategoryColor::from_index(subject.map_or(0, |s| s.color_index))
-    }
-
-    /// Bloco pastel com nome e origem, como os compromissos das Tarefas.
-    fn tinted(
-        &self,
-        title: String,
-        detail: String,
-        category: CategoryColor,
-        message: StudiesMessage,
-    ) -> Element<'a, Message> {
-        let theme = self.theme;
-        let face = column![
-            shaped_text(
-                title,
-                theme.fs(FONT_SIZE_SM),
-                FONT_SANS_SEMIBOLD,
-                category.solid(theme),
-            ),
-            shaped_text(
-                detail,
-                theme.fs(FONT_SIZE_XS),
-                FONT_SANS,
-                category.solid(theme),
-            ),
-        ]
-        .spacing(SPACE_1);
-        button(face)
-            .on_press(self.send(message))
-            .padding(INSET_CARD)
-            .width(Length::Fill)
-            .style(move |_, status| button::Style {
-                background: Some(category.chip(theme).into()),
-                text_color: category.solid(theme),
-                border: Border {
-                    color: category.solid(theme),
-                    width: if status == button::Status::Active {
-                        0.0
-                    } else {
-                        1.5
-                    },
-                    radius: RADIUS_CONTROL.into(),
-                },
-                ..button::Style::default()
-            })
-            .into()
     }
 
     pub(super) fn flat_row(&self, title: String, message: StudiesMessage) -> Element<'a, Message> {
@@ -247,7 +151,7 @@ where
         .into()
     }
 
-    fn week(&self) -> Element<'a, Message> {
+    pub(super) fn week(&self) -> Element<'a, Message> {
         let total: u32 = week_study_minutes(&self.state.sessions, self.date)
             .iter()
             .sum();

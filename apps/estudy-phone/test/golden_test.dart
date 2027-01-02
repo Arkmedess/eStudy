@@ -9,7 +9,7 @@ void main() {
   const sizes = [Size(360, 640), Size(412, 915)];
   // Nome da imagem, aba e tela aberta a partir de Mais.
   const screens = [
-    ('hoje', 'Hoje', null),
+    ('inicio', 'Início', null),
     ('tarefas', 'Tarefas', null),
     ('foco', 'Foco', null),
     ('foco-em-pausa', 'Foco', null),
@@ -17,13 +17,15 @@ void main() {
     ('estudos', 'Estudos', null),
     ('mais', 'Mais', null),
     ('jardim', 'Mais', 'Jardim'),
+    ('herbario', 'Mais', 'Jardim'),
     ('agenda', 'Mais', 'Agenda'),
     ('leitura', 'Mais', 'Leitura'),
     ('financas', 'Mais', 'Finanças'),
     ('anotacoes', 'Mais', 'Anotações'),
     ('habitos', 'Mais', 'Hábitos'),
-    ('conquistas', 'Mais', 'Conquistas'),
+    ('perfil', 'Mais', 'Estudante'),
     ('loja', 'Mais', 'Loja'),
+    ('loja-pets', 'Mais', 'Loja'),
     ('nuvem', 'Mais', 'Nuvem e cópias'),
   ];
 
@@ -56,8 +58,26 @@ void main() {
           );
           await tester.pumpAndSettle();
           if (inner != null) {
+            await tester.scrollUntilVisible(
+              find.text(inner),
+              200,
+              scrollable: find.byType(Scrollable).hitTestable().first,
+            );
             await tester.ensureVisible(find.text(inner));
+            await tester.pumpAndSettle();
             await tester.tap(find.text(inner));
+            await tester.pumpAndSettle();
+          }
+          if (name == 'herbario') {
+            await tester.scrollUntilVisible(
+              find.text('Lendárias'),
+              200,
+              scrollable: find.byType(Scrollable).hitTestable().first,
+            );
+            await tester.pumpAndSettle();
+          }
+          if (name == 'loja-pets') {
+            await tester.tap(find.text('Pets'));
             await tester.pumpAndSettle();
           }
           await expectLater(find.byType(StudyApp), matchesGoldenFile('goldens/$file.png'));

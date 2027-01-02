@@ -5,14 +5,16 @@ use std::collections::BTreeSet;
 use chrono::{Datelike, NaiveDate, Timelike};
 use estudy_domain::{
     BookStatus, DayStreak, EntityId, GardenBlock, GardenStats, Medal, ProgressUnit, REDO_PREFIX,
-    TaskStatus, citations,
+    Species, TaskStatus, citations,
 };
 use estudy_ui_kit::{EstudyTheme, GardenLight, PetPlace};
 use iced::Size;
 
 use super::EstudyApp;
+use super::settings_desk::wall_art;
 use crate::command_palette::AppRoute;
-use crate::features::achievements::{AchievementsProps, Tally};
+use crate::features::achievements::{AchievementsProps, Built, Tally};
+use crate::features::home::HomeLoadState;
 
 /// Nível de memória a partir do qual um assunto está firme.
 const FIRM: u8 = 3;
@@ -244,6 +246,23 @@ impl EstudyApp {
         .into()
     }
 
+    /// Números do histórico mostrados no resumo do Perfil.
+    fn built(&self, today: NaiveDate) -> Built {
+        let blocks = &self.garden_state.blocks;
+        let stats = GardenStats::of(blocks, today);
+        let earned = |species: &Species| stats.progress(*species).earned();
+        Built {
+            focus_minutes: blocks.iter().map(|block| block.minutes).sum(),
+            blocks: count(blocks.iter().filter(|block| !block.interrupted).count()),
+            pages: self.pages_read(),
+            seeds: (
+                Species::ALL.iter().filter(|s| earned(s)).count(),
+                Species::ALL.len(),
+            ),
+            since: self.achievements.active.first().copied(),
+        }
+    }
+
     pub(super) fn achievements_props(
         &self,
         content_width: f32,
@@ -252,6 +271,12 @@ impl EstudyApp {
         let now = self.clock.now();
         AchievementsProps {
             state: &self.achievements,
+            name: match &self.home_state {
+                HomeLoadState::Ready(data) => data.profile.display_name.as_str(),
+                _ => "Estudante",
+            },
+            built: self.built(now.date_naive()),
+            wall: wall_art(self.home_prefs.wallpaper, self.loadout.theme_preset),
             look: theme.companion.look,
             light: GardenLight::at(now.hour(), now.month(), theme.mode),
             today: now.date_naive(),

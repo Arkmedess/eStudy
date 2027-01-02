@@ -26,8 +26,10 @@ const DEFAULT_WEEKLY_GOAL_HOURS: u8 = 10;
 /// Aba principal exibida na área de trabalho de Estudos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StudiesTab {
-    /// Ciclo contínuo de matérias e fila de revisões espaçadas.
+    /// O que fazer agora: revisar, estudar e guardar.
     #[default]
+    Today,
+    /// Caderno das matérias, com sumário e anotações.
     CycleAndReviews,
     /// Uma página por dia, com o que aconteceu nele.
     Days,
@@ -41,7 +43,8 @@ pub enum StudiesTab {
 
 impl StudiesTab {
     /// Lista ordenada das abas do módulo.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
+        Self::Today,
         Self::CycleAndReviews,
         Self::Days,
         Self::Flashcards,
@@ -53,11 +56,12 @@ impl StudiesTab {
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
-            Self::CycleAndReviews => "Central",
-            Self::Days => "Dias",
+            Self::Today => "Hoje",
+            Self::CycleAndReviews => "Caderno",
+            Self::Days => "Diário",
             Self::Flashcards => "Cartões",
             Self::ErrorNotebook => "Erros",
-            Self::Analytics => "Desempenho",
+            Self::Analytics => "Progresso",
         }
     }
 }
@@ -313,6 +317,16 @@ pub enum StudiesMessage {
     LogQuickSession,
 }
 
+impl StudiesMessage {
+    /// Ações que mostram uma página do caderno: a matéria, o assunto ou a edição.
+    const fn opens_the_notebook(&self) -> bool {
+        matches!(
+            self,
+            Self::SelectSubject(_) | Self::SelectTopic(..) | Self::EditSubject(Some(_))
+        )
+    }
+}
+
 /// Onde entra o próximo assunto digitado no sumário.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum PartChoice {
@@ -438,7 +452,7 @@ impl StudiesState {
             flashcards: Vec::new(),
             error_notes: Vec::new(),
             sessions: Vec::new(),
-            active_tab: StudiesTab::CycleAndReviews,
+            active_tab: StudiesTab::default(),
             selected_subject_id: None,
             selected_flashcard_id: None,
             flashcard_revealed: false,
@@ -622,6 +636,9 @@ impl StudiesState {
     /// Aplica uma transição MVU pura no estado de Estudos.
     pub fn update(&mut self, message: StudiesMessage, now_utc: DateTime<Utc>) {
         let today = now_utc.date_naive();
+        if self.active_tab == StudiesTab::Today && message.opens_the_notebook() {
+            self.active_tab = StudiesTab::CycleAndReviews;
+        }
         match message {
             StudiesMessage::SetTab(tab) => self.active_tab = tab,
             StudiesMessage::SelectSubject(id) => self.select_subject(id),

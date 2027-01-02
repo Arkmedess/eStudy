@@ -6,7 +6,7 @@ import '../../theme/tokens.dart';
 
 /// Uma entrada da aba Mais.
 class MoreEntry {
-  const MoreEntry(this.title, this.detail, this.glyph, this.color, this.open);
+  const MoreEntry(this.title, this.detail, this.glyph, this.color, this.open, {this.picture});
 
   final String title;
   final String detail;
@@ -15,79 +15,88 @@ class MoreEntry {
   /// Posição na paleta de categorias.
   final int color;
   final WidgetBuilder open;
+
+  /// Desenho do atalho, no tamanho pedido; sem ele vale o ícone.
+  final Widget Function(Size size)? picture;
+
+  void go(BuildContext context) => openPage(context, title, Builder(builder: open));
 }
 
-/// O que não cabe na barra de baixo.
-class MoreScreen extends StatelessWidget {
-  const MoreScreen({required this.tiles, required this.rows, super.key});
+/// Entradas com o mesmo sentido.
+typedef MoreGroup = ({String name, List<MoreEntry> entries});
 
-  final List<MoreEntry> tiles;
-  final List<MoreEntry> rows;
+/// O que não cabe na barra de baixo: a pessoa, os lugares dela e as outras telas por assunto.
+class MoreScreen extends StatelessWidget {
+  const MoreScreen({required this.profile, required this.places, required this.groups, super.key});
+
+  /// Cartão da pessoa; leva ao Perfil.
+  final Widget profile;
+
+  /// Atalhos com desenho.
+  final List<MoreEntry> places;
+  final List<MoreGroup> groups;
 
   @override
   Widget build(BuildContext context) => StudyPage(
     title: 'Mais',
     children: [
-      LayoutBuilder(
-        builder: (context, box) {
-          final single = MediaQuery.textScalerOf(context).scale(1) > 1.5;
-          final width = single ? box.maxWidth : (box.maxWidth - Space.s2) / 2;
-          return Wrap(
-            spacing: Space.s2,
-            runSpacing: Space.s2,
-            children: [for (final entry in tiles) SizedBox(width: width, child: _Tile(entry))],
-          );
-        },
-      ),
+      profile,
       const SizedBox(height: Space.s3),
-      Panel(
-        children: [
-          for (final entry in rows)
-            ItemRow(
-              title: entry.title,
-              detail: entry.detail,
-              leading: IconBadge(entry.glyph, tone: StudyColors.of(context).category(entry.color)),
-              trailing: StudyIcon(Glyph.next, size: 18, color: StudyColors.of(context).muted),
-              onTap: () => openPage(context, entry.title, Builder(builder: entry.open)),
-            ),
-        ],
-      ),
+      TileGrid(least: 140, most: 2, children: [for (final entry in places) _Place(entry)]),
+      const SizedBox(height: Space.s3),
+      for (final group in groups)
+        Panel(
+          title: group.name,
+          children: [
+            for (final entry in group.entries)
+              ItemRow(
+                title: entry.title,
+                detail: entry.detail,
+                leading: IconBadge(
+                  entry.glyph,
+                  tone: StudyColors.of(context).category(entry.color),
+                ),
+                trailing: StudyIcon(Glyph.next, size: 18, color: StudyColors.of(context).muted),
+                onTap: () => entry.go(context),
+              ),
+          ],
+        ),
     ],
   );
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile(this.entry);
+class _Place extends StatelessWidget {
+  const _Place(this.entry);
 
   final MoreEntry entry;
 
+  static const _height = 84.0;
+
   @override
   Widget build(BuildContext context) {
-    final c = StudyColors.of(context);
     final text = Theme.of(context).textTheme;
-    return MergeSemantics(
-      child: Semantics(
-        button: true,
-        child: Material(
-          color: c.card,
-          borderRadius: BorderRadius.circular(c.cardRadius),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => openPage(context, entry.title, Builder(builder: entry.open)),
-            child: Padding(
-              padding: const EdgeInsets.all(Space.s3),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  IconBadge(entry.glyph, tone: c.category(entry.color)),
-                  const SizedBox(height: Space.s2),
-                  Text(entry.title, style: text.titleSmall),
-                  Text(entry.detail, style: text.bodySmall),
-                ],
-              ),
+    return TapCard(
+      onTap: () => entry.go(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: _height,
+            child: LayoutBuilder(
+              builder: (context, box) => entry.picture!(Size(box.maxWidth, _height)),
             ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.s4, Space.s2, Space.s4, Space.s3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(entry.title, style: text.titleSmall),
+                Text(entry.detail, style: text.bodySmall),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

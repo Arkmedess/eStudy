@@ -2,8 +2,8 @@
 
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use estudy_domain::{
-    AccountKind, EntityId, MoneyAccount, MoneyBook, MoneyCategory, MoneyChange, MoneyEntry,
-    MoneyGoal, MoneyPlace, MoneyPlan, MoneyTheme, PlanPart, month_start,
+    AccountKind, EntityId, MAX_CLOSES_BEFORE, MoneyAccount, MoneyBook, MoneyCategory, MoneyChange,
+    MoneyEntry, MoneyGoal, MoneyPlace, MoneyPlan, MoneyTheme, PlanPart, month_start,
 };
 use rusqlite::{Connection, Row, Transaction, params};
 
@@ -14,6 +14,8 @@ pub const MONEY_HIDDEN: &str = "finance.hidden";
 
 const LIMIT: &str = "limit.";
 const START: &str = "start.";
+/// Dias entre o fechamento e o vencimento da fatura, por cartão.
+const CLOSES: &str = "closes.";
 
 /// Leitura e gravação das finanças.
 pub struct SqliteFinanceRepository;
@@ -54,7 +56,9 @@ impl SqliteFinanceRepository {
         let mut stmt = conn.prepare("SELECT key, value FROM finance_settings")?;
         for setting in stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))? {
             let (key, value): (String, i64) = setting?;
-            if let Some(change) = setting_of(&key, value) {
+            if let Some(card) = closing_of(&book, &key, value) {
+                book.apply(MoneyChange::SaveAccount(card));
+            } else if let Some(change) = setting_of(&key, value) {
                 book.apply(change);
             }
         }
@@ -89,6 +93,7 @@ fn load_own(conn: &Connection, book: &mut MoneyBook) -> Result<(), StorageError>
             name,
             kind,
             card_day,
+            ..MoneyAccount::new(kind)
         }))
     })?;
     for account in rows {
@@ -127,27 +132,7 @@ fn write(tx: &Transaction<'_>, change: &MoneyChange, at: &str) -> Result<(), Sto
     };
     let unset = |key: String| tx.execute("DELETE FROM finance_settings WHERE key = ?1", [key]);
     match change {
-        MoneyChange::SaveEntry(entry) => tx.execute(
-            "INSERT OR REPLACE INTO finance_entries
-             (id, title, cents, category, place, day, group_id, part, parts, updated_at,
-              due_month, slice, to_place)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-            params![
-                entry.id.to_string(),
-                entry.title,
-                entry.cents,
-                entry.category.key(),
-                entry.place.key(),
-                day_text(entry.day),
-                entry.group.map(|group| group.to_string()),
-                entry.part.map(|(part, _)| part),
-                entry.part.map(|(_, parts)| parts),
-                at,
-                entry.due.map(|(month, _)| day_text(month)),
-                entry.due.map(|(_, slice)| slice),
-                entry.to.map(MoneyPlace::key),
-            ],
-        )?,
+        MoneyChange::SaveEntry(entry) => write_entry(tx, entry, at)?,
         MoneyChange::DeleteEntry(id) => tx.execute(
             "DELETE FROM finance_entries WHERE id = ?1",
             [id.to_string()],
@@ -186,19 +171,26 @@ fn write(tx: &Transaction<'_>, change: &MoneyChange, at: &str) -> Result<(), Sto
             set(format!("{LIMIT}{}", category.key()), *cents)?
         }
         MoneyChange::SetStart(place, cents) => set(format!("{START}{}", place.key()), *cents)?,
-        MoneyChange::SaveAccount(account) => tx.execute(
-            "INSERT OR REPLACE INTO finance_accounts (key, name, kind, card_day)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![
-                account.place.key(),
-                account.name,
-                account.kind.key(),
-                account.card_day.clamp(1, 31),
-            ],
-        )?,
+        MoneyChange::SaveAccount(account) => {
+            let key = account.place.key();
+            if account.kind == AccountKind::Card {
+                set(format!("{CLOSES}{key}"), account.closes_before.into())?;
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO finance_accounts (key, name, kind, card_day)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    key,
+                    account.name,
+                    account.kind.key(),
+                    account.card_day.clamp(1, 31),
+                ],
+            )?
+        }
         MoneyChange::DeleteAccount(place) => {
             let key = place.key();
             unset(format!("{START}{key}"))?;
+            unset(format!("{CLOSES}{key}"))?;
             tx.execute("DELETE FROM finance_accounts WHERE key = ?1", [key])?
         }
         MoneyChange::SaveTheme(theme) => tx.execute(
@@ -212,6 +204,30 @@ fn write(tx: &Transaction<'_>, change: &MoneyChange, at: &str) -> Result<(), Sto
         }
     };
     Ok(())
+}
+
+fn write_entry(tx: &Transaction<'_>, entry: &MoneyEntry, at: &str) -> Result<usize, StorageError> {
+    Ok(tx.execute(
+        "INSERT OR REPLACE INTO finance_entries
+         (id, title, cents, category, place, day, group_id, part, parts, updated_at,
+          due_month, slice, to_place)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+        params![
+            entry.id.to_string(),
+            entry.title,
+            entry.cents,
+            entry.category.key(),
+            entry.place.key(),
+            day_text(entry.day),
+            entry.group.map(|group| group.to_string()),
+            entry.part.map(|(part, _)| part),
+            entry.part.map(|(_, parts)| parts),
+            at,
+            entry.due.map(|(month, _)| day_text(month)),
+            entry.due.map(|(_, slice)| slice),
+            entry.to.map(MoneyPlace::key),
+        ],
+    )?)
 }
 
 fn write_plan(tx: &Transaction<'_>, plan: &MoneyPlan, at: &str) -> Result<usize, StorageError> {
@@ -250,6 +266,17 @@ fn parts_of(conn: &Connection, plan: EntityId) -> Result<Vec<PlanPart>, StorageE
         })
     })?;
     Ok(parts.collect::<Result<_, _>>()?)
+}
+
+/// O cartão com os dias de fechamento guardados.
+fn closing_of(book: &MoneyBook, key: &str, days: i64) -> Option<MoneyAccount> {
+    let place = MoneyPlace::from_key(key.strip_prefix(CLOSES)?)?;
+    let card = book.account(place)?.clone();
+    let closes_before = u32::try_from(days).ok()?.min(MAX_CLOSES_BEFORE);
+    Some(MoneyAccount {
+        closes_before,
+        ..card
+    })
 }
 
 fn setting_of(key: &str, value: i64) -> Option<MoneyChange> {
@@ -377,6 +404,7 @@ mod tests {
         let card = MoneyAccount {
             name: "Roxo".to_string(),
             card_day: 28,
+            closes_before: 10,
             ..MoneyAccount::standard().remove(2)
         };
         let savings = MoneyAccount {

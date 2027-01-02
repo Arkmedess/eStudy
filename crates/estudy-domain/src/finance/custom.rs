@@ -1,10 +1,16 @@
 //! O que a pessoa cadastra: as contas em que guarda dinheiro e os temas de gasto dela.
 
+use chrono::{Days, NaiveDate};
+
 use super::{MoneyCategory, MoneyPlace, from_key, key_of};
 use crate::EntityId;
 
 /// Dia da fatura de quem ainda não escolheu.
 const DEFAULT_CARD_DAY: u32 = 10;
+/// Intervalo mais comum entre o fechamento e o vencimento.
+const DEFAULT_CLOSES_BEFORE: u32 = 7;
+/// Maior intervalo aceito.
+pub const MAX_CLOSES_BEFORE: u32 = 20;
 
 /// Tipo de conta. Decide se o dinheiro dela entra no que dá para gastar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +87,9 @@ pub struct MoneyAccount {
     pub kind: AccountKind,
     /// Dia em que a fatura vence; só vale para cartão.
     pub card_day: u32,
+    /// Quantos dias antes do vencimento a fatura fecha; o que é comprado daí em diante vai para
+    /// a seguinte.
+    pub closes_before: u32,
 }
 
 impl MoneyAccount {
@@ -92,7 +101,14 @@ impl MoneyAccount {
             name: String::new(),
             kind,
             card_day: DEFAULT_CARD_DAY,
+            closes_before: DEFAULT_CLOSES_BEFORE,
         }
+    }
+
+    /// Dia em que fecha a fatura que vence em `due`.
+    #[must_use]
+    pub fn closing(&self, due: NaiveDate) -> NaiveDate {
+        due - Days::new(self.closes_before.into())
     }
 
     /// As três com que todo mundo começa.
@@ -109,6 +125,7 @@ impl MoneyAccount {
                 name: place.label().to_string(),
                 kind,
                 card_day: DEFAULT_CARD_DAY,
+                closes_before: DEFAULT_CLOSES_BEFORE,
             })
             .to_vec()
     }

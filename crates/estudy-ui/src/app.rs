@@ -1331,7 +1331,10 @@ impl EstudyApp {
     /// Espaço vira a resposta e `1`–`4` avaliam, só durante uma revisão.
     fn handle_review_key(&mut self, key: ReviewKey) {
         let on_screen = self.route == AppRoute::Studies
-            && self.studies_state.active_tab == StudiesTab::CycleAndReviews;
+            && matches!(
+                self.studies_state.active_tab,
+                StudiesTab::Today | StudiesTab::CycleAndReviews
+            );
         if !on_screen || self.studies_state.review.is_none() || self.palette.is_open {
             return;
         }

@@ -756,7 +756,7 @@ pub fn scenery(
     corners: (f32, &str),
 ) -> String {
     let hz = horizon(h);
-    let mut around = Pen(meadow(light, (w, h), hz));
+    let mut around = Pen(meadow(light, (w, h), hz), false);
     props(&mut around, (w, h), hz, k, seedlings);
     around.0.push_str(beds);
     if let Some(ornament) = ornament {
@@ -802,29 +802,6 @@ fn backdrop(light: GardenLight, (w, h): (f32, f32), ground: f32) -> Pen {
         near,
     );
     pen
-}
-
-/// Retrato de uma planta com céu ao fundo.
-#[must_use]
-pub fn portrait(
-    light: GardenLight,
-    (species, stage): (Species, Stage),
-    (w, h): (f32, f32),
-    corners: (f32, &str),
-) -> String {
-    let mut pen = backdrop(light, (w, h), 0.8);
-    let closer = if stage == Stage::Sprout { 1.7 } else { 1.0 };
-    let scale = (h * 0.0062).min(w * 0.0088) * closer;
-    pen.group((w / 2.0, h * 0.88), scale, |pen| {
-        pen.mound(24.0);
-        pen.plant_at(species, stage, light.is_night());
-    });
-    format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\">{}{}{}</svg>",
-        gradients(light),
-        light.wash(&pen.0),
-        covered_corners((w, h), corners.0, corners.1)
-    )
 }
 
 /// O enfeite sozinho no gramado, com lugar para o pet ao lado.

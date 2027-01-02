@@ -11,15 +11,17 @@ import 'features/focus/focus_controller.dart';
 import 'features/focus/focus_screen.dart';
 import 'features/garden/garden_screen.dart';
 import 'features/habits/habits_screen.dart';
-import 'features/medals/medals_screen.dart';
+import 'features/home/home_screen.dart';
 import 'features/money/money_screen.dart';
 import 'features/more/more_screen.dart';
 import 'features/notes/notes_screen.dart';
+import 'features/profile/profile_card.dart';
+import 'features/profile/profile_screen.dart';
 import 'features/shelf/shelf_screen.dart';
 import 'features/shop/shop_screen.dart';
 import 'features/studies/studies_screen.dart';
 import 'features/tasks/tasks_screen.dart';
-import 'features/today/today_screen.dart';
+import 'shared/art.dart';
 import 'shared/device.dart';
 import 'shared/focus_target.dart';
 import 'shared/journal.dart';
@@ -29,6 +31,7 @@ import 'shared/pt_localizations.dart';
 import 'shared/study.dart';
 import 'theme/app_theme.dart';
 import 'theme/icons.dart';
+import 'theme/tokens.dart';
 
 /// Abre o núcleo e mostra o app; se o banco não abrir, explica e deixa tentar de novo.
 class StudyApp extends StatefulWidget {
@@ -131,7 +134,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   static const _focusTab = 2;
 
   static const _tabs = [
-    (Glyph.sun, 'Hoje'),
+    (Glyph.home, 'Início'),
     (Glyph.tasks, 'Tarefas'),
     (Glyph.timer, 'Foco'),
     (Glyph.study, 'Estudos'),
@@ -173,7 +176,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         SnackBar(
           content: Text(said),
           persist: false,
-          action: SnackBarAction(label: 'Ver', onPressed: _openMedals),
+          action: SnackBarAction(label: 'Ver', onPressed: _openProfile),
         ),
       );
     } on Object catch (error, stack) {
@@ -181,13 +184,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     }
   }
 
-  void _openMedals() {
-    if (mounted) unawaited(openPage(context, 'Conquistas', MedalsScreen(study: _study)));
+  void _openProfile() {
+    if (mounted) unawaited(openPage(context, 'Perfil', ProfileScreen(study: _study)));
   }
 
   Timer? _midnight;
 
-  /// Com o app aberto na virada, a tela Hoje passa para o dia novo.
+  /// Com o app aberto na virada, a Início passa para o dia novo.
   void _waitMidnight() {
     final now = _study.clock();
     _midnight?.cancel();
@@ -231,58 +234,153 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   Widget _screen(int tab) => switch (tab) {
-    0 => TodayScreen(
-      study: _study,
-      onFocus: _focusOn,
-      onHabits: () => openPage(context, 'Hábitos', HabitsScreen(study: _study)),
-      onAgenda: () => openPage(context, 'Agenda', AgendaScreen(study: _study)),
+    0 => ListenableBuilder(
+      listenable: _focus,
+      builder: (context, _) => HomeScreen(
+        study: _study,
+        focusing: _focus.block != null,
+        onFocus: _focusOn,
+        onHabits: () => openPage(context, 'Hábitos', HabitsScreen(study: _study)),
+        onAgenda: () => openPage(context, 'Agenda', AgendaScreen(study: _study)),
+        onGarden: () => openPage(context, 'Jardim', GardenScreen(study: _study)),
+      ),
     ),
     1 => TasksScreen(study: _study),
     _focusTab => FocusScreen(study: _study, controller: _focus),
     3 => StudiesScreen(study: _study, onFocus: _focusOn),
-    _ => ValueListenableBuilder(
-      valueListenable: _study.look,
-      builder: (context, look, _) => _more(shop: !look.shopHidden),
+    _ => ListenableBuilder(
+      listenable: Listenable.merge([_study.look, _cloud]),
+      builder: (context, _) => _more(shop: !_study.look.value.shopHidden),
     ),
   };
 
   Widget _more({required bool shop}) => MoreScreen(
-    tiles: [
-      MoreEntry('Jardim', 'cresce com o foco', Glyph.garden, 0, (_) => GardenScreen(study: _study)),
+    profile: ProfileCard(study: _study, onTap: _openProfile),
+    places: [
       MoreEntry(
-        'Agenda',
-        'próximos 30 dias',
-        Glyph.calendar,
-        2,
-        (_) => AgendaScreen(study: _study),
+        'Jardim',
+        'plantas e herbário',
+        Glyph.garden,
+        0,
+        (_) => GardenScreen(study: _study),
+        picture: _plot,
       ),
-      MoreEntry('Leitura', 'onde você parou', Glyph.book, 3, (_) => ShelfScreen(study: _study)),
-      MoreEntry('Finanças', 'o mês em dinheiro', Glyph.money, 5, (_) => MoneyScreen(study: _study)),
-      MoreEntry(
-        'Anotações',
-        'ideias e resumos',
-        Glyph.pencil,
-        4,
-        (_) => NotesScreen(study: _study),
-      ),
-      MoreEntry('Hábitos', 'a semana inteira', Glyph.habits, 1, (_) => HabitsScreen(study: _study)),
-      MoreEntry('Conquistas', 'suas medalhas', Glyph.medal, 6, (_) => MedalsScreen(study: _study)),
-      if (shop) MoreEntry('Loja', 'temas e pets', Glyph.shop, 3, (_) => ShopScreen(study: _study)),
+      if (shop)
+        MoreEntry(
+          'Loja',
+          'pets, temas e relógios',
+          Glyph.shop,
+          3,
+          (_) => ShopScreen(study: _study),
+          picture: _window,
+        ),
     ],
-    rows: [
-      MoreEntry(
-        'Nuvem e cópias',
-        'computador, Drive e cópias',
-        Glyph.cloud,
-        2,
-        (_) => CloudScreen(study: _study, controller: _cloud),
+    groups: [
+      (
+        name: 'Seu dia',
+        entries: [
+          MoreEntry(
+            'Agenda',
+            'próximos 30 dias',
+            Glyph.calendar,
+            2,
+            (_) => AgendaScreen(study: _study),
+          ),
+          MoreEntry(
+            'Hábitos',
+            'a semana inteira',
+            Glyph.habits,
+            1,
+            (_) => HabitsScreen(study: _study),
+          ),
+          MoreEntry(
+            'Finanças',
+            'o mês em dinheiro',
+            Glyph.money,
+            5,
+            (_) => MoneyScreen(study: _study),
+          ),
+        ],
+      ),
+      (
+        name: 'Seu estudo',
+        entries: [
+          MoreEntry('Leitura', 'onde você parou', Glyph.book, 3, (_) => ShelfScreen(study: _study)),
+          MoreEntry(
+            'Anotações',
+            'ideias e resumos',
+            Glyph.pencil,
+            4,
+            (_) => NotesScreen(study: _study),
+          ),
+        ],
+      ),
+      (
+        name: 'Seus dados',
+        entries: [
+          MoreEntry(
+            'Nuvem e cópias',
+            driveReady ? _cloud.summary : 'guardar e trazer de volta',
+            Glyph.cloud,
+            2,
+            (_) => CloudScreen(study: _study, controller: _cloud),
+          ),
+        ],
       ),
     ],
   );
 
+  /// As plantas desta semana, em miniatura.
+  Widget _plot(Size size) => Builder(
+    builder: (context) {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return ArtFrom(
+        study: _study,
+        name: 'jardim $dark ${_study.edits.value}',
+        size: size,
+        fit: BoxFit.cover,
+        load: (core) async => (await core.garden(
+          width: size.width,
+          height: size.height,
+          dark: dark,
+          now: _study.now,
+        )).scene,
+      );
+    },
+  );
+
+  /// Um dos fundos da Loja, em miniatura.
+  Widget _window(Size size) => Builder(
+    builder: (context) {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return ArtFrom(
+        study: _study,
+        name: 'loja $dark',
+        size: size,
+        fit: BoxFit.cover,
+        load: (core) =>
+            core.backdrop(item: 'fundo_recife', width: size.width, height: size.height, dark: dark),
+      );
+    },
+  );
+
+  /// Com um bloco aberto, o ícone do Foco ganha um ponto: ele segue contando em outra aba.
+  Widget _withBlock(Widget icon) => ListenableBuilder(
+    listenable: _focus,
+    builder: (context, _) => Semantics(
+      label: _focus.block == null ? null : 'bloco aberto',
+      child: Badge(
+        isLabelVisible: _focus.block != null,
+        backgroundColor: StudyColors.of(context).vivid,
+        smallSize: 9,
+        child: icon,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => PopScope(
-    // Voltar em outra aba leva a Hoje, e só dali sai do app.
+    // Voltar em outra aba leva à Início, e só dali sai do app.
     canPop: _tab == 0,
     onPopInvokedWithResult: (popped, _) {
       if (!popped) _show(0);
@@ -307,8 +405,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         selectedIndex: _tab,
         onDestinationSelected: _show,
         destinations: [
-          for (final (glyph, label) in _tabs)
-            NavigationDestination(icon: StudyIcon(glyph), label: label, tooltip: ''),
+          for (final (tab, (glyph, label)) in _tabs.indexed)
+            NavigationDestination(
+              icon: tab == _focusTab ? _withBlock(StudyIcon(glyph)) : StudyIcon(glyph),
+              selectedIcon: StudyIcon(glyph, stroke: 2.25),
+              label: label,
+              tooltip: '',
+            ),
         ],
       ),
     ),

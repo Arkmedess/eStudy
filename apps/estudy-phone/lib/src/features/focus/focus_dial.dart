@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/clock_face.dart';
@@ -25,8 +27,8 @@ class FocusDial extends StatelessWidget {
   final int leftSeconds;
   final bool paused;
 
-  /// A planta que cresce com o bloco.
-  final Widget? plant;
+  /// A planta que cresce com o bloco, no tamanho que sobra acima do tempo.
+  final Widget Function(double size)? plant;
   final String? note;
 
   @override
@@ -46,18 +48,15 @@ class FocusDial extends StatelessWidget {
           ),
           // O toque vai para o mostrador, que se mexe com ele.
           IgnorePointer(
-            child: FractionallySizedBox(
-              widthFactor: face.coreScale * 0.47,
-              heightFactor: face.coreScale * 0.5,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: face.hasNightCore
-                    ? Theme(
-                        data: studyTheme(Brightness.dark, theme),
-                        child: Builder(builder: _core),
-                      )
-                    : _core(context),
-              ),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final radius = box.biggest.shortestSide / 2 * face.core;
+                if (!face.hasNightCore) return _core(context, radius);
+                return Theme(
+                  data: studyTheme(Brightness.dark, theme),
+                  child: Builder(builder: (context) => _core(context, radius)),
+                );
+              },
             ),
           ),
         ],
@@ -65,16 +64,43 @@ class FocusDial extends StatelessWidget {
     );
   }
 
-  Widget _core(BuildContext context) {
+  /// O tempo fica sempre no centro e do mesmo tamanho; a planta e o recado se ajeitam em volta.
+  Widget _core(BuildContext context, double radius) {
     final text = Theme.of(context).textTheme;
     final minutes = '${leftSeconds ~/ 60}'.padLeft(2, '0');
     final seconds = '${leftSeconds % 60}'.padLeft(2, '0');
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    // Cinco algarismos de largura fixa ocupam três vezes a altura da letra.
+    final size = math.min(FontSizes.heroTimer, radius * 0.56);
+    final plantSize = radius * 0.56;
+    return Stack(
+      alignment: Alignment.center,
       children: [
-        ?plant,
-        Text('$minutes:$seconds', style: text.displayLarge),
-        if (note case final note?) Text(note, style: text.bodyMedium),
+        if (plant case final plant?)
+          Transform.translate(
+            offset: Offset(0, -size * 0.44 - Space.s1 - plantSize / 2),
+            child: plant(plantSize),
+          ),
+        // Os algarismos ficam no alto da caixa da letra; isto os põe no centro de verdade.
+        Transform.translate(
+          offset: Offset(0, size * 0.09),
+          child: Text(
+            '$minutes:$seconds',
+            textScaler: TextScaler.noScaling,
+            style: text.displayLarge!.copyWith(fontSize: size, height: 1),
+          ),
+        ),
+        if (note case final note?)
+          Transform.translate(
+            offset: Offset(0, size * 0.44 + radius * 0.2),
+            child: SizedBox(
+              width: radius * 1.3,
+              height: radius * 0.24,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(note, style: text.bodyMedium),
+              ),
+            ),
+          ),
       ],
     );
   }

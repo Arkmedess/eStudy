@@ -21,12 +21,18 @@ use super::state::{StudiesMessage, StudiesState, StudiesTab};
 use super::stats_view::view_stats;
 use super::today_view::Today;
 
+/// Cartões e erros dividem um lugar: são as duas formas de praticar.
 const TAB_SWITCH_ITEMS: [(StudiesTab, &str); 5] = [
+    (StudiesTab::Today, "Hoje"),
     (StudiesTab::CycleAndReviews, "Caderno"),
-    (StudiesTab::Days, "Dias"),
+    (StudiesTab::Flashcards, "Praticar"),
+    (StudiesTab::Days, "Diário"),
+    (StudiesTab::Analytics, "Progresso"),
+];
+
+const PRACTICE_ITEMS: [(StudiesTab, &str); 2] = [
     (StudiesTab::Flashcards, "Cartões"),
     (StudiesTab::ErrorNotebook, "Erros"),
-    (StudiesTab::Analytics, "Desempenho"),
 ];
 
 const MODALITY_SWITCH_ITEMS: [(StudyModality, &str); 3] = [
@@ -69,7 +75,7 @@ pub fn view_studies<'a, Message: Clone + 'a>(
         && state.review.is_none()
         && (state.active_subject().is_some() || state.notebook == NotebookPlace::Inbox);
     let body: Element<'a, Message> = match state.active_tab {
-        StudiesTab::CycleAndReviews => {
+        StudiesTab::Today | StudiesTab::CycleAndReviews => {
             let details = state
                 .details_open
                 .then(|| view_quick_session_card(state, theme, content_width, map_msg.clone()));
@@ -82,6 +88,8 @@ pub fn view_studies<'a, Message: Clone + 'a>(
             };
             match &state.review {
                 Some(session) => page.review(session),
+                None if state.subjects.is_empty() && !open_book => page.first_use(),
+                None if state.active_tab == StudiesTab::Today => page.desk(content_width, details),
                 None if open_book => page.notebook(content_width, slot, details),
                 None => page.first_use(),
             }
@@ -90,9 +98,18 @@ pub fn view_studies<'a, Message: Clone + 'a>(
         StudiesTab::Days => space().into(),
         StudiesTab::Flashcards => {
             let kit = Kit::new(content_width, theme, map_msg.clone());
-            with_subjects(state, theme, map_msg, view_cards(state, today, &kit))
+            let switch = practice_switch(state, theme, map_msg.clone());
+            let cards = view_cards(state, today, &kit);
+            column![switch, with_subjects(state, theme, map_msg, cards)]
+                .spacing(SPACE_3)
+                .into()
         }
-        StudiesTab::ErrorNotebook => view_errors(state, &Kit::new(content_width, theme, map_msg)),
+        StudiesTab::ErrorNotebook => column![
+            practice_switch(state, theme, map_msg.clone()),
+            view_errors(state, &Kit::new(content_width, theme, map_msg)),
+        ]
+        .spacing(SPACE_3)
+        .into(),
         StudiesTab::Analytics => view_stats(state, today, &Kit::new(content_width, theme, map_msg)),
     };
     // O caderno preenche a janela e cada coluna rola sozinha.
@@ -104,6 +121,19 @@ pub fn view_studies<'a, Message: Clone + 'a>(
     page_frame(header, body)
 }
 
+fn practice_switch<'a, Message: Clone + 'a>(
+    state: &StudiesState,
+    theme: EstudyTheme,
+    map_msg: impl Fn(StudiesMessage) -> Message + 'a,
+) -> Element<'a, Message> {
+    segmented_switch(
+        &PRACTICE_ITEMS,
+        state.active_tab,
+        move |tab| map_msg(StudiesMessage::SetTab(tab)),
+        theme,
+    )
+}
+
 /// Emblema e abas do módulo.
 fn page_tabs<'a, Message: Clone + 'a>(
     state: &StudiesState,
@@ -112,7 +142,10 @@ fn page_tabs<'a, Message: Clone + 'a>(
 ) -> Row<'a, Message> {
     page_title(Icon::GraduationCap, CategoryColor::Ochre, "Estudos", theme).push(segmented_switch(
         &TAB_SWITCH_ITEMS,
-        state.active_tab,
+        match state.active_tab {
+            StudiesTab::ErrorNotebook => StudiesTab::Flashcards,
+            tab => tab,
+        },
         move |tab| map_msg(StudiesMessage::SetTab(tab)),
         theme,
     ))

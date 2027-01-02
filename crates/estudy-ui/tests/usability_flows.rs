@@ -7,7 +7,7 @@ use estudy_domain::{FixedClock, NoteKind, TaskPriority, TaskStatus, TaskTurn};
 use estudy_ui::command_palette::{AppRoute, PaletteMessage};
 use estudy_ui::features::calendar::CalendarMessage;
 use estudy_ui::features::home::{HomeDashboardData, HomeLoadState, HomeMessage, QuickCaptureKind};
-use estudy_ui::features::projects::{DragTarget, ProjectsMessage, TasksViewMode};
+use estudy_ui::features::projects::{DragTarget, ProjectsMessage, TasksScreen, TasksViewMode};
 use estudy_ui::features::second_brain::SecondBrainMessage;
 use estudy_ui::{AppMessage, EstudyApp, QuickPopup, SettingsMessage};
 use estudy_ui_kit::{ThemeMode, ThemePreset};
@@ -52,6 +52,21 @@ fn uf01_should_open_tasks_in_week_mode_and_manipulate_card_status_inline() {
         task_id,
     )));
     assert_eq!(app.projects_state.tasks[1].status, TaskStatus::Todo);
+}
+
+/// Sair para a rotina e voltar mantém o tipo de visão escolhido.
+#[test]
+fn coming_back_to_tasks_keeps_the_chosen_layout() {
+    let mut app = make_app();
+    let mut send = |message| {
+        app.update(AppMessage::Projects(message));
+        app.projects_state.view_mode
+    };
+    send(ProjectsMessage::SetTasksViewMode(TasksViewMode::Kanban));
+    let away = send(ProjectsMessage::OpenScreen(TasksScreen::Routine));
+    assert_eq!(away, TasksViewMode::Routine);
+    let back = send(ProjectsMessage::OpenScreen(TasksScreen::List));
+    assert_eq!(back, TasksViewMode::Kanban);
 }
 
 /// UF-02: Drag & Drop real entre 'SEM DIA' e os períodos/dias da semana.

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../bridge/api/garden.dart';
@@ -9,10 +7,10 @@ import '../../shared/loaded.dart';
 import '../../shared/panel.dart';
 import '../../shared/study.dart';
 import '../../theme/tokens.dart';
+import 'herbarium.dart';
 import 'seed_art.dart';
-import 'seeds_sheet.dart';
 
-/// As plantas da semana, a próxima semente e o que está quase liberado.
+/// As plantas da semana, a próxima semente e o herbário.
 class GardenScreen extends StatelessWidget {
   const GardenScreen({required this.study, super.key});
 
@@ -47,7 +45,8 @@ class GardenScreen extends StatelessWidget {
                 ItemRow(
                   title: seed.name,
                   detail: seed.rule,
-                  leading: SeedArt(study: study, seed: seed, size: 48),
+                  leading: SeedArt(study: study, seed: seed, size: 52),
+                  onTap: () => openSeed(context, study, page, seed),
                   footer: Meter(seed.done / seed.needed),
                   trailing: Text(
                     '${seed.done} de ${seed.needed}',
@@ -61,6 +60,7 @@ class GardenScreen extends StatelessWidget {
             trailing: duration(page.week.fold(0, (sum, day) => sum + day)),
             children: [WeekBars(minutes: page.week, today: page.todayIndex)],
           ),
+          Herbarium(study: study, page: page),
         ],
       ),
     );
@@ -76,13 +76,8 @@ class GardenScreen extends StatelessWidget {
     final seed = page.seeds.firstWhere((seed) => seed.key == page.seed);
     return ItemRow(
       title: 'Próxima: ${seed.name}',
-      detail: 'cresce no próximo bloco de foco',
-      leading: SeedArt(study: study, seed: seed, size: 48),
-      trailing: FilledButton.tonal(
-        onPressed: () =>
-            unawaited(showSheet<void>(context, (context) => SeedsSheet(study: study, page: page))),
-        child: const Text('Trocar'),
-      ),
+      detail: 'para trocar, toque em outra no herbário',
+      leading: SeedArt(study: study, seed: seed, size: 52),
     );
   }
 }
