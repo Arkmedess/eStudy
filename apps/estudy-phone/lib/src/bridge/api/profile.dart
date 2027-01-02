@@ -14,7 +14,7 @@ class ProfileView {
   /// Nome da pessoa.
   final String name;
 
-  /// Nome do pet.
+  /// Nome do pet; vazio quando a pessoa o escondeu.
   final String pet;
 
   /// Saldo; vazio com a Loja escondida ou a carteira travada.

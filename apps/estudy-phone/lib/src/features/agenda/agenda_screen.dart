@@ -32,7 +32,11 @@ class AgendaScreen extends StatelessWidget {
           ),
         ),
         if (days.isEmpty)
-          const Notice(title: 'Trinta dias livres', hint: 'Escreva acima o próximo compromisso.'),
+          const Notice(
+            glyph: Glyph.calendar,
+            title: 'Trinta dias livres',
+            hint: 'Escreva acima o próximo compromisso.',
+          ),
         for (final day in days)
           Panel(
             title: _title(day.daysFromToday),

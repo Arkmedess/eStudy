@@ -132,25 +132,28 @@ void main() {
   (String, List<int>) uploaded(String name) =>
       server.files.values.singleWhere((file) => file.$1 == name);
 
-  test('entrar na conta basta: o primeiro aparelho cria a chave e publica o arquivo dele', () async {
-    await begin();
-    core.outgoing = package([1, 2, 3]);
-    await cloud.connect();
-    expect(
-      core.calls,
-      containsAllInOrder([
-        'cloudKeyStep publish',
-        'cloudKeyStep read',
-        'cloudTakeKey novo0',
-        'cloudKeyStep settled',
-        'cloudOutgoing true',
-        'cloudSent resumo',
-      ]),
-    );
-    expect(uploaded(FakeCore.keyFile).$2, [9]);
-    expect(uploaded('estudy-celular.bin').$2, [1, 2, 3]);
-    expect(cloud.stage, isA<CloudOn>());
-  });
+  test(
+    'entrar na conta basta: o primeiro aparelho cria a chave e publica o arquivo dele',
+    () async {
+      await begin();
+      core.outgoing = package([1, 2, 3]);
+      await cloud.connect();
+      expect(
+        core.calls,
+        containsAllInOrder([
+          'cloudKeyStep publish',
+          'cloudKeyStep read',
+          'cloudTakeKey novo0',
+          'cloudKeyStep settled',
+          'cloudOutgoing true',
+          'cloudSent resumo',
+        ]),
+      );
+      expect(uploaded(FakeCore.keyFile).$2, [9]);
+      expect(uploaded('estudy-celular.bin').$2, [1, 2, 3]);
+      expect(cloud.stage, isA<CloudOn>());
+    },
+  );
 
   test('com a chave na conta, o segundo aparelho entra sem digitar nada', () async {
     await begin();
@@ -164,7 +167,11 @@ void main() {
     await cloud.connect();
     expect(
       core.calls,
-      containsAllInOrder(['cloudTakeKey chave', 'cloudReceive estudy-pc.bin 2', 'cloudSent resumo']),
+      containsAllInOrder([
+        'cloudTakeKey chave',
+        'cloudReceive estudy-pc.bin 2',
+        'cloudSent resumo',
+      ]),
     );
     expect(uploaded('estudy-celular.bin').$2, [4]);
     expect(refreshed, 1);

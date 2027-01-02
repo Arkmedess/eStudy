@@ -1,7 +1,7 @@
 //! Quem usa o app: nome, pet, moedas e o que já foi alcançado.
 
 use estudy_app::{AchievementsService, GardenService, Look, ShopService, WalletService};
-use estudy_art::PetPrefs;
+use estudy_art::{PetPlace, PetPrefs};
 use estudy_domain::{GardenStats, Medal};
 
 use super::{Core, Failure, count, wall};
@@ -11,7 +11,7 @@ use super::{Core, Failure, count, wall};
 pub struct ProfileView {
     /// Nome da pessoa.
     pub name: String,
-    /// Nome do pet.
+    /// Nome do pet; vazio quando a pessoa o escondeu.
     pub pet: String,
     /// Saldo; vazio com a Loja escondida ou a carteira travada.
     pub coins: Option<i64>,
@@ -33,13 +33,14 @@ impl Core {
         let now = wall(now)?;
         let (conn, profile) = &*self.lock();
         let prefs = PetPrefs::from_text(&Look::load(conn)?.pet);
+        let home = prefs.companion().at(PetPlace::Home).is_some();
         let wallet = WalletService::book(conn, &profile.id)?;
         let shown = !wallet.locked && !ShopService::hidden(conn)?;
         let (seen, _) = AchievementsService::review(conn, now)?;
         let stats = GardenStats::of(&GardenService::blocks(conn)?, now.date_naive());
         Ok(ProfileView {
             name: profile.name.clone(),
-            pet: prefs.display_name().to_string(),
+            pet: prefs.display_name().repeat(usize::from(home)),
             coins: shown.then_some(wallet.balance),
             streak: seen.streak.current,
             medals: count(seen.log.earned.len()),

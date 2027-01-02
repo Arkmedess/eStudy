@@ -7,6 +7,8 @@ const _rays =
 
 /// Ícones de traço do projeto (`estudy-ui-kit/src/icons.rs`, base Lucide), em uma grade de 24.
 enum Glyph {
+  home('M3 10.5 12 3l9 7.5M5 9.5V20h14V9.5M9 20v-6h6v6'),
+  flame('M12 2c2 3 6 6 6 11a6 6 0 1 1-12 0c0-3 2-6 4-8 0 2 1 3 2 3 0-2 0-4 0-6Z'),
   sun('M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0$_rays'),
   tasks('${_box}M9 12l2 2 4-4'),
   habits('M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3'),
@@ -54,24 +56,28 @@ enum Glyph {
 
 /// Desenha um [Glyph] sem fonte de ícones.
 class StudyIcon extends StatelessWidget {
-  const StudyIcon(this.glyph, {this.size = 24, this.color, super.key});
+  const StudyIcon(this.glyph, {this.size = 24, this.color, this.stroke = 1.75, super.key});
 
   final Glyph glyph;
   final double size;
+
+  /// Largura do traço na grade de 24.
+  final double stroke;
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final ink = color ?? IconTheme.of(context).color ?? DefaultTextStyle.of(context).style.color!;
-    return CustomPaint(size: Size.square(size), painter: _GlyphPainter(glyph, ink));
+    return CustomPaint(size: Size.square(size), painter: _GlyphPainter(glyph, ink, stroke));
   }
 }
 
 class _GlyphPainter extends CustomPainter {
-  const _GlyphPainter(this.glyph, this.color);
+  const _GlyphPainter(this.glyph, this.color, this.stroke);
 
   final Glyph glyph;
   final Color color;
+  final double stroke;
 
   static final _paths = <Glyph, Path>{};
 
@@ -81,7 +87,7 @@ class _GlyphPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = glyph.filled ? PaintingStyle.fill : PaintingStyle.stroke
-      ..strokeWidth = 1.75
+      ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(_paths[glyph] ??= _parse(glyph.data), paint);
@@ -94,7 +100,8 @@ class _GlyphPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GlyphPainter old) => old.glyph != glyph || old.color != color;
+  bool shouldRepaint(_GlyphPainter old) =>
+      old.glyph != glyph || old.color != color || old.stroke != stroke;
 }
 
 class _Pen extends PathProxy {

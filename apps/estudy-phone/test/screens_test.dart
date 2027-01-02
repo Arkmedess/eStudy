@@ -46,7 +46,7 @@ Future<void> _goTo(WidgetTester tester, String name) async {
     return;
   }
   await _goTo(tester, 'Mais');
-  await _tap(tester, find.text(name));
+  await _tap(tester, find.text(name == 'Perfil' ? 'Estudante' : name));
 }
 
 Future<void> _tap(WidgetTester tester, Finder target) async {
@@ -94,7 +94,7 @@ void main() {
     expect(clockTime(545), '09:05');
   });
 
-  group('Hoje', () {
+  group('Início', () {
     testWidgets('mostra o dia e marca o hábito com um toque', (tester) async {
       final core = sampleCore();
       await _open(tester, core);
@@ -105,6 +105,10 @@ void main() {
       expect(find.text('12:30 às 14:10 · em 30 min'), findsOneWidget);
       expect(find.text('ontem'), findsOneWidget);
 
+      // O compromisso da próxima hora é o próximo passo, e não se repete na agenda.
+      expect(find.text('Próximo passo'), findsOneWidget);
+      expect(find.text('Aula de Cálculo'), findsOneWidget);
+
       await _tap(tester, find.text('Correr'));
       expect(core.calls, contains('markHabit Correr true'));
       expect(core.calls.last, 'today');
@@ -114,6 +118,7 @@ void main() {
       final core = FakeCore();
       await _open(tester, core);
       expect(find.text('Agenda'), findsNothing);
+      expect(find.text('Dia livre'), findsOneWidget);
       expect(find.text('Toque para criar o primeiro.'), findsOneWidget);
       await _write(tester, 'Lista 4 sexta');
       expect(core.calls, contains('addTask Lista 4 sexta 0'));
@@ -153,6 +158,44 @@ void main() {
       expect(find.text('Começar'), findsOneWidget);
     });
 
+    testWidgets('o próximo passo segue o dia', (tester) async {
+      final core = sampleCore();
+      core.day = TodayView(
+        events: const [],
+        overdue: core.day.overdue,
+        tasks: core.day.tasks,
+        habits: core.day.habits,
+        focusMinutes: 0,
+      );
+      await _open(tester, core);
+      expect(find.text('ficou para trás'), findsOneWidget);
+      await _tap(tester, find.text('Focar'));
+      expect(find.text(core.day.overdue.first.title), findsOneWidget);
+      expect(find.text('Começar'), findsOneWidget);
+      await _tap(tester, find.text('Começar'));
+      await _goTo(tester, 'Início');
+      expect(find.text('Você está em um bloco'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('sem compromisso nem tarefa, sugere o hábito, e o Jardim abre daqui', (
+      tester,
+    ) async {
+      final core = sampleCore();
+      core.day = TodayView(
+        events: const [],
+        overdue: const [],
+        tasks: const [],
+        habits: core.day.habits,
+        focusMinutes: 0,
+      );
+      await _open(tester, core);
+      await _tap(tester, find.text('Marcar'));
+      expect(core.calls.any((call) => call.startsWith('markHabit')), isTrue);
+      await _tap(tester, find.text('Jardim'));
+      expect(find.text('38 plantas · 20 h 40 em foco · 4 dias seguidos'), findsOneWidget);
+    });
+
     testWidgets('erro de leitura oferece tentar de novo', (tester) async {
       final core = sampleCore()..failure = _storage;
       await _open(tester, core);
@@ -162,7 +205,7 @@ void main() {
       core.failure = null;
       await tester.tap(find.text('Tentar de novo'));
       await tester.pumpAndSettle();
-      expect(find.text('Agenda'), findsOneWidget);
+      expect(find.text('Próximo passo'), findsOneWidget);
     });
 
     testWidgets('relê quando o app volta ao primeiro plano', (tester) async {
@@ -295,7 +338,7 @@ void main() {
       final core = sampleCore()..running = block(0);
       await _open(tester, core);
       expect(core.calls.where((call) => call == 'finishFocus'), hasLength(1));
-      // Hoje mostra os minutos novos.
+      // A Início mostra os minutos novos.
       expect(core.calls.lastIndexOf('today'), greaterThan(core.calls.indexOf('finishFocus')));
     });
 
@@ -405,9 +448,24 @@ void main() {
       await _open(tester, core, tab: 'Jardim');
       expect(find.text('38 plantas · 20 h 40 em foco · 4 dias seguidos'), findsOneWidget);
       expect(find.text('8 de 10'), findsOneWidget);
-      await _tap(tester, find.text('Trocar'));
-      await _tap(tester, find.text('Margarida'));
-      expect(core.calls, contains('chooseSeed margarida'));
+      await _tap(tester, find.text('Girassol'));
+      await _tap(tester, find.text('Plantar no próximo bloco'));
+      expect(core.calls, contains('chooseSeed girassol'));
+    });
+
+    testWidgets('o herbário separa por raridade e diz como liberar o que falta', (tester) async {
+      await _open(tester, sampleCore(), tab: 'Jardim');
+      expect(find.text('20 de 100', skipOffstage: false), findsOneWidget);
+      await _tap(tester, find.text('Árvore boreal'));
+      expect(find.text('Árvore, lendária'), findsOneWidget);
+      expect(find.text('Para liberar: 100 horas de foco'), findsOneWidget);
+      expect(find.text('20 de 100'), findsNWidgets(2));
+      expect(find.text('Plantar no próximo bloco'), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      double top(String name) => tester.getTopLeft(find.text(name, skipOffstage: false)).dy;
+      expect(top('Comuns'), lessThan(top('Raras')));
+      expect(top('Raras'), lessThan(top('Lendárias')));
     });
 
     testWidgets('agenda cria por frase, apaga na hora e desfaz', (tester) async {
@@ -446,6 +504,9 @@ void main() {
       expect(button.onPressed, isNull);
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
+      await _tap(tester, find.text('Temas'));
+      expect(find.text('Noite boreal'), findsNothing);
+      expect(find.text('2 de 3'), findsOneWidget);
       await _tap(tester, find.text('Lavanda'));
       await _tap(tester, find.text('Comprar por 200 moedas'));
       expect(core.calls, contains('buy tema_lavanda'));
@@ -456,15 +517,26 @@ void main() {
       final core = sampleCore()
         ..appearance = const LookView(theme: 'sakura', clock: 'koi', shopHidden: true);
       await _open(tester, core, tab: 'Mais');
-      expect(find.text('Conquistas'), findsOneWidget);
+      expect(find.text('Jardim'), findsOneWidget);
       expect(find.text('Loja'), findsNothing);
-      final colors = StudyColors.of(tester.element(find.text('Conquistas')));
+      final colors = StudyColors.of(tester.element(find.text('Jardim')));
       expect(colors.accent, palettes['sakura']!.$1.accent);
     });
 
-    testWidgets('conquistas conta o que falta e usa um item ganho', (tester) async {
+    testWidgets('o perfil troca o nome da pessoa', (tester) async {
       final core = sampleCore();
-      await _open(tester, core, tab: 'Conquistas');
+      await _open(tester, core, tab: 'Perfil');
+      expect(find.text('com Mochi'), findsOneWidget);
+      expect(find.text('20 h 40'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Trocar o nome'));
+      await _write(tester, 'Ana');
+      expect(core.calls, contains('rename Ana'));
+      expect(find.text('Seu nome'), findsNothing);
+    });
+
+    testWidgets('o perfil conta o que falta e usa um item ganho', (tester) async {
+      final core = sampleCore();
+      await _open(tester, core, tab: 'Perfil');
       expect(find.text('2 de 6 medalhas'), findsOneWidget);
       await _tap(tester, find.text('Cem horas'));
       expect(find.text('34 de 100'), findsOneWidget);
@@ -481,7 +553,7 @@ void main() {
       await _write(tester, 'Lista 4');
       expect(find.text('Medalha nova: Primeira tarefa'), findsOneWidget);
       await _tap(tester, find.text('Ver'));
-      expect(find.text('Itens que elas rendem'), findsOneWidget);
+      expect(find.text('com Mochi'), findsOneWidget);
     });
 
     testWidgets('o registro sai com o nome das telas e sem o texto de ninguém', (tester) async {
@@ -559,7 +631,7 @@ void main() {
     });
   });
 
-  testWidgets('voltar em outra aba leva a Hoje', (tester) async {
+  testWidgets('voltar em outra aba leva à Início', (tester) async {
     await _open(tester, sampleCore(), tab: 'Tarefas');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -583,7 +655,7 @@ void main() {
     core.calls.clear();
     await _tap(tester, find.text('Lista 3 de derivadas'));
     expect(core.calls, isNot(contains('today')));
-    await _goTo(tester, 'Hoje');
+    await _goTo(tester, 'Início');
     expect(core.calls.last, 'today');
   });
 
@@ -599,7 +671,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tentar de novo'));
     await tester.pumpAndSettle();
-    expect(find.text('Agenda'), findsOneWidget);
+    expect(find.text('Próximo passo'), findsOneWidget);
   });
 
   testWidgets('enquanto abre, avisa que está carregando', (tester) async {
@@ -608,8 +680,18 @@ void main() {
   });
 
   const screens = [
-    ...['Hoje', 'Tarefas', 'Foco', 'Estudos', 'Mais'],
-    ...['Jardim', 'Agenda', 'Leitura', 'Finanças', 'Anotações', 'Hábitos', 'Nuvem e cópias'],
+    ...['Início', 'Tarefas', 'Foco', 'Estudos', 'Mais'],
+    ...[
+      'Perfil',
+      'Jardim',
+      'Loja',
+      'Agenda',
+      'Leitura',
+      'Finanças',
+      'Anotações',
+      'Hábitos',
+      'Nuvem e cópias',
+    ],
   ];
   for (final tab in screens) {
     testWidgets('$tab cumpre toque de 48dp e nomes', (tester) async {

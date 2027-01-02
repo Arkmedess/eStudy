@@ -54,18 +54,19 @@ ThemeData studyTheme(Brightness brightness, [String name = 'oliva']) {
       focusedBorder: _outline(c, c.accent, width: 1.5),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 64,
+      height: 68,
       elevation: 0,
       backgroundColor: c.panel,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: c.accentSubtle,
+      indicatorColor: c.accent,
       iconTheme: WidgetStateProperty.resolveWith(
-        (states) => IconThemeData(color: states.contains(WidgetState.selected) ? c.text : c.muted),
+        (states) =>
+            IconThemeData(color: states.contains(WidgetState.selected) ? c.onAccent : c.muted),
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => text.labelSmall!.copyWith(
-          color: states.contains(WidgetState.selected) ? c.text : c.muted,
-        ),
+        (states) => states.contains(WidgetState.selected)
+            ? text.labelSmall!.copyWith(color: c.text, fontWeight: FontWeight.w600)
+            : text.labelSmall!,
       ),
     ),
     snackBarTheme: SnackBarThemeData(

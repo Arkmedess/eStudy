@@ -99,6 +99,16 @@ class CloudController extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get linked => _linked;
 
+  /// A situação em poucas palavras, para a aba Mais.
+  String get summary => switch (stage) {
+    CloudOff() => 'ligue ao computador e guarde cópias',
+    CloudNeedsCode() => 'esperando o outro aparelho',
+    CloudWaitsWifi() => 'esperando o Wi-Fi',
+    CloudFailed(signIn: true) => 'entre de novo no Google',
+    CloudFailed() => 'sem conexão; tenta de novo sozinho',
+    CloudWorking() || CloudOn() => 'ligado aos outros aparelhos',
+  };
+
   Core get _core => study.core;
 
   Duration get _idle => study.clock().difference(_lastUse);

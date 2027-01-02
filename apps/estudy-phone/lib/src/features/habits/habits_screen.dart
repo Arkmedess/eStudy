@@ -4,6 +4,7 @@ import '../../bridge/api.dart';
 import '../../shared/loaded.dart';
 import '../../shared/panel.dart';
 import '../../shared/study.dart';
+import '../../theme/icons.dart';
 import '../../theme/tokens.dart';
 
 /// Hábitos com a semana e o toque de hoje.
@@ -48,7 +49,11 @@ class _HabitsScreenState extends State<HabitsScreen> {
           ),
         ),
         if (habits.isEmpty)
-          const Notice(title: 'Comece por um', hint: 'Um hábito pequeno, que caiba no seu dia.')
+          const Notice(
+            glyph: Glyph.habits,
+            title: 'Comece por um',
+            hint: 'Um hábito pequeno, que caiba no seu dia.',
+          )
         else
           Panel(
             title: 'Esta semana',
