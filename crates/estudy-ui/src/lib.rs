@@ -43,7 +43,7 @@ pub use features::lock::{
 pub use features::projects::{
     CONTEXT_SIDEBAR_WIDTH, ContextSubmenu, DRAFT_FIELD, DescriptionTab, DragTarget,
     ProjectsMessage, ProjectsState, RoutineMessage, TaskContextMenu, TaskDrawerState,
-    TaskModalMode, TaskModalState, TasksViewMode, UpcomingEventItem,
+    TaskModalMode, TaskModalState, TasksScreen, TasksViewMode, UpcomingEventItem,
 };
 pub use features::rituals::{Invite, Mood, NextStep, RitualMessage, Rituals};
 pub use features::second_brain::{BrainEditorTab, SecondBrainMessage, SecondBrainState};

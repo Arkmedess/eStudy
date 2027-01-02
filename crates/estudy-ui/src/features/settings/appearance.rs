@@ -35,6 +35,8 @@ const CARD_FRAME: f32 = 72.0;
 const OPTION_FRAME: f32 = 24.0;
 /// Nome embaixo do desenho.
 const CAPTION: f32 = 22.0;
+/// Menor miniatura que ainda cede lugar ao nome, no arranjo compacto.
+const CAPTIONED_WALL: f32 = 76.0;
 /// Cartão do tamanho da letra e o espaço até o próximo.
 const LETTER_CARD: f32 = 138.0;
 /// Cartão da Início sem as miniaturas.
@@ -111,6 +113,7 @@ pub(super) fn view<'a>(
 
 /// Medidas da aba: dividem a altura da janela para nada precisar rolar.
 #[derive(Clone, Copy)]
+#[allow(clippy::struct_excessive_bools)]
 struct Sizes {
     compact: bool,
     /// Se cabem as explicações do comportamento.
@@ -121,6 +124,8 @@ struct Sizes {
     theme: f32,
     /// Miniatura do fundo.
     wall: f32,
+    /// Se cabe o nome embaixo de cada fundo.
+    wall_names: bool,
 }
 
 impl Sizes {
@@ -143,10 +148,13 @@ impl Sizes {
         let letter = if compact { 0.0 } else { LETTER_CARD };
         let (per_row, named) = walls_per_row(props.wallpapers.len(), compact);
         let rows = props.wallpapers.len().div_ceil(per_row) as f32;
-        let name = if named { CAPTION } else { 0.0 };
         let share = if compact { 0.6 } else { 0.5 };
         let cell = (width * share - SPACE_5 * 2.0) / per_row as f32 - OPTION_FRAME;
         let left = body - themes - letter - HOME_REST;
+        let named = named
+            || (props.wallpapers.len() <= 8
+                && left / rows - OPTION_FRAME - CAPTION >= CAPTIONED_WALL);
+        let name = if named { CAPTION } else { 0.0 };
         let wall = (left / rows - OPTION_FRAME - name).clamp(36.0, (cell * 1.25).clamp(36.0, 96.0));
         let home = HOME_REST + rows * (wall + OPTION_FRAME + name);
         // A Início dá a altura da faixa; o cartão ao lado precisa caber nela.
@@ -157,6 +165,7 @@ impl Sizes {
             book: !compact || body >= BOOK_FROM,
             theme,
             wall,
+            wall_names: named,
         }
     }
 }
@@ -311,14 +320,14 @@ fn home_card<'a>(
     theme: EstudyTheme,
 ) -> container::Container<'a, SettingsMessage> {
     let mut scenes = column![].spacing(SPACE_2);
-    let (per_row, named) = walls_per_row(props.wallpapers.len(), sizes.compact);
+    let (per_row, _) = walls_per_row(props.wallpapers.len(), sizes.compact);
     for (line, walls) in props.wallpapers.chunks(per_row).enumerate() {
         let mut cells = row![].spacing(SPACE_2);
         for (index, wall) in walls.iter().enumerate() {
             let WallOption { label, active, art } = *wall;
             let message = SettingsMessage::PickWallpaper(line * per_row + index);
             let drawing = thumb(Drawing::Wall(art), sizes.wall, theme);
-            cells = cells.push(if named {
+            cells = cells.push(if sizes.wall_names {
                 captioned(drawing, label, active, message, theme)
             } else {
                 named_on_hover(option(drawing, active, false, message, theme), label, theme)

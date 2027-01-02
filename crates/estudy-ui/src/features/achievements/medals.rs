@@ -212,7 +212,7 @@ fn reward(
         .into()
 }
 
-fn nearest(props: AchievementsProps<'_>, theme: EstudyTheme) -> View<'_> {
+pub(super) fn nearest(props: AchievementsProps<'_>, theme: EstudyTheme) -> View<'_> {
     let state = props.state;
     let mut body = column![headed(
         Icon::Star,
@@ -244,7 +244,7 @@ fn nearest(props: AchievementsProps<'_>, theme: EstudyTheme) -> View<'_> {
         .spacing(2.0);
         body = body.push(
             button(line)
-                .on_press(AchievementsMessage::Select(medal))
+                .on_press(AchievementsMessage::Open(medal))
                 .padding(SPACE_1)
                 .width(Length::Fill)
                 .style(move |_, status| {

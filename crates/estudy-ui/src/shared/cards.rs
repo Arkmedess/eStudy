@@ -1,11 +1,13 @@
 //! Peças de cartão usadas por mais de um módulo.
 
-use estudy_ui_kit::widgets::shaped_text;
+use estudy_domain::Rarity;
+use estudy_ui_kit::widgets::{icon_svg, shaped_text};
 use estudy_ui_kit::{
-    CategoryColor, EstudyTheme, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE, FONT_SIZE_MD,
-    FONT_SIZE_XS, INSET_CHIP, Icon, RADIUS_CARD, RADIUS_PILL, SPACE_1, SPACE_2,
+    CategoryColor, EstudyTheme, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD, FONT_SIZE_BASE,
+    FONT_SIZE_MD, FONT_SIZE_XS, INSET_CHIP, Icon, RADIUS_CARD, RADIUS_PILL, SPACE_1, SPACE_2,
+    SPACE_3,
 };
-use iced::widget::{button, container, row, toggler};
+use iced::widget::{Space, button, container, row, toggler};
 use iced::{Alignment, Border, Color, Element, Length};
 
 use super::hover::icon_tile;
@@ -40,6 +42,49 @@ pub(crate) fn tile_heading<'a, Message: 'a>(
         ));
     }
     line.into()
+}
+
+/// Cor da raridade; os comuns não têm.
+pub(crate) const fn rarity_ink(rarity: Rarity, theme: EstudyTheme) -> Option<Color> {
+    match rarity {
+        Rarity::Common => None,
+        Rarity::Rare => Some(CategoryColor::Slate.solid(theme)),
+        Rarity::Legendary => Some(CategoryColor::Ochre.solid(theme)),
+    }
+}
+
+/// Título de uma prateleira de raridade: estrelas, nome e quantas já são da pessoa.
+pub(crate) fn rarity_heading<'a, Message: 'a>(
+    rarity: Rarity,
+    (mine, all): (usize, usize),
+    theme: EstudyTheme,
+) -> Element<'a, Message> {
+    let ink = rarity_ink(rarity, theme).unwrap_or(theme.text_muted);
+    let mut stars = row![].spacing(1.0).align_y(Alignment::Center);
+    for _ in 0..=Rarity::ALL.iter().position(|r| *r == rarity).unwrap_or(0) {
+        stars = stars.push(icon_svg(Icon::StarFilled, 12.0, ink));
+    }
+    let line = container(Space::new().width(Length::Fill).height(1.0))
+        .style(move |_| filled(Color { a: 0.25, ..ink }, 0.0));
+    row![
+        stars,
+        shaped_text(
+            rarity.plural(),
+            theme.heading_size(FONT_SIZE_MD),
+            theme.heading_font(),
+            theme.text_primary,
+        ),
+        line,
+        shaped_text(
+            format!("{mine} de {all}"),
+            theme.fs(FONT_SIZE_XS),
+            FONT_SANS,
+            theme.text_muted,
+        ),
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center)
+    .into()
 }
 
 /// Etiqueta curta e arredondada.

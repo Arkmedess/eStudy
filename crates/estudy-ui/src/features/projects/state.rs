@@ -34,11 +34,39 @@ pub enum TasksViewMode {
 }
 
 impl TasksViewMode {
-    /// Opções exibidas no seletor segmentado principal de Tarefas.
-    pub const ALL: [(Self, &'static str); 5] = [
-        (Self::Week, "Semana"),
-        (Self::Kanban, "Quadro"),
-        (Self::Calendar, "Mês"),
+    /// Jeitos de ver as mesmas tarefas.
+    pub const LAYOUTS: [(Self, Icon, &'static str); 3] = [
+        (Self::Week, Icon::Columns3, "Semana"),
+        (Self::Kanban, Icon::LayoutGrid, "Quadro"),
+        (Self::Calendar, Icon::Calendar, "Mês"),
+    ];
+
+    /// Tela de Tarefas em que o modo aparece.
+    #[must_use]
+    pub const fn screen(self) -> TasksScreen {
+        match self {
+            Self::Week | Self::Calendar | Self::Kanban => TasksScreen::List,
+            Self::Routine => TasksScreen::Routine,
+            Self::Review => TasksScreen::Review,
+        }
+    }
+}
+
+/// Telas dentro de Tarefas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TasksScreen {
+    /// As tarefas, no tipo de visão escolhido.
+    List,
+    /// Grade da semana que se repete.
+    Routine,
+    /// Revisão da semana.
+    Review,
+}
+
+impl TasksScreen {
+    /// Opções do seletor ao lado do título.
+    pub const ALL: [(Self, &'static str); 3] = [
+        (Self::List, "Tarefas"),
         (Self::Routine, "Rotina"),
         (Self::Review, "Revisão"),
     ];
@@ -210,6 +238,8 @@ pub struct ProjectsState {
     pub drawer: Option<TaskDrawerState>,
     /// Modo de visualização principal (`Semana | Calendário | Kanban`).
     pub view_mode: TasksViewMode,
+    /// Tipo de visão a que se volta ao sair da rotina ou da revisão.
+    last_layout: TasksViewMode,
     /// Segunda-feira de referência da semana exibida.
     pub week_start: NaiveDate,
     /// Tarefa atualmente sendo arrastada no Drag & Drop.
@@ -256,6 +286,8 @@ pub const DRAFT_FIELD: &str = "kanban-draft";
 pub enum ProjectsMessage {
     /// Alterna entre `Semana | Calendário | Kanban`.
     SetTasksViewMode(TasksViewMode),
+    /// Abre uma das telas, e em Tarefas volta ao último tipo de visão usado.
+    OpenScreen(TasksScreen),
     /// Avança ou retrocede a semana exibida (`-1` ou `+1`).
     ShiftWeek(i64),
     /// Salta diretamente para a semana que contém a data informada.
@@ -475,6 +507,7 @@ impl ProjectsState {
             weekly_focus_ids: BTreeSet::new(),
             drawer: None,
             view_mode: TasksViewMode::Week,
+            last_layout: TasksViewMode::Week,
             week_start,
             dragging_task_id: None,
             pending_drag_task: None,
@@ -618,10 +651,12 @@ impl ProjectsState {
     #[allow(clippy::too_many_lines)]
     pub fn update(&mut self, message: ProjectsMessage, now_utc: chrono::DateTime<chrono::Utc>) {
         match message {
-            ProjectsMessage::SetTasksViewMode(mode) => {
-                self.view_mode = mode;
-                self.context_menu = None;
-            }
+            ProjectsMessage::SetTasksViewMode(mode) => self.show(mode),
+            ProjectsMessage::OpenScreen(screen) => self.show(match screen {
+                TasksScreen::List => self.last_layout,
+                TasksScreen::Routine => TasksViewMode::Routine,
+                TasksScreen::Review => TasksViewMode::Review,
+            }),
             ProjectsMessage::ShiftWeek(delta_weeks) => {
                 self.week_start += Duration::weeks(delta_weeks);
                 self.selected_day = self.week_start;
@@ -1279,6 +1314,14 @@ impl ProjectsState {
             }
             ProjectsMessage::CreateProject => self.create_project_from_modal(now_utc),
             _ => {}
+        }
+    }
+
+    fn show(&mut self, mode: TasksViewMode) {
+        self.view_mode = mode;
+        self.context_menu = None;
+        if mode.screen() == TasksScreen::List {
+            self.last_layout = mode;
         }
     }
 

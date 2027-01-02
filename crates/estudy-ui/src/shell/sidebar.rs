@@ -7,7 +7,7 @@ use estudy_ui_kit::{
     CategoryColor, EstudyTheme, FONT_MONO, FONT_SANS, FONT_SANS_MEDIUM, FONT_SANS_SEMIBOLD,
     FONT_SERIF_ITALIC, FONT_SERIF_MEDIUM, FONT_SIZE_LG, FONT_SIZE_SM, FONT_SIZE_XL, FONT_SIZE_XS,
     Icon, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL, SIDEBAR_COMPACT_WIDTH, SIDEBAR_WIDTH, SPACE_2,
-    SPACE_3, ThemeMode,
+    SPACE_3, ThemeMode, view_pet_sample,
 };
 use iced::widget::{
     button, column, container, mouse_area, opaque, row, scrollable, stack, text, tooltip,
@@ -62,7 +62,6 @@ const GROUPS: [(&str, &[AppRoute]); 3] = [
             AppRoute::GardenAndPets,
             AppRoute::Habits,
             AppRoute::Finance,
-            AppRoute::Achievements,
             AppRoute::Shop,
         ],
     ),
@@ -103,7 +102,7 @@ const fn route_icon(route: AppRoute) -> Icon {
         AppRoute::Habits => Icon::Flame,
         AppRoute::GardenAndPets => Icon::Sprout,
         AppRoute::Finance => Icon::Wallet,
-        AppRoute::Achievements => Icon::Trophy,
+        AppRoute::Achievements => Icon::User,
         AppRoute::Shop => Icon::ShoppingBag,
         AppRoute::Settings => Icon::Settings,
         _ => Icon::Home,
@@ -410,8 +409,28 @@ fn brand_square<'a>(size: f32, theme: EstudyTheme) -> Element<'a, AppMessage> {
     .into()
 }
 
+/// O pet da pessoa no lugar do ícone: é ele que leva ao Perfil.
+fn avatar<'a>(theme: EstudyTheme) -> Element<'a, AppMessage> {
+    container(view_pet_sample(theme.companion.look, TILE * 0.86, 1.0))
+        .center_x(Length::Fixed(TILE))
+        .center_y(Length::Fixed(TILE))
+        .clip(true)
+        .style(move |_| container::Style {
+            background: Some(CategoryColor::Ochre.chip(theme).into()),
+            border: Border {
+                radius: RADIUS_PILL.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        })
+        .into()
+}
+
 /// Ícone de linha sobre o fundo pastel da área.
 fn route_tile<'a>(route: AppRoute, icon_size: f32, theme: EstudyTheme) -> Element<'a, AppMessage> {
+    if route == AppRoute::Achievements {
+        return avatar(theme);
+    }
     let (ink, chip) = route_category(route)
         .map_or((theme.text_muted, theme.surface_soft), |category| {
             (category.solid(theme), category.chip(theme))
@@ -564,7 +583,7 @@ const fn sidebar_route_tooltip(route: AppRoute) -> &'static str {
         AppRoute::Studies => "Estudos  ·  Ctrl+6",
         AppRoute::Bookshelf => "Estante  ·  Ctrl+7",
         AppRoute::GardenAndPets => "Jardim  ·  Ctrl+8",
-        AppRoute::Achievements => "Conquistas  ·  Ctrl+9",
+        AppRoute::Achievements => "Perfil  ·  Ctrl+9",
         AppRoute::Shop => "Loja  ·  Ctrl+0",
         AppRoute::Settings => "Ajustes",
         _ => route.label(),
@@ -587,17 +606,12 @@ fn view_sidebar_bottom_controls<'a>(
         ThemeMode::Light => (Icon::Moon, "Modo escuro", "Modo escuro  ·  Ctrl+D"),
         ThemeMode::Dark => (Icon::Sun, "Modo claro", "Modo claro  ·  Ctrl+D"),
     };
-    let settings = sidebar_nav_item(
-        props.active_route == AppRoute::Settings,
-        AppRoute::Settings,
-        None,
-        expanded,
-        theme,
-    );
+    let fixed = |route| sidebar_nav_item(props.active_route == route, route, None, expanded, theme);
     column![
         panel,
         sidebar_tool(mode, AppMessage::ToggleThemeMode, expanded, theme),
-        settings
+        fixed(AppRoute::Settings),
+        fixed(AppRoute::Achievements),
     ]
     .spacing(GAP)
     .into()

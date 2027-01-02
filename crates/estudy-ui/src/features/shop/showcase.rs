@@ -4,8 +4,8 @@ use std::cmp::Reverse;
 
 use chrono::{Datelike, Days, NaiveDate};
 use estudy_domain::{
-    CATALOG, CHECKIN_COINS, CheckinStatus, CosmeticSlot, SETS, ShopItem, charm, checkin_days,
-    checkin_status, checkins_in_month, find_item, find_set,
+    CATALOG, CHECKIN_COINS, CheckinStatus, CosmeticSlot, Rarity, SETS, ShopItem, charm,
+    checkin_days, checkin_status, checkins_in_month, find_item, find_set,
 };
 use estudy_ui_kit::widgets::{card, icon_svg, shaped_text};
 use estudy_ui_kit::{
@@ -21,12 +21,12 @@ use super::parts::{
 };
 use super::state::{Aisle, ShopMessage, Standing};
 use super::view::{ShopProps, can_take_off};
-use crate::shared::cards::filled;
+use crate::shared::cards::{filled, rarity_heading};
 use crate::shared::month_name_pt;
 use crate::shared::page::{fitted_scroll, thin_scroll};
 
 const AISLES: [(Aisle, &str); 8] = [
-    (Aisle::All, "Tudo"),
+    (Aisle::All, "Destaques"),
     (Aisle::Sets, "Conjuntos"),
     (Aisle::Slot(CosmeticSlot::Theme), "Temas"),
     (Aisle::Slot(CosmeticSlot::Banner), "Fundos"),
@@ -35,7 +35,7 @@ const AISLES: [(Aisle, &str); 8] = [
     (Aisle::Slot(CosmeticSlot::Accessory), "Acessórios"),
     (Aisle::Slot(CosmeticSlot::Shelf), "Tábuas"),
 ];
-/// O que `Tudo` mostra, na ordem: primeiro o que se troca por moedas.
+/// O que `Destaques` mostra, na ordem: primeiro o que se troca por moedas.
 const OVERVIEW: [Aisle; 7] = [
     Aisle::Sets,
     Aisle::Slot(CosmeticSlot::Theme),
@@ -78,14 +78,15 @@ fn shelves<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> container::Containe
     for (aisle, label) in AISLES {
         chips = chips.push(aisle_tab(label, aisle, props.state.aisle == aisle, theme));
     }
-    let art = if props.roomy() { 116.0 } else { 76.0 };
     let mut rows = column![].spacing(SPACE_5);
-    if props.state.aisle == Aisle::All {
-        for aisle in OVERVIEW {
-            rows = rows.push(shelf(props, aisle, art, theme));
+    match props.state.aisle {
+        Aisle::All => {
+            for aisle in OVERVIEW {
+                rows = rows.push(sampler(props, aisle, theme));
+            }
         }
-    } else {
-        rows = rows.push(shelf(props, props.state.aisle, art, theme));
+        Aisle::Sets => rows = rows.push(cards(props, keys_of(Aisle::Sets), set_layout(props))),
+        aisle @ Aisle::Slot(_) => rows = rows.push(by_rarity(props, aisle, theme)),
     }
     let chips = chips.wrap().vertical_spacing(SPACE_1);
     let body: View<'a> = if props.columns() {
@@ -98,47 +99,120 @@ fn shelves<'a>(props: &ShopProps<'a>, theme: EstudyTheme) -> container::Containe
         .width(Length::Fill)
 }
 
-/// Uma prateleira, com o que está à venda na frente.
-fn shelf<'a>(props: &ShopProps<'a>, aisle: Aisle, art: f32, theme: EstudyTheme) -> View<'a> {
+/// Amostra de uma prateleira, com o caminho para o resto.
+fn sampler<'a>(props: &ShopProps<'a>, aisle: Aisle, theme: EstudyTheme) -> View<'a> {
     let (title, note) = match aisle {
         Aisle::Slot(slot) => slot_label(slot),
         _ => ("Conjuntos", "peças que combinam, com desconto no que falta"),
     };
-    let columns = match (aisle, props.roomy()) {
-        (Aisle::Slot(_), true) => 6,
-        (Aisle::Sets, false) => 4,
-        _ => 5,
+    let (layout, lines) = match aisle {
+        Aisle::Slot(_) => (common_layout(props), 1),
+        _ => (set_layout(props), 2),
     };
     let mut keys = keys_of(aisle);
-    let standing = |key: &str| props.state.standing(key, &props.worn);
-    // O que falta conquistar vem antes, e o mais raro abre a prateleira.
-    keys.sort_by_key(|key| {
-        let owned = !matches!(standing(key), Standing::ForSale(_));
-        (owned, Reverse(rarity_of(key)))
-    });
+    let all = keys.len();
+    put_wanted_first(props, &mut keys);
+    keys.truncate(layout.0 * lines);
+    let mut head = row![
+        shaped_text(
+            title,
+            theme.heading_size(FONT_SIZE_MD),
+            theme.heading_font(),
+            theme.text_primary,
+        ),
+        container(muted(note, theme)).width(Length::Fill),
+    ]
+    .spacing(SPACE_3)
+    .align_y(Alignment::Center);
+    if keys.len() < all {
+        let label = shaped_text(
+            format!("Ver os {all}"),
+            theme.fs(FONT_SIZE_SM),
+            FONT_SANS_SEMIBOLD,
+            theme.accent,
+        );
+        head = head.push(
+            button(label)
+                .on_press(ShopMessage::OpenAisle(aisle))
+                .padding([SPACE_1, SPACE_3])
+                .style(move |_, status| theme.ghost_button_style(status)),
+        );
+    }
+    column![head, cards(props, keys, layout)]
+        .spacing(SPACE_2)
+        .into()
+}
+
+/// A prateleira inteira, separada por raridade.
+fn by_rarity<'a>(props: &ShopProps<'a>, aisle: Aisle, theme: EstudyTheme) -> View<'a> {
+    let mut groups = column![].spacing(SPACE_5);
+    for rarity in [Rarity::Legendary, Rarity::Rare, Rarity::Common] {
+        let mut keys = keys_of(aisle);
+        keys.retain(|key| rarity_of(key) == rarity);
+        if keys.is_empty() {
+            continue;
+        }
+        put_wanted_first(props, &mut keys);
+        let count = (
+            keys.iter().filter(|key| is_mine(props, key)).count(),
+            keys.len(),
+        );
+        let layout = match rarity {
+            Rarity::Common => common_layout(props),
+            Rarity::Rare | Rarity::Legendary => special_layout(props),
+        };
+        groups = groups.push(
+            column![
+                rarity_heading(rarity, count, theme),
+                cards(props, keys, layout)
+            ]
+            .spacing(SPACE_2),
+        );
+    }
+    groups.into()
+}
+
+/// Colunas e altura do desenho.
+type Layout = (usize, f32);
+
+fn common_layout(props: &ShopProps<'_>) -> Layout {
+    if props.roomy() { (6, 116.0) } else { (5, 76.0) }
+}
+
+/// As raras e as lendárias têm espaço para o desenho aparecer.
+fn special_layout(props: &ShopProps<'_>) -> Layout {
+    if props.roomy() {
+        (4, 168.0)
+    } else {
+        (4, 116.0)
+    }
+}
+
+fn set_layout(props: &ShopProps<'_>) -> Layout {
+    if props.roomy() { (5, 116.0) } else { (4, 76.0) }
+}
+
+fn is_mine(props: &ShopProps<'_>, key: &str) -> bool {
+    matches!(
+        props.state.standing(key, &props.worn),
+        Standing::Worn | Standing::Owned
+    )
+}
+
+/// O que falta conquistar vem antes, começando pelo mais raro.
+fn put_wanted_first(props: &ShopProps<'_>, keys: &mut [&'static str]) {
+    keys.sort_by_key(|key| (is_mine(props, key), Reverse(rarity_of(key))));
+}
+
+fn cards<'a>(props: &ShopProps<'a>, keys: Vec<&'static str>, (columns, art): Layout) -> View<'a> {
     let cards = keys
         .into_iter()
         .map(|key| {
-            let chosen = props.state.selected == key;
-            item_card(key, chosen, standing(key), art, &props.mine)
+            let standing = props.state.standing(key, &props.worn);
+            item_card(key, props.state.selected == key, standing, art, &props.mine)
         })
         .collect();
-    column![
-        row![
-            shaped_text(
-                title,
-                theme.heading_size(FONT_SIZE_MD),
-                theme.heading_font(),
-                theme.text_primary,
-            ),
-            muted(note, theme),
-        ]
-        .spacing(SPACE_3)
-        .align_y(Alignment::Center),
-        grid(cards, columns),
-    ]
-    .spacing(SPACE_2)
-    .into()
+    grid(cards, columns).into()
 }
 
 /// Nome da prateleira; só a aberta leva cor e um traço embaixo.

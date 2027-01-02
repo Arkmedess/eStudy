@@ -1,7 +1,7 @@
 //! Peças da aba **Central**: revisão em andamento, edição de matéria e primeiro uso.
 
 use chrono::NaiveDate;
-use estudy_domain::{RecallRating, StudySubject};
+use estudy_domain::{EntityId, RecallRating, StudySubject};
 use estudy_ui_kit::widgets::{card, pill_chip, progress_track, shaped_text};
 use estudy_ui_kit::{
     ActionKind, Density, EstudyTheme, FONT_SANS, FONT_SANS_SEMIBOLD, FONT_SIZE_2XL, FONT_SIZE_BASE,
@@ -93,7 +93,8 @@ where
         )
     }
 
-    fn item_row(&self, item: ReviewItem) -> Option<Element<'a, Message>> {
+    /// Título, detalhe e matéria de um item da fila.
+    pub(super) fn item_facts(&self, item: ReviewItem) -> Option<(String, String, EntityId)> {
         let (title, subject_id, detail) = match item {
             ReviewItem::Topic(id) => {
                 let review = self.state.review_by_id(id)?;
@@ -115,6 +116,11 @@ where
             }
         };
         let detail = format!("{} · {detail}", self.state.subject_name(&subject_id));
+        Some((title, detail, subject_id))
+    }
+
+    fn item_row(&self, item: ReviewItem) -> Option<Element<'a, Message>> {
+        let (title, detail, _) = self.item_facts(item)?;
         Some(list_row(None, title, Some(detail), None, self.theme))
     }
 

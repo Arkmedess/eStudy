@@ -25,4 +25,14 @@ impl Rarity {
             Self::Legendary => "Lendária",
         }
     }
+
+    /// Nome da prateleira que as reúne.
+    #[must_use]
+    pub const fn plural(self) -> &'static str {
+        match self {
+            Self::Common => "Comuns",
+            Self::Rare => "Raras",
+            Self::Legendary => "Lendárias",
+        }
+    }
 }

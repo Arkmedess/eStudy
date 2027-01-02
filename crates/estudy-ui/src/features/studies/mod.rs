@@ -2,6 +2,7 @@
 
 mod blocks;
 mod cards_view;
+mod desk;
 mod errors_view;
 mod library;
 mod links;

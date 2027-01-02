@@ -232,6 +232,10 @@ fn seed_studies(app: &mut EstudyApp, subview: &str) {
             // O editor sai vazio nas capturas; a leitura mostra o texto.
             app.second_brain_state.editor_tab = BrainEditorTab::Preview;
         }
+        "studies-today" => {
+            send(app, StudiesMessage::EditSubject(None));
+            send(app, StudiesMessage::SetTab(StudiesTab::Today));
+        }
         "studies-inbox" => app.update(AppMessage::Navigate(AppRoute::SecondBrain)),
         "studies-review" => {
             send(app, StudiesMessage::EditSubject(None));
@@ -537,6 +541,7 @@ fn seed_awards(app: &mut EstudyApp, subview: &str) {
     state.tab = match subview {
         "awards-streak" | "awards-missed" => AchievementsTab::Streak,
         "awards-items" => AchievementsTab::Items,
+        "awards-profile" => AchievementsTab::Profile,
         _ => AchievementsTab::Medals,
     };
 }

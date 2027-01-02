@@ -64,7 +64,7 @@ pub(crate) fn entry_field<'a, Message: Clone + 'a>(
     on_submit: Message,
     theme: EstudyTheme,
 ) -> Element<'a, Message> {
-    let width = if content_width < NARROW { 208.0 } else { 320.0 };
+    let width = if content_width < NARROW { 190.0 } else { 320.0 };
     text_input(placeholder, value)
         .on_input(on_input)
         .on_submit(on_submit)

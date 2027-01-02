@@ -14,7 +14,7 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Radia
 use super::piece::{Piece, piece_of};
 use super::state::{ShopMessage, Standing};
 use super::view::Preview;
-use crate::shared::cards::{filled, tile_heading};
+use crate::shared::cards::{filled, rarity_ink, tile_heading};
 use crate::shared::theme_thumb::{Drawing, WallArt, thumb};
 
 pub(super) type View<'a> = Element<'a, ShopMessage>;
@@ -129,15 +129,6 @@ pub(super) fn wide_button<'a>(
 /// Raridade do item; conjunto e item antigo contam como comuns.
 pub(super) fn rarity_of(key: &str) -> Rarity {
     find_item(key).map_or(Rarity::Common, |item| item.rarity)
-}
-
-/// Cor da raridade; os comuns não têm.
-pub(super) const fn rarity_ink(rarity: Rarity, theme: EstudyTheme) -> Option<Color> {
-    match rarity {
-        Rarity::Common => None,
-        Rarity::Rare => Some(CategoryColor::Slate.solid(theme)),
-        Rarity::Legendary => Some(CategoryColor::Ochre.solid(theme)),
-    }
 }
 
 /// `Rara` ou `Lendária`, na cor dela.

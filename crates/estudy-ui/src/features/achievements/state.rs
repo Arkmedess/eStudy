@@ -9,8 +9,10 @@ use estudy_domain::{AchievementLog, DayStreak, Medal, Prize};
 /// Abas da tela.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AchievementsTab {
-    /// Medalhas.
+    /// Quem estuda e o que já construiu.
     #[default]
+    Profile,
+    /// Medalhas.
     Medals,
     /// Dias seguidos e proteções.
     Streak,
@@ -39,6 +41,8 @@ pub enum AchievementsMessage {
     SetFilter(MedalFilter),
     /// Mostra os detalhes de uma medalha.
     Select(Medal),
+    /// Mostra a medalha na aba delas, vindo de outra.
+    Open(Medal),
     /// Usa um item ou o guarda.
     ToggleItem(Prize),
 }
@@ -72,6 +76,10 @@ impl AchievementsState {
             AchievementsMessage::SetTab(tab) => self.tab = tab,
             AchievementsMessage::SetFilter(filter) => self.filter = filter,
             AchievementsMessage::Select(medal) => self.selected = Some(medal),
+            AchievementsMessage::Open(medal) => {
+                self.selected = Some(medal);
+                self.tab = AchievementsTab::Medals;
+            }
             AchievementsMessage::ToggleItem(prize) => self.log.toggle(prize),
         }
     }

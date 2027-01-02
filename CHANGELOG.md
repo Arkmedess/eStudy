@@ -18,6 +18,10 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Celular: ao fim do bloco, um cartão mostra a planta que cresceu e oferece a pausa.
 - Celular: o registro do app sai em um arquivo por Mais › Nuvem e cópias, para investigar defeitos. Não leva nada do que você escreveu.
 - Computador e celular: sincronização pelo Google Drive, com os dados trancados por uma chave sua. Os dois continuam funcionando sem internet. O botão só aparece quando o projeto do Google estiver criado.
+- Estudos: a aba `Hoje` mostra o que fazer agora em três passos: revisar, estudar a matéria da vez e guardar o que ficou. Traz também a fila do dia, as matérias e as revisões da semana.
+- Perfil: seu nome, seu pet, seus números, os dias ativos do último ano e as medalhas em uma tela só. Abre pelo rosto do pet, no pé da barra lateral.
+- Jardim: cada planta do herbário tem a própria paisagem.
+- Finanças: dá para dizer quantos dias antes do vencimento a fatura do cartão fecha.
 - Registro do app: guarda por onde você passou, o que falhou e o motivo de uma parada inesperada, sem nada do que você escreveu. Ficam os últimos 14 dias.
 - Desenvolvimento: robô que usa o app de verdade, sem abrir janela, e 14 roteiros prontos (`scripts/run_flows.py`). O MCP `estudy-ui` ganhou `run_ui_flow` e `read_app_logs`.
 
@@ -41,6 +45,12 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 - Celular: apagar um compromisso ou lançamento é imediato e tem `Desfazer`, no lugar da pergunta antes.
 - Celular: em tela curta, a paisagem de Hoje ocupa menos espaço.
 - O registro deixou de guardar mensagens repetidas das bibliotecas de desenho, que eram quase todo o arquivo.
+- Tarefas: Semana, Quadro e Mês viraram um seletor de visão ao lado dos filtros, e a tela lembra a última escolha. No alto ficam só Tarefas, Rotina e Revisão.
+- Estudos: Cartões e Erros ficam juntos em `Praticar`, `Dias` virou `Diário` e `Desempenho` virou `Progresso`.
+- Jardim: plantas redesenhadas, com contorno, volume e folhas mais definidas. O herbário se divide em lendárias, raras e comuns.
+- Loja: pets e peças separados por raridade, com destaques de cada tipo na entrada.
+- Finanças: embaixo do valor livre aparece a conta que leva a ele: o que há hoje, o que falta entrar e o que falta pagar.
+- Ajustes: os fundos da Início mostram o nome, e Privacidade fica ao lado dos arquivos.
 - As etiquetas de Finanças e Ajustes têm o mesmo desenho, e o fundo escurecido das janelas segue o tema.
 
 ## [0.13.0] - 2026-12-31
