@@ -99,9 +99,13 @@ Plano incremental de entregas do **eStudy**. Cada marco entrega um conjunto func
   - Plantas, pets, temas e relógios raros e lendários.
   - Fechar o dia, `Seu dia` na hora atual e exportação em planilhas e notas.
 
+- **v0.14.0** *(Concluído)*
+  - Computador e celular ligados pela conta Google, sem digitar chave.
+  - Celular com Início, Estudos, Jardim, Agenda, Leitura, Finanças, Anotações, Loja, Perfil e sons no Foco.
+  - Aba Hoje em Estudos, Perfil com conquistas, Loja e herbário por raridade e plantas redesenhadas.
+  - Registro do app e roteiros que o usam sem abrir janela.
+
 - **Sem versão definida**
-  - Ligar a sincronização pelo Google Drive, já escrita e testada sem conta de verdade.
-  - Sons, Loja e Conquistas no celular.
   - Importação de planilhas e notas.
   - Pacotes para Windows e macOS.
 

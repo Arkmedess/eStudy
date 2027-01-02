@@ -1,10 +1,10 @@
 # eStudy
 
-Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, caderno de matérias, leitura, hábitos, finanças e foco em um só lugar. Feito em Rust, leve e com os dados guardados só no seu computador.
+Aplicativo de computador para organizar os estudos e o dia: tarefas, agenda, caderno de matérias, leitura, hábitos, finanças e foco em um só lugar. Feito em Rust, leve e com os dados guardados no seu computador.
 
 ![Tela Início com tarefas, agenda do dia, relógio de foco, leitura, finanças e jardim](docs/images/inicio.webp)
 
-> **Versão publicada:** `v0.13.0`. O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
+> **Versão publicada:** `v0.14.0`. O que mudou em cada versão está no [CHANGELOG.md](CHANGELOG.md).
 
 ## O que tem dentro
 
@@ -30,6 +30,7 @@ As imagens usam dados de exemplo.
 Também tem:
 
 - **Busca geral** com `Ctrl+K`, e atalhos para cada tela em Ajustes › Atalhos.
+- **Sincronização** opcional entre computador e celular pelo Google Drive: basta entrar na mesma conta nos dois. Continua funcionando sem internet.
 - **Cópias de segurança** automáticas e restauração em Ajustes › Seus dados. Dá para exportar tudo em planilhas (CSV) e notas (Markdown).
 - **Agentes de IA** pelo servidor `estudy-mcp`: consultam tarefas, estudos, hábitos, agenda e o mês em Finanças. Criar e mudar itens depende de uma chave que vem desligada. Eles nunca apagam nada.
 - **Senha** opcional para abrir o app e para mostrar os valores de Finanças.
@@ -64,7 +65,7 @@ Sem o instalador, baixe o pacote na [página de versões](https://github.com/Ark
 
 ### No celular (Android)
 
-Hoje, tarefas, foco, estudos, jardim, agenda, leitura, finanças, anotações e hábitos, com o mesmo pet do computador. Baixe o arquivo no próprio celular e abra; o Android pede para permitir a instalação por esse navegador.
+Início, tarefas, foco, estudos, jardim, agenda, leitura, finanças, anotações e hábitos, com o mesmo pet do computador. Baixe o arquivo no próprio celular e abra; o Android pede para permitir a instalação por esse navegador.
 
 - [Para a maioria dos aparelhos (64 bits)](https://github.com/Arkmedess/eStudy/releases/latest/download/estudy-android-arm64-v8a.apk)
 - [Para aparelhos antigos (32 bits)](https://github.com/Arkmedess/eStudy/releases/latest/download/estudy-android-armeabi-v7a.apk)

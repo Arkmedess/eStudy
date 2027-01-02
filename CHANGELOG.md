@@ -6,6 +6,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ## [Unreleased]
 
+## [0.14.0] - 2027-01-02
+
 ### Adicionado
 
 - Celular: abas Início, Tarefas, Foco, Estudos e Mais. O Início traz a paisagem do seu tema, o pet, as moedas, o próximo passo do dia, os hábitos em um toque, a agenda e o jardim.
@@ -638,7 +640,8 @@ Todas as alterações relevantes do **eStudy** são documentadas neste arquivo s
 
 ---
 
-[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/Arkmedess/eStudy/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/Arkmedess/eStudy/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/Arkmedess/eStudy/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/Arkmedess/eStudy/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/Arkmedess/eStudy/compare/v0.12.0...v0.12.1
